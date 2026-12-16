@@ -22,6 +22,7 @@ Label: `wayfinder:map`
 ## Decisions so far
 
 - [Babytime UX 패턴 및 AssetManager 공존 제약 조사](./issues/01-babytime-ux-and-cohosting-research.md): Babytime의 시간 구간형(타이머)·시점형 이원화 기록, 경과시간 상단 배너, 24시간 일과표 패턴을 정리하고, 맥북 AssetManager(포트 8000/5173 고정, PM2·전용 GH Runner)와의 무충돌 공존을 위한 단일 포트(예: 8100) 서빙 및 `master` 기준 배포 분리 원칙을 확인.
+- [다중 테이블·카테고리 도메인 계층 및 가족 권한 모델 결정](./issues/02-multi-tracker-domain-hierarchy-and-permissions.md): Subject(대상자) > Tracker(카테고리) 2단 계층, 공통 Entry 테이블 + JSON details(불변 사전 정의 유형 + UI 커스텀 활동 유형/필드 동적 생성) 하이브리드 모델, 트래커별 Owner/Editor/Viewer 권한 모델(화이트리스트만 System Admin)을 확정하고 GLOSSARY.md에 핵심 용어를 정립.
 
 ## Not yet specified
 
