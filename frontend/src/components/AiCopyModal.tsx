@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { AiCopyPreset, AiCopyResponse } from '../types/stats'
 import { fetchTrackerAiCopy, getLocalDateString, shiftDateString } from '../utils/stats'
+import { NativeDialog } from './NativeDialog'
 
 interface AiCopyModalProps {
   trackerId: number
@@ -17,13 +18,18 @@ const PRESET_OPTIONS: Array<{ value: AiCopyPreset; label: string }> = [
 ]
 
 export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) {
+  const titleId = useId()
+  const previewLabelId = useId()
   const todayStr = getLocalDateString()
   const [preset, setPreset] = useState<AiCopyPreset>('last_24h')
   const [startDate, setStartDate] = useState<string>(() => shiftDateString(todayStr, -1))
   const [endDate, setEndDate] = useState<string>(todayStr)
   const [result, setResult] = useState<AiCopyResponse | null>(null)
   const [loading, setLoading] = useState(true)
-  const [copyError, setCopyError] = useState<string | null>(null)
+  const [copyFeedback, setCopyFeedback] = useState<{
+    kind: 'success' | 'error'
+    message: string
+  } | null>(null)
 
   const isCustomValid = preset !== 'custom' || (Boolean(startDate) && Boolean(endDate) && startDate <= endDate)
 
@@ -50,33 +56,37 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
 
   const handleCopy = async () => {
     if (!result?.markdown) return
-    setCopyError(null)
+    setCopyFeedback(null)
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(result.markdown)
       } else {
         throw new Error('Clipboard unavailable')
       }
+      setCopyFeedback({ kind: 'success', message: '클립보드에 복사되었습니다.' })
       onCopied()
     } catch {
-      setCopyError('클립보드 복사에 실패했습니다. 아래 텍스트를 직접 선택해 복사해주세요.')
+      setCopyFeedback({
+        kind: 'error',
+        message: '클립보드 복사에 실패했습니다. 아래 텍스트를 직접 선택해 복사해주세요.',
+      })
     }
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
-      role="presentation"
+    <NativeDialog
+      open={true}
+      onClose={onClose}
+      labelledBy={titleId}
+      lightDismiss
+      className="w-full max-w-lg"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="AI 상담용 일과 복사"
-        className="w-full max-w-lg rounded-2xl border border-stone-200 bg-white p-5 shadow-xl"
-      >
+      <div className="max-h-[90dvh] w-full overflow-y-auto rounded-2xl border border-stone-200 bg-white p-5 shadow-xl">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-slate-900">AI 상담용 일과 복사</h2>
+            <h2 id={titleId} className="text-base font-bold text-slate-900">
+              AI 상담용 일과 복사
+            </h2>
             <p className="mt-0.5 text-xs text-slate-500">
               완료된 육아 기록만 구조화된 마크다운으로 정리합니다.
             </p>
@@ -137,18 +147,36 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
         )}
 
         <div className="mt-3">
-          <p className="mb-1.5 ft-text-xs font-semibold text-slate-600">마크다운 미리보기</p>
+          <p id={previewLabelId} className="mb-1.5 ft-text-xs font-semibold text-slate-600">
+            마크다운 미리보기
+          </p>
           <pre
+            tabIndex={0}
+            role="region"
+            aria-labelledby={previewLabelId}
             data-testid="ai-copy-preview"
             className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-stone-200 bg-stone-50 p-3 font-mono text-xs leading-relaxed text-slate-800"
           >
-            {loading ? '일과를 정리하는 중...' : (result?.markdown ?? '일과를 불러오지 못했습니다.')}
+            <code>
+              {loading ? '일과를 정리하는 중...' : (result?.markdown ?? '일과를 불러오지 못했습니다.')}
+            </code>
           </pre>
         </div>
 
-        {copyError && <p className="mt-2 text-xs text-rose-600">{copyError}</p>}
+        <p
+          role="status"
+          className={`mt-2 min-h-[1rem] text-xs ${
+            copyFeedback?.kind === 'error'
+              ? 'text-rose-600'
+              : copyFeedback?.kind === 'success'
+                ? 'font-medium text-emerald-700'
+                : 'sr-only'
+          }`}
+        >
+          {copyFeedback?.message ?? ''}
+        </p>
 
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="mt-3 flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
@@ -166,6 +194,6 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
           </button>
         </div>
       </div>
-    </div>
+    </NativeDialog>
   )
 }

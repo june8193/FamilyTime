@@ -334,6 +334,11 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     // Tapping banner body on bf timer opens sheet and allows cancelling timer
     await user.click(within(bfBanner).getByRole('button', { name: /모유수유/ }))
     const bfSheet = screen.getByRole('dialog', { name: /모유수유 타이머 보정/ })
+    expect(bfSheet.tagName).toBe('DIALOG')
+    expect(bfSheet).not.toHaveAttribute('role')
+    expect(bfSheet).not.toHaveAttribute('aria-modal')
+    expect(bfSheet).toHaveAttribute('aria-labelledby')
+    expect(bfSheet).toHaveAttribute('closedby', 'any')
     await user.click(within(bfSheet).getByRole('button', { name: '타이머 취소' }))
 
     await waitFor(() => {

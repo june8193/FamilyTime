@@ -16,6 +16,8 @@ if (typeof HTMLDialogElement !== 'undefined') {
     HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
       this.setAttribute('open', '')
       openModalDialogs.add(this)
+      const autoFocusTarget = this.querySelector<HTMLElement>('[autofocus]')
+      autoFocusTarget?.focus()
     }
   }
   if (!HTMLDialogElement.prototype.close) {

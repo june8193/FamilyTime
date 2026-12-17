@@ -145,6 +145,11 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     // Sleep at 21:30 auto-suggests 밤잠 and allows 1-tap toggle to 낮잠
     await user.click(within(quickBar).getByRole('button', { name: /수면/ }))
     const sleepSheet = screen.getByRole('dialog', { name: /수면 기록/ })
+    expect(sleepSheet.tagName).toBe('DIALOG')
+    expect(sleepSheet).not.toHaveAttribute('role')
+    expect(sleepSheet).not.toHaveAttribute('aria-modal')
+    expect(sleepSheet).toHaveAttribute('aria-labelledby')
+    expect(sleepSheet).toHaveAttribute('closedby', 'any')
     expect(within(sleepSheet).getByRole('button', { name: '밤잠' })).toHaveAttribute('aria-pressed', 'true')
     await user.click(within(sleepSheet).getByRole('button', { name: '낮잠' }))
     expect(within(sleepSheet).getByRole('button', { name: '낮잠' })).toHaveAttribute('aria-pressed', 'true')
@@ -301,7 +306,12 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
 
     // Open detail/edit modal for formula entry
     await user.click(within(timeline).getByTestId('entry-row-11'))
-    const detailModal = screen.getByRole('dialog', { name: /기록 상세/ })
+    const detailModal = screen.getByRole('dialog', { name: /분유 상세/ })
+    expect(detailModal.tagName).toBe('DIALOG')
+    expect(detailModal).not.toHaveAttribute('role')
+    expect(detailModal).not.toHaveAttribute('aria-modal')
+    expect(detailModal).toHaveAttribute('aria-labelledby')
+    expect(detailModal).toHaveAttribute('closedby', 'any')
     expect(within(detailModal).getByText(/작성.*할머니/)).toBeInTheDocument()
     expect(within(detailModal).getByText(/수정.*할머니/)).toBeInTheDocument()
 
@@ -315,13 +325,27 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
       expect(within(timeline).getByText('180ml')).toBeInTheDocument()
     })
 
-    // Open again and soft-delete via confirmation modal, then restore via 5s undo toast
+    // Open again and soft-delete via nested native <dialog> confirmation with safe-cancel autofocus
     await user.click(within(timeline).getByTestId('entry-row-11'))
-    const detailModal2 = screen.getByRole('dialog', { name: /기록 상세/ })
+    const detailModal2 = screen.getByRole('dialog', { name: /분유 상세/ })
     await user.click(within(detailModal2).getByRole('button', { name: '삭제' }))
 
-    const confirmModal = screen.getByRole('dialog', { name: /삭제 확인/ })
-    await user.click(within(confirmModal).getByRole('button', { name: '삭제 확인' }))
+    const confirmModal = screen.getByRole('dialog', { name: /기록을 삭제할까요\?/ })
+    expect(confirmModal.tagName).toBe('DIALOG')
+    expect(confirmModal).not.toHaveAttribute('role')
+    expect(confirmModal).not.toHaveAttribute('aria-modal')
+    expect(confirmModal).toHaveAttribute('aria-labelledby')
+    expect(within(confirmModal).getByRole('button', { name: '취소' })).toHaveFocus()
+
+    // Pressing Escape closes only the nested confirm dialog, keeping detail modal open
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: /기록을 삭제할까요\?/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: /분유 상세/ })).toBeInTheDocument()
+
+    // Re-open nested confirm dialog and confirm deletion
+    await user.click(within(detailModal2).getByRole('button', { name: '삭제' }))
+    const confirmModal2 = screen.getByRole('dialog', { name: /기록을 삭제할까요\?/ })
+    await user.click(within(confirmModal2).getByRole('button', { name: '삭제 확인' }))
 
     await waitFor(() => {
       expect(within(timeline).queryByTestId('entry-row-11')).not.toBeInTheDocument()

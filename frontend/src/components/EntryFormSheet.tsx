@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import type { ActivityTypeItem, EntryPrefillHints } from '../types/tracker'
 import {
   buildEntryDetailsPayload,
@@ -12,6 +12,7 @@ import {
 } from '../utils/babycare'
 import { ActivityIcon } from './ActivityIcon'
 import { EntryFieldsSection } from './EntryFieldsSection'
+import { NativeDialog } from './NativeDialog'
 
 interface EntryFormSheetProps {
   trackerId: number
@@ -30,6 +31,7 @@ export function EntryFormSheet({
   onSaved,
   onConflict,
 }: EntryFormSheetProps) {
+  const titleId = useId()
   const [form, setForm] = useState<EntryFormState>(() => {
     const now = new Date()
     return {
@@ -119,17 +121,20 @@ export function EntryFormSheet({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={`${activityType.name} 기록`}
-        className="ft-safe-bottom w-full max-w-md rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl"
-      >
+    <NativeDialog
+      open={true}
+      onClose={onClose}
+      labelledBy={titleId}
+      lightDismiss
+      className="ft-bottom-sheet w-full sm:max-w-md"
+    >
+      <div className="ft-safe-bottom max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl">
         <div className="flex items-center justify-between border-b border-stone-200 pb-3">
           <div className="flex items-center gap-2">
             <ActivityIcon code={activityType.code} className="h-5 w-5" />
-            <h2 className="text-base font-bold text-slate-900">{activityType.name} 기록</h2>
+            <h2 id={titleId} className="text-base font-bold text-slate-900">
+              {activityType.name} 기록
+            </h2>
           </div>
           <button
             type="button"
@@ -184,6 +189,6 @@ export function EntryFormSheet({
           </div>
         </form>
       </div>
-    </div>
+    </NativeDialog>
   )
 }
