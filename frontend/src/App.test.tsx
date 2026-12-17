@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -106,10 +106,11 @@ describe('FamilyTime auth shell', () => {
     const ownerButton = await screen.findByRole('button', { name: 'Owner' })
     await user.click(ownerButton)
 
-    expect(await screen.findByText('Owner (테스트)')).toBeInTheDocument()
-    expect(screen.getByText('owner@familytime.local')).toBeInTheDocument()
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    expect(await within(sidebar).findByText('Owner (테스트)')).toBeInTheDocument()
+    expect(within(sidebar).getByText('owner@familytime.local')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: '로그아웃' }))
+    await user.click(within(sidebar).getByRole('button', { name: '로그아웃' }))
     await waitFor(() => {
       expect(screen.getByRole('link', { name: 'Google로 로그인' })).toBeInTheDocument()
     })
@@ -133,7 +134,8 @@ describe('FamilyTime auth shell', () => {
 
     render(<App />)
 
-    expect(await screen.findByText('고모')).toBeInTheDocument()
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    expect(await within(sidebar).findByText('고모')).toBeInTheDocument()
     expect(screen.getByText(/접근 권한이 없습니다.*403/)).toBeInTheDocument()
     expect(screen.queryByText('가족 화이트리스트 관리')).not.toBeInTheDocument()
     window.history.pushState({}, '', '/')
@@ -226,6 +228,9 @@ describe('FamilyTime auth shell', () => {
 
     const user = userEvent.setup()
     render(<App />)
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '가족 계정 관리' }))
 
     expect(await screen.findByText('가족 화이트리스트 관리')).toBeInTheDocument()
     expect(await screen.findByText('초기 관리자 (보호됨)')).toBeInTheDocument()

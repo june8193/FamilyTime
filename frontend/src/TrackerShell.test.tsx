@@ -69,7 +69,8 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
 
     const sidebar = await screen.findByTestId('desktop-sidebar')
     const mainColumn = screen.getByTestId('main-column')
-    const auxColumn = screen.getByTestId('aux-column')
+
+    expect(screen.queryByTestId('aux-column')).not.toBeInTheDocument()
 
     expect(await within(sidebar).findByText('장현')).toBeInTheDocument()
     expect(within(sidebar).getByText('장현 육아')).toBeInTheDocument()
@@ -77,8 +78,7 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
 
     expect(await within(mainColumn).findByRole('heading', { name: '장현 육아' })).toBeInTheDocument()
     expect(within(mainColumn).getByText(/장현 · 생후/)).toBeInTheDocument()
-
-    expect(within(auxColumn).getByText(/경과 요약/)).toBeInTheDocument()
+    expect(within(mainColumn).getByText(/경과 요약/)).toBeInTheDocument()
 
     // Ensure no unnecessary SSE member count text exists anywhere
     expect(screen.queryByText(/실시간 동기화/i)).not.toBeInTheDocument()
@@ -212,27 +212,26 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     expect(await within(screen.getByTestId('main-column')).findByText('읽기 전용')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '트래커 설정' })).not.toBeInTheDocument()
 
-    // Switch back to Owner tracker -> open settings & role management
+    // Switch back to Owner tracker -> open inline settings view & role management
     await user.click(within(sidebar).getByRole('button', { name: /장현 육아/ }))
-    const settingsBtn = await screen.findByRole('button', { name: '트래커 설정' })
+    const settingsBtn = await within(sidebar).findByRole('button', { name: '트래커 설정' })
     await user.click(settingsBtn)
-    const settingsDialog = screen.getByRole('dialog', { name: /트래커 설정/ })
-    expect(settingsDialog.tagName).toBe('DIALOG')
-    expect(settingsDialog).not.toHaveAttribute('role')
-    expect(settingsDialog).not.toHaveAttribute('aria-modal')
-    expect(settingsDialog).toHaveAttribute('aria-labelledby')
+    const settingsView = await screen.findByTestId('tracker-settings-view')
+    expect(settingsView).toBeInTheDocument()
 
     // Update tracker name
     const trackerNameInput = await screen.findByLabelText('트래커 이름')
     await user.clear(trackerNameInput)
     await user.type(trackerNameInput, '장현 육아 메인')
     await user.click(screen.getByRole('button', { name: '트래커 저장' }))
+    await user.click(within(sidebar).getByRole('button', { name: '기록' }))
     await waitFor(() => {
       expect(within(screen.getByTestId('main-column')).getByRole('heading', { name: '장현 육아 메인' })).toBeInTheDocument()
     })
+    await user.click(within(sidebar).getByRole('button', { name: '트래커 설정' }))
 
     // Assign co-Owner (엄마)
-    const memberSelect = screen.getByLabelText('가족 구성원')
+    const memberSelect = await screen.findByLabelText('가족 구성원')
     await user.selectOptions(memberSelect, '2')
     const roleSelect = screen.getByLabelText('트래커 역할')
     await user.selectOptions(roleSelect, 'Owner')
@@ -246,12 +245,12 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
       expect(screen.queryByText('mom@family.org')).not.toBeInTheDocument()
     })
 
-    // Close modal and verify mobile drawer toggle switches trackers
-    await user.click(screen.getByRole('button', { name: '닫기' }))
-    const mobileHeader = screen.getByTestId('mobile-header')
-    await user.click(within(mobileHeader).getByRole('button'))
-    const mobileDrawer = await screen.findByTestId('mobile-drawer')
-    await user.click(within(mobileDrawer).getByRole('button', { name: /장현 수면전용/ }))
+    // Return to 기록 view and verify mobile tracker bottom sheet switches trackers
+    await user.click(within(sidebar).getByRole('button', { name: '기록' }))
+    const trackerTrigger = screen.getByTestId('mobile-tracker-trigger')
+    await user.click(trackerTrigger)
+    const trackerSheet = await screen.findByTestId('mobile-tracker-sheet')
+    await user.click(within(trackerSheet).getByRole('button', { name: /장현 수면전용/ }))
     expect(await within(screen.getByTestId('main-column')).findByText('읽기 전용')).toBeInTheDocument()
   })
 
@@ -364,11 +363,11 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
         expect(themeColorMeta).toHaveAttribute('content', '#FAF8F5')
       })
 
-      // Open mobile drawer and revert to 시스템 (다크)
-      const mobileHeader = screen.getByTestId('mobile-header')
-      await user.click(within(mobileHeader).getByRole('button'))
-      const mobileDrawer = await screen.findByTestId('mobile-drawer')
-      await user.click(within(mobileDrawer).getByRole('button', { name: '시스템 (다크)' }))
+      // Open mobile member popover and revert to 시스템 (다크)
+      const memberTrigger = screen.getByTestId('mobile-member-trigger')
+      await user.click(memberTrigger)
+      const memberPopover = await screen.findByTestId('mobile-member-popover')
+      await user.click(within(memberPopover).getByRole('button', { name: '시스템 (다크)' }))
       expect(localStorage.getItem('familytime:color-scheme')).toBeNull()
       expect(colorMeta).toHaveAttribute('content', 'light dark')
       expect(themeColorMeta).toHaveAttribute('content', '#171615')
@@ -380,7 +379,7 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     }
   })
 
-  it('opens mobile navigation drawer as native modal <dialog> with aria-controls/aria-expanded, Esc/outside-click/close-button dismiss, and tracker switching', async () => {
+  it('opens mobile tracker switcher as native modal <dialog> bottom sheet with aria-controls/aria-expanded, Esc/outside-click/close-button dismiss, and tracker switching', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
       if (url === '/api/me') {
@@ -427,8 +426,7 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     const user = userEvent.setup()
     render(<App />)
 
-    const mobileHeader = await screen.findByTestId('mobile-header')
-    const trigger = within(mobileHeader).getByRole('button')
+    const trigger = await screen.findByTestId('mobile-tracker-trigger')
     expect(trigger).toHaveAttribute('aria-expanded', 'false')
     const controlsId = trigger.getAttribute('aria-controls')
     expect(controlsId).toBeTruthy()
@@ -436,14 +434,14 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     await user.click(trigger)
     expect(trigger).toHaveAttribute('aria-expanded', 'true')
 
-    const drawer = await screen.findByTestId('mobile-drawer')
-    expect(drawer.tagName).toBe('DIALOG')
-    expect(drawer).toHaveAttribute('id', controlsId!)
-    expect(drawer).not.toHaveAttribute('role')
-    expect(drawer).not.toHaveAttribute('aria-modal')
+    const dialog = await screen.findByRole('dialog', { name: '트래커 선택' })
+    expect(dialog.tagName).toBe('DIALOG')
+    expect(dialog).toHaveAttribute('id', controlsId!)
+    expect(dialog).not.toHaveAttribute('role')
+    expect(dialog).not.toHaveAttribute('aria-modal')
 
     // Close via close button
-    await user.click(within(drawer).getByRole('button', { name: '메뉴 닫기' }))
+    await user.click(within(dialog).getByRole('button', { name: '닫기' }))
     await waitFor(() => {
       expect(trigger).toHaveAttribute('aria-expanded', 'false')
     })
@@ -451,15 +449,16 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     // Reopen and close via Esc
     await user.click(trigger)
     expect(trigger).toHaveAttribute('aria-expanded', 'true')
-    fireEvent.keyDown(drawer, { key: 'Escape' })
+    fireEvent.keyDown(dialog, { key: 'Escape' })
     await waitFor(() => {
       expect(trigger).toHaveAttribute('aria-expanded', 'false')
     })
 
-    // Reopen and close via outside click (on dialog backdrop area outside sheet)
+    // Reopen and close via outside click (on dialog backdrop area)
     await user.click(trigger)
     expect(trigger).toHaveAttribute('aria-expanded', 'true')
-    await user.click(drawer)
+    fireEvent.pointerDown(dialog, { clientX: -10, clientY: -10 })
+    fireEvent.pointerUp(dialog, { clientX: -10, clientY: -10 })
     await waitFor(() => {
       expect(trigger).toHaveAttribute('aria-expanded', 'false')
     })

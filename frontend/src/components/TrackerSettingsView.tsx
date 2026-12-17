@@ -10,20 +10,17 @@ import {
 } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import { CustomActivityTypesSection } from './CustomActivityTypesSection'
-import { NativeDialog } from './NativeDialog'
 import { TrackerPresetsSection } from './TrackerPresetsSection'
 
-interface TrackerSettingsModalProps {
+interface TrackerSettingsViewProps {
   tracker: TrackerDetail
-  onClose: () => void
   onUpdated: () => Promise<void>
 }
 
-export function TrackerSettingsModal({
+export function TrackerSettingsView({
   tracker,
-  onClose,
   onUpdated,
-}: TrackerSettingsModalProps) {
+}: TrackerSettingsViewProps) {
   const titleId = useId()
   const trackerFormRef = useRef<HTMLFormElement>(null)
   useAccessibleFormValidation(trackerFormRef)
@@ -146,26 +143,16 @@ export function TrackerSettingsModal({
   }
 
   return (
-    <NativeDialog
-      open={true}
-      onClose={onClose}
-      labelledBy={titleId}
-      lightDismiss
-      className="w-full max-w-lg"
+    <section
+      data-testid="tracker-settings-view"
+      aria-labelledby={titleId}
+      className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-5 text-[var(--ft-text-primary)] shadow-sm sm:p-6"
     >
-      <div className="max-h-[90dvh] w-full overflow-y-auto rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-6 text-[var(--ft-text-primary)] shadow-xl">
-        <div className="flex items-center justify-between border-b border-[var(--ft-border)] pb-3">
-          <h2 id={titleId} className="text-lg font-semibold text-[var(--ft-text-primary)]">
-            트래커 설정 · 권한 관리
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg px-2.5 py-1 text-xs font-medium text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)]"
-          >
-            닫기
-          </button>
-        </div>
+      <div className="border-b border-[var(--ft-border)] pb-3">
+        <h2 id={titleId} className="text-lg font-semibold text-[var(--ft-text-primary)]">
+          트래커 설정 · 권한 관리
+        </h2>
+      </div>
 
         {error && (
           <p role="alert" className="mt-3 rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]">
@@ -319,12 +306,11 @@ export function TrackerSettingsModal({
           onError={setError}
         />
 
-        <TrackerPresetsSection
+      <TrackerPresetsSection
           trackerId={tracker.id}
           activityTypes={tracker.activity_types}
           onError={setError}
         />
-      </div>
-    </NativeDialog>
+    </section>
   )
 }

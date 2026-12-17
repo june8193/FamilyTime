@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { useDialogCloseSync } from '../hooks/useDialogCloseSync'
 
 interface NativeDialogProps {
+  id?: string
   open: boolean
   onClose: () => void
   labelledBy: string
@@ -27,6 +28,7 @@ function isOutsideDialogBounds(event: PointerEvent, dialog: HTMLDialogElement): 
  * is unsupported by the browser.
  */
 export function NativeDialog({
+  id,
   open,
   onClose,
   labelledBy,
@@ -78,6 +80,7 @@ export function NativeDialog({
 
   return (
     <dialog
+      id={id}
       ref={dialogRef}
       aria-labelledby={labelledBy}
       {...(lightDismiss ? ({ closedby: 'any' } as Record<string, string>) : {})}
@@ -93,6 +96,7 @@ export function NativeDialog({
  * with Safe Area bottom padding and scroll-contained surface.
  */
 export function BottomSheetDialog({
+  id,
   open,
   onClose,
   labelledBy,
@@ -101,6 +105,7 @@ export function BottomSheetDialog({
 }: Omit<NativeDialogProps, 'className'>) {
   return (
     <NativeDialog
+      id={id}
       open={open}
       onClose={onClose}
       labelledBy={labelledBy}

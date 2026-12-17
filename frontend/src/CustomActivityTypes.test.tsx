@@ -112,43 +112,44 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
     await screen.findByTestId('quick-action-bar')
     expect(screen.getByText('빠른 기록 (9종)')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: '트래커 설정' }))
-    const dialog = await screen.findByRole('dialog', { name: /트래커 설정/ })
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+    const settingsView = await screen.findByTestId('tracker-settings-view')
 
     // Create custom Activity Type
-    const atNameInput = within(dialog).getByLabelText('활동 유형 이름')
+    const atNameInput = within(settingsView).getByLabelText('활동 유형 이름')
     expect(atNameInput.id).not.toBe('custom-at-name')
     await user.type(atNameInput, '체온 측정')
-    await user.click(within(dialog).getByLabelText('타이머 지원'))
-    await user.click(within(dialog).getByRole('button', { name: '+ 필드 추가' }))
-    await user.click(within(dialog).getByRole('button', { name: '+ 필드 추가' }))
-    await user.click(within(dialog).getByRole('button', { name: '+ 필드 추가' }))
+    await user.click(within(settingsView).getByLabelText('타이머 지원'))
+    await user.click(within(settingsView).getByRole('button', { name: '+ 필드 추가' }))
+    await user.click(within(settingsView).getByRole('button', { name: '+ 필드 추가' }))
+    await user.click(within(settingsView).getByRole('button', { name: '+ 필드 추가' }))
 
-    await user.type(within(dialog).getByLabelText('필드 1 이름'), '체온')
-    await user.type(within(dialog).getByLabelText('필드 2 이름'), '삭제될필드')
-    const thirdInput = within(dialog).getByLabelText('필드 3 이름') as HTMLInputElement
+    await user.type(within(settingsView).getByLabelText('필드 1 이름'), '체온')
+    await user.type(within(settingsView).getByLabelText('필드 2 이름'), '삭제될필드')
+    const thirdInput = within(settingsView).getByLabelText('필드 3 이름') as HTMLInputElement
     await user.type(thirdInput, '유지될필드')
 
     // Delete middle (2nd) field and verify 3rd field's DOM node & value are preserved
-    const deleteButtons = within(dialog).getAllByRole('button', { name: '삭제' })
+    const deleteButtons = within(settingsView).getAllByRole('button', { name: '삭제' })
     await user.click(deleteButtons[1])
-    expect(within(dialog).getByLabelText('필드 2 이름')).toBe(thirdInput)
+    expect(within(settingsView).getByLabelText('필드 2 이름')).toBe(thirdInput)
     expect(thirdInput).toHaveValue('유지될필드')
     // Clean up extra field so only 1st field remains for submission
-    const remainingDeleteButtons = within(dialog).getAllByRole('button', { name: '삭제' })
+    const remainingDeleteButtons = within(settingsView).getAllByRole('button', { name: '삭제' })
     await user.click(remainingDeleteButtons[1])
 
-    await user.selectOptions(within(dialog).getByLabelText('필드 1 타입'), 'number')
-    await user.type(within(dialog).getByLabelText('필드 1 단위'), '℃')
-    await user.click(within(dialog).getByLabelText('필드 1 필수'))
+    await user.selectOptions(within(settingsView).getByLabelText('필드 1 타입'), 'number')
+    await user.type(within(settingsView).getByLabelText('필드 1 단위'), '℃')
+    await user.click(within(settingsView).getByLabelText('필드 1 필수'))
 
-    await user.click(within(dialog).getByRole('button', { name: '커스텀 활동 저장' }))
+    await user.click(within(settingsView).getByRole('button', { name: '커스텀 활동 저장' }))
 
     await waitFor(() => {
-      expect(within(dialog).getByText('체온 측정')).toBeInTheDocument()
+      expect(within(settingsView).getByText('체온 측정')).toBeInTheDocument()
     })
 
-    await user.click(within(dialog).getByRole('button', { name: '닫기' }))
+    await user.click(within(sidebar).getByRole('button', { name: '기록' }))
 
     // Reflected immediately in QuickActionBar
     const quickBar = screen.getByTestId('quick-action-bar')

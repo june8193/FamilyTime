@@ -130,16 +130,16 @@ describe('AI 상담용 하루 일과 구조화 마크다운 클립보드 복사 
     const writeTextMock = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
     render(<App />)
 
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '요약·통계' }))
+
     await waitFor(() => {
       expect(screen.getByTestId('today-summary-card')).toBeInTheDocument()
     })
 
-    // Mobile quick-entry trigger exists in main header area
-    expect(screen.getByTestId('mobile-ai-copy-trigger')).toBeInTheDocument()
-
-    // Open from desktop right summary card
-    const rightCard = screen.getByTestId('today-summary-card')
-    await user.click(within(rightCard).getByRole('button', { name: 'AI 일과 복사' }))
+    // Open from TodaySummaryCard in 요약·통계 view
+    const summaryCard = screen.getByTestId('today-summary-card')
+    await user.click(within(summaryCard).getByRole('button', { name: 'AI 일과 복사' }))
 
     const dialog = await screen.findByRole('dialog', { name: 'AI 상담용 일과 복사' })
     expect(dialog.tagName).toBe('DIALOG')

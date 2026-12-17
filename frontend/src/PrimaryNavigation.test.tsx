@@ -1,0 +1,310 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import App from './App'
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+const BABY_ACTIVITY_TYPES = [
+  {
+    id: 1,
+    tracker_id: null,
+    category: 'babycare',
+    code: 'sleep',
+    name: '수면',
+    source_type: 'built-in',
+    supports_timer: true,
+    display_order: 1,
+    field_schema: null,
+  },
+  {
+    id: 3,
+    tracker_id: null,
+    category: 'babycare',
+    code: 'formula',
+    name: '분유',
+    source_type: 'built-in',
+    supports_timer: false,
+    display_order: 3,
+    field_schema: null,
+  },
+]
+
+interface MockFetchOptions {
+  isSystemAdmin?: boolean
+  includeFitnessTracker?: boolean
+  timers?: unknown[]
+  entries?: unknown[]
+  statsRequests?: string[]
+}
+
+function mockNavigationFetch(options: MockFetchOptions = {}) {
+  const {
+    isSystemAdmin = true,
+    includeFitnessTracker = false,
+    timers = [],
+    entries = [],
+    statsRequests,
+  } = options
+
+  const trackers = [
+    { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
+    ...(includeFitnessTracker
+      ? [{ id: 101, subject_id: 10, category: 'fitness', name: '장현 운동', my_role: 'Viewer' }]
+      : []),
+  ]
+
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = String(input)
+    if (url === '/api/me') {
+      return jsonResponse({
+        id: 1,
+        email: isSystemAdmin ? 'root@family.org' : 'dad@family.org',
+        display_name: '아빠',
+        is_system_admin: isSystemAdmin,
+      })
+    }
+    if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+    if (url === '/api/subjects') {
+      return jsonResponse([
+        { id: 10, name: '장현', birth_date: '2026-08-19', trackers },
+      ])
+    }
+    if (url === '/api/trackers/100') {
+      return jsonResponse({
+        id: 100,
+        subject_id: 10,
+        category: 'babycare',
+        name: '장현 육아',
+        my_role: 'Owner',
+        subject: { id: 10, name: '장현', birth_date: '2026-08-19' },
+        activity_types: BABY_ACTIVITY_TYPES,
+      })
+    }
+    if (url === '/api/trackers/101' && includeFitnessTracker) {
+      return jsonResponse({
+        id: 101,
+        subject_id: 10,
+        category: 'fitness',
+        name: '장현 운동',
+        my_role: 'Viewer',
+        subject: { id: 10, name: '장현', birth_date: '2026-08-19' },
+        activity_types: [],
+      })
+    }
+    if (url === '/api/trackers/100/timers') return jsonResponse(timers)
+    if (url === '/api/trackers/100/entries') return jsonResponse(entries)
+    if (url.endsWith('/entries') || url.endsWith('/timers')) return jsonResponse([])
+    if (url.endsWith('/entries/prefill')) {
+      return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: 160 })
+    }
+    if (url === '/api/admin/members') return jsonResponse([])
+    if (url.startsWith('/api/trackers/100/members') || url === '/api/members/directory') {
+      return jsonResponse([])
+    }
+    if (url.startsWith('/api/trackers/100/stats')) {
+      statsRequests?.push(url)
+      return jsonResponse({
+        tracker_id: 100,
+        start_date: '2026-12-17',
+        end_date: '2026-12-17',
+        days: 1,
+        kpi: {
+          avg_daily_sleep_minutes: 720,
+          avg_night_sleep_minutes: 540,
+          avg_nap_sleep_minutes: 180,
+          avg_night_bedtime: '21:30',
+          avg_night_waketime: '06:30',
+          avg_meal_interval_minutes: 180,
+          avg_daily_formula_ml: 760,
+          total_formula_ml: 760,
+          total_meal_count: 5,
+          total_diaper_count: 6,
+        },
+        daily: [
+          {
+            date: '2026-12-17',
+            label: '12/17',
+            night_sleep_minutes: 540,
+            nap_sleep_minutes: 180,
+            total_sleep_minutes: 720,
+            formula_ml: 760,
+            formula_count: 5,
+            breastfeeding_count: 0,
+            breastfeeding_minutes: 0,
+            baby_food_count: 0,
+            meal_count: 5,
+            diaper_pee_count: 4,
+            diaper_poop_count: 1,
+            diaper_mixed_count: 1,
+            diaper_total_count: 6,
+          },
+        ],
+        routine_days: [{ date: '2026-12-17', label: '12/17', blocks: [] }],
+      })
+    }
+    return jsonResponse({}, 404)
+  })
+}
+
+describe('Single-focus 4-view separation, whitelist isolation, and tracker-switch fallback', () => {
+  afterEach(() => {
+    window.history.pushState({}, '', '/')
+    vi.restoreAllMocks()
+  })
+
+  it('separates 기록, 요약·통계, 트래커 설정, 가족 계정 views, removes aux-column, and isolates whitelist to 가족 계정', async () => {
+    const statsRequests: string[] = []
+    mockNavigationFetch({ isSystemAdmin: true, statsRequests })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    const mainColumn = screen.getByTestId('main-column')
+
+    expect(screen.queryByTestId('aux-column')).not.toBeInTheDocument()
+
+    // Default view is 기록: whitelist & stats are NOT rendered, stats API NOT fetched
+    expect(await within(mainColumn).findByRole('heading', { name: '장현 육아' })).toBeInTheDocument()
+    expect(within(mainColumn).queryByText('가족 화이트리스트 관리')).not.toBeInTheDocument()
+    expect(within(mainColumn).queryByTestId('today-summary-card')).not.toBeInTheDocument()
+    expect(statsRequests).toHaveLength(0)
+
+    // Switch to 요약·통계 -> TodaySummaryCard + StatsDashboard appear and stats API is fetched
+    await user.click(within(sidebar).getByRole('button', { name: '요약·통계' }))
+    expect(await within(mainColumn).findByTestId('today-summary-card')).toBeInTheDocument()
+    expect(await within(mainColumn).findByTestId('stats-dashboard')).toBeInTheDocument()
+    expect(statsRequests.length).toBeGreaterThan(0)
+
+    // Switch to 가족 계정 관리 -> AdminWhitelistPanel appears
+    await user.click(within(sidebar).getByRole('button', { name: '가족 계정 관리' }))
+    expect(await within(mainColumn).findByText('가족 화이트리스트 관리')).toBeInTheDocument()
+  })
+
+  it('auto-selects whitelist view on /admin for System Admin and falls back to 기록 when switching to disallowed tracker views', async () => {
+    window.history.pushState({}, '', '/admin')
+    mockNavigationFetch({ isSystemAdmin: true, includeFitnessTracker: true })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const mainColumn = await screen.findByTestId('main-column')
+    expect(await within(mainColumn).findByText('가족 화이트리스트 관리')).toBeInTheDocument()
+
+    const sidebar = screen.getByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+    expect(await within(mainColumn).findByLabelText('트래커 이름')).toBeInTheDocument()
+
+    await user.click(within(sidebar).getByRole('button', { name: /장현 운동/ }))
+    expect(await within(mainColumn).findByRole('heading', { name: '장현 운동' })).toBeInTheDocument()
+    expect(within(mainColumn).queryByLabelText('트래커 이름')).not.toBeInTheDocument()
+    expect(within(sidebar).queryByRole('button', { name: '요약·통계' })).not.toBeInTheDocument()
+    expect(within(sidebar).queryByRole('button', { name: '트래커 설정' })).not.toBeInTheDocument()
+  })
+
+  it('allows clicking quick actions and timeline entries while an Active Timer is running without hidden tab overlays', async () => {
+    mockNavigationFetch({
+      isSystemAdmin: false,
+      timers: [
+        {
+          id: 501,
+          tracker_id: 100,
+          activity_type_id: 1,
+          activity_type_code: 'sleep',
+          activity_type_name: '수면',
+          started_at: new Date().toISOString(),
+          ended_at: null,
+          details: {},
+          memo: null,
+          created_by: 1,
+          created_by_name: '아빠',
+          updated_by: null,
+          updated_by_name: null,
+          updated_at: new Date().toISOString(),
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+        },
+      ],
+      entries: [
+        {
+          id: 601,
+          tracker_id: 100,
+          activity_type_id: 3,
+          activity_type_code: 'formula',
+          activity_type_name: '분유',
+          started_at: '2026-12-17T08:00:00',
+          ended_at: '2026-12-17T08:00:00',
+          details: { amount_ml: 160 },
+          memo: null,
+          created_by: 1,
+          created_by_name: '아빠',
+          updated_by: null,
+          updated_by_name: null,
+          updated_at: '2026-12-17T08:00:00',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+        },
+      ],
+    })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    expect(await screen.findByText(/진행 중/)).toBeInTheDocument()
+    expect(document.querySelector('[hidden="until-found"]')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: '분유' }))
+    expect(await screen.findByRole('dialog', { name: '분유 기록' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '닫기' }))
+
+    await user.click(screen.getByRole('button', { name: /160ml/ }))
+    expect(await screen.findByRole('dialog', { name: /분유/ })).toBeInTheDocument()
+  })
+
+  it('renders mobile bottom tab bar with allowed views, tracker switcher bottom sheet, and member/theme/logout popover', async () => {
+    mockNavigationFetch({ isSystemAdmin: true, includeFitnessTracker: true })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const bottomNav = await screen.findByTestId('mobile-bottom-nav')
+    expect(await within(bottomNav).findByRole('button', { name: '기록' })).toHaveAttribute('aria-current', 'page')
+    expect(within(bottomNav).getByRole('button', { name: '요약·통계' })).toBeInTheDocument()
+    expect(within(bottomNav).getByRole('button', { name: '트래커 설정' })).toBeInTheDocument()
+    expect(within(bottomNav).getByRole('button', { name: '가족 계정' })).toBeInTheDocument()
+
+    await user.click(within(bottomNav).getByRole('button', { name: '가족 계정' }))
+    expect(await screen.findByText('가족 화이트리스트 관리')).toBeInTheDocument()
+    expect(within(bottomNav).getByRole('button', { name: '가족 계정' })).toHaveAttribute('aria-current', 'page')
+
+    const trackerTrigger = screen.getByTestId('mobile-tracker-trigger')
+    await user.click(trackerTrigger)
+    const trackerSheet = await screen.findByRole('dialog', { name: /트래커 선택/ })
+    await user.click(within(trackerSheet).getByRole('button', { name: /장현 운동/ }))
+
+    await waitFor(() => {
+      expect(within(bottomNav).queryByRole('button', { name: '요약·통계' })).not.toBeInTheDocument()
+      expect(within(bottomNav).queryByRole('button', { name: '트래커 설정' })).not.toBeInTheDocument()
+    })
+
+    const memberTrigger = screen.getByTestId('mobile-member-trigger')
+    expect(memberTrigger).toHaveTextContent('아빠')
+    await user.click(memberTrigger)
+    const memberPopover = await screen.findByTestId('mobile-member-popover')
+    expect(within(memberPopover).getByText('root@family.org')).toBeInTheDocument()
+    expect(within(memberPopover).getByRole('button', { name: '로그아웃' })).toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(memberTrigger).toHaveAttribute('aria-expanded', 'false')
+    })
+  })
+})

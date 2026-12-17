@@ -218,17 +218,18 @@ describe('TrackerSettingsModal bulk preset management', () => {
     const user = userEvent.setup()
     render(<App />)
 
-    await user.click(await screen.findByRole('button', { name: '트래커 설정' }))
-    const dialog = await screen.findByRole('dialog', { name: '트래커 설정 · 권한 관리' })
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+    const settingsView = await screen.findByTestId('tracker-settings-view')
 
-    const menuField = await within(dialog).findByTestId('preset-field-4-menu')
+    const menuField = await within(settingsView).findByTestId('preset-field-4-menu')
     expect(within(menuField).getByText('소고기미음')).toBeInTheDocument()
     expect(within(menuField).getByText('단호박죽')).toBeInTheDocument()
     expect(within(menuField).getByText('쌀미음')).toBeInTheDocument()
 
     // Custom activity type supported fields are also displayed
-    expect(within(dialog).getByTestId('preset-field-11-snack_item')).toBeInTheDocument()
-    expect(within(dialog).getByTestId('preset-field-11-kcal')).toBeInTheDocument()
+    expect(within(settingsView).getByTestId('preset-field-11-snack_item')).toBeInTheDocument()
+    expect(within(settingsView).getByTestId('preset-field-11-kcal')).toBeInTheDocument()
 
     // Delete "단호박죽"
     await user.click(within(menuField).getByRole('button', { name: '단호박죽 프리셋 삭제' }))
@@ -251,8 +252,8 @@ describe('TrackerSettingsModal bulk preset management', () => {
       expect(items).toEqual(['소고기미음', '브로콜리죽', '쌀미음'])
     })
 
-    // Close settings modal and open EntryFormSheet for 이유식
-    await user.click(within(dialog).getByRole('button', { name: '닫기' }))
+    // Return to 기록 view and open EntryFormSheet for 이유식
+    await user.click(within(sidebar).getByRole('button', { name: '기록' }))
     await user.click(screen.getByRole('button', { name: '이유식' }))
 
     const sheet = await screen.findByRole('dialog', { name: '이유식 기록' })
