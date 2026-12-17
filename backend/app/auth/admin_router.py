@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.sessions import require_system_admin
 from app.db import get_db
+from app.entries.sse import TrackerEventBroker, get_sse_broker
 from app.models import AuthSession, Member, utcnow
 
 admin_router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -159,6 +160,7 @@ def update_member(
     payload: UpdateMemberRequest,
     _admin: Annotated[Member, Depends(require_system_admin)],
     db: Annotated[Session, Depends(get_db)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
 ) -> AdminMemberResponse:
     """Update Member display_name, active status, or System Admin privilege."""
     member = _get_member_or_404(db, member_id)
@@ -180,6 +182,8 @@ def update_member(
 
     db.commit()
     db.refresh(member)
+    if payload.is_active is False:
+        broker.disconnect_member(member.id)
     return _to_admin_member_response(member, _count_active_sessions(db, member.id))
 
 
@@ -188,6 +192,7 @@ def delete_member(
     member_id: int,
     _admin: Annotated[Member, Depends(require_system_admin)],
     db: Annotated[Session, Depends(get_db)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
 ) -> Response:
     """Remove a non-initial Member from the family whitelist."""
     member = _get_member_or_404(db, member_id)
@@ -199,6 +204,7 @@ def delete_member(
 
     db.delete(member)
     db.commit()
+    broker.disconnect_member(member_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -217,9 +223,11 @@ def revoke_member_sessions(
     member_id: int,
     _admin: Annotated[Member, Depends(require_system_admin)],
     db: Annotated[Session, Depends(get_db)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
 ) -> RevokeSessionsResponse:
     """Immediately delete all DB sessions for the specified Member."""
     member = _get_member_or_404(db, member_id)
     result = db.execute(delete(AuthSession).where(AuthSession.member_id == member.id))
     db.commit()
+    broker.disconnect_member(member.id)
     return RevokeSessionsResponse(status="ok", revoked_count=int(result.rowcount or 0))

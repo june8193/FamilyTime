@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import type { ActivityTypeItem, EntryPrefillHints } from '../types/tracker'
 import {
+  buildEntryDetailsPayload,
+  executeTimerMutation,
+  fromLocalDateTimeInputValue,
   getOppositeBreastfeedingSide,
   saveEntryRequest,
   suggestSleepType,
@@ -16,6 +19,7 @@ interface EntryFormSheetProps {
   prefill: EntryPrefillHints
   onClose: () => void
   onSaved: () => Promise<void>
+  onConflict?: (message: string) => void
 }
 
 export function EntryFormSheet({
@@ -24,6 +28,7 @@ export function EntryFormSheet({
   prefill,
   onClose,
   onSaved,
+  onConflict,
 }: EntryFormSheetProps) {
   const [form, setForm] = useState<EntryFormState>(() => {
     const now = new Date()
@@ -92,6 +97,26 @@ export function EntryFormSheet({
     }
   }
 
+  const handleStartTimer = async () => {
+    await executeTimerMutation({
+      url: `/api/trackers/${trackerId}/timers/start`,
+      method: 'POST',
+      body: {
+        activity_type_id: activityType.id,
+        started_at: form.startedAt ? fromLocalDateTimeInputValue(form.startedAt) : undefined,
+        memo: form.memo.trim() || null,
+        details: buildEntryDetailsPayload(activityType.code, form),
+      },
+      fallbackError: '타이머 시작에 실패했습니다.',
+      conflictStatuses: [409],
+      onUpdated: onSaved,
+      onConflict,
+      onClose,
+      setError,
+      setSubmitting,
+    })
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4">
       <div
@@ -130,7 +155,7 @@ export function EntryFormSheet({
             </p>
           )}
 
-          <div className="flex justify-end gap-2 pt-1">
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={onClose}
@@ -138,6 +163,16 @@ export function EntryFormSheet({
             >
               취소
             </button>
+            {activityType.supports_timer && (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleStartTimer()}
+                className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                타이머 시작
+              </button>
+            )}
             <button
               type="submit"
               disabled={submitting}

@@ -15,7 +15,8 @@ from app.auth.rate_limit import IpRateLimiter, extract_client_ip
 from app.auth.router import auth_router
 from app.config import Settings
 from app.db import create_db_engine, get_db
-from app.entries import entries_router
+from app.entries import entries_router, events_router, timers_router
+from app.entries.sse import init_sse_broker
 from app.models import Member
 from app.trackers import trackers_router
 
@@ -78,6 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine.dispose()
 
     app = FastAPI(title="FamilyTime", lifespan=lifespan)
+    init_sse_broker(app)
     app.state.settings = resolved_settings
     app.state.oauth_state_secret = (
         resolved_settings.oauth_state_secret or secrets.token_urlsafe(32)
@@ -117,6 +119,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_router)
     app.include_router(trackers_router)
     app.include_router(entries_router)
+    app.include_router(timers_router)
+    app.include_router(events_router)
     if resolved_settings.app_env == "development" and resolved_settings.dev_auth_bypass:
         app.include_router(dev_auth_router)
 

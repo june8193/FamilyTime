@@ -1,0 +1,204 @@
+import { useEffect, useMemo, useState } from 'react'
+import type { ActivityTypeItem, EntryItem } from '../types/tracker'
+import { formatElapsedSince } from '../utils/babycare'
+
+const MEAL_KEY = '__meal__'
+const MEAL_CODES = new Set(['formula', 'breastfeeding', 'baby_food'])
+const DEFAULT_BANNER_KEYS = [MEAL_KEY, 'sleep', 'diaper']
+
+function getBannerStorageKey(trackerId: number): string {
+  return `familytime:elapsed-banner:${trackerId}`
+}
+
+function readSavedBannerKeys(trackerId: number): string[] {
+  try {
+    const raw = localStorage.getItem(getBannerStorageKey(trackerId))
+    if (!raw) return DEFAULT_BANNER_KEYS
+    const parsed = JSON.parse(raw)
+    if (Array.isArray(parsed)) {
+      const valid = parsed.filter((v): v is string => typeof v === 'string')
+      return valid.length > 0 ? valid : DEFAULT_BANNER_KEYS
+    }
+    return DEFAULT_BANNER_KEYS
+  } catch {
+    return DEFAULT_BANNER_KEYS
+  }
+}
+
+interface ElapsedSummaryBannerProps {
+  trackerId: number | null
+  activityTypes: ActivityTypeItem[]
+  entries: EntryItem[]
+  activeTimers: EntryItem[]
+}
+
+export function ElapsedSummaryBanner({
+  trackerId,
+  activityTypes,
+  entries,
+  activeTimers,
+}: ElapsedSummaryBannerProps) {
+  const [customKeysByTracker, setCustomKeysByTracker] = useState<Record<number, string[]>>({})
+  const selectedKeys =
+    trackerId !== null
+      ? (customKeysByTracker[trackerId] ?? readSavedBannerKeys(trackerId))
+      : DEFAULT_BANNER_KEYS
+  const [configOpen, setConfigOpen] = useState(false)
+  const [draftKeys, setDraftKeys] = useState<string[]>(selectedKeys)
+  const [nowMs, setNowMs] = useState(() => Date.now())
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNowMs(Date.now())
+    }, 60_000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  const availableOptions = useMemo(() => {
+    const opts: Array<{ key: string; label: string }> = [
+      { key: MEAL_KEY, label: '마지막 식사' },
+    ]
+    for (const at of activityTypes) {
+      opts.push({ key: at.code, label: `마지막 ${at.name}` })
+    }
+    return opts
+  }, [activityTypes])
+
+  const labelByKey = useMemo(
+    () => new Map(availableOptions.map((o) => [o.key, o.label])),
+    [availableOptions],
+  )
+
+  const cards = useMemo(() => {
+    return selectedKeys.map((key) => {
+      const matchesCode = (code: string) => (key === MEAL_KEY ? MEAL_CODES.has(code) : code === key)
+      const isRunning = activeTimers.some((t) => matchesCode(t.activity_type_code))
+      if (isRunning) {
+        return { key, label: labelByKey.get(key) ?? key, value: '진행 중' }
+      }
+      let latestMs = -1
+      let latestIso: string | null = null
+      for (const entry of entries) {
+        if (!matchesCode(entry.activity_type_code)) continue
+        const iso = entry.ended_at ?? entry.started_at
+        const ms = new Date(iso).getTime()
+        if (!Number.isNaN(ms) && ms > latestMs) {
+          latestMs = ms
+          latestIso = iso
+        }
+      }
+      return {
+        key,
+        label: labelByKey.get(key) ?? key,
+        value: latestIso ? formatElapsedSince(latestIso, nowMs) : '-',
+      }
+    })
+  }, [selectedKeys, activeTimers, entries, labelByKey, nowMs])
+
+  const handleOpenConfig = () => {
+    setDraftKeys(selectedKeys)
+    setConfigOpen(true)
+  }
+
+  const toggleDraftKey = (key: string) => {
+    setDraftKeys((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
+    )
+  }
+
+  const handleSaveConfig = () => {
+    const next = draftKeys.length > 0 ? draftKeys : DEFAULT_BANNER_KEYS
+    if (trackerId !== null) {
+      setCustomKeysByTracker((prev) => ({ ...prev, [trackerId]: next }))
+      try {
+        localStorage.setItem(getBannerStorageKey(trackerId), JSON.stringify(next))
+      } catch {
+        // ignore storage errors
+      }
+    }
+    setConfigOpen(false)
+  }
+
+  return (
+    <section
+      data-testid="elapsed-summary-banner"
+      className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-xs font-bold text-slate-500">경과 요약</h2>
+        {trackerId !== null && (
+          <button
+            type="button"
+            onClick={handleOpenConfig}
+            className="rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-stone-100"
+          >
+            배너 설정
+          </button>
+        )}
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        {cards.map((card) => (
+          <div
+            key={card.key}
+            className="min-w-[104px] flex-1 rounded-xl border border-stone-200 bg-stone-50 p-3"
+          >
+            <p className="whitespace-nowrap text-xs font-semibold text-slate-600">
+              {card.label}
+            </p>
+            <p className="mt-1 whitespace-nowrap text-sm font-bold text-slate-900">
+              {card.value}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      {configOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="경과 요약 배너 설정"
+            className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl"
+          >
+            <h3 className="text-sm font-bold text-slate-900">경과 요약 배너 설정</h3>
+            <p className="mt-1 text-xs text-slate-500">
+              상단 배너에 표시할 활동 항목을 선택하세요.
+            </p>
+            <div className="mt-3 max-h-64 space-y-2 overflow-y-auto">
+              {availableOptions.map((opt) => (
+                <label
+                  key={opt.key}
+                  className="flex cursor-pointer items-center gap-2 rounded-xl border border-stone-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-stone-50"
+                >
+                  <input
+                    type="checkbox"
+                    checked={draftKeys.includes(opt.key)}
+                    onChange={() => toggleDraftKey(opt.key)}
+                  />
+                  <span>{opt.label}</span>
+                </label>
+              ))}
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfigOpen(false)}
+                className="rounded-xl border border-stone-300 px-3 py-1.5 text-xs font-semibold text-slate-700"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveConfig}
+                className="rounded-xl bg-blue-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-blue-700"
+              >
+                저장
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}

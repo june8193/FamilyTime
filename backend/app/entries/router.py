@@ -1,7 +1,9 @@
+import asyncio
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, NoReturn
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -13,12 +15,18 @@ from app.entries.schemas import (
     EntryPrefillResponse,
     EntryResponse,
     EntryUpdateRequest,
+    TimerStartRequest,
+    TimerStopRequest,
+    TimerUpdateRequest,
     validate_builtin_entry_payload,
 )
+from app.entries.sse import TrackerEventBroker, format_sse_event, get_sse_broker
 from app.models import ActivityType, Entry, Member, Tracker, ensure_utc, utcnow
 from app.trackers.rbac import EDITOR_TRACKER_ROLES, get_tracker_access
 
 entries_router = APIRouter(prefix="/api/trackers/{tracker_id}/entries", tags=["entries"])
+timers_router = APIRouter(prefix="/api/trackers/{tracker_id}/timers", tags=["timers"])
+events_router = APIRouter(prefix="/api/trackers/{tracker_id}/events", tags=["events"])
 
 
 def _resolve_activity_type(db: Session, tracker: Tracker, activity_type_id: int) -> ActivityType:
@@ -104,17 +112,78 @@ def _to_entry_response(
     )
 
 
+def _raise_active_timer_conflict(
+    db: Session, tracker_id: int, activity_type: ActivityType
+) -> NoReturn:
+    existing = db.scalar(
+        select(Entry).where(
+            Entry.tracker_id == tracker_id,
+            Entry.activity_type_id == activity_type.id,
+            Entry.ended_at.is_(None),
+            Entry.deleted_at.is_(None),
+        )
+    )
+    if existing is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "ACTIVE_TIMER_CONFLICT",
+                "message": f"이미 {activity_type.name} 타이머가 진행 중입니다",
+                "activity_type_name": activity_type.name,
+            },
+        )
+    creator_name = "가족"
+    if existing.created_by is not None:
+        member_name = db.scalar(select(Member.display_name).where(Member.id == existing.created_by))
+        if member_name:
+            creator_name = member_name
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "code": "ACTIVE_TIMER_CONFLICT",
+            "message": f"이미 {creator_name}님이 {activity_type.name} 타이머를 진행 중입니다",
+            "entry_id": existing.id,
+            "started_at": ensure_utc(existing.started_at).isoformat(),
+            "display_name": creator_name,
+            "activity_type_name": activity_type.name,
+        },
+    )
+
+
+def _commit_entry_or_timer_conflict(
+    db: Session, tracker_id: int, activity_type: ActivityType
+) -> None:
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        _raise_active_timer_conflict(db, tracker_id, activity_type)
+
+
+def _publish_tracker_update(
+    broker: TrackerEventBroker, tracker_id: int, reason: str, entry_id: int
+) -> None:
+    broker.publish(
+        tracker_id,
+        "tracker_updated",
+        {"tracker_id": tracker_id, "reason": reason, "entry_id": entry_id},
+    )
+
+
 @entries_router.post("", response_model=EntryResponse, status_code=status.HTTP_201_CREATED)
 def create_entry(
     tracker_id: int,
     payload: EntryCreateRequest,
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
 ) -> EntryResponse:
     """Create a new Entry in a Tracker (Editor or Owner only)."""
     access = get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
     activity_type = _resolve_activity_type(db, access.tracker, payload.activity_type_id)
     started_at, ended_at = _validate_time_range(payload.started_at, payload.ended_at)
+    if not activity_type.supports_timer and ended_at is None:
+        ended_at = started_at
 
     validated_details, normalized_memo = _validate_entry_payload(
         activity_type.code, payload.details, payload.memo
@@ -131,8 +200,9 @@ def create_entry(
         updated_by=current_member.id,
     )
     db.add(entry)
-    db.commit()
+    _commit_entry_or_timer_conflict(db, access.tracker.id, activity_type)
     db.refresh(entry)
+    _publish_tracker_update(broker, access.tracker.id, "entry_created", entry.id)
 
     return _serialize_entry(db, entry, activity_type)
 
@@ -212,6 +282,7 @@ def update_entry(
     payload: EntryUpdateRequest,
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
 ) -> EntryResponse:
     """Update an Entry's timestamps, details, or memo using LWW (Editor or Owner only)."""
     get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
@@ -220,9 +291,14 @@ def update_entry(
     next_started = (
         payload.started_at if "started_at" in payload.model_fields_set and payload.started_at is not None else entry.started_at
     )
-    next_ended = (
-        payload.ended_at if "ended_at" in payload.model_fields_set else entry.ended_at
-    )
+    if not activity_type.supports_timer and (
+        "ended_at" not in payload.model_fields_set or payload.ended_at is None
+    ):
+        next_ended = next_started
+    else:
+        next_ended = (
+            payload.ended_at if "ended_at" in payload.model_fields_set else entry.ended_at
+        )
     started_at, ended_at = _validate_time_range(next_started, next_ended)
 
     next_details = payload.details if "details" in payload.model_fields_set and payload.details is not None else entry.details
@@ -240,6 +316,7 @@ def update_entry(
     entry.updated_at = utcnow()
     db.commit()
     db.refresh(entry)
+    _publish_tracker_update(broker, tracker_id, "entry_updated", entry.id)
 
     return _serialize_entry(db, entry, activity_type)
 
@@ -250,6 +327,7 @@ def delete_entry(
     entry_id: int,
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
 ) -> EntryResponse:
     """Soft-delete an Entry by recording deleted_at and deleted_by (Editor or Owner only)."""
     get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
@@ -262,6 +340,7 @@ def delete_entry(
     entry.updated_at = now
     db.commit()
     db.refresh(entry)
+    _publish_tracker_update(broker, tracker_id, "entry_deleted", entry.id)
 
     return _serialize_entry(db, entry, activity_type)
 
@@ -272,6 +351,7 @@ def restore_entry(
     entry_id: int,
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
 ) -> EntryResponse:
     """Restore a soft-deleted Entry (Editor or Owner only)."""
     get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
@@ -295,5 +375,227 @@ def restore_entry(
             detail="Cannot restore active timer while another timer is already running",
         ) from exc
     db.refresh(entry)
+    _publish_tracker_update(broker, tracker_id, "entry_restored", entry.id)
 
     return _serialize_entry(db, entry, activity_type)
+
+
+def _get_active_timer_or_error(
+    db: Session, tracker_id: int, entry_id: int
+) -> tuple[Entry, ActivityType]:
+    entry, activity_type = _get_entry_with_type(db, tracker_id, entry_id, include_deleted=True)
+    if entry.deleted_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "TIMER_CANCELLED", "message": "이미 취소된 타이머입니다"},
+        )
+    if entry.ended_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "TIMER_ALREADY_ENDED", "message": "이미 종료된 기록입니다"},
+        )
+    return entry, activity_type
+
+
+@timers_router.get("", response_model=list[EntryResponse])
+def list_active_timers(
+    tracker_id: int,
+    current_member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[EntryResponse]:
+    """List currently running Active Timers for a Tracker."""
+    get_tracker_access(db, tracker_id, current_member)
+    rows = db.execute(
+        select(Entry, ActivityType)
+        .join(ActivityType, ActivityType.id == Entry.activity_type_id)
+        .where(
+            Entry.tracker_id == tracker_id,
+            Entry.ended_at.is_(None),
+            Entry.deleted_at.is_(None),
+        )
+        .order_by(Entry.started_at.asc(), Entry.id.asc())
+    ).all()
+    entries = [entry for entry, _ in rows]
+    names = _load_member_names(db, entries)
+    return [_to_entry_response(entry, activity_type, names) for entry, activity_type in rows]
+
+
+@timers_router.post("/start", response_model=EntryResponse, status_code=status.HTTP_201_CREATED)
+def start_timer(
+    tracker_id: int,
+    payload: TimerStartRequest,
+    current_member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+) -> EntryResponse:
+    """Start an Active Timer for a timer-supported Activity Type (Editor or Owner only)."""
+    access = get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
+    activity_type = _resolve_activity_type(db, access.tracker, payload.activity_type_id)
+    if not activity_type.supports_timer:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Activity Type does not support Active Timer",
+        )
+
+    started_at = ensure_utc(payload.started_at) if payload.started_at is not None else utcnow()
+    validated_details, normalized_memo = _validate_entry_payload(
+        activity_type.code, payload.details, payload.memo
+    )
+
+    entry = Entry(
+        tracker_id=access.tracker.id,
+        activity_type_id=activity_type.id,
+        started_at=started_at,
+        ended_at=None,
+        memo=normalized_memo,
+        details=validated_details,
+        created_by=current_member.id,
+        updated_by=current_member.id,
+    )
+    db.add(entry)
+    _commit_entry_or_timer_conflict(db, access.tracker.id, activity_type)
+    db.refresh(entry)
+    _publish_tracker_update(broker, access.tracker.id, "timer_started", entry.id)
+    return _serialize_entry(db, entry, activity_type)
+
+
+def _apply_timer_fields(
+    entry: Entry,
+    activity_type: ActivityType,
+    payload: TimerStopRequest | TimerUpdateRequest,
+    member_id: int,
+    *,
+    ended_at: datetime | None = None,
+) -> None:
+    next_started = (
+        payload.started_at
+        if "started_at" in payload.model_fields_set and payload.started_at is not None
+        else entry.started_at
+    )
+    started_at, validated_ended = _validate_time_range(next_started, ended_at)
+    next_details = (
+        payload.details
+        if "details" in payload.model_fields_set and payload.details is not None
+        else entry.details
+    )
+    next_memo = payload.memo if "memo" in payload.model_fields_set else entry.memo
+    validated_details, normalized_memo = _validate_entry_payload(
+        activity_type.code, next_details, next_memo
+    )
+
+    entry.started_at = started_at
+    if validated_ended is not None:
+        entry.ended_at = validated_ended
+    entry.details = validated_details
+    entry.memo = normalized_memo
+    entry.updated_by = member_id
+    entry.updated_at = utcnow()
+
+
+@timers_router.post("/{entry_id}/stop", response_model=EntryResponse)
+def stop_timer(
+    tracker_id: int,
+    entry_id: int,
+    current_member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+    payload: TimerStopRequest | None = None,
+) -> EntryResponse:
+    """Stop an Active Timer, optionally correcting timestamps, details, or memo."""
+    get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
+    entry, activity_type = _get_active_timer_or_error(db, tracker_id, entry_id)
+
+    req = payload or TimerStopRequest()
+    next_ended = (
+        req.ended_at
+        if "ended_at" in req.model_fields_set and req.ended_at is not None
+        else utcnow()
+    )
+    _apply_timer_fields(entry, activity_type, req, current_member.id, ended_at=next_ended)
+    db.commit()
+    db.refresh(entry)
+    _publish_tracker_update(broker, tracker_id, "timer_stopped", entry.id)
+    return _serialize_entry(db, entry, activity_type)
+
+
+@timers_router.patch("/{entry_id}", response_model=EntryResponse)
+def update_timer(
+    tracker_id: int,
+    entry_id: int,
+    payload: TimerUpdateRequest,
+    current_member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+) -> EntryResponse:
+    """Update an Active Timer's started_at, details, or memo."""
+    get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
+    entry, activity_type = _get_active_timer_or_error(db, tracker_id, entry_id)
+
+    _apply_timer_fields(entry, activity_type, payload, current_member.id)
+    db.commit()
+    db.refresh(entry)
+    _publish_tracker_update(broker, tracker_id, "timer_updated", entry.id)
+    return _serialize_entry(db, entry, activity_type)
+
+
+@timers_router.delete("/{entry_id}", response_model=EntryResponse)
+def cancel_timer(
+    tracker_id: int,
+    entry_id: int,
+    current_member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+) -> EntryResponse:
+    """Cancel an Active Timer via Soft Delete so a new timer can be started."""
+    get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
+    entry, activity_type = _get_active_timer_or_error(db, tracker_id, entry_id)
+
+    now = utcnow()
+    entry.deleted_at = now
+    entry.deleted_by = current_member.id
+    entry.updated_by = current_member.id
+    entry.updated_at = now
+    db.commit()
+    db.refresh(entry)
+    _publish_tracker_update(broker, tracker_id, "timer_cancelled", entry.id)
+    return _serialize_entry(db, entry, activity_type)
+
+
+@events_router.get("")
+async def stream_tracker_events(
+    tracker_id: int,
+    request: Request,
+    current_member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+) -> StreamingResponse:
+    """Stream real-time Tracker updates over Server-Sent Events (SSE)."""
+    get_tracker_access(db, tracker_id, current_member)
+    subscriber = broker.subscribe(tracker_id, current_member.id)
+
+    async def event_stream():
+        try:
+            yield format_sse_event("connected", {"tracker_id": tracker_id})
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    item = await asyncio.wait_for(subscriber.queue.get(), timeout=25.0)
+                except TimeoutError:
+                    yield ": keepalive\n\n"
+                    continue
+                if item is None:
+                    break
+                yield item
+        finally:
+            broker.unsubscribe(subscriber)
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )

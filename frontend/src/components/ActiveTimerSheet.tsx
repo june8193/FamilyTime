@@ -1,0 +1,194 @@
+import { useState, type FormEvent } from 'react'
+import type { EntryItem } from '../types/tracker'
+import {
+  buildEntryDetailsPayload,
+  executeTimerMutation,
+  fromLocalDateTimeInputValue,
+  suggestSleepType,
+  toLocalDateTimeInputValue,
+  type EntryFormState,
+} from '../utils/babycare'
+import { ActivityIcon } from './ActivityIcon'
+import { EntryFieldsSection } from './EntryFieldsSection'
+
+interface ActiveTimerSheetProps {
+  trackerId: number
+  timer: EntryItem
+  canEdit: boolean
+  onClose: () => void
+  onUpdated: () => Promise<void>
+  onConflict: (message: string) => void
+}
+
+function buildTimerFormState(timer: EntryItem): EntryFormState {
+  const d = timer.details
+  const startedDate = new Date(timer.started_at)
+  return {
+    startedAt: toLocalDateTimeInputValue(startedDate),
+    endedAt: toLocalDateTimeInputValue(new Date()),
+    memo: timer.memo ?? '',
+    sleepType:
+      d.sleep_type === '낮잠' || d.sleep_type === '밤잠'
+        ? d.sleep_type
+        : suggestSleepType(startedDate),
+    sleepManuallySet: true,
+    side: d.side === '우' ? '우' : '좌',
+    amountMl: '160',
+    menu: '',
+    amountG: '',
+    diaperType: '소변',
+    medicineName: '',
+    dosage: '',
+    hospitalName: '',
+    diagnosis: '',
+    temperatureC: '',
+  }
+}
+
+export function ActiveTimerSheet({
+  trackerId,
+  timer,
+  canEdit,
+  onClose,
+  onUpdated,
+  onConflict,
+}: ActiveTimerSheetProps) {
+  const [form, setForm] = useState<EntryFormState>(() => buildTimerFormState(timer))
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+
+  const patchForm = (patch: Partial<EntryFormState>) => {
+    setForm((prev) => ({ ...prev, ...patch }))
+  }
+
+  const runTimerAction = async (
+    url: string,
+    method: 'POST' | 'PATCH' | 'DELETE',
+    body: Record<string, unknown> | undefined,
+    fallbackError: string,
+  ) => {
+    await executeTimerMutation({
+      url,
+      method,
+      body,
+      fallbackError,
+      conflictStatuses: [404, 409],
+      onUpdated,
+      onConflict,
+      onClose,
+      setError,
+      setSubmitting,
+    })
+  }
+
+  const handleStopWithCorrection = async (e: FormEvent) => {
+    e.preventDefault()
+    await runTimerAction(
+      `/api/trackers/${trackerId}/timers/${timer.id}/stop`,
+      'POST',
+      {
+        started_at: fromLocalDateTimeInputValue(form.startedAt),
+        ended_at: fromLocalDateTimeInputValue(form.endedAt),
+        memo: form.memo.trim() || null,
+        details: buildEntryDetailsPayload(timer.activity_type_code, form),
+      },
+      '타이머 종료에 실패했습니다.',
+    )
+  }
+
+  const handleSaveStartOnly = async () => {
+    await runTimerAction(
+      `/api/trackers/${trackerId}/timers/${timer.id}`,
+      'PATCH',
+      {
+        started_at: fromLocalDateTimeInputValue(form.startedAt),
+        memo: form.memo.trim() || null,
+        details: buildEntryDetailsPayload(timer.activity_type_code, form),
+      },
+      '타이머 수정에 실패했습니다.',
+    )
+  }
+
+  const handleCancelTimer = async () => {
+    await runTimerAction(
+      `/api/trackers/${trackerId}/timers/${timer.id}`,
+      'DELETE',
+      undefined,
+      '타이머 취소에 실패했습니다.',
+    )
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${timer.activity_type_name} 타이머 보정`}
+        className="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-stone-200 pb-3">
+          <div className="flex items-center gap-2">
+            <ActivityIcon code={timer.activity_type_code} className="h-5 w-5" />
+            <h2 className="text-base font-bold text-slate-900">
+              {timer.activity_type_name} 타이머 보정
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-stone-100"
+          >
+            닫기
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void handleStopWithCorrection(e)} className="mt-4 space-y-4">
+          <EntryFieldsSection
+            code={timer.activity_type_code}
+            supportsTimer
+            form={form}
+            readOnly={!canEdit}
+            onChange={patchForm}
+            onStartedAtChange={(val) => patchForm({ startedAt: val })}
+          />
+
+          {error && (
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+              {error}
+            </p>
+          )}
+
+          {canEdit && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleCancelTimer()}
+                className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+              >
+                타이머 취소
+              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleSaveStartOnly()}
+                  className="rounded-xl border border-stone-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-stone-50 disabled:opacity-50"
+                >
+                  진행 정보 저장
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  보정 후 종료
+                </button>
+              </div>
+            </div>
+          )}
+        </form>
+      </div>
+    </div>
+  )
+}

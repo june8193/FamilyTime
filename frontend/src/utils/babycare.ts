@@ -178,3 +178,103 @@ export function formatEntrySummary(entry: EntryItem): string {
       return entry.memo ?? ''
   }
 }
+
+export async function executeTimerMutation(params: {
+  url: string
+  method: 'POST' | 'PATCH' | 'DELETE'
+  body?: Record<string, unknown>
+  fallbackError: string
+  conflictStatuses: number[]
+  onUpdated: () => Promise<void>
+  onConflict?: (message: string) => void
+  onClose: () => void
+  setError: (msg: string | null) => void
+  setSubmitting: (val: boolean) => void
+}): Promise<void> {
+  const {
+    url,
+    method,
+    body,
+    fallbackError,
+    conflictStatuses,
+    onUpdated,
+    onConflict,
+    onClose,
+    setError,
+    setSubmitting,
+  } = params
+  setError(null)
+  setSubmitting(true)
+  try {
+    const res = await fetch(url, {
+      method,
+      credentials: 'include',
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    if (!res.ok) {
+      const msg = await readErrorDetail(res, fallbackError)
+      if (conflictStatuses.includes(res.status) && onConflict) {
+        onConflict(msg)
+        await onUpdated()
+        onClose()
+        return
+      }
+      setError(msg)
+      return
+    }
+    await onUpdated()
+    onClose()
+  } catch {
+    setError('네트워크 오류가 발생했습니다.')
+  } finally {
+    setSubmitting(false)
+  }
+}
+
+const HOUR_MS = 3_600_000
+
+export function getOverdueThresholdMs(activityTypeCode: string): number {
+  switch (activityTypeCode) {
+    case 'sleep':
+      return 14 * HOUR_MS
+    case 'breastfeeding':
+      return 2 * HOUR_MS
+    default:
+      return 4 * HOUR_MS
+  }
+}
+
+export function isTimerOverdue(entry: EntryItem, nowMs: number): boolean {
+  const startedMs = new Date(entry.started_at).getTime()
+  if (Number.isNaN(startedMs)) return false
+  return nowMs - startedMs > getOverdueThresholdMs(entry.activity_type_code)
+}
+
+export function formatTimerElapsed(startedAtIso: string, nowMs: number): string {
+  const startedMs = new Date(startedAtIso).getTime()
+  if (Number.isNaN(startedMs)) return '00:00'
+  const totalSeconds = Math.max(0, Math.floor((nowMs - startedMs) / 1000))
+  const hours = Math.floor(totalSeconds / 3600)
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+  const seconds = totalSeconds % 60
+  if (hours > 0) {
+    return `${hours}시간 ${pad2(minutes)}분 ${pad2(seconds)}초`
+  }
+  return `${pad2(minutes)}:${pad2(seconds)}`
+}
+
+export function formatElapsedSince(iso: string, nowMs: number): string {
+  const targetMs = new Date(iso).getTime()
+  if (Number.isNaN(targetMs)) return '-'
+  const diffMinutes = Math.max(0, Math.floor((nowMs - targetMs) / 60_000))
+  if (diffMinutes < 1) return '방금 전'
+  if (diffMinutes < 60) return `${diffMinutes}분 전`
+  const hours = Math.floor(diffMinutes / 60)
+  const mins = diffMinutes % 60
+  if (hours < 24) {
+    return mins > 0 ? `${hours}시간 ${mins}분 전` : `${hours}시간 전`
+  }
+  const days = Math.floor(hours / 24)
+  return `${days}일 전`
+}

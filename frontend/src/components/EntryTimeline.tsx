@@ -61,9 +61,10 @@ export function EntryTimeline({ entries, largeTextMode, onSelectEntry }: EntryTi
               <ul className="mt-2 space-y-2">
                 {group.items.map((entry) => {
                   const summary = formatEntrySummary(entry)
-                  const timeText = entry.ended_at
-                    ? `${formatTimeHHmm(entry.started_at)} ~ ${formatTimeHHmm(entry.ended_at)}`
-                    : formatTimeHHmm(entry.started_at)
+                  const timeText =
+                    entry.ended_at && entry.ended_at !== entry.started_at
+                      ? `${formatTimeHHmm(entry.started_at)} ~ ${formatTimeHHmm(entry.ended_at)}`
+                      : formatTimeHHmm(entry.started_at)
 
                   return (
                     <li key={entry.id}>

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.sessions import get_current_member
 from app.db import get_db
+from app.entries.sse import TrackerEventBroker, get_sse_broker
 from app.models import ActivityType, Member, Subject, Tracker, TrackerMembership, TrackerRole
 from app.trackers.rbac import OWNER_TRACKER_ROLES, get_tracker_access
 from app.trackers.schemas import (
@@ -426,6 +427,7 @@ def remove_tracker_member(
     member_id: int,
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
 ) -> Response:
     """Remove a Member's access from a Tracker (Owner only, protects last Owner)."""
     get_tracker_access(db, tracker_id, current_member, allowed_roles=OWNER_TRACKER_ROLES)
@@ -444,4 +446,5 @@ def remove_tracker_member(
 
     db.delete(membership)
     db.commit()
+    broker.disconnect_tracker_member(tracker_id, member_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

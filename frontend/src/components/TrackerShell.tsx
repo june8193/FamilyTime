@@ -9,8 +9,11 @@ import type {
   TrackerRole,
 } from '../types/tracker'
 import { formatSubjectAgeLabel } from '../utils/age'
+import { ActiveTimerBanner } from './ActiveTimerBanner'
+import { ActiveTimerSheet } from './ActiveTimerSheet'
 import { AdminWhitelistPanel } from './AdminWhitelistPanel'
 import { CreateSubjectTrackerModal } from './CreateSubjectTrackerModal'
+import { ElapsedSummaryBanner } from './ElapsedSummaryBanner'
 import { EntryDetailModal } from './EntryDetailModal'
 import { EntryFormSheet } from './EntryFormSheet'
 import { EntryTimeline } from './EntryTimeline'
@@ -77,14 +80,19 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   const [settingsModalOpen, setSettingsModalOpen] = useState(false)
   const {
     entries,
+    activeTimers,
     prefill,
     undoToast,
+    statusToast,
+    showStatusToast,
     refreshTrackerData,
     handleSoftDeleted,
     handleUndoDelete,
+    handleStopTimer,
   } = useTrackerEntries(selectedTrackerId)
   const [activeSheetType, setActiveSheetType] = useState<ActivityTypeItem | null>(null)
   const [selectedEntry, setSelectedEntry] = useState<EntryItem | null>(null)
+  const [selectedActiveTimer, setSelectedActiveTimer] = useState<EntryItem | null>(null)
   const [reorderModalOpen, setReorderModalOpen] = useState(false)
   const [quickOrderCodes, setQuickOrderCodes] = useState<string[]>([])
   const [largeTextMode, setLargeTextMode] = useState<boolean>(() => {
@@ -352,6 +360,14 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                 </div>
               </section>
 
+              <ActiveTimerBanner
+                timers={activeTimers}
+                myRole={activeTracker.my_role}
+                largeTextMode={largeTextMode}
+                onStopTimer={handleStopTimer}
+                onSelectTimer={setSelectedActiveTimer}
+              />
+
               <QuickActionBar
                 activityTypes={orderedActivityTypes}
                 myRole={activeTracker.my_role}
@@ -396,23 +412,12 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
         </main>
 
         <aside data-testid="aux-column" className="mt-4 min-w-0 space-y-4 lg:mt-0">
-          <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-            <h2 className="text-xs font-bold text-slate-500">경과 요약</h2>
-            <div className="mt-3 grid grid-cols-3 gap-2">
-              <div className="min-w-[96px] rounded-xl border border-stone-200 bg-stone-50 p-3">
-                <p className="text-xs font-semibold text-slate-600">마지막 식사</p>
-                <p className="mt-1 text-sm font-bold text-slate-900">-</p>
-              </div>
-              <div className="min-w-[96px] rounded-xl border border-stone-200 bg-stone-50 p-3">
-                <p className="text-xs font-semibold text-slate-600">마지막 수면</p>
-                <p className="mt-1 text-sm font-bold text-slate-900">-</p>
-              </div>
-              <div className="min-w-[96px] rounded-xl border border-stone-200 bg-stone-50 p-3">
-                <p className="text-xs font-semibold text-slate-600">마지막 기저귀</p>
-                <p className="mt-1 text-sm font-bold text-slate-900">-</p>
-              </div>
-            </div>
-          </section>
+          <ElapsedSummaryBanner
+            trackerId={selectedTrackerId}
+            activityTypes={orderedActivityTypes}
+            entries={entries}
+            activeTimers={activeTimers}
+          />
 
           <section className="rounded-2xl border border-dashed border-stone-300 bg-white/70 p-4">
             <h2 className="text-xs font-bold text-slate-500">오늘 요약 · AI 일과 복사</h2>
@@ -456,6 +461,18 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
           prefill={prefill}
           onClose={() => setActiveSheetType(null)}
           onSaved={refreshTrackerData}
+          onConflict={showStatusToast}
+        />
+      )}
+
+      {selectedActiveTimer && activeTracker && (
+        <ActiveTimerSheet
+          trackerId={activeTracker.id}
+          timer={selectedActiveTimer}
+          canEdit={activeTracker.my_role !== 'Viewer'}
+          onClose={() => setSelectedActiveTimer(null)}
+          onUpdated={refreshTrackerData}
+          onConflict={showStatusToast}
         />
       )}
 
@@ -472,6 +489,15 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
           onUpdated={refreshTrackerData}
           onSoftDeleted={handleSoftDeleted}
         />
+      )}
+
+      {statusToast && (
+        <div
+          role="alert"
+          className="fixed top-5 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-xl"
+        >
+          {statusToast}
+        </div>
       )}
 
       {undoToast && (

@@ -122,6 +122,32 @@ class EntryUpdateRequest(BaseModel):
     details: dict[str, Any] | None = None
 
 
+class TimerStartRequest(BaseModel):
+    """Request body for starting an Active Timer."""
+
+    activity_type_id: int
+    started_at: datetime | None = None
+    memo: str | None = Field(default=None, max_length=2000)
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
+class TimerStopRequest(BaseModel):
+    """Request body for stopping an Active Timer."""
+
+    ended_at: datetime | None = None
+    started_at: datetime | None = None
+    memo: str | None = Field(default=None, max_length=2000)
+    details: dict[str, Any] | None = None
+
+
+class TimerUpdateRequest(BaseModel):
+    """Request body for editing an Active Timer."""
+
+    started_at: datetime | None = None
+    memo: str | None = Field(default=None, max_length=2000)
+    details: dict[str, Any] | None = None
+
+
 class EntryResponse(BaseModel):
     """Public representation of an Entry with author display names."""
 
