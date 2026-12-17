@@ -11,6 +11,51 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
+function handleCommonTrackerFetch(
+  url: string,
+  method: string,
+  options: {
+    myRole: 'Owner' | 'Editor' | 'Viewer'
+    member?: { id: number; email: string; display_name: string }
+    entries: Array<Record<string, unknown>>
+  },
+): Response | null {
+  const member = options.member ?? { id: 1, email: 'dad@family.org', display_name: '아빠' }
+  if (url === '/api/me') {
+    return jsonResponse({ ...member, is_system_admin: false })
+  }
+  if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+  if (url === '/api/subjects') {
+    return jsonResponse([
+      {
+        id: 10,
+        name: '장현',
+        birth_date: '2026-06-15',
+        trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: options.myRole }],
+      },
+    ])
+  }
+  if (url === '/api/trackers/100') {
+    return jsonResponse({
+      id: 100,
+      subject_id: 10,
+      category: 'babycare',
+      name: '장현 육아',
+      my_role: options.myRole,
+      subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+      created_at: '2026-06-15T00:00:00Z',
+      updated_at: '2026-12-17T05:30:00Z',
+      activity_types: NINE_ACTIVITY_TYPES,
+    })
+  }
+  if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(options.entries)
+  if (url === '/api/trackers/100/entries/prefill' && method === 'GET') {
+    return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
+  }
+  if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
+  return null
+}
+
 const NINE_ACTIVITY_TYPES = [
   { id: 1, tracker_id: null, category: 'babycare', code: 'sleep', name: '수면', source_type: 'built-in', supports_timer: true, display_order: 1, field_schema: null },
   { id: 2, tracker_id: null, category: 'babycare', code: 'breastfeeding', name: '모유수유', source_type: 'built-in', supports_timer: true, display_order: 2, field_schema: null },
@@ -510,5 +555,161 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     unmount()
     expect(disconnectSpy).toHaveBeenCalled()
     supportsSpy.mockRestore()
+  })
+
+  it('clears ended_at in EntryDetailModal, warns about active timer transition, and surfaces 409 conflicts', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-17T15:00:00'))
+
+    const patchBodies: Array<Record<string, unknown>> = []
+    let returnConflict = false
+    let entries: Array<Record<string, unknown>> = [
+      {
+        id: 21,
+        tracker_id: 100,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: '2026-12-17T04:00:00Z',
+        ended_at: '2026-12-17T05:30:00Z',
+        memo: null,
+        details: { sleep_type: '낮잠' },
+        created_by: 1,
+        created_by_name: '아빠',
+        updated_by: 1,
+        updated_by_name: '아빠',
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: '2026-12-17T04:00:00Z',
+        updated_at: '2026-12-17T05:30:00Z',
+      },
+    ]
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      const base = handleCommonTrackerFetch(url, method, { myRole: 'Editor', entries })
+      if (base) return base
+      if (url === '/api/trackers/100/entries/21' && method === 'PATCH') {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+        patchBodies.push(body)
+        if (returnConflict) {
+          return jsonResponse(
+            {
+              detail: {
+                code: 'ACTIVE_TIMER_CONFLICT',
+                message: '이미 아빠님이 수면 타이머를 진행 중입니다',
+              },
+            },
+            409,
+          )
+        }
+        entries = entries.map((e) => (e.id === 21 ? { ...e, ended_at: body.ended_at } : e))
+        return jsonResponse(entries[0])
+      }
+      return jsonResponse({}, 404)
+    })
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<App />)
+
+    const timeline = await screen.findByTestId('entries-timeline')
+    await user.click(within(timeline).getByTestId('entry-row-21'))
+
+    const modal = screen.getByRole('dialog', { name: /기록 상세/ })
+    const endedInput = within(modal).getByLabelText('종료 시각 (선택)') as HTMLInputElement
+    expect(endedInput.value).not.toBe('')
+
+    const clearBtn = within(modal).getByRole('button', { name: '종료 시각 삭제' })
+    await user.click(clearBtn)
+
+    expect(endedInput.value).toBe('')
+    expect(within(modal).queryByRole('button', { name: '종료 시각 삭제' })).not.toBeInTheDocument()
+    expect(
+      within(modal).getByText('종료 시각을 비우고 저장하면 진행 중 타이머로 전환됩니다.'),
+    ).toBeInTheDocument()
+
+    // 409 conflict keeps modal open and surfaces error message
+    returnConflict = true
+    await user.click(within(modal).getByRole('button', { name: '저장' }))
+    expect(
+      await within(modal).findByText('이미 아빠님이 수면 타이머를 진행 중입니다'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: /기록 상세/ })).toBeInTheDocument()
+
+    // Successful save sends ended_at: null and closes modal
+    returnConflict = false
+    await user.click(within(modal).getByRole('button', { name: '저장' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /기록 상세/ })).not.toBeInTheDocument()
+    })
+    expect(patchBodies.at(-1)?.ended_at).toBeNull()
+  })
+
+  it('hides end-time clear button for Viewer and does not show transition warning in EntryFormSheet', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-17T15:00:00'))
+
+    let myRole: 'Viewer' | 'Editor' = 'Viewer'
+    const sleepEntry = {
+      id: 31,
+      tracker_id: 100,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      activity_type_name: '수면',
+      started_at: '2026-12-17T04:00:00Z',
+      ended_at: '2026-12-17T05:30:00Z',
+      memo: null,
+      details: { sleep_type: '낮잠' },
+      created_by: 1,
+      created_by_name: '아빠',
+      updated_by: 1,
+      updated_by_name: '아빠',
+      deleted_at: null,
+      deleted_by: null,
+      deleted_by_name: null,
+      created_at: '2026-12-17T04:00:00Z',
+      updated_at: '2026-12-17T05:30:00Z',
+    }
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      const base = handleCommonTrackerFetch(url, method, {
+        myRole,
+        member: { id: 3, email: 'aunt@family.org', display_name: '고모' },
+        entries: [sleepEntry],
+      })
+      return base ?? jsonResponse({}, 404)
+    })
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const { unmount } = render(<App />)
+
+    const timeline = await screen.findByTestId('entries-timeline')
+    await user.click(within(timeline).getByTestId('entry-row-31'))
+    const viewerModal = screen.getByRole('dialog', { name: /기록 상세/ })
+    expect(within(viewerModal).queryByRole('button', { name: '종료 시각 삭제' })).not.toBeInTheDocument()
+
+    unmount()
+    myRole = 'Editor'
+    render(<App />)
+
+    const quickBar = await screen.findByTestId('quick-action-bar')
+    await user.click(within(quickBar).getByRole('button', { name: /수면/ }))
+
+    const sheet = screen.getByRole('dialog', { name: /수면 기록/ })
+    const endedInput = within(sheet).getByLabelText('종료 시각 (선택)') as HTMLInputElement
+    expect(within(sheet).queryByRole('button', { name: '종료 시각 삭제' })).not.toBeInTheDocument()
+
+    await user.type(endedInput, '2026-12-17T16:00')
+    const clearBtn = within(sheet).getByRole('button', { name: '종료 시각 삭제' })
+    await user.click(clearBtn)
+
+    expect(endedInput.value).toBe('')
+    expect(
+      within(sheet).queryByText('종료 시각을 비우고 저장하면 진행 중 타이머로 전환됩니다.'),
+    ).not.toBeInTheDocument()
   })
 })

@@ -17,6 +17,8 @@ interface EntryFieldsSectionProps {
   form: EntryFormState
   prefill?: EntryPrefillHints
   readOnly?: boolean
+  hadSavedEndedAt?: boolean
+  allowClearEndedAt?: boolean
   onChange: (patch: Partial<EntryFormState>) => void
   onStartedAtChange: (val: string) => void
 }
@@ -134,6 +136,8 @@ export function EntryFieldsSection({
   form,
   prefill,
   readOnly = false,
+  hadSavedEndedAt = false,
+  allowClearEndedAt = true,
   onChange,
   onStartedAtChange,
 }: EntryFieldsSectionProps) {
@@ -482,9 +486,21 @@ export function EntryFieldsSection({
         </div>
         {supportsTimer && (
           <div>
-            <label htmlFor={`${idPrefix}-ended-at`} className="block text-xs font-semibold text-slate-600">
-              종료 시각 (선택)
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor={`${idPrefix}-ended-at`} className="block text-xs font-semibold text-slate-600">
+                종료 시각 (선택)
+              </label>
+              {allowClearEndedAt && !readOnly && form.endedAt !== '' && (
+                <button
+                  type="button"
+                  aria-label="종료 시각 삭제"
+                  onClick={() => onChange({ endedAt: '' })}
+                  className="text-xs font-semibold text-rose-600 hover:text-rose-700"
+                >
+                  삭제
+                </button>
+              )}
+            </div>
             <input
               id={`${idPrefix}-ended-at`}
               type="datetime-local"
@@ -496,6 +512,15 @@ export function EntryFieldsSection({
           </div>
         )}
       </div>
+
+      {supportsTimer && !readOnly && hadSavedEndedAt && form.endedAt === '' && (
+        <p
+          role="status"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800"
+        >
+          종료 시각을 비우고 저장하면 진행 중 타이머로 전환됩니다.
+        </p>
+      )}
 
       <div>
         <label htmlFor={`${idPrefix}-memo`} className="block text-xs font-semibold text-slate-600">

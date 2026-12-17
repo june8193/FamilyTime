@@ -322,3 +322,85 @@ def test_entries_timeline_prefill_lww_soft_delete_and_restore(
         bf_id,
     ]
 
+
+def test_update_entry_clear_ended_at_and_active_timer_conflict(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, _editor, _viewer, _outsider = _setup_tracker_with_roles(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    base = datetime(2026, 12, 17, 1, 0, tzinfo=UTC)
+
+    # 1. Create a completed sleep entry (supports_timer=True)
+    sleep_1_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": activity_map["sleep"],
+            "started_at": base.isoformat(),
+            "ended_at": (base + timedelta(hours=1)).isoformat(),
+            "details": {"sleep_type": "낮잠"},
+        },
+    )
+    assert sleep_1_res.status_code == 201
+    sleep_1_id = sleep_1_res.json()["id"]
+
+    # 2. Clear ended_at via PATCH -> reverts to active timer (ended_at=None)
+    clear_res = client.patch(
+        f"/api/trackers/{tracker_id}/entries/{sleep_1_id}",
+        json={"ended_at": None},
+    )
+    assert clear_res.status_code == 200
+    assert clear_res.json()["ended_at"] is None
+
+    active_timers = client.get(f"/api/trackers/{tracker_id}/timers").json()
+    assert any(timer["id"] == sleep_1_id for timer in active_timers)
+
+    # 3. Create a second completed sleep entry while sleep_1 is active
+    sleep_2_start = (base + timedelta(hours=2)).isoformat()
+    sleep_2_end = (base + timedelta(hours=3)).isoformat()
+    sleep_2_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": activity_map["sleep"],
+            "started_at": sleep_2_start,
+            "ended_at": sleep_2_end,
+            "details": {"sleep_type": "낮잠"},
+        },
+    )
+    assert sleep_2_res.status_code == 201
+    sleep_2_id = sleep_2_res.json()["id"]
+
+    # 4. Clearing ended_at on sleep_2 should return 409 ACTIVE_TIMER_CONFLICT
+    conflict_res = client.patch(
+        f"/api/trackers/{tracker_id}/entries/{sleep_2_id}",
+        json={"ended_at": None},
+    )
+    assert conflict_res.status_code == 409
+    assert conflict_res.json()["detail"]["code"] == "ACTIVE_TIMER_CONFLICT"
+
+    entries = client.get(f"/api/trackers/{tracker_id}/entries").json()
+    sleep_2_row = next(item for item in entries if item["id"] == sleep_2_id)
+    assert sleep_2_row["ended_at"] is not None
+
+    # 5. Non-timer activity (formula) keeps ended_at == started_at when ended_at=None
+    formula_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": activity_map["formula"],
+            "started_at": base.isoformat(),
+            "details": {"amount_ml": 160},
+        },
+    )
+    assert formula_res.status_code == 201
+    formula_id = formula_res.json()["id"]
+
+    formula_patch = client.patch(
+        f"/api/trackers/{tracker_id}/entries/{formula_id}",
+        json={"ended_at": None},
+    )
+    assert formula_patch.status_code == 200
+    assert formula_patch.json()["ended_at"] == formula_patch.json()["started_at"]
+
+
