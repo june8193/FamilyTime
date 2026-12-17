@@ -352,3 +352,117 @@ def test_presets_duplicate_conflict_max_limit_delete_and_cascade(
         == []
     )
 
+
+def test_presets_reorder_rbac_validation_and_persistence(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, editor, viewer, outsider = _setup_tracker_with_roles(
+        client, db_session
+    )
+    baby_food_id = activity_map["baby_food"]
+    formula_id = activity_map["formula"]
+
+    _login_as(client, db_session, owner)
+    p1 = client.post(
+        f"/api/trackers/{tracker_id}/presets",
+        json={"activity_type_id": baby_food_id, "field_key": "menu", "value": "소고기미음"},
+    ).json()
+    p2 = client.post(
+        f"/api/trackers/{tracker_id}/presets",
+        json={"activity_type_id": baby_food_id, "field_key": "menu", "value": "단호박죽"},
+    ).json()
+    p3 = client.post(
+        f"/api/trackers/{tracker_id}/presets",
+        json={"activity_type_id": baby_food_id, "field_key": "menu", "value": "닭고기죽"},
+    ).json()
+    other_field_preset = client.post(
+        f"/api/trackers/{tracker_id}/presets",
+        json={"activity_type_id": formula_id, "field_key": "amount_ml", "value": "160"},
+    ).json()
+
+    # Viewer gets 403, outsider gets 404
+    _login_as(client, db_session, viewer)
+    res_viewer = client.put(
+        f"/api/trackers/{tracker_id}/presets/reorder",
+        json={
+            "activity_type_id": baby_food_id,
+            "field_key": "menu",
+            "preset_ids": [p3["id"], p1["id"], p2["id"]],
+        },
+    )
+    assert res_viewer.status_code == 403
+
+    _login_as(client, db_session, outsider)
+    res_outsider = client.put(
+        f"/api/trackers/{tracker_id}/presets/reorder",
+        json={
+            "activity_type_id": baby_food_id,
+            "field_key": "menu",
+            "preset_ids": [p3["id"], p1["id"], p2["id"]],
+        },
+    )
+    assert res_outsider.status_code == 404
+
+    # Mismatched set (missing ID, duplicate ID, foreign field ID) returns 422
+    _login_as(client, db_session, editor)
+    assert (
+        client.put(
+            f"/api/trackers/{tracker_id}/presets/reorder",
+            json={
+                "activity_type_id": baby_food_id,
+                "field_key": "menu",
+                "preset_ids": [p3["id"], p1["id"]],
+            },
+        ).status_code
+        == 422
+    )
+    assert (
+        client.put(
+            f"/api/trackers/{tracker_id}/presets/reorder",
+            json={
+                "activity_type_id": baby_food_id,
+                "field_key": "menu",
+                "preset_ids": [p3["id"], p1["id"], p1["id"]],
+            },
+        ).status_code
+        == 422
+    )
+    assert (
+        client.put(
+            f"/api/trackers/{tracker_id}/presets/reorder",
+            json={
+                "activity_type_id": baby_food_id,
+                "field_key": "menu",
+                "preset_ids": [p3["id"], p1["id"], other_field_preset["id"]],
+            },
+        ).status_code
+        == 422
+    )
+
+    # Editor can reorder and display_order is persisted as 0..N-1
+    reordered = client.put(
+        f"/api/trackers/{tracker_id}/presets/reorder",
+        json={
+            "activity_type_id": baby_food_id,
+            "field_key": "menu",
+            "preset_ids": [p3["id"], p1["id"], p2["id"]],
+        },
+    )
+    assert reordered.status_code == 200
+    assert [(item["value"], item["display_order"]) for item in reordered.json()] == [
+        ("닭고기죽", 0),
+        ("소고기미음", 1),
+        ("단호박죽", 2),
+    ]
+
+    listed = client.get(
+        f"/api/trackers/{tracker_id}/presets", params={"activity_type_id": baby_food_id}
+    )
+    assert listed.status_code == 200
+    assert [(item["value"], item["display_order"]) for item in listed.json()] == [
+        ("닭고기죽", 0),
+        ("소고기미음", 1),
+        ("단호박죽", 2),
+    ]
+
+

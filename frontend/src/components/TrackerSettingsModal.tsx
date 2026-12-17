@@ -7,6 +7,7 @@ import type {
 } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import { CustomActivityTypesSection } from './CustomActivityTypesSection'
+import { TrackerPresetsSection } from './TrackerPresetsSection'
 
 interface TrackerSettingsModalProps {
   tracker: TrackerDetail
@@ -301,6 +302,12 @@ export function TrackerSettingsModal({
         <CustomActivityTypesSection
           trackerId={tracker.id}
           onUpdated={onUpdated}
+          onError={setError}
+        />
+
+        <TrackerPresetsSection
+          trackerId={tracker.id}
+          activityTypes={tracker.activity_types}
           onError={setError}
         />
       </div>

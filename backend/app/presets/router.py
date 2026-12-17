@@ -11,6 +11,7 @@ from app.models import ActivityType, EntryFieldPreset, Member, Tracker
 from app.presets.schemas import (
     MAX_PRESETS_PER_FIELD,
     PresetCreateRequest,
+    PresetReorderRequest,
     PresetResponse,
     get_supported_field_types,
     validate_preset_value,
@@ -139,6 +140,58 @@ def create_preset(
         ) from exc
     db.refresh(preset)
     return preset
+
+
+@presets_router.put("/reorder", response_model=list[PresetResponse])
+def reorder_presets(
+    tracker_id: int,
+    payload: PresetReorderRequest,
+    db: Annotated[Session, Depends(get_db)],
+    current_member: Annotated[Member, Depends(get_current_member)],
+) -> list[EntryFieldPreset]:
+    """Reorder all presets for a Tracker x Activity Type x field_key."""
+    access = get_tracker_access(
+        db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES
+    )
+    activity_type = _resolve_activity_type(db, access.tracker, payload.activity_type_id)
+
+    supported_fields = get_supported_field_types(
+        activity_type.source_type, activity_type.code, activity_type.field_schema
+    )
+    if payload.field_key not in supported_fields:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Unsupported field_key for this Activity Type: {payload.field_key}",
+        )
+
+    existing_presets = list(
+        db.scalars(
+            select(EntryFieldPreset).where(
+                EntryFieldPreset.tracker_id == tracker_id,
+                EntryFieldPreset.activity_type_id == activity_type.id,
+                EntryFieldPreset.field_key == payload.field_key,
+            )
+        )
+    )
+    existing_by_id = {preset.id: preset for preset in existing_presets}
+    if len(payload.preset_ids) != len(set(payload.preset_ids)) or set(payload.preset_ids) != set(
+        existing_by_id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="preset_ids must match the exact set of presets for this field",
+        )
+
+    reordered: list[EntryFieldPreset] = []
+    for order, preset_id in enumerate(payload.preset_ids):
+        preset = existing_by_id[preset_id]
+        preset.display_order = order
+        reordered.append(preset)
+
+    db.commit()
+    for preset in reordered:
+        db.refresh(preset)
+    return reordered
 
 
 @presets_router.delete("/{preset_id}", status_code=status.HTTP_204_NO_CONTENT)

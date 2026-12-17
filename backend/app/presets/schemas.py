@@ -96,6 +96,22 @@ class PresetCreateRequest(BaseModel):
         return stripped
 
 
+class PresetReorderRequest(BaseModel):
+    """Request body for reordering presets of a single field."""
+
+    activity_type_id: int
+    field_key: str = Field(min_length=1, max_length=64)
+    preset_ids: list[int]
+
+    @field_validator("field_key")
+    @classmethod
+    def _strip_field_key(cls, v: str) -> str:
+        stripped = v.strip()
+        if not stripped:
+            raise ValueError("must not be blank")
+        return stripped
+
+
 class PresetResponse(BaseModel):
     """Public representation of an EntryFieldPreset."""
 
