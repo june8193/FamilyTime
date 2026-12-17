@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useThemePreference } from '../hooks/useThemePreference'
 import { useTrackerEntries } from '../hooks/useTrackerEntries'
 import type {
@@ -19,11 +19,13 @@ import { ElapsedSummaryBanner } from './ElapsedSummaryBanner'
 import { EntryDetailModal } from './EntryDetailModal'
 import { EntryFormSheet } from './EntryFormSheet'
 import { EntryTimeline } from './EntryTimeline'
+import { MobileDrawerDialog } from './MobileDrawerDialog'
 import { QuickActionBar } from './QuickActionBar'
 import { QuickOrderModal } from './QuickOrderModal'
 import { StatsDashboard } from './StatsDashboard'
 import { TodaySummaryCard } from './TodaySummaryCard'
 import { ThemeToggle } from './ThemeToggle'
+import { ToastRegion } from './ToastRegion'
 import { TrackerSettingsModal } from './TrackerSettingsModal'
 
 interface TrackerShellProps {
@@ -80,6 +82,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   const [selectedTrackerId, setSelectedTrackerId] = useState<number | null>(null)
   const [activeTracker, setActiveTracker] = useState<TrackerDetail | null>(null)
   const [loadingSubjects, setLoadingSubjects] = useState(true)
+  const mobileDrawerId = useId()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [createModalOpen, setCreateModalOpen] = useState(false)
   const [settingsModalOpen, setSettingsModalOpen] = useState(false)
@@ -89,7 +92,13 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
     prefill,
     undoToast,
     statusToast,
-    showStatusToast,
+    alertToast,
+    showToast,
+    dismissStatusToast,
+    dismissAlertToast,
+    dismissUndoToast,
+    pauseUndoTimer,
+    resumeUndoTimer,
     refreshTrackerData,
     handleSoftDeleted,
     handleUndoDelete,
@@ -317,6 +326,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
         <button
           type="button"
           onClick={() => setMobileMenuOpen((prev) => !prev)}
+          aria-controls={mobileDrawerId}
           aria-expanded={mobileMenuOpen}
           className="rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-3 py-2 text-xs font-semibold text-[var(--ft-text-primary)]"
         >
@@ -325,14 +335,13 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
         <span className="text-xs font-bold tracking-tight text-[var(--ft-text-secondary)]">FamilyTime</span>
       </header>
 
-      {mobileMenuOpen && (
-        <div
-          data-testid="mobile-drawer"
-          className="border-b border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-md lg:hidden"
-        >
-          {sidebarContent}
-        </div>
-      )}
+      <MobileDrawerDialog
+        id={mobileDrawerId}
+        open={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+      >
+        {sidebarContent}
+      </MobileDrawerDialog>
 
       {/* Desktop Option B: Left Sidebar + Center Main Column + Right Auxiliary Column */}
       <div className="mx-auto max-w-[1280px] px-4 py-4 lg:grid lg:grid-cols-[240px_minmax(0,1.35fr)_minmax(320px,0.95fr)] lg:items-start lg:gap-5 lg:py-6">
@@ -542,7 +551,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
         <AiCopyModal
           trackerId={activeTracker.id}
           onClose={() => setAiCopyModalOpen(false)}
-          onCopied={() => showStatusToast('클립보드에 복사되었습니다.')}
+          onCopied={() => showToast('클립보드에 복사되었습니다.', 'status')}
         />
       )}
 
@@ -553,7 +562,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
           prefill={prefill}
           onClose={() => setActiveSheetType(null)}
           onSaved={refreshTrackerData}
-          onConflict={showStatusToast}
+          onConflict={(msg) => showToast(msg, 'alert')}
         />
       )}
 
@@ -568,7 +577,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
           }
           onClose={() => setSelectedActiveTimer(null)}
           onUpdated={refreshTrackerData}
-          onConflict={showStatusToast}
+          onConflict={(msg) => showToast(msg, 'alert')}
         />
       )}
 
@@ -591,30 +600,17 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
         />
       )}
 
-      {statusToast && (
-        <div
-          role="alert"
-          className="fixed top-5 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-xl"
-        >
-          {statusToast}
-        </div>
-      )}
-
-      {undoToast && (
-        <div
-          role="status"
-          className="fixed ft-toast-bottom left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-xl"
-        >
-          <span>{undoToast.name} 기록이 삭제되었습니다.</span>
-          <button
-            type="button"
-            onClick={() => void handleUndoDelete()}
-            className="rounded-lg bg-amber-400 px-2.5 py-1 text-xs font-bold text-slate-950 hover:bg-amber-300"
-          >
-            실행 취소
-          </button>
-        </div>
-      )}
+      <ToastRegion
+        statusToast={statusToast}
+        alertToast={alertToast}
+        undoToast={undoToast}
+        onDismissStatus={dismissStatusToast}
+        onDismissAlert={dismissAlertToast}
+        onDismissUndo={dismissUndoToast}
+        onUndoDelete={() => void handleUndoDelete()}
+        onPauseUndo={pauseUndoTimer}
+        onResumeUndo={resumeUndoTimer}
+      />
     </div>
   )
 }

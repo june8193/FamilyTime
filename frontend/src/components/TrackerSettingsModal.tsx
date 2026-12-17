@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import type {
   MemberDirectoryItem,
   TrackerDetail,
@@ -7,6 +7,7 @@ import type {
 } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import { CustomActivityTypesSection } from './CustomActivityTypesSection'
+import { NativeDialog } from './NativeDialog'
 
 interface TrackerSettingsModalProps {
   tracker: TrackerDetail
@@ -19,6 +20,7 @@ export function TrackerSettingsModal({
   onClose,
   onUpdated,
 }: TrackerSettingsModalProps) {
+  const titleId = useId()
   const [trackerName, setTrackerName] = useState(tracker.name)
   const [subjectName, setSubjectName] = useState(tracker.subject.name)
   const [birthDate, setBirthDate] = useState(tracker.subject.birth_date ?? '')
@@ -138,19 +140,22 @@ export function TrackerSettingsModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="트래커 설정 및 권한 관리"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+    <NativeDialog
+      open={true}
+      onClose={onClose}
+      labelledBy={titleId}
+      lightDismiss
+      className="w-full max-w-lg"
     >
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h2 className="text-lg font-semibold text-slate-900">트래커 설정 · 권한 관리</h2>
+      <div className="max-h-[90dvh] w-full overflow-y-auto rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-6 text-[var(--ft-text-primary)] shadow-xl">
+        <div className="flex items-center justify-between border-b border-[var(--ft-border)] pb-3">
+          <h2 id={titleId} className="text-lg font-semibold text-[var(--ft-text-primary)]">
+            트래커 설정 · 권한 관리
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-2.5 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100"
+            className="rounded-lg px-2.5 py-1 text-xs font-medium text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)]"
           >
             닫기
           </button>
@@ -304,6 +309,6 @@ export function TrackerSettingsModal({
           onError={setError}
         />
       </div>
-    </div>
+    </NativeDialog>
   )
 }

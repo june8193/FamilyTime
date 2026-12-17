@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import type { SubjectWithTrackers, TrackerSummary } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
+import { NativeDialog } from './NativeDialog'
 
 interface CreateSubjectTrackerModalProps {
   subjects: SubjectWithTrackers[]
@@ -13,6 +14,7 @@ export function CreateSubjectTrackerModal({
   onClose,
   onCreated,
 }: CreateSubjectTrackerModalProps) {
+  const titleId = useId()
   const ownedSubjects = subjects.filter((s) => s.trackers.some((t) => t.my_role === 'Owner'))
   const [subjectMode, setSubjectMode] = useState<'new' | 'existing'>(
     ownedSubjects.length > 0 ? 'existing' : 'new',
@@ -73,19 +75,22 @@ export function CreateSubjectTrackerModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="새 Subject 및 Tracker 만들기"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+    <NativeDialog
+      open={true}
+      onClose={onClose}
+      labelledBy={titleId}
+      lightDismiss
+      className="w-full max-w-md"
     >
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h2 className="text-lg font-semibold text-slate-900">새 Subject / Tracker</h2>
+      <div className="w-full rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-6 text-[var(--ft-text-primary)] shadow-xl">
+        <div className="flex items-center justify-between border-b border-[var(--ft-border)] pb-3">
+          <h2 id={titleId} className="text-lg font-semibold text-[var(--ft-text-primary)]">
+            새 Subject / Tracker
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-2.5 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100"
+            className="rounded-lg px-2.5 py-1 text-xs font-medium text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)]"
           >
             닫기
           </button>
@@ -207,6 +212,6 @@ export function CreateSubjectTrackerModal({
           </div>
         </form>
       </div>
-    </div>
+    </NativeDialog>
   )
 }

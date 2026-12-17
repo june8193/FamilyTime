@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -216,6 +216,11 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     await user.click(within(sidebar).getByRole('button', { name: /장현 육아/ }))
     const settingsBtn = await screen.findByRole('button', { name: '트래커 설정' })
     await user.click(settingsBtn)
+    const settingsDialog = screen.getByRole('dialog', { name: /트래커 설정/ })
+    expect(settingsDialog.tagName).toBe('DIALOG')
+    expect(settingsDialog).not.toHaveAttribute('role')
+    expect(settingsDialog).not.toHaveAttribute('aria-modal')
+    expect(settingsDialog).toHaveAttribute('aria-labelledby')
 
     // Update tracker name
     const trackerNameInput = await screen.findByLabelText('트래커 이름')
@@ -373,5 +378,90 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
       themeColorMeta.remove()
       localStorage.removeItem('familytime:color-scheme')
     }
+  })
+
+  it('opens mobile navigation drawer as native modal <dialog> with aria-controls/aria-expanded, Esc/outside-click/close-button dismiss, and tracker switching', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/api/me') {
+        return jsonResponse({
+          id: 1,
+          email: 'dad@family.org',
+          display_name: '아빠',
+          is_system_admin: false,
+        })
+      }
+      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+      if (url === '/api/subjects') {
+        return jsonResponse([
+          {
+            id: 10,
+            name: '장현',
+            birth_date: '2026-06-15',
+            trackers: [
+              { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
+              { id: 101, subject_id: 10, category: 'sleep', name: '장현 수면전용', my_role: 'Viewer' },
+            ],
+          },
+        ])
+      }
+      if (url === '/api/trackers/100') {
+        return jsonResponse({
+          id: 100,
+          subject_id: 10,
+          category: 'babycare',
+          name: '장현 육아',
+          my_role: 'Owner',
+          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+          activity_types: [],
+        })
+      }
+      if (url.endsWith('/entries')) return jsonResponse([])
+      if (url.endsWith('/entries/prefill')) {
+        return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
+      }
+      if (url.endsWith('/timers')) return jsonResponse([])
+      return jsonResponse({}, 404)
+    })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const mobileHeader = await screen.findByTestId('mobile-header')
+    const trigger = within(mobileHeader).getByRole('button')
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    const controlsId = trigger.getAttribute('aria-controls')
+    expect(controlsId).toBeTruthy()
+
+    await user.click(trigger)
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+
+    const drawer = await screen.findByTestId('mobile-drawer')
+    expect(drawer.tagName).toBe('DIALOG')
+    expect(drawer).toHaveAttribute('id', controlsId!)
+    expect(drawer).not.toHaveAttribute('role')
+    expect(drawer).not.toHaveAttribute('aria-modal')
+
+    // Close via close button
+    await user.click(within(drawer).getByRole('button', { name: '메뉴 닫기' }))
+    await waitFor(() => {
+      expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    })
+
+    // Reopen and close via Esc
+    await user.click(trigger)
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.keyDown(drawer, { key: 'Escape' })
+    await waitFor(() => {
+      expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    })
+
+    // Reopen and close via outside click (on dialog backdrop area outside sheet)
+    await user.click(trigger)
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await user.click(drawer)
+    await waitFor(() => {
+      expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    })
   })
 })

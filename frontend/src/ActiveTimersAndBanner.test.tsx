@@ -455,6 +455,10 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     // Customize banner: uncheck 마지막 기저귀, check 목욕
     await user.click(within(banner).getByRole('button', { name: '배너 설정' }))
     const customDialog = screen.getByRole('dialog', { name: /경과 요약 배너 설정/ })
+    expect(customDialog.tagName).toBe('DIALOG')
+    expect(customDialog).not.toHaveAttribute('role')
+    expect(customDialog).not.toHaveAttribute('aria-modal')
+    expect(customDialog).toHaveAttribute('aria-labelledby')
     await user.click(within(customDialog).getByLabelText('마지막 기저귀'))
     await user.click(within(customDialog).getByLabelText('마지막 목욕'))
     await user.click(within(customDialog).getByRole('button', { name: '저장' }))

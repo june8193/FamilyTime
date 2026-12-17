@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { ActivityTypeItem } from '../types/tracker'
 import { ActivityIcon } from './ActivityIcon'
+import { NativeDialog } from './NativeDialog'
 
 interface QuickOrderModalProps {
   activityTypes: ActivityTypeItem[]
@@ -8,8 +9,15 @@ interface QuickOrderModalProps {
   onClose: () => void
 }
 
+type ViewTransitionElement = HTMLUListElement & {
+  startViewTransition?: (callback: () => void) => void
+}
+
 export function QuickOrderModal({ activityTypes, onSave, onClose }: QuickOrderModalProps) {
+  const titleId = useId()
+  const listRef = useRef<HTMLUListElement | null>(null)
   const [items, setItems] = useState<ActivityTypeItem[]>(activityTypes)
+  const [statusMessage, setStatusMessage] = useState('')
 
   const moveItem = (index: number, delta: -1 | 1) => {
     const nextIndex = index + delta
@@ -17,30 +25,62 @@ export function QuickOrderModal({ activityTypes, onSave, onClose }: QuickOrderMo
     const copy = [...items]
     const [removed] = copy.splice(index, 1)
     copy.splice(nextIndex, 0, removed)
-    setItems(copy)
+
+    const applyOrder = () => {
+      setItems(copy)
+    }
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    const scopedList = listRef.current as ViewTransitionElement | null
+    const doc = document as Document & { startViewTransition?: (callback: () => void) => void }
+
+    if (!prefersReducedMotion) {
+      if (scopedList && typeof scopedList.startViewTransition === 'function') {
+        scopedList.startViewTransition(applyOrder)
+      } else if (typeof doc.startViewTransition === 'function') {
+        doc.startViewTransition(applyOrder)
+      } else {
+        applyOrder()
+      }
+    } else {
+      applyOrder()
+    }
+
+    setStatusMessage(`${removed.name} 항목을 ${nextIndex + 1}번째로 이동했습니다.`)
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="퀵액션 순서 변경"
-        className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl"
-      >
-        <h2 className="text-base font-bold text-slate-900">퀵액션 순서 변경</h2>
-        <p className="mt-1 text-xs text-slate-500">
+    <NativeDialog
+      open={true}
+      onClose={onClose}
+      labelledBy={titleId}
+      lightDismiss
+      className="w-full max-w-sm"
+    >
+      <div className="w-full rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-5 text-[var(--ft-text-primary)] shadow-xl">
+        <h2 id={titleId} className="text-base font-bold text-[var(--ft-text-primary)]">
+          퀵액션 순서 변경
+        </h2>
+        <p className="mt-1 text-xs text-[var(--ft-text-muted)]">
           자주 쓰는 활동 유형을 위쪽으로 이동해 저장하세요.
         </p>
 
-        <ul className="mt-4 max-h-80 space-y-2 overflow-y-auto">
+        <p role="status" className="visually-hidden">
+          {statusMessage}
+        </p>
+
+        <ul ref={listRef} className="mt-4 max-h-80 space-y-2 overflow-y-auto">
           {items.map((item, idx) => (
             <li
               key={item.id}
               data-testid={`reorder-item-${item.code}`}
-              className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 px-3 py-2"
+              className="ft-reorder-item flex items-center justify-between rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-2"
             >
-              <span className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+              <span className="flex items-center gap-2 text-sm font-semibold text-[var(--ft-text-primary)]">
                 <ActivityIcon code={item.code} className="h-4 w-4" />
                 {item.name}
               </span>
@@ -49,7 +89,7 @@ export function QuickOrderModal({ activityTypes, onSave, onClose }: QuickOrderMo
                   type="button"
                   disabled={idx === 0}
                   onClick={() => moveItem(idx, -1)}
-                  className="rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 disabled:opacity-40"
+                  className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1 text-xs font-medium text-[var(--ft-text-secondary)] disabled:opacity-40"
                 >
                   위로
                 </button>
@@ -57,7 +97,7 @@ export function QuickOrderModal({ activityTypes, onSave, onClose }: QuickOrderMo
                   type="button"
                   disabled={idx === items.length - 1}
                   onClick={() => moveItem(idx, 1)}
-                  className="rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 disabled:opacity-40"
+                  className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1 text-xs font-medium text-[var(--ft-text-secondary)] disabled:opacity-40"
                 >
                   아래로
                 </button>
@@ -70,7 +110,7 @@ export function QuickOrderModal({ activityTypes, onSave, onClose }: QuickOrderMo
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-stone-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-stone-50"
+            className="rounded-xl border border-[var(--ft-border-strong)] px-4 py-2 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-subtle)]"
           >
             취소
           </button>
@@ -80,12 +120,12 @@ export function QuickOrderModal({ activityTypes, onSave, onClose }: QuickOrderMo
               onSave(items.map((item) => item.code))
               onClose()
             }}
-            className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+            className="rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
           >
             저장
           </button>
         </div>
       </div>
-    </div>
+    </NativeDialog>
   )
 }

@@ -185,6 +185,6 @@ describe('AI 상담용 하루 일과 구조화 마크다운 클립보드 복사 
       expect(writeTextMock).toHaveBeenCalledTimes(1)
     })
     expect(writeTextMock.mock.calls[0]?.[0]).toContain('# 장현 육아 일과 (생후 120일 / 3개월)')
-    expect(screen.getByRole('alert')).toHaveTextContent('클립보드에 복사되었습니다.')
+    expect(screen.getByRole('status')).toHaveTextContent('클립보드에 복사되었습니다.')
   })
 })

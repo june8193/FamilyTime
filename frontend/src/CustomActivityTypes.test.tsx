@@ -113,7 +113,7 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
     expect(screen.getByText('빠른 기록 (9종)')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '트래커 설정' }))
-    const dialog = await screen.findByRole('dialog', { name: '트래커 설정 및 권한 관리' })
+    const dialog = await screen.findByRole('dialog', { name: /트래커 설정/ })
 
     // Create custom Activity Type
     await user.type(within(dialog).getByLabelText('활동 유형 이름'), '체온 측정')

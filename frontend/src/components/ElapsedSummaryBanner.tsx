@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import type { ActivityTypeItem, EntryItem } from '../types/tracker'
 import { formatElapsedSince } from '../utils/babycare'
+import { NativeDialog } from './NativeDialog'
 
 const MEAL_KEY = '__meal__'
 const MEAL_CODES = new Set(['formula', 'breastfeeding', 'baby_food'])
@@ -43,6 +44,7 @@ export function ElapsedSummaryBanner({
     trackerId !== null
       ? (customKeysByTracker[trackerId] ?? readSavedBannerKeys(trackerId))
       : DEFAULT_BANNER_KEYS
+  const configTitleId = useId()
   const [configOpen, setConfigOpen] = useState(false)
   const [draftKeys, setDraftKeys] = useState<string[]>(selectedKeys)
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -153,52 +155,53 @@ export function ElapsedSummaryBanner({
         ))}
       </div>
 
-      {configOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="경과 요약 배너 설정"
-            className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl"
-          >
-            <h3 className="text-sm font-bold text-slate-900">경과 요약 배너 설정</h3>
-            <p className="mt-1 text-xs text-slate-500">
-              상단 배너에 표시할 활동 항목을 선택하세요.
-            </p>
-            <div className="mt-3 max-h-64 space-y-2 overflow-y-auto">
-              {availableOptions.map((opt) => (
-                <label
-                  key={opt.key}
-                  className="flex cursor-pointer items-center gap-2 rounded-xl border border-stone-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-stone-50"
-                >
-                  <input
-                    type="checkbox"
-                    checked={draftKeys.includes(opt.key)}
-                    onChange={() => toggleDraftKey(opt.key)}
-                  />
-                  <span>{opt.label}</span>
-                </label>
-              ))}
-            </div>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfigOpen(false)}
-                className="rounded-xl border border-stone-300 px-3 py-1.5 text-xs font-semibold text-slate-700"
+      <NativeDialog
+        open={configOpen}
+        onClose={() => setConfigOpen(false)}
+        labelledBy={configTitleId}
+        lightDismiss
+        className="w-full max-w-sm"
+      >
+        <div className="w-full rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-5 text-[var(--ft-text-primary)] shadow-2xl">
+          <h3 id={configTitleId} className="text-sm font-bold text-[var(--ft-text-primary)]">
+            경과 요약 배너 설정
+          </h3>
+          <p className="mt-1 text-xs text-[var(--ft-text-muted)]">
+            상단 배너에 표시할 활동 항목을 선택하세요.
+          </p>
+          <div className="mt-3 max-h-64 space-y-2 overflow-y-auto">
+            {availableOptions.map((opt) => (
+              <label
+                key={opt.key}
+                className="flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--ft-border)] px-3 py-2 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-subtle)]"
               >
-                취소
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveConfig}
-                className="rounded-xl bg-blue-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-blue-700"
-              >
-                저장
-              </button>
-            </div>
+                <input
+                  type="checkbox"
+                  checked={draftKeys.includes(opt.key)}
+                  onChange={() => toggleDraftKey(opt.key)}
+                />
+                <span>{opt.label}</span>
+              </label>
+            ))}
+          </div>
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setConfigOpen(false)}
+              className="rounded-xl border border-[var(--ft-border-strong)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-text-secondary)]"
+            >
+              취소
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveConfig}
+              className="rounded-xl bg-[var(--ft-accent)] px-4 py-1.5 text-xs font-bold text-white hover:opacity-90"
+            >
+              저장
+            </button>
           </div>
         </div>
-      )}
+      </NativeDialog>
     </section>
   )
 }
