@@ -15,6 +15,9 @@ jobs:
     runs-on:
       - self-hosted
       - family-time-gh-runner
+    defaults:
+      run:
+        working-directory: /Users/seongeunhong/Desktop/local_repo/family-time
 
     steps:
       - name: Sync Latest Master & Install Dependencies
@@ -36,8 +39,8 @@ jobs:
           CI: "true"
         run: |
           set -euo pipefail
-          (cd frontend && pnpm build)
-          (cd frontend && pnpm test)
+          (cd frontend && pnpm --config.minimum-release-age=0 build)
+          (cd frontend && pnpm --config.minimum-release-age=0 test)
           (cd backend && uv run pytest)
 
       - name: Reload PM2 & Verify Health / Tailscale Funnel
