@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-project-bootstrap-and-single-port
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Alembic 마이그레이션으로 `members`, `sessions`, `auth_access_logs` 테이블이 생성되며, 앱 기동 시 `INITIAL_ADMIN_EMAILS`에 지정된 이메일이 보호 플래그(`is_initial_admin`)를 가진 `System Admin`으로 자동 부트스트랩된다.
 - [ ] `/auth/google/login`이 OAuth `state`와 PKCE `code_verifier`를 생성해 리다이렉트하고, `/auth/google/callback`이 `state` 검증 및 서버 사이드 토큰 교환 후 화이트리스트의 활성 `Member`에게만 `HttpOnly; Secure; SameSite=Lax` 세션 쿠키를 발급한다(프론트엔드 JS에 OAuth 토큰 미노출).
