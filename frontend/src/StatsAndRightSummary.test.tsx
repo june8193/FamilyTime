@@ -190,12 +190,131 @@ describe('Statistics tab 5-chart dashboard and desktop right summary', () => {
     const auxColumn = await screen.findByTestId('aux-column')
     await waitFor(() => {
       expect(within(auxColumn).getByText('오늘 요약')).toBeInTheDocument()
+      expect(within(auxColumn).getByText('12시간')).toBeInTheDocument()
     })
     expect(within(auxColumn).getByText('2026-12-17')).toBeInTheDocument()
-    expect(within(auxColumn).getByText('12시간')).toBeInTheDocument()
     expect(within(auxColumn).getByText('760ml · 6회')).toBeInTheDocument()
     expect(within(auxColumn).getByText('6회')).toBeInTheDocument()
     expect(within(auxColumn).getByText('24시간 일과 블록 미리보기')).toBeInTheDocument()
-    expect(within(auxColumn).getByRole('img', { name: '24시간 일과 블록' })).toBeInTheDocument()
+    expect(within(auxColumn).getByRole('group', { name: '24시간 일과 블록' })).toBeInTheDocument()
+  })
+
+  it('supports Arrow/Home/End roving focus, hidden="until-found" + beforematch, and preserves stats period without refetch', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-17T12:00:00'))
+
+    const statsRequests: string[] = []
+    mockStatsFetch(statsRequests)
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<App />)
+
+    const timelineTab = await screen.findByRole('tab', { name: '타임라인' })
+    const statsTab = screen.getByRole('tab', { name: '통계' })
+
+    // No redundant aria-controls; roving tabIndex on tabs
+    expect(timelineTab).not.toHaveAttribute('aria-controls')
+    expect(statsTab).not.toHaveAttribute('aria-controls')
+    expect(timelineTab).toHaveAttribute('aria-selected', 'true')
+    expect(timelineTab).toHaveAttribute('tabindex', '0')
+    expect(statsTab).toHaveAttribute('aria-selected', 'false')
+    expect(statsTab).toHaveAttribute('tabindex', '-1')
+
+    // Both tabpanels exist in DOM; inactive panel uses hidden="until-found"
+    const panels = screen.getAllByRole('tabpanel', { hidden: true })
+    expect(panels).toHaveLength(2)
+    const timelinePanel = panels.find((p) => p.getAttribute('aria-labelledby') === timelineTab.id)
+    const statsPanel = panels.find((p) => p.getAttribute('aria-labelledby') === statsTab.id)
+    expect(timelinePanel).toBeDefined()
+    expect(statsPanel).toBeDefined()
+    expect(timelinePanel).not.toHaveAttribute('hidden')
+    expect(statsPanel).toHaveAttribute('hidden', 'until-found')
+
+    // Keyboard navigation: ArrowRight -> 통계, ArrowLeft -> 타임라인, End -> 통계, Home -> 타임라인
+    timelineTab.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(statsTab).toHaveFocus()
+    expect(statsTab).toHaveAttribute('aria-selected', 'true')
+    expect(statsTab).toHaveAttribute('tabindex', '0')
+    expect(timelineTab).toHaveAttribute('tabindex', '-1')
+    expect(statsPanel).not.toHaveAttribute('hidden')
+    expect(timelinePanel).toHaveAttribute('hidden', 'until-found')
+
+    await user.keyboard('{ArrowLeft}')
+    expect(timelineTab).toHaveFocus()
+    expect(timelineTab).toHaveAttribute('aria-selected', 'true')
+
+    await user.keyboard('{End}')
+    expect(statsTab).toHaveFocus()
+    expect(statsTab).toHaveAttribute('aria-selected', 'true')
+
+    // Change stats period to 14일 and navigate to 이전 기간
+    const dashboard = await screen.findByTestId('stats-dashboard')
+    await user.click(within(dashboard).getByRole('button', { name: '14일' }))
+    await waitFor(() => {
+      expect(within(dashboard).getByText('2026-12-04 ~ 2026-12-17')).toBeInTheDocument()
+    })
+    await user.click(within(dashboard).getByRole('button', { name: '이전 기간' }))
+    await waitFor(() => {
+      expect(within(dashboard).getByText('2026-11-20 ~ 2026-12-03')).toBeInTheDocument()
+    })
+    const requestsBeforeSwitch = statsRequests.length
+
+    // Switch back to 타임라인 via Home key, then back to 통계 via beforematch event
+    statsTab.focus()
+    await user.keyboard('{Home}')
+    expect(timelineTab).toHaveFocus()
+    expect(timelineTab).toHaveAttribute('aria-selected', 'true')
+    expect(statsPanel).toHaveAttribute('hidden', 'until-found')
+
+    statsPanel!.dispatchEvent(new Event('beforematch', { bubbles: true }))
+    await waitFor(() => {
+      expect(statsTab).toHaveAttribute('aria-selected', 'true')
+    })
+    expect(statsPanel).not.toHaveAttribute('hidden')
+
+    // Period selection and date range are preserved without any duplicate /stats fetch
+    expect(within(dashboard).getByText('2026-11-20 ~ 2026-12-03')).toBeInTheDocument()
+    expect(within(dashboard).getByRole('button', { name: '14일' })).toHaveAttribute('aria-pressed', 'true')
+    expect(statsRequests.length).toBe(requestsBeforeSwitch)
+  })
+
+  it('exposes sleep/diaper breakdowns and interactive 24h routine blocks without title-only reliance', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-17T12:00:00'))
+
+    mockStatsFetch()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<App />)
+
+    const statsTab = await screen.findByRole('tab', { name: '통계' })
+    await user.click(statsTab)
+
+    const dashboard = await screen.findByTestId('stats-dashboard')
+    await waitFor(() => {
+      expect(within(dashboard).getByText('일별 수면 추이')).toBeInTheDocument()
+    })
+
+    // No title attributes anywhere inside stats dashboard (no mouse-hover-only tooltips)
+    expect(dashboard.querySelectorAll('[title]')).toHaveLength(0)
+
+    // Sleep and diaper breakdowns are visibly and accessibly exposed
+    expect(within(dashboard).getAllByText(/밤잠 9시간 · 낮잠 3시간/).length).toBeGreaterThanOrEqual(1)
+    expect(within(dashboard).getAllByText(/6회 \(소변 4 · 대변 1 · 혼합 1\)/).length).toBeGreaterThanOrEqual(1)
+
+    // 24h routine block strip exposes keyboard/touch buttons with label + time range
+    const nightSleepButtons = within(dashboard).getAllByRole('button', {
+      name: '밤잠 (00:00 ~ 06:30)',
+    })
+    expect(nightSleepButtons.length).toBeGreaterThanOrEqual(1)
+    await user.click(nightSleepButtons[0])
+    expect(within(dashboard).getByText('밤잠 · 00:00 ~ 06:30')).toBeInTheDocument()
+    expect(nightSleepButtons[0]).toHaveAttribute('aria-pressed', 'true')
+
+    // Point event (formula) formats single timestamp
+    const formulaButtons = within(dashboard).getAllByRole('button', {
+      name: '분유 160ml (08:00)',
+    })
+    expect(formulaButtons.length).toBeGreaterThanOrEqual(1)
   })
 })

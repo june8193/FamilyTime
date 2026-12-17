@@ -448,7 +448,7 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
 
     const banner = await screen.findByTestId('elapsed-summary-banner')
     expect(within(banner).getByText('마지막 식사')).toBeInTheDocument()
-    expect(within(banner).getByText('1시간 30분 전')).toBeInTheDocument()
+    expect(await within(banner).findByText('1시간 30분 전')).toBeInTheDocument()
     expect(within(banner).getByText('마지막 수면')).toBeInTheDocument()
     expect(within(banner).getByText('2시간 30분 전')).toBeInTheDocument()
     expect(within(banner).getByText('마지막 기저귀')).toBeInTheDocument()

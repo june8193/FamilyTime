@@ -27,6 +27,7 @@ import { TodaySummaryCard } from './TodaySummaryCard'
 import { ThemeToggle } from './ThemeToggle'
 import { ToastRegion } from './ToastRegion'
 import { TrackerSettingsModal } from './TrackerSettingsModal'
+import { type TrackerViewTab, TrackerViewTabs } from './TrackerViewTabs'
 
 interface TrackerShellProps {
   member: MemberProfile
@@ -109,7 +110,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   const [selectedActiveTimer, setSelectedActiveTimer] = useState<EntryItem | null>(null)
   const [reorderModalOpen, setReorderModalOpen] = useState(false)
   const [aiCopyModalOpen, setAiCopyModalOpen] = useState(false)
-  const [activeTab, setActiveTab] = useState<'timeline' | 'stats'>('timeline')
+  const [activeTab, setActiveTab] = useState<TrackerViewTab>('timeline')
   const [quickOrderCodes, setQuickOrderCodes] = useState<string[]>([])
   const [largeTextMode, setLargeTextMode] = useState<boolean>(() => {
     try {
@@ -406,74 +407,55 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                 </div>
               </section>
 
-              {isBabycareTracker && (
-                <div
-                  role="tablist"
-                  aria-label="트래커 보기 전환"
-                  className="flex gap-1.5 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-1.5 shadow-sm"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={effectiveTab === 'timeline'}
-                    onClick={() => setActiveTab('timeline')}
-                    className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                      effectiveTab === 'timeline'
-                        ? 'bg-[var(--ft-accent)] text-white'
-                        : 'text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
-                    }`}
-                  >
-                    타임라인
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={effectiveTab === 'stats'}
-                    onClick={() => setActiveTab('stats')}
-                    className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                      effectiveTab === 'stats'
-                        ? 'bg-[var(--ft-accent)] text-white'
-                        : 'text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
-                    }`}
-                  >
-                    통계
-                  </button>
-                </div>
-              )}
+              {(() => {
+                const timelineContent = (
+                  <div className="space-y-4">
+                    <ActiveTimerBanner
+                      timers={activeTimers}
+                      activityTypes={activeTracker.activity_types}
+                      myRole={activeTracker.my_role}
+                      largeTextMode={largeTextMode}
+                      onStopTimer={handleStopTimer}
+                      onSelectTimer={setSelectedActiveTimer}
+                    />
 
-              {effectiveTab === 'timeline' ? (
-                <>
-                  <ActiveTimerBanner
-                    timers={activeTimers}
-                    activityTypes={activeTracker.activity_types}
-                    myRole={activeTracker.my_role}
-                    largeTextMode={largeTextMode}
-                    onStopTimer={handleStopTimer}
-                    onSelectTimer={setSelectedActiveTimer}
-                  />
+                    <QuickActionBar
+                      activityTypes={orderedActivityTypes}
+                      myRole={activeTracker.my_role}
+                      largeTextMode={largeTextMode}
+                      onToggleLargeText={toggleLargeText}
+                      onOpenReorder={() => setReorderModalOpen(true)}
+                      onSelectActivityType={setActiveSheetType}
+                    />
 
-                  <QuickActionBar
-                    activityTypes={orderedActivityTypes}
-                    myRole={activeTracker.my_role}
-                    largeTextMode={largeTextMode}
-                    onToggleLargeText={toggleLargeText}
-                    onOpenReorder={() => setReorderModalOpen(true)}
-                    onSelectActivityType={setActiveSheetType}
-                  />
+                    <EntryTimeline
+                      entries={entries}
+                      activityTypes={activeTracker.activity_types}
+                      largeTextMode={largeTextMode}
+                      onSelectEntry={setSelectedEntry}
+                    />
+                  </div>
+                )
 
-                  <EntryTimeline
-                    entries={entries}
-                    activityTypes={activeTracker.activity_types}
-                    largeTextMode={largeTextMode}
-                    onSelectEntry={setSelectedEntry}
+                if (!isBabycareTracker) {
+                  return timelineContent
+                }
+
+                return (
+                  <TrackerViewTabs
+                    activeTab={effectiveTab}
+                    onTabChange={setActiveTab}
+                    timelineContent={timelineContent}
+                    statsContent={
+                      <StatsDashboard
+                        trackerId={activeTracker.id}
+                        refreshTrigger={statsRefreshKey}
+                        active={effectiveTab === 'stats'}
+                      />
+                    }
                   />
-                </>
-              ) : (
-                <StatsDashboard
-                  trackerId={activeTracker.id}
-                  refreshTrigger={statsRefreshKey}
-                />
-              )}
+                )
+              })()}
             </>
           ) : (
             <section className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-6 text-center shadow-sm">

@@ -475,3 +475,17 @@ dialog[open].ft-modal-dialog.ft-bottom-sheet {
     --fade-end: var(--fade-size);
   }
 }
+
+/* Accessible tab indicator (Forced Colors safe underline via border-block-end) */
+.ft-tab {
+  position: relative;
+}
+
+.ft-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.5rem 0.125rem;
+  border-block-end: 3px solid currentColor;
+  border-radius: 9999px;
+  pointer-events: none;
+}

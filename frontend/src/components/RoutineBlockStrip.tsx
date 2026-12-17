@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import type { RoutineBlockItem } from '../types/stats'
-import { ROUTINE_BLOCK_META } from '../utils/stats'
+import { formatRoutineBlockTimeRange, ROUTINE_BLOCK_META } from '../utils/stats'
 
 export function RoutineHourAxis({ className = '' }: { className?: string }) {
   return (
@@ -24,11 +25,14 @@ export function RoutineBlockStrip({
   heightClass = 'h-5',
   showAxis = false,
 }: RoutineBlockStripProps) {
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null)
+  const selectedBlock = selectedIdx !== null ? blocks[selectedIdx] ?? null : null
+
   return (
     <div className="w-full">
       <div
         className={`relative w-full overflow-hidden rounded-md bg-stone-100 ${heightClass}`}
-        role="img"
+        role="group"
         aria-label="24시간 일과 블록"
       >
         {[6, 12, 18].map((hour) => (
@@ -46,17 +50,29 @@ export function RoutineBlockStrip({
             block.is_point ? 1.4 : 0.8,
             Math.min(100 - leftPct, rawWidthPct),
           )
+          const timeRange = formatRoutineBlockTimeRange(block)
+          const isSelected = selectedIdx === idx
           return (
-            <div
+            <button
               key={`${block.kind}-${block.start_minute}-${idx}`}
-              title={block.label}
-              className={`absolute top-0.5 bottom-0.5 rounded-sm ${ROUTINE_BLOCK_META[block.kind].colorClass}`}
+              type="button"
+              aria-label={`${block.label} (${timeRange})`}
+              aria-pressed={isSelected}
+              onClick={() => setSelectedIdx((prev) => (prev === idx ? null : idx))}
+              className={`absolute top-0.5 bottom-0.5 cursor-pointer rounded-sm focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ft-accent)] ${
+                ROUTINE_BLOCK_META[block.kind].colorClass
+              } ${isSelected ? 'ring-2 ring-slate-900/70' : ''}`}
               style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
             />
           )
         })}
       </div>
       {showAxis && <RoutineHourAxis className="mt-1" />}
+      {selectedBlock && (
+        <p aria-live="polite" className="mt-1 ft-text-xs font-medium text-slate-700">
+          {selectedBlock.label} · {formatRoutineBlockTimeRange(selectedBlock)}
+        </p>
+      )}
     </div>
   )
 }

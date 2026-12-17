@@ -1,4 +1,4 @@
-import type { AiCopyPreset, AiCopyResponse, RoutineBlockKind, TrackerStatsResponse } from '../types/stats'
+import type { AiCopyPreset, AiCopyResponse, RoutineBlockItem, RoutineBlockKind, TrackerStatsResponse } from '../types/stats'
 
 export const ROUTINE_BLOCK_META: Record<
   RoutineBlockKind,
@@ -25,6 +25,23 @@ export function formatMinutesAsDuration(minutes: number): string {
   if (hours > 0 && mins > 0) return `${hours}시간 ${mins}분`
   if (hours > 0) return `${hours}시간`
   return `${mins}분`
+}
+
+export function formatMinuteOfDay(minute: number): string {
+  const clamped = Math.max(0, Math.min(1440, Math.round(minute)))
+  const hours = Math.floor(clamped / 60)
+  const mins = clamped % 60
+  return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`
+}
+
+export function formatRoutineBlockTimeRange(
+  block: Pick<RoutineBlockItem, 'start_minute' | 'end_minute' | 'is_point'>,
+): string {
+  const start = formatMinuteOfDay(block.start_minute)
+  if (block.is_point || block.end_minute <= block.start_minute) {
+    return start
+  }
+  return `${start} ~ ${formatMinuteOfDay(block.end_minute)}`
 }
 
 export function getLocalDateString(date: Date = new Date()): string {
