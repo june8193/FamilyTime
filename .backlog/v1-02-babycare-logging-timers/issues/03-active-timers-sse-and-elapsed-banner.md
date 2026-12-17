@@ -6,7 +6,7 @@
 
 **Blocked by:** 02-babycare-logging-and-timeline
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `entries`에 `WHERE ended_at IS NULL AND deleted_at IS NULL` 조건의 부분 유니크 인덱스가 적용되어, 동일 `Tracker`·`Activity Type`의 중복 타이머 시작은 `409 Conflict`(진행 중 `entry_id`, `started_at`, 시작자 `display_name` 포함)로 차단되고, Soft Delete로 취소된 타이머는 새 타이머 시작을 막지 않는다.
 - [ ] 클라이언트는 `409` 중복 시작 시 `"이미 {display_name}님이 {활동명} 타이머를 진행 중입니다"` 토스트를, 중복 종료/취소(`409`/`404`) 시 안내 토스트를 띄우고 즉시 최신 상태로 동기화한다.
