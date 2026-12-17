@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 자정(`00:00`)을 가로지르는 `Entry`(예: `21:30 ~ 익일 06:30`)가 각 날짜 구간별로 정확히 분할 합산되며, `Active Timer`(`ended_at IS NULL`)와 Soft Delete(`deleted_at IS NOT NULL`) 항목은 통계에서 제외된다.
 - [ ] 밤잠(`night`) 입면·기상 평균 시각은 자정 전후(예: `23:30`과 `00:30`) 입력에서도 낮 시간으로 왜곡되지 않도록 원형 평균/24시+ 보정이 적용된다.
