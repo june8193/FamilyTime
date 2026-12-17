@@ -197,7 +197,7 @@ export function EntryFieldsSection({
       {code === 'formula' && (
         <div>
           <label htmlFor={`${idPrefix}-formula-amount`} className="block text-xs font-semibold text-slate-600">
-            수유량 (ml)
+            수유량 (ml, 선택)
           </label>
           <input
             id={`${idPrefix}-formula-amount`}
@@ -205,7 +205,6 @@ export function EntryFieldsSection({
             inputMode="numeric"
             min={1}
             max={2000}
-            required
             disabled={readOnly}
             value={form.amountMl}
             data-error={`${idPrefix}-formula-amount-error`}
@@ -222,12 +221,11 @@ export function EntryFieldsSection({
         <div className="grid grid-cols-2 gap-2">
           <div>
             <label htmlFor={`${idPrefix}-baby-food-menu`} className="block text-xs font-semibold text-slate-600">
-              메뉴
+              메뉴 (선택)
             </label>
             <input
               id={`${idPrefix}-baby-food-menu`}
               type="text"
-              required
               disabled={readOnly}
               value={form.menu}
               data-error={`${idPrefix}-baby-food-menu-error`}
@@ -279,12 +277,11 @@ export function EntryFieldsSection({
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label htmlFor={`${idPrefix}-med-name`} className="block text-xs font-semibold text-slate-600">
-                약명
+                약명 (선택)
               </label>
               <input
                 id={`${idPrefix}-med-name`}
                 type="text"
-                required
                 disabled={readOnly}
                 value={form.medicineName}
                 data-error={`${idPrefix}-med-name-error`}
@@ -297,12 +294,11 @@ export function EntryFieldsSection({
             </div>
             <div>
               <label htmlFor={`${idPrefix}-med-dosage`} className="block text-xs font-semibold text-slate-600">
-                용량
+                용량 (선택)
               </label>
               <input
                 id={`${idPrefix}-med-dosage`}
                 type="text"
-                required
                 disabled={readOnly}
                 value={form.dosage}
                 data-error={`${idPrefix}-med-dosage-error`}
@@ -328,12 +324,11 @@ export function EntryFieldsSection({
         <div className="space-y-3">
           <div>
             <label htmlFor={`${idPrefix}-hosp-name`} className="block text-xs font-semibold text-slate-600">
-              병원명
+              병원명 (선택)
             </label>
             <input
               id={`${idPrefix}-hosp-name`}
               type="text"
-              required
               disabled={readOnly}
               value={form.hospitalName}
               data-error={`${idPrefix}-hosp-name-error`}
@@ -346,12 +341,11 @@ export function EntryFieldsSection({
           </div>
           <div>
             <label htmlFor={`${idPrefix}-hosp-diag`} className="block text-xs font-semibold text-slate-600">
-              진료 내용
+              진료 내용 (선택)
             </label>
             <input
               id={`${idPrefix}-hosp-diag`}
               type="text"
-              required
               disabled={readOnly}
               value={form.diagnosis}
               data-error={`${idPrefix}-hosp-diag-error`}

@@ -185,10 +185,10 @@ def test_create_entry_rbac_and_9_builtin_babycare_validation(
         ("breastfeeding", {"started_at": started, "details": {"side": "양쪽"}}),
         ("formula", {"started_at": started, "details": {"amount_ml": -10}}),
         ("formula", {"started_at": started, "details": {"amount_ml": 160, "extra": 1}}),
-        ("baby_food", {"started_at": started, "details": {"menu": "   "}}),
+        ("baby_food", {"started_at": started, "details": {"amount_g": 0}}),
         ("diaper", {"started_at": started, "details": {"diaper_type": "unknown"}}),
-        ("medication", {"started_at": started, "details": {"medicine_name": "해열제"}}),
-        ("hospital", {"started_at": started, "details": {"hospital_name": "소아과", "diagnosis": ""}}),
+        ("medication", {"started_at": started, "details": {"temperature_c": 50.0}}),
+        ("hospital", {"started_at": started, "details": {"hospital_name": "a" * 121}}),
         ("bath", {"started_at": started, "details": {"unexpected": True}}),
         ("memo", {"started_at": started, "memo": "   ", "details": {}}),
         (
@@ -403,4 +403,77 @@ def test_update_entry_clear_ended_at_and_active_timer_conflict(
     assert formula_patch.status_code == 200
     assert formula_patch.json()["ended_at"] == formula_patch.json()["started_at"]
 
+
+def test_optional_details_for_formula_baby_food_medication_hospital(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, _owner, editor, _viewer, _outsider = _setup_tracker_with_roles(
+        client, db_session
+    )
+    _login_as(client, db_session, editor)
+    t0 = datetime(2026, 12, 17, 9, 0, tzinfo=UTC)
+
+    cases = [
+        ("formula", {}, {}),
+        ("formula", {"amount_ml": None}, {}),
+        ("baby_food", {}, {}),
+        ("baby_food", {"menu": "   "}, {}),
+        ("medication", {}, {}),
+        ("medication", {"medicine_name": "해열제"}, {"medicine_name": "해열제"}),
+        (
+            "medication",
+            {"medicine_name": " ", "dosage": "  ", "temperature_c": 38.5},
+            {"temperature_c": 38.5},
+        ),
+        ("hospital", {}, {}),
+        ("hospital", {"hospital_name": "소아과", "diagnosis": ""}, {"hospital_name": "소아과"}),
+        ("hospital", {"diagnosis": "예방접종"}, {"diagnosis": "예방접종"}),
+    ]
+    created_ids: list[tuple[str, int]] = []
+    for idx, (code, details, expected_details) in enumerate(cases):
+        res = client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map[code],
+                "started_at": (t0 + timedelta(minutes=idx)).isoformat(),
+                "details": details,
+            },
+        )
+        assert res.status_code == 201, f"Failed for {code} with {details}: {res.text}"
+        assert res.json()["details"] == expected_details
+        created_ids.append((code, res.json()["id"]))
+
+    # PATCH clearing previously filled optional fields
+    med_id = next(eid for code, eid in created_ids if code == "medication")
+    patch_res = client.patch(
+        f"/api/trackers/{tracker_id}/entries/{med_id}",
+        json={"details": {}},
+    )
+    assert patch_res.status_code == 200
+    assert patch_res.json()["details"] == {}
+
+    # Prefill keeps most recent non-empty formula amount_ml even when newer formula entry has {}
+    f_with_amount = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": activity_map["formula"],
+            "started_at": (t0 + timedelta(hours=1)).isoformat(),
+            "details": {"amount_ml": 180},
+        },
+    )
+    assert f_with_amount.status_code == 201
+
+    f_empty = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": activity_map["formula"],
+            "started_at": (t0 + timedelta(hours=2)).isoformat(),
+            "details": {},
+        },
+    )
+    assert f_empty.status_code == 201
+
+    prefill_res = client.get(f"/api/trackers/{tracker_id}/entries/prefill")
+    assert prefill_res.status_code == 200
+    assert prefill_res.json()["formula_last_amount_ml"] == 180
 

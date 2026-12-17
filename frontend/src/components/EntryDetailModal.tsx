@@ -35,7 +35,7 @@ function entryToFormState(
     sleepType: d.sleep_type === '밤잠' ? '밤잠' : '낮잠',
     sleepManuallySet: true,
     side: d.side === '우' ? '우' : '좌',
-    amountMl: typeof d.amount_ml === 'number' ? String(d.amount_ml) : '160',
+    amountMl: typeof d.amount_ml === 'number' ? String(d.amount_ml) : '',
     menu: typeof d.menu === 'string' ? d.menu : '',
     amountG: typeof d.amount_g === 'number' ? String(d.amount_g) : '',
     diaperType:

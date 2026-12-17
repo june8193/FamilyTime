@@ -9,11 +9,11 @@ class _StrictDetailsModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-def _strip_non_blank(value: str) -> str:
+def _strip_optional(value: str | None) -> str | None:
+    if value is None:
+        return None
     stripped = value.strip()
-    if not stripped:
-        raise ValueError("must not be blank")
-    return stripped
+    return stripped or None
 
 
 class SleepDetails(_StrictDetailsModel):
@@ -25,17 +25,17 @@ class BreastfeedingDetails(_StrictDetailsModel):
 
 
 class FormulaDetails(_StrictDetailsModel):
-    amount_ml: int = Field(gt=0, le=2000)
+    amount_ml: int | None = Field(default=None, gt=0, le=2000)
 
 
 class BabyFoodDetails(_StrictDetailsModel):
-    menu: str = Field(min_length=1, max_length=120)
+    menu: str | None = Field(default=None, max_length=120)
     amount_g: int | None = Field(default=None, gt=0, le=2000)
 
     @field_validator("menu")
     @classmethod
-    def _validate_menu(cls, v: str) -> str:
-        return _strip_non_blank(v)
+    def _validate_menu(cls, v: str | None) -> str | None:
+        return _strip_optional(v)
 
 
 class DiaperDetails(_StrictDetailsModel):
@@ -43,25 +43,25 @@ class DiaperDetails(_StrictDetailsModel):
 
 
 class MedicationDetails(_StrictDetailsModel):
-    medicine_name: str = Field(min_length=1, max_length=120)
-    dosage: str = Field(min_length=1, max_length=120)
+    medicine_name: str | None = Field(default=None, max_length=120)
+    dosage: str | None = Field(default=None, max_length=120)
     temperature_c: float | None = Field(default=None, ge=30.0, le=45.0)
 
     @field_validator("medicine_name", "dosage")
     @classmethod
-    def _validate_required_strings(cls, v: str) -> str:
-        return _strip_non_blank(v)
+    def _validate_optional_strings(cls, v: str | None) -> str | None:
+        return _strip_optional(v)
 
 
 class HospitalDetails(_StrictDetailsModel):
-    hospital_name: str = Field(min_length=1, max_length=120)
-    diagnosis: str = Field(min_length=1, max_length=500)
+    hospital_name: str | None = Field(default=None, max_length=120)
+    diagnosis: str | None = Field(default=None, max_length=500)
     temperature_c: float | None = Field(default=None, ge=30.0, le=45.0)
 
     @field_validator("hospital_name", "diagnosis")
     @classmethod
-    def _validate_required_strings(cls, v: str) -> str:
-        return _strip_non_blank(v)
+    def _validate_optional_strings(cls, v: str | None) -> str | None:
+        return _strip_optional(v)
 
 
 class EmptyDetails(_StrictDetailsModel):
