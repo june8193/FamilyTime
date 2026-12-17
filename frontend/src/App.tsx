@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
+import { appMetadata } from 'virtual:app-metadata'
 import { LegalPage, type LegalPageVariant } from './components/LegalPage'
 import { TrackerShell } from './components/TrackerShell'
 import type { MemberProfile } from './types/tracker'
+import { formatAppVersionLabel } from './utils/appMetadata'
 
 function getLegalRoute(pathname: string): LegalPageVariant | null {
   const normalized = pathname.replace(/\/+$/, '')
@@ -168,16 +170,21 @@ export function App() {
             </section>
           )}
 
-          <footer className="mt-6 flex items-center justify-center gap-4 border-t border-[var(--ft-border)] pt-4 text-xs text-[var(--ft-text-muted)]">
-            <a href="/privacy" className="transition hover:text-[var(--ft-text-primary)]">
-              개인정보처리방침
-            </a>
-            <span aria-hidden="true" className="text-[var(--ft-border-strong)]">
-              ·
-            </span>
-            <a href="/terms" className="transition hover:text-[var(--ft-text-primary)]">
-              서비스 약관
-            </a>
+          <footer className="mt-6 flex flex-col items-center gap-2 border-t border-[var(--ft-border)] pt-4 text-xs text-[var(--ft-text-muted)]">
+            <div className="flex items-center justify-center gap-4">
+              <a href="/privacy" className="transition hover:text-[var(--ft-text-primary)]">
+                개인정보처리방침
+              </a>
+              <span aria-hidden="true" className="text-[var(--ft-border-strong)]">
+                ·
+              </span>
+              <a href="/terms" className="transition hover:text-[var(--ft-text-primary)]">
+                서비스 약관
+              </a>
+            </div>
+            <p className="text-[11px] tabular-nums text-[var(--ft-text-muted)]">
+              {formatAppVersionLabel(appMetadata)}
+            </p>
           </footer>
         </div>
       </main>

@@ -33,6 +33,11 @@ describe('FamilyTime auth shell', () => {
     expect(loginLink).toHaveAttribute('href', '/auth/google/login')
     expect(screen.queryByText(/Dev 로그인/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/Subject|Tracker/i)).not.toBeInTheDocument()
+
+    const footer = screen.getByRole('contentinfo')
+    expect(within(footer).getByRole('link', { name: '개인정보처리방침' })).toHaveAttribute('href', '/privacy')
+    expect(within(footer).getByRole('link', { name: '서비스 약관' })).toHaveAttribute('href', '/terms')
+    expect(within(footer).getByText(/^v\d+\.\d+\.\d+ · \d{4}-\d{2}-\d{2}$/)).toBeInTheDocument()
   })
 
   it('renders 403 block screen when account is not whitelisted or inactive', async () => {
