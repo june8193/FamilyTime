@@ -35,3 +35,7 @@ _Avoid_: Log, Record, Event
 **Tracker Role (트래커 역할)**:
 특정 트래커에 대해 가족 구성원(`Member`)에게 부여되는 접근·편집 권한 등급(`Owner`, `Editor`, `Viewer`, 미부여=비공개).
 _Avoid_: Permission, Access Level
+
+**Active Timer (진행 중 타이머)**:
+종료 시각이 아직 기록되지 않아 현재 경과 시간이 흐르고 있는 진행 상태의 기록(`Entry`)으로, 트래커 내 활동 유형별로 동시에 최대 1개만 존재할 수 있음.
+_Avoid_: Running Log, Ongoing Event, Live Session

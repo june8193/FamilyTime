@@ -23,12 +23,11 @@ Label: `wayfinder:map`
 
 - [Babytime UX 패턴 및 AssetManager 공존 제약 조사](./issues/01-babytime-ux-and-cohosting-research.md): Babytime의 시간 구간형(타이머)·시점형 이원화 기록, 경과시간 상단 배너, 24시간 일과표 패턴을 정리하고, 맥북 AssetManager(포트 8000/5173 고정, PM2·전용 GH Runner)와의 무충돌 공존을 위한 단일 포트(예: 8100) 서빙 및 `master` 기준 배포 분리 원칙을 확인.
 - [다중 테이블·카테고리 도메인 계층 및 가족 권한 모델 결정](./issues/02-multi-tracker-domain-hierarchy-and-permissions.md): Subject(대상자) > Tracker(카테고리) 2단 계층, 공통 Entry 테이블 + JSON details(불변 사전 정의 유형 + UI 커스텀 활동 유형/필드 동적 생성) 하이브리드 모델, 트래커별 Owner/Editor/Viewer 권한 모델(화이트리스트만 System Admin)을 확정하고 GLOSSARY.md에 핵심 용어를 정립.
+- [웹 기술 스택, 단일 포트 서빙 및 실시간 타이머 동기화 결정](./issues/03-web-tech-stack-and-realtime-sync-architecture.md): FastAPI + SQLite(WAL/Alembic) + React(Vite/Tailwind/경량 PWA) 스택, Tailscale Funnel(:8443) 뒤 단일 포트(운영 8100 / 개발 8101·5174) 서빙, 트래커·활동 유형별 최대 1개 진행 중 타이머 제약 및 SSE + 포그라운드 복귀 재동기화 방식을 확정하고 ADR-0002와 GLOSSARY.md에 반영.
 
 ## Not yet specified
 
-- 실시간 타이머 동시 조작 충돌 및 미종료 타이머 사후 보정 UX / 수정 이력 표시 수준 (도메인 모델 및 실시간 동기화 방식 확정 후 구체화)
 - 데스크톱 대시보드 vs 모바일 원탭 기록 화면의 인터랙티브 프로토타입(`wayfinder:prototype`) 사전 검증 필요 여부 (육아 세부 항목 및 UX 티켓 해결 시 졸업 여부 결정)
-- 확정된 기술 스택·DB에 맞춘 자동 백업·마이그레이션 운영 정책 및 `master` 브랜치 기준 GitHub Actions Self-Hosted 배포·`release-familytime` 스킬 상세 명세 (웹 기술 스택 확정 후 구체화)
 
 ## Out of scope
 
