@@ -1,2 +1,22 @@
-// 개인 작업 폴더
+# Personal workspace
 work
+
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# SQLite databases
+*.db
+*.db-wal
+*.db-shm
+
+# Environment
+.env
+
+# Node / Vite / pnpm
+node_modules/
+frontend/dist/
+frontend/node_modules/.tmp/
