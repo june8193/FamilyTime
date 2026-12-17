@@ -489,3 +489,11 @@ dialog[open].ft-modal-dialog.ft-bottom-sheet {
   border-radius: 9999px;
   pointer-events: none;
 }
+
+/* Defer layout/paint for off-screen timeline date groups below the initial fold */
+@supports (content-visibility: auto) {
+  .ft-timeline-day-group:nth-child(n + 2) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 18rem;
+  }
+}

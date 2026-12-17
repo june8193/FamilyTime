@@ -60,7 +60,7 @@ export function EntryTimeline({
       ) : (
         <div className="space-y-5">
           {groupedDays.map((group) => (
-            <div key={group.dateKey}>
+            <div key={group.dateKey} className="ft-timeline-day-group">
               <h3 className="sticky top-0 z-10 border-b border-stone-100 bg-white/95 py-1.5 text-xs font-extrabold text-slate-700">
                 {group.label}
               </h3>

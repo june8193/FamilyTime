@@ -11,6 +11,11 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
+function setVisibilityState(state: DocumentVisibilityState) {
+  Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
 const NINE_ACTIVITY_TYPES = [
   { id: 1, tracker_id: null, category: 'babycare', code: 'sleep', name: '수면', source_type: 'built-in', supports_timer: true, display_order: 1, field_schema: null },
   { id: 2, tracker_id: null, category: 'babycare', code: 'breastfeeding', name: '모유수유', source_type: 'built-in', supports_timer: true, display_order: 2, field_schema: null },
@@ -97,6 +102,7 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
   })
 
   afterEach(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
     vi.unstubAllGlobals()
     vi.useRealTimers()
     vi.restoreAllMocks()
@@ -471,5 +477,150 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     expect(within(banner).queryByText('마지막 기저귀')).not.toBeInTheDocument()
     expect(within(banner).getByText('마지막 목욕')).toBeInTheDocument()
     expect(within(banner).getByText('5시간 전')).toBeInTheDocument()
+  })
+
+  it('pauses Active Timer 1s interval when hidden and immediately resyncs + resumes on visible', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-17T12:00:10'))
+
+    const activeTimers: EntryItem[] = [
+      {
+        id: 71,
+        tracker_id: 100,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: new Date('2026-12-17T12:00:00').toISOString(),
+        ended_at: null,
+        memo: null,
+        details: { sleep_type: '낮잠' },
+        created_by: 2,
+        created_by_name: '엄마',
+        updated_by: 2,
+        updated_by_name: '엄마',
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: new Date('2026-12-17T12:00:00').toISOString(),
+        updated_at: new Date('2026-12-17T12:00:00').toISOString(),
+      },
+    ]
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      const base = handleBaseTrackerRoutes(url, method)
+      if (base) return base
+      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse([])
+      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse(activeTimers)
+      return jsonResponse({}, 404)
+    })
+
+    render(<App />)
+
+    const timerBanner = await screen.findByTestId('active-timer-71')
+    expect(within(timerBanner).getByText('00:10')).toBeInTheDocument()
+
+    // Flush pending effects so 1s interval is registered before advancing
+    await act(async () => {})
+
+    // Normal 1s tick while visible
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+    expect(within(timerBanner).getByText('00:11')).toBeInTheDocument()
+
+    // Switch to hidden: interval should pause (no ticks while hidden)
+    act(() => {
+      setVisibilityState('hidden')
+    })
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+    expect(within(timerBanner).getByText('00:11')).toBeInTheDocument()
+
+    // Switch back to visible: immediately resyncs Date.now() to 00:00:16, then resumes 1s interval
+    act(() => {
+      setVisibilityState('visible')
+    })
+    expect(within(timerBanner).getByText('00:16')).toBeInTheDocument()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+    expect(within(timerBanner).getByText('00:17')).toBeInTheDocument()
+  })
+
+  it('pauses ElapsedSummaryBanner 60s interval when hidden and immediately resyncs + resumes on visible', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-17T12:10:00'))
+
+    const entries: EntryItem[] = [
+      {
+        id: 81,
+        tracker_id: 100,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: new Date('2026-12-17T11:30:00').toISOString(),
+        ended_at: new Date('2026-12-17T12:00:00').toISOString(), // 10분 전
+        memo: null,
+        details: { sleep_type: '낮잠' },
+        created_by: 2,
+        created_by_name: '엄마',
+        updated_by: 2,
+        updated_by_name: '엄마',
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: new Date('2026-12-17T11:30:00').toISOString(),
+        updated_at: new Date('2026-12-17T12:00:00').toISOString(),
+      },
+    ]
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      const base = handleBaseTrackerRoutes(url, method)
+      if (base) return base
+      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
+      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
+      return jsonResponse({}, 404)
+    })
+
+    render(<App />)
+
+    const banner = await screen.findByTestId('elapsed-summary-banner')
+    expect(await within(banner).findByText('10분 전')).toBeInTheDocument()
+
+    await act(async () => {})
+
+    // Normal 60s tick while visible
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+    expect(within(banner).getByText('11분 전')).toBeInTheDocument()
+
+    // Switch to hidden: 60s interval pauses
+    act(() => {
+      setVisibilityState('hidden')
+    })
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20 * 60_000)
+    })
+    expect(within(banner).getByText('11분 전')).toBeInTheDocument()
+
+    // Switch back to visible: immediately resyncs Date.now() to 31분 전, then resumes 60s interval
+    act(() => {
+      setVisibilityState('visible')
+    })
+    expect(within(banner).getByText('31분 전')).toBeInTheDocument()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+    expect(within(banner).getByText('32분 전')).toBeInTheDocument()
   })
 })

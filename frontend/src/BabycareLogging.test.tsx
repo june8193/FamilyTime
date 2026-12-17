@@ -326,6 +326,7 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     render(<App />)
 
     const timeline = await screen.findByTestId('entries-timeline')
+    expect(timeline.querySelectorAll('.ft-timeline-day-group')).toHaveLength(2)
     expect(within(timeline).getByText('2026-12-17 (목)')).toBeInTheDocument()
     expect(within(timeline).getByText('2026-12-16 (수)')).toBeInTheDocument()
     expect(within(timeline).queryByText(/^(오늘|어제|내일)$/)).not.toBeInTheDocument()

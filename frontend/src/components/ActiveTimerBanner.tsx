@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
 import type { ActivityTypeItem, EntryItem, TrackerRole } from '../types/tracker'
+import { useVisibilityNow } from '../hooks/useVisibilityNow'
 import {
   formatEntrySummary,
   formatTimeHHmm,
@@ -25,15 +25,7 @@ export function ActiveTimerBanner({
   onStopTimer,
   onSelectTimer,
 }: ActiveTimerBannerProps) {
-  const [nowMs, setNowMs] = useState(() => Date.now())
-
-  useEffect(() => {
-    if (timers.length === 0) return
-    const id = window.setInterval(() => {
-      setNowMs(Date.now())
-    }, 1000)
-    return () => window.clearInterval(id)
-  }, [timers.length])
+  const nowMs = useVisibilityNow(1000, timers.length > 0)
 
   if (timers.length === 0) return null
 

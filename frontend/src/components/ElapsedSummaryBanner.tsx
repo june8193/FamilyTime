@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
+import { useVisibilityNow } from '../hooks/useVisibilityNow'
 import type { ActivityTypeItem, EntryItem } from '../types/tracker'
 import { formatElapsedSince } from '../utils/babycare'
 import { NativeDialog } from './NativeDialog'
@@ -47,14 +48,7 @@ export function ElapsedSummaryBanner({
   const configTitleId = useId()
   const [configOpen, setConfigOpen] = useState(false)
   const [draftKeys, setDraftKeys] = useState<string[]>(selectedKeys)
-  const [nowMs, setNowMs] = useState(() => Date.now())
-
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      setNowMs(Date.now())
-    }, 60_000)
-    return () => window.clearInterval(id)
-  }, [])
+  const nowMs = useVisibilityNow(60_000)
 
   const availableOptions = useMemo(() => {
     const opts: Array<{ key: string; label: string }> = [
