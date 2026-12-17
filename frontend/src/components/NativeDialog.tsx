@@ -54,10 +54,14 @@ export function NativeDialog({
     if ('closedBy' in HTMLDialogElement.prototype) return
 
     let pressedOutside = false
+    const isForThisDialog = (event: PointerEvent) =>
+      !(event.target instanceof Element) || event.target.closest('dialog[open]') === dialog
     const handlePointerDown = (event: PointerEvent) => {
+      if (!isForThisDialog(event)) return
       pressedOutside = isOutsideDialogBounds(event, dialog)
     }
     const handlePointerUp = (event: PointerEvent) => {
+      if (!isForThisDialog(event)) return
       if (pressedOutside && isOutsideDialogBounds(event, dialog)) {
         dialog.close()
       }
@@ -81,5 +85,31 @@ export function NativeDialog({
     >
       {open ? children : null}
     </dialog>
+  )
+}
+
+/**
+ * Mobile bottom-sheet / desktop centered-modal variant of `NativeDialog`
+ * with Safe Area bottom padding and scroll-contained surface.
+ */
+export function BottomSheetDialog({
+  open,
+  onClose,
+  labelledBy,
+  lightDismiss = true,
+  children,
+}: Omit<NativeDialogProps, 'className'>) {
+  return (
+    <NativeDialog
+      open={open}
+      onClose={onClose}
+      labelledBy={labelledBy}
+      lightDismiss={lightDismiss}
+      className="ft-bottom-sheet w-full sm:max-w-md"
+    >
+      <div className="ft-safe-bottom max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl">
+        {children}
+      </div>
+    </NativeDialog>
   )
 }

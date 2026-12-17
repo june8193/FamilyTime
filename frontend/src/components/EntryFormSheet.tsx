@@ -12,7 +12,7 @@ import {
 } from '../utils/babycare'
 import { ActivityIcon } from './ActivityIcon'
 import { EntryFieldsSection } from './EntryFieldsSection'
-import { NativeDialog } from './NativeDialog'
+import { BottomSheetDialog } from './NativeDialog'
 
 interface EntryFormSheetProps {
   trackerId: number
@@ -121,15 +121,8 @@ export function EntryFormSheet({
   }
 
   return (
-    <NativeDialog
-      open={true}
-      onClose={onClose}
-      labelledBy={titleId}
-      lightDismiss
-      className="ft-bottom-sheet w-full sm:max-w-md"
-    >
-      <div className="ft-safe-bottom max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl">
-        <div className="flex items-center justify-between border-b border-stone-200 pb-3">
+    <BottomSheetDialog open={true} onClose={onClose} labelledBy={titleId}>
+      <div className="flex items-center justify-between border-b border-stone-200 pb-3">
           <div className="flex items-center gap-2">
             <ActivityIcon code={activityType.code} className="h-5 w-5" />
             <h2 id={titleId} className="text-base font-bold text-slate-900">
@@ -188,7 +181,6 @@ export function EntryFormSheet({
             </button>
           </div>
         </form>
-      </div>
-    </NativeDialog>
+    </BottomSheetDialog>
   )
 }
