@@ -249,4 +249,135 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     await user.click(within(mobileDrawer).getByRole('button', { name: /장현 수면전용/ }))
     expect(await screen.findByText(/읽기 전용 \(Viewer\)/)).toBeInTheDocument()
   })
+
+  it('fetches family directory in create tracker modal, defaults roles to 미공유, and submits selected members', async () => {
+    let createdTrackerPayload: Record<string, unknown> | null = null
+    let subjects: Array<{
+      id: number
+      name: string
+      birth_date: string | null
+      trackers: Array<{ id: number; subject_id: number; category: string; name: string; my_role: string }>
+    }> = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url === '/api/me') {
+        return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
+      }
+      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+      if (url === '/api/subjects' && method === 'GET') return jsonResponse(subjects)
+      if (url === '/api/members/directory') {
+        return jsonResponse([
+          { id: 1, email: 'dad@family.org', display_name: '아빠' },
+          { id: 2, email: 'mom@family.org', display_name: '엄마' },
+          { id: 3, email: 'aunt@family.org', display_name: '고모' },
+        ])
+      }
+      if (url === '/api/subjects' && method === 'POST') {
+        return jsonResponse({ id: 10, name: '장현', birth_date: null }, 201)
+      }
+      if (url === '/api/trackers' && method === 'POST') {
+        createdTrackerPayload = JSON.parse(String(init?.body)) as Record<string, unknown>
+        subjects = [
+          {
+            id: 10,
+            name: '장현',
+            birth_date: null,
+            trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' }],
+          },
+        ]
+        return jsonResponse(
+          { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
+          201,
+        )
+      }
+      if (url === '/api/trackers/100' && method === 'GET') {
+        return jsonResponse({
+          id: 100,
+          subject_id: 10,
+          category: 'babycare',
+          name: '장현 육아',
+          my_role: 'Owner',
+          subject: { id: 10, name: '장현', birth_date: null },
+          created_at: '2026-06-15T00:00:00Z',
+          updated_at: '2026-06-15T00:00:00Z',
+          activity_types: [],
+        })
+      }
+      return jsonResponse({}, 404)
+    })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const createBtn = await screen.findByRole('button', { name: '새 Subject / Tracker 만들기' })
+    await user.click(createBtn)
+
+    const dialog = await screen.findByRole('dialog', { name: '새 Subject 및 Tracker 만들기' })
+    const momSelect = await within(dialog).findByLabelText('엄마 역할')
+    const auntSelect = within(dialog).getByLabelText('고모 역할')
+
+    expect(within(dialog).queryByLabelText('아빠 역할')).not.toBeInTheDocument()
+    expect(momSelect).toHaveValue('')
+    expect(auntSelect).toHaveValue('')
+
+    await user.selectOptions(momSelect, 'Editor')
+    await user.type(within(dialog).getByLabelText('Subject 이름'), '장현')
+    await user.type(within(dialog).getByLabelText('트래커 이름'), '장현 육아')
+    await user.click(within(dialog).getByRole('button', { name: '생성' }))
+
+    await waitFor(() => {
+      expect(createdTrackerPayload).toEqual({
+        subject_id: 10,
+        category: 'babycare',
+        name: '장현 육아',
+        members: [{ member_id: 2, role: 'Editor' }],
+      })
+    })
+  })
+
+  it('shows sharing guidance in create modal when no other family members exist', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/api/me') {
+        return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
+      }
+      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+      if (url === '/api/subjects') return jsonResponse([])
+      if (url === '/api/members/directory') {
+        return jsonResponse([{ id: 1, email: 'dad@family.org', display_name: '아빠' }])
+      }
+      return jsonResponse({}, 404)
+    })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(await screen.findByRole('button', { name: '새 Subject / Tracker 만들기' }))
+    const dialog = await screen.findByRole('dialog', { name: '새 Subject 및 Tracker 만들기' })
+
+    expect(
+      await within(dialog).findByText(/화이트리스트.*트래커 설정/),
+    ).toBeInTheDocument()
+  })
+
+  it('shows Owner sharing guidance on empty tracker screen when no trackers are accessible', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/api/me') {
+        return jsonResponse({ id: 2, email: 'mom@family.org', display_name: '엄마', is_system_admin: false })
+      }
+      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+      if (url === '/api/subjects') return jsonResponse([])
+      return jsonResponse({}, 404)
+    })
+
+    render(<App />)
+
+    const mainColumn = await screen.findByTestId('main-column')
+    expect(
+      await within(mainColumn).findByText(/Owner.*트래커 설정/),
+    ).toBeInTheDocument()
+  })
 })

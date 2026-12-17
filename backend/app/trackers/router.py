@@ -246,6 +246,26 @@ def create_tracker(
     """Create a Tracker under a Subject and assign the creator as Owner."""
     subject = _require_subject_owner(db, payload.subject_id, current_member)
     name = _require_non_blank(payload.name, "Tracker name")
+    if any(m.member_id == current_member.id for m in payload.members):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Creator cannot be included in initial members",
+        )
+    if payload.members:
+        requested_ids = {m.member_id for m in payload.members}
+        active_ids = set(
+            db.scalars(
+                select(Member.id).where(
+                    Member.id.in_(requested_ids),
+                    Member.is_active.is_(True),
+                )
+            ).all()
+        )
+        if active_ids != requested_ids:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Member not found",
+            )
 
     tracker = Tracker(subject_id=subject.id, category=payload.category, name=name)
     db.add(tracker)
@@ -257,6 +277,14 @@ def create_tracker(
         role=TrackerRole.OWNER.value,
     )
     db.add(membership)
+    for initial_member in payload.members:
+        db.add(
+            TrackerMembership(
+                tracker_id=tracker.id,
+                member_id=initial_member.member_id,
+                role=initial_member.role.value,
+            )
+        )
     db.commit()
     db.refresh(tracker)
 
