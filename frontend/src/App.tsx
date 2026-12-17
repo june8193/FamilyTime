@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AdminWhitelistPanel } from './components/AdminWhitelistPanel'
-
-interface MemberProfile {
-  id: number
-  email: string
-  display_name: string
-  is_system_admin: boolean
-}
+import { TrackerShell } from './components/TrackerShell'
+import type { MemberProfile } from './types/tracker'
 
 interface DevPersona {
   key: string
@@ -168,43 +162,11 @@ export function App() {
   const isAdminRoute = window.location.pathname.startsWith('/admin')
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 py-8 text-slate-900">
-      <div className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">FamilyTime</h1>
-            <p className="mt-1 text-sm font-medium text-slate-800">{member.display_name}</p>
-            <p className="text-xs text-slate-500">{member.email}</p>
-          </div>
-          {member.is_system_admin && (
-            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800">
-              System Admin
-            </span>
-          )}
-        </div>
-
-        {isAdminRoute && !member.is_system_admin && (
-          <div className="mt-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-center">
-            <p className="text-sm font-medium text-rose-700">접근 권한이 없습니다 (403)</p>
-            <p className="mt-1 text-xs text-rose-600">
-              System Admin 권한이 있는 가족 구성원만 접근할 수 있습니다.
-            </p>
-          </div>
-        )}
-
-        {member.is_system_admin && <AdminWhitelistPanel />}
-
-        <div className="mt-6 flex items-center justify-end border-t border-slate-100 pt-4">
-          <button
-            type="button"
-            onClick={() => void handleLogout()}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
-          >
-            로그아웃
-          </button>
-        </div>
-      </div>
-    </main>
+    <TrackerShell
+      member={member}
+      isAdminRoute={isAdminRoute}
+      onLogout={handleLogout}
+    />
   )
 }
 

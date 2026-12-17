@@ -1,0 +1,252 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import App from './App'
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+describe('Option B responsive layout shell and Subject/Tracker/Role management', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('renders desktop sidebar, center main column, right aux column, and clean header without SSE member count', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/api/me') {
+        return jsonResponse({
+          id: 1,
+          email: 'dad@family.org',
+          display_name: '아빠',
+          is_system_admin: false,
+        })
+      }
+      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+      if (url === '/api/subjects') {
+        return jsonResponse([
+          {
+            id: 10,
+            name: '장현',
+            birth_date: '2026-06-15',
+            trackers: [
+              {
+                id: 100,
+                subject_id: 10,
+                category: 'babycare',
+                name: '장현 육아',
+                my_role: 'Owner',
+              },
+            ],
+          },
+        ])
+      }
+      if (url === '/api/trackers/100') {
+        return jsonResponse({
+          id: 100,
+          subject_id: 10,
+          category: 'babycare',
+          name: '장현 육아',
+          my_role: 'Owner',
+          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+          created_at: '2026-06-15T00:00:00Z',
+          updated_at: '2026-06-15T00:00:00Z',
+          activity_types: [
+            { id: 1, tracker_id: null, category: 'babycare', code: 'sleep', name: '수면', source_type: 'built-in', supports_timer: true, display_order: 1, field_schema: null },
+            { id: 2, tracker_id: null, category: 'babycare', code: 'breastfeeding', name: '모유수유', source_type: 'built-in', supports_timer: true, display_order: 2, field_schema: null },
+            { id: 3, tracker_id: null, category: 'babycare', code: 'formula', name: '분유', source_type: 'built-in', supports_timer: false, display_order: 3, field_schema: null },
+          ],
+        })
+      }
+      return jsonResponse({}, 404)
+    })
+
+    render(<App />)
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    const mainColumn = screen.getByTestId('main-column')
+    const auxColumn = screen.getByTestId('aux-column')
+
+    expect(await within(sidebar).findByText('장현')).toBeInTheDocument()
+    expect(within(sidebar).getByText('장현 육아')).toBeInTheDocument()
+    expect(within(sidebar).getByText('Owner')).toBeInTheDocument()
+
+    expect(await within(mainColumn).findByRole('heading', { name: '장현 육아' })).toBeInTheDocument()
+    expect(within(mainColumn).getByText(/장현 · 생후/)).toBeInTheDocument()
+
+    expect(within(auxColumn).getByText(/경과 요약/)).toBeInTheDocument()
+
+    // Ensure no unnecessary SSE member count text exists anywhere
+    expect(screen.queryByText(/실시간 동기화/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/가족 \d+명/)).not.toBeInTheDocument()
+  })
+
+  it('hides Owner settings for Viewer and allows Owner to manage Subject, Tracker, and Tracker Roles', async () => {
+    let subjects = [
+      {
+        id: 10,
+        name: '장현',
+        birth_date: '2026-06-15',
+        trackers: [
+          { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
+          { id: 101, subject_id: 10, category: 'babycare', name: '장현 수면전용', my_role: 'Viewer' },
+        ],
+      },
+    ]
+    let trackerMembers = [
+      { member_id: 1, email: 'dad@family.org', display_name: '아빠', role: 'Owner' },
+    ]
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url === '/api/me') {
+        return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
+      }
+      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+      if (url === '/api/subjects' && method === 'GET') return jsonResponse(subjects)
+      if (url === '/api/members/directory') {
+        return jsonResponse([
+          { id: 1, email: 'dad@family.org', display_name: '아빠' },
+          { id: 2, email: 'mom@family.org', display_name: '엄마' },
+          { id: 3, email: 'aunt@family.org', display_name: '고모' },
+        ])
+      }
+      if (url === '/api/trackers/100' && method === 'GET') {
+        const t = subjects[0].trackers[0]
+        return jsonResponse({
+          ...t,
+          subject: { id: 10, name: subjects[0].name, birth_date: subjects[0].birth_date },
+          created_at: '2026-06-15T00:00:00Z',
+          updated_at: '2026-06-15T00:00:00Z',
+          activity_types: [],
+        })
+      }
+      if (url === '/api/trackers/101' && method === 'GET') {
+        return jsonResponse({
+          id: 101,
+          subject_id: 10,
+          category: 'babycare',
+          name: '장현 수면전용',
+          my_role: 'Viewer',
+          subject: { id: 10, name: subjects[0].name, birth_date: subjects[0].birth_date },
+          created_at: '2026-06-15T00:00:00Z',
+          updated_at: '2026-06-15T00:00:00Z',
+          activity_types: [],
+        })
+      }
+      if (url === '/api/trackers/100' && method === 'PATCH') {
+        const body = JSON.parse(String(init?.body)) as { name: string }
+        subjects = [
+          {
+            ...subjects[0],
+            trackers: subjects[0].trackers.map((t) =>
+              t.id === 100 ? { ...t, name: body.name } : t,
+            ),
+          },
+        ]
+        return jsonResponse({
+          id: 100,
+          subject_id: 10,
+          category: 'babycare',
+          name: body.name,
+          my_role: 'Owner',
+          subject: { id: 10, name: subjects[0].name, birth_date: subjects[0].birth_date },
+          created_at: '2026-06-15T00:00:00Z',
+          updated_at: '2026-06-15T00:00:00Z',
+        })
+      }
+      if (url === '/api/subjects/10' && method === 'PATCH') {
+        const body = JSON.parse(String(init?.body)) as { name?: string; birth_date?: string | null }
+        subjects = [
+          {
+            ...subjects[0],
+            name: body.name ?? subjects[0].name,
+            birth_date: body.birth_date ?? subjects[0].birth_date,
+          },
+        ]
+        return jsonResponse({
+          id: 10,
+          name: subjects[0].name,
+          birth_date: subjects[0].birth_date,
+        })
+      }
+      if (url === '/api/trackers/100/members' && method === 'GET') {
+        return jsonResponse(trackerMembers)
+      }
+      if (url === '/api/trackers/100/members' && method === 'POST') {
+        const body = JSON.parse(String(init?.body)) as { member_id: number; role: string }
+        const added = {
+          member_id: body.member_id,
+          email: body.member_id === 2 ? 'mom@family.org' : 'aunt@family.org',
+          display_name: body.member_id === 2 ? '엄마' : '고모',
+          role: body.role,
+        }
+        trackerMembers = [...trackerMembers, added]
+        return jsonResponse(added, 201)
+      }
+      if (url === '/api/trackers/100/members/2' && method === 'PATCH') {
+        const body = JSON.parse(String(init?.body)) as { role: string }
+        trackerMembers = trackerMembers.map((m) =>
+          m.member_id === 2 ? { ...m, role: body.role } : m,
+        )
+        return jsonResponse(trackerMembers.find((m) => m.member_id === 2))
+      }
+      if (url === '/api/trackers/100/members/2' && method === 'DELETE') {
+        trackerMembers = trackerMembers.filter((m) => m.member_id !== 2)
+        return new Response(null, { status: 204 })
+      }
+      return jsonResponse({}, 404)
+    })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    // Switch to Viewer tracker -> Owner settings button is hidden, read-only badge visible
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: /장현 수면전용/ }))
+    expect(await screen.findByText(/읽기 전용 \(Viewer\)/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '트래커 설정' })).not.toBeInTheDocument()
+
+    // Switch back to Owner tracker -> open settings & role management
+    await user.click(within(sidebar).getByRole('button', { name: /장현 육아/ }))
+    const settingsBtn = await screen.findByRole('button', { name: '트래커 설정' })
+    await user.click(settingsBtn)
+
+    // Update tracker name
+    const trackerNameInput = await screen.findByLabelText('트래커 이름')
+    await user.clear(trackerNameInput)
+    await user.type(trackerNameInput, '장현 육아 메인')
+    await user.click(screen.getByRole('button', { name: '트래커 저장' }))
+    await waitFor(() => {
+      expect(within(screen.getByTestId('main-column')).getByRole('heading', { name: '장현 육아 메인' })).toBeInTheDocument()
+    })
+
+    // Assign co-Owner (엄마)
+    const memberSelect = screen.getByLabelText('가족 구성원')
+    await user.selectOptions(memberSelect, '2')
+    const roleSelect = screen.getByLabelText('트래커 역할')
+    await user.selectOptions(roleSelect, 'Owner')
+    await user.click(screen.getByRole('button', { name: '권한 부여' }))
+    expect(await screen.findByText('mom@family.org')).toBeInTheDocument()
+
+    // Remove 엄마
+    const momRow = screen.getByTestId('tracker-member-row-2')
+    await user.click(within(momRow).getByRole('button', { name: '제거' }))
+    await waitFor(() => {
+      expect(screen.queryByText('mom@family.org')).not.toBeInTheDocument()
+    })
+
+    // Close modal and verify mobile drawer toggle switches trackers
+    await user.click(screen.getByRole('button', { name: '닫기' }))
+    const mobileHeader = screen.getByTestId('mobile-header')
+    await user.click(within(mobileHeader).getByRole('button'))
+    const mobileDrawer = await screen.findByTestId('mobile-drawer')
+    await user.click(within(mobileDrawer).getByRole('button', { name: /장현 수면전용/ }))
+    expect(await screen.findByText(/읽기 전용 \(Viewer\)/)).toBeInTheDocument()
+  })
+})

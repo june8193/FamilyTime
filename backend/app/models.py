@@ -1,6 +1,19 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from enum import StrEnum
+from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -64,3 +77,124 @@ class AuthAccessLog(Base):
     email: Mapped[str] = mapped_column(String(320), nullable=False)
     attempted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     ip_address: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class TrackerRole(StrEnum):
+    """Access and editing role granted to a Member on a Tracker."""
+
+    OWNER = "Owner"
+    EDITOR = "Editor"
+    VIEWER = "Viewer"
+
+
+class Subject(Base):
+    """Family Subject (대상자) that Trackers belong to."""
+
+    __tablename__ = "subjects"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    birth_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    created_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("members.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    trackers: Mapped[list["Tracker"]] = relationship(
+        back_populates="subject", cascade="all, delete-orphan"
+    )
+
+
+class Tracker(Base):
+    """Independent Tracker (트래커) for a Subject and Category."""
+
+    __tablename__ = "trackers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    subject_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("subjects.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    category: Mapped[str] = mapped_column(String(50), nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    subject: Mapped[Subject] = relationship(back_populates="trackers")
+    memberships: Mapped[list["TrackerMembership"]] = relationship(
+        back_populates="tracker", cascade="all, delete-orphan"
+    )
+    activity_types: Mapped[list["ActivityType"]] = relationship(
+        back_populates="tracker", cascade="all, delete-orphan"
+    )
+
+
+class TrackerMembership(Base):
+    """Per-Tracker role assignment (Owner, Editor, Viewer) for a Member."""
+
+    __tablename__ = "tracker_memberships"
+    __table_args__ = (
+        UniqueConstraint("tracker_id", "member_id", name="uq_tracker_memberships_tracker_member"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tracker_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("trackers.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    member_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("members.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    tracker: Mapped[Tracker] = relationship(back_populates="memberships")
+    member: Mapped[Member] = relationship()
+
+
+class ActivityType(Base):
+    """Built-in or custom Activity Type within a Category or Tracker."""
+
+    __tablename__ = "activity_types"
+    __table_args__ = (
+        Index(
+            "uq_activity_types_builtin_category_code",
+            "category",
+            "code",
+            unique=True,
+            sqlite_where=text("tracker_id IS NULL"),
+        ),
+        Index(
+            "uq_activity_types_tracker_code",
+            "tracker_id",
+            "code",
+            unique=True,
+            sqlite_where=text("tracker_id IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tracker_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("trackers.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    category: Mapped[str] = mapped_column(String(50), nullable=False)
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    source_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    supports_timer: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    display_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    field_schema: Mapped[dict[str, Any] | list[dict[str, Any]] | None] = mapped_column(
+        JSON, nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    tracker: Mapped[Tracker | None] = relationship(back_populates="activity_types")

@@ -1,0 +1,302 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import type {
+  MemberDirectoryItem,
+  TrackerDetail,
+  TrackerMemberItem,
+  TrackerRole,
+} from '../types/tracker'
+import { readErrorDetail } from '../utils/api'
+
+interface TrackerSettingsModalProps {
+  tracker: TrackerDetail
+  onClose: () => void
+  onUpdated: () => Promise<void>
+}
+
+export function TrackerSettingsModal({
+  tracker,
+  onClose,
+  onUpdated,
+}: TrackerSettingsModalProps) {
+  const [trackerName, setTrackerName] = useState(tracker.name)
+  const [subjectName, setSubjectName] = useState(tracker.subject.name)
+  const [birthDate, setBirthDate] = useState(tracker.subject.birth_date ?? '')
+  const [members, setMembers] = useState<TrackerMemberItem[]>([])
+  const [directory, setDirectory] = useState<MemberDirectoryItem[]>([])
+  const [selectedMemberId, setSelectedMemberId] = useState<string>('')
+  const [selectedRole, setSelectedRole] = useState<TrackerRole>('Editor')
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      const [membersRes, dirRes] = await Promise.all([
+        fetch(`/api/trackers/${tracker.id}/members`, { credentials: 'include' }),
+        fetch('/api/members/directory', { credentials: 'include' }),
+      ])
+      if (cancelled) return
+      if (membersRes.ok) {
+        setMembers((await membersRes.json()) as TrackerMemberItem[])
+      }
+      if (dirRes.ok) {
+        setDirectory((await dirRes.json()) as MemberDirectoryItem[])
+      }
+    }
+    void load()
+    return () => {
+      cancelled = true
+    }
+  }, [tracker.id])
+
+  const unassignedMembers = directory.filter(
+    (d) => !members.some((m) => m.member_id === d.id),
+  )
+
+  const handleSaveTracker = async (e: FormEvent) => {
+    e.preventDefault()
+    setSaving(true)
+    setError(null)
+    try {
+      const trRes = await fetch(`/api/trackers/${tracker.id}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: trackerName }),
+      })
+      if (!trRes.ok) {
+        setError(await readErrorDetail(trRes, '트래커 설정을 저장하지 못했습니다.'))
+        return
+      }
+      const subRes = await fetch(`/api/subjects/${tracker.subject.id}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: subjectName,
+          birth_date: birthDate ? birthDate : null,
+        }),
+      })
+      if (!subRes.ok) {
+        setError(await readErrorDetail(subRes, 'Subject 정보를 저장하지 못했습니다.'))
+        return
+      }
+      await onUpdated()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleAssignMember = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!selectedMemberId) return
+    setError(null)
+    const res = await fetch(`/api/trackers/${tracker.id}/members`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ member_id: Number(selectedMemberId), role: selectedRole }),
+    })
+    if (!res.ok) {
+      setError(await readErrorDetail(res, '권한 부여에 실패했습니다.'))
+      return
+    }
+    const created = (await res.json()) as TrackerMemberItem
+    setMembers((prev) => [...prev, created])
+    setSelectedMemberId('')
+  }
+
+  const handleChangeRole = async (memberId: number, role: TrackerRole) => {
+    setError(null)
+    const res = await fetch(`/api/trackers/${tracker.id}/members/${memberId}`, {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role }),
+    })
+    if (!res.ok) {
+      setError(await readErrorDetail(res, '역할 변경에 실패했습니다.'))
+      return
+    }
+    const updated = (await res.json()) as TrackerMemberItem
+    setMembers((prev) => prev.map((m) => (m.member_id === memberId ? updated : m)))
+    await onUpdated()
+  }
+
+  const handleRemoveMember = async (memberId: number) => {
+    setError(null)
+    const res = await fetch(`/api/trackers/${tracker.id}/members/${memberId}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    })
+    if (!res.ok) {
+      setError(await readErrorDetail(res, '구성원 제거에 실패했습니다.'))
+      return
+    }
+    setMembers((prev) => prev.filter((m) => m.member_id !== memberId))
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="트래커 설정 및 권한 관리"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+    >
+      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h2 className="text-lg font-semibold text-slate-900">트래커 설정 · 권한 관리</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg px-2.5 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100"
+          >
+            닫기
+          </button>
+        </div>
+
+        {error && (
+          <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            {error}
+          </p>
+        )}
+
+        <form onSubmit={(e) => void handleSaveTracker(e)} className="mt-4 space-y-3">
+          <div>
+            <label htmlFor="settings-tracker-name" className="block text-xs font-medium text-slate-700">
+              트래커 이름
+            </label>
+            <input
+              id="settings-tracker-name"
+              type="text"
+              required
+              value={trackerName}
+              onChange={(e) => setTrackerName(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="settings-subject-name" className="block text-xs font-medium text-slate-700">
+                Subject 이름
+              </label>
+              <input
+                id="settings-subject-name"
+                type="text"
+                required
+                value={subjectName}
+                onChange={(e) => setSubjectName(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="settings-subject-birth" className="block text-xs font-medium text-slate-700">
+                생년월일 (선택)
+              </label>
+              <input
+                id="settings-subject-birth"
+                type="date"
+                value={birthDate}
+                onChange={(e) => setBirthDate(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              트래커 저장
+            </button>
+          </div>
+        </form>
+
+        <section className="mt-6 border-t border-slate-200 pt-4">
+          <h3 className="text-sm font-semibold text-slate-900">Tracker Role 관리</h3>
+          <form onSubmit={(e) => void handleAssignMember(e)} className="mt-3 flex flex-wrap gap-2">
+            <div className="min-w-[160px] flex-1">
+              <label htmlFor="assign-member-select" className="sr-only">
+                가족 구성원
+              </label>
+              <select
+                id="assign-member-select"
+                aria-label="가족 구성원"
+                value={selectedMemberId}
+                onChange={(e) => setSelectedMemberId(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+              >
+                <option value="">구성원 선택</option>
+                {unassignedMembers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.display_name} ({m.email})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="assign-role-select" className="sr-only">
+                트래커 역할
+              </label>
+              <select
+                id="assign-role-select"
+                aria-label="트래커 역할"
+                value={selectedRole}
+                onChange={(e) => setSelectedRole(e.target.value as TrackerRole)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+              >
+                <option value="Owner">Owner</option>
+                <option value="Editor">Editor</option>
+                <option value="Viewer">Viewer</option>
+              </select>
+            </div>
+            <button
+              type="submit"
+              disabled={!selectedMemberId}
+              className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              권한 부여
+            </button>
+          </form>
+
+          <ul className="mt-3 space-y-2">
+            {members.map((m) => (
+              <li
+                key={m.member_id}
+                data-testid={`tracker-member-row-${m.member_id}`}
+                className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-slate-900">{m.display_name}</p>
+                  <p className="truncate text-[11px] text-slate-500">{m.email}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <select
+                    aria-label={`${m.display_name} 역할`}
+                    value={m.role}
+                    onChange={(e) =>
+                      void handleChangeRole(m.member_id, e.target.value as TrackerRole)
+                    }
+                    className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+                  >
+                    <option value="Owner">Owner</option>
+                    <option value="Editor">Editor</option>
+                    <option value="Viewer">Viewer</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => void handleRemoveMember(m.member_id)}
+                    className="rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                  >
+                    제거
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    </div>
+  )
+}

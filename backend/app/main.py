@@ -16,6 +16,7 @@ from app.auth.router import auth_router
 from app.config import Settings
 from app.db import create_db_engine, get_db
 from app.models import Member
+from app.trackers import trackers_router
 
 
 def bootstrap_initial_admins(db: Session, emails: list[str]) -> None:
@@ -113,6 +114,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(auth_router)
     app.include_router(admin_router)
+    app.include_router(trackers_router)
     if resolved_settings.app_env == "development" and resolved_settings.dev_auth_bypass:
         app.include_router(dev_auth_router)
 

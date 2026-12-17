@@ -1,0 +1,360 @@
+import { useCallback, useEffect, useState } from 'react'
+import type {
+  MemberProfile,
+  SubjectWithTrackers,
+  TrackerDetail,
+  TrackerRole,
+} from '../types/tracker'
+import { formatSubjectAgeLabel } from '../utils/age'
+import { AdminWhitelistPanel } from './AdminWhitelistPanel'
+import { CreateSubjectTrackerModal } from './CreateSubjectTrackerModal'
+import { TrackerSettingsModal } from './TrackerSettingsModal'
+
+interface TrackerShellProps {
+  member: MemberProfile
+  isAdminRoute: boolean
+  onLogout: () => Promise<void>
+}
+
+const ROLE_BADGE_CLASS: Record<TrackerRole, string> = {
+  Owner: 'bg-blue-50 text-blue-700 border-blue-200',
+  Editor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  Viewer: 'bg-slate-100 text-slate-600 border-slate-200',
+}
+
+async function fetchSubjectsList(): Promise<SubjectWithTrackers[]> {
+  try {
+    const res = await fetch('/api/subjects', { credentials: 'include' })
+    if (!res.ok) return []
+    return (await res.json()) as SubjectWithTrackers[]
+  } catch {
+    return []
+  }
+}
+
+async function fetchTrackerDetailById(trackerId: number): Promise<TrackerDetail | null> {
+  try {
+    const res = await fetch(`/api/trackers/${trackerId}`, { credentials: 'include' })
+    if (!res.ok) return null
+    return (await res.json()) as TrackerDetail
+  } catch {
+    return null
+  }
+}
+
+export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellProps) {
+  const [subjects, setSubjects] = useState<SubjectWithTrackers[]>([])
+  const [selectedTrackerId, setSelectedTrackerId] = useState<number | null>(null)
+  const [activeTracker, setActiveTracker] = useState<TrackerDetail | null>(null)
+  const [loadingSubjects, setLoadingSubjects] = useState(true)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [createModalOpen, setCreateModalOpen] = useState(false)
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false)
+
+  const syncSubjects = useCallback(async (preferredTrackerId?: number) => {
+    const data = await fetchSubjectsList()
+    setSubjects(data)
+    const allTrackerIds = data.flatMap((s) => s.trackers.map((t) => t.id))
+    setSelectedTrackerId((prev) => {
+      if (preferredTrackerId && allTrackerIds.includes(preferredTrackerId)) {
+        return preferredTrackerId
+      }
+      if (prev && allTrackerIds.includes(prev)) {
+        return prev
+      }
+      return allTrackerIds[0] ?? null
+    })
+    setLoadingSubjects(false)
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    async function init() {
+      const data = await fetchSubjectsList()
+      if (cancelled) return
+      setSubjects(data)
+      const firstId = data.flatMap((s) => s.trackers.map((t) => t.id))[0] ?? null
+      setSelectedTrackerId((prev) => prev ?? firstId)
+      setLoadingSubjects(false)
+    }
+    void init()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (selectedTrackerId === null) return
+    let cancelled = false
+    async function initDetail() {
+      const detail = await fetchTrackerDetailById(selectedTrackerId as number)
+      if (!cancelled) {
+        setActiveTracker(detail)
+      }
+    }
+    void initDetail()
+    return () => {
+      cancelled = true
+    }
+  }, [selectedTrackerId])
+
+  const handleSelectTracker = (trackerId: number) => {
+    setSelectedTrackerId(trackerId)
+    setMobileMenuOpen(false)
+  }
+
+  const handleRefreshAfterUpdate = async () => {
+    await syncSubjects(selectedTrackerId ?? undefined)
+    if (selectedTrackerId !== null) {
+      setActiveTracker(await fetchTrackerDetailById(selectedTrackerId))
+    }
+  }
+
+  const ageLabel = activeTracker ? formatSubjectAgeLabel(activeTracker.subject.birth_date) : null
+
+  const sidebarContent = (
+    <>
+      <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+        <span className="text-lg font-bold tracking-tight text-slate-900">FamilyTime</span>
+        {member.is_system_admin && (
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+            System Admin
+          </span>
+        )}
+      </div>
+
+      <div className="mt-3 rounded-xl bg-slate-50 px-3 py-2.5">
+        <p className="text-sm font-semibold text-slate-900">{member.display_name}</p>
+        <p className="truncate text-xs text-slate-500">{member.email}</p>
+      </div>
+
+      <div className="mt-4 flex items-center justify-between px-1">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          Subject &gt; Tracker
+        </span>
+        <button
+          type="button"
+          onClick={() => setCreateModalOpen(true)}
+          className="rounded-lg bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
+        >
+          + 새 트래커
+        </button>
+      </div>
+
+      <nav aria-label="Subject 및 Tracker 목록" className="mt-2 space-y-3">
+        {subjects.length === 0 && !loadingSubjects && (
+          <p className="px-2 py-3 text-xs text-slate-500">
+            접근 가능한 트래커가 없습니다.
+          </p>
+        )}
+        {subjects.map((subject) => (
+          <div key={subject.id}>
+            <p className="px-2 text-xs font-bold text-slate-700">{subject.name}</p>
+            <ul className="mt-1 space-y-1">
+              {subject.trackers.map((tracker) => {
+                const isActive = tracker.id === selectedTrackerId
+                return (
+                  <li key={tracker.id}>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTracker(tracker.id)}
+                      className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition ${
+                        isActive
+                          ? 'bg-blue-50 text-blue-700'
+                          : 'text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span className="truncate">{tracker.name}</span>
+                      <span
+                        className={`ml-2 shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${ROLE_BADGE_CLASS[tracker.my_role]}`}
+                      >
+                        {tracker.my_role}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        ))}
+      </nav>
+
+      <div className="mt-6 border-t border-slate-200 pt-3">
+        <button
+          type="button"
+          onClick={() => void onLogout()}
+          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+        >
+          로그아웃
+        </button>
+      </div>
+    </>
+  )
+
+  return (
+    <div className="min-h-screen bg-[#f6f4f0] text-slate-900">
+      {/* Mobile single-column header (< lg) */}
+      <header
+        data-testid="mobile-header"
+        className="sticky top-0 z-30 flex items-center justify-between border-b border-stone-200 bg-white px-4 py-3 lg:hidden"
+      >
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen((prev) => !prev)}
+          aria-expanded={mobileMenuOpen}
+          className="rounded-xl border border-stone-300 bg-stone-50 px-3 py-2 text-xs font-semibold text-slate-800"
+        >
+          {activeTracker ? `${activeTracker.subject.name} · ${activeTracker.name}` : '트래커 선택'}
+        </button>
+        <span className="text-xs font-bold tracking-tight text-slate-700">FamilyTime</span>
+      </header>
+
+      {mobileMenuOpen && (
+        <div
+          data-testid="mobile-drawer"
+          className="border-b border-stone-200 bg-white p-4 shadow-md lg:hidden"
+        >
+          {sidebarContent}
+        </div>
+      )}
+
+      {/* Desktop Option B: Left Sidebar + Center Main Column + Right Auxiliary Column */}
+      <div className="mx-auto max-w-[1280px] px-4 py-4 lg:grid lg:grid-cols-[240px_minmax(0,1.35fr)_minmax(320px,0.95fr)] lg:items-start lg:gap-5 lg:py-6">
+        <aside
+          data-testid="desktop-sidebar"
+          className="hidden rounded-2xl border border-stone-200 bg-white p-4 shadow-sm lg:sticky lg:top-6 lg:block"
+        >
+          {sidebarContent}
+        </aside>
+
+        <main data-testid="main-column" className="min-w-0 space-y-4">
+          {isAdminRoute && !member.is_system_admin && (
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-center">
+              <p className="text-sm font-medium text-rose-700">접근 권한이 없습니다 (403)</p>
+              <p className="mt-1 text-xs text-rose-600">
+                System Admin 권한이 있는 가족 구성원만 접근할 수 있습니다.
+              </p>
+            </div>
+          )}
+
+          {activeTracker ? (
+            <>
+              <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-5 py-4 shadow-sm">
+                <div>
+                  <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
+                    {activeTracker.name}
+                  </h1>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {activeTracker.subject.name}
+                    {ageLabel ? ` · ${ageLabel}` : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {activeTracker.my_role === 'Viewer' && (
+                    <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+                      읽기 전용 (Viewer)
+                    </span>
+                  )}
+                  {activeTracker.my_role === 'Owner' && (
+                    <button
+                      type="button"
+                      onClick={() => setSettingsModalOpen(true)}
+                      className="rounded-xl border border-stone-300 bg-stone-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-stone-100"
+                    >
+                      트래커 설정
+                    </button>
+                  )}
+                </div>
+              </section>
+
+              <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  활동 유형 ({activeTracker.activity_types.length}종)
+                </h2>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {activeTracker.activity_types.map((at) => (
+                    <span
+                      key={at.id}
+                      className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                    >
+                      {at.name}
+                    </span>
+                  ))}
+                </div>
+              </section>
+            </>
+          ) : (
+            <section className="rounded-2xl border border-stone-200 bg-white p-6 text-center shadow-sm">
+              <h1 className="text-lg font-bold text-slate-900">FamilyTime 트래커</h1>
+              <p className="mt-1 text-xs text-slate-500">
+                {loadingSubjects
+                  ? '트래커를 불러오는 중...'
+                  : '새 Subject와 Tracker를 만들어 기록을 시작하세요.'}
+              </p>
+              {!loadingSubjects && (
+                <button
+                  type="button"
+                  onClick={() => setCreateModalOpen(true)}
+                  className="mt-4 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                >
+                  새 Subject / Tracker 만들기
+                </button>
+              )}
+            </section>
+          )}
+
+          {member.is_system_admin && (
+            <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+              <AdminWhitelistPanel />
+            </section>
+          )}
+        </main>
+
+        <aside data-testid="aux-column" className="mt-4 min-w-0 space-y-4 lg:mt-0">
+          <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+            <h2 className="text-xs font-bold text-slate-500">경과 요약</h2>
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              <div className="min-w-[96px] rounded-xl border border-stone-200 bg-stone-50 p-3">
+                <p className="text-xs font-semibold text-slate-600">마지막 식사</p>
+                <p className="mt-1 text-sm font-bold text-slate-900">-</p>
+              </div>
+              <div className="min-w-[96px] rounded-xl border border-stone-200 bg-stone-50 p-3">
+                <p className="text-xs font-semibold text-slate-600">마지막 수면</p>
+                <p className="mt-1 text-sm font-bold text-slate-900">-</p>
+              </div>
+              <div className="min-w-[96px] rounded-xl border border-stone-200 bg-stone-50 p-3">
+                <p className="text-xs font-semibold text-slate-600">마지막 기저귀</p>
+                <p className="mt-1 text-sm font-bold text-slate-900">-</p>
+              </div>
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-dashed border-stone-300 bg-white/70 p-4">
+            <h2 className="text-xs font-bold text-slate-500">오늘 요약 · AI 일과 복사</h2>
+            <p className="mt-1 text-xs text-slate-400">
+              일일 통계 차트 및 AI 상담 복사 슬롯
+            </p>
+          </section>
+        </aside>
+      </div>
+
+      {createModalOpen && (
+        <CreateSubjectTrackerModal
+          subjects={subjects}
+          onClose={() => setCreateModalOpen(false)}
+          onCreated={async (trackerId) => {
+            await syncSubjects(trackerId)
+          }}
+        />
+      )}
+
+      {settingsModalOpen && activeTracker && (
+        <TrackerSettingsModal
+          tracker={activeTracker}
+          onClose={() => setSettingsModalOpen(false)}
+          onUpdated={handleRefreshAfterUpdate}
+        />
+      )}
+    </div>
+  )
+}
