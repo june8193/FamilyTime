@@ -15,6 +15,9 @@ jobs:
     runs-on:
       - self-hosted
       - family-time-gh-runner
+    defaults:
+      run:
+        working-directory: /Users/seongeunhong/Desktop/local_repo/family-time
 
     steps:
       - name: Sync Latest Master & Install Dependencies
@@ -34,6 +37,7 @@ jobs:
       - name: Build Frontend & Run Full-Stack Test Gate
         env:
           CI: "true"
+          pnpm_config_minimum_release_age: "0"
         run: |
           set -euo pipefail
           (cd frontend && pnpm build)
