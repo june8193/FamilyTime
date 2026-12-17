@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [1.2.0] - 2026-12-18
+
+### Added
+- **데스크탑·모바일 UI 전면 개편 (Warm Paper 테마 · 단일 집중형 메뉴 분리)** ([상세 스펙](.backlog/done/ui-redesign-whitelist-timer/spec.md))
+  - `기록` / `요약·통계`(`babycare` 전용) / `트래커 설정`(`Owner` 전용) / `가족 계정`(`System Admin` 전용) 4개 독립 뷰 및 `/admin` 자동 진입·권한 폴백 구현
+  - 데스크탑 좌측 사이드바 + 단일 집중 컬럼 및 모바일 상단 트래커 전환 바텀시트·프로필 팝오버·하단 고정 탭 바 내비게이션 구현
+  - `트래커 설정`을 독립 인라인 뷰로 전환하고 접근성 기반 3개 서브탭(`기본 · 권한` / `커스텀 활동` / `입력 프리셋`)으로 세그먼트화
+  - 라이트·다크 전 영역 Warm Paper 시맨틱 컬러 토큰, `1.75px` 단색 라인 SVG 활동 아이콘 세트, 한국어 역할 레이블(`시스템 관리자`, `소유자`, `편집 가능`, `읽기 전용`) 적용
+
+### Changed
+- **`기록` 뷰 밀도 및 타임라인 레이아웃 개편**: 경과 요약 카드를 컴팩트 알약(Pill) 스트립 + 설정 아이콘 버튼으로 간소화하고, `빠른 기록`을 한 줄 가로 스크롤 `기록` 바로 개명하며 타임라인을 헤어라인 시간축 리스트로 정돈
+
+### Fixed
+- **모바일·Chromium 비활성 탭 오버레이 터치/클릭 차단 버그 수정**: 비활성 뷰가 `기록` 버튼 및 `Entry` 타임라인 위를 덮어 포인터·터치 이벤트를 가로채던 문제 해소
+
 ## [1.1.0] - 2026-12-17
 
 ### Added
