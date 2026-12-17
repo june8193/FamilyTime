@@ -150,13 +150,17 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     const buttonsAfterReorder = within(quickBar).getAllByRole('button').map((b) => b.textContent)
     expect(buttonsAfterReorder[1]).toContain('분유')
 
-    // Sleep at 21:30 auto-suggests 밤잠 and allows 1-tap toggle to 낮잠
+    // Sleep at 21:30 auto-suggests 밤잠 and allows 1-tap toggle & arrow-key navigation to 낮잠
     await user.click(within(quickBar).getByRole('button', { name: /수면/ }))
     const sleepSheet = screen.getByRole('dialog', { name: /수면 기록/ })
     expectNativeDialog(sleepSheet)
-    expect(within(sleepSheet).getByRole('button', { name: '밤잠' })).toHaveAttribute('aria-pressed', 'true')
-    await user.click(within(sleepSheet).getByRole('button', { name: '낮잠' }))
-    expect(within(sleepSheet).getByRole('button', { name: '낮잠' })).toHaveAttribute('aria-pressed', 'true')
+    const sleepGroup = within(sleepSheet).getByRole('group', { name: /수면 구분/ })
+    const nightRadio = within(sleepGroup).getByRole('radio', { name: '밤잠' })
+    const napRadio = within(sleepGroup).getByRole('radio', { name: '낮잠' })
+    expect(nightRadio).toBeChecked()
+    nightRadio.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(napRadio).toBeChecked()
     await user.click(within(sleepSheet).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(createdPayloads).toContainEqual({ activity_type_id: 1, details: { sleep_type: '낮잠' } })
@@ -166,16 +170,36 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     await user.click(within(quickBar).getByRole('button', { name: /모유수유/ }))
     const bfSheet = screen.getByRole('dialog', { name: /모유수유 기록/ })
     expect(within(bfSheet).getByText(/반대편.*우/)).toBeInTheDocument()
-    expect(within(bfSheet).getByRole('button', { name: '우' })).toHaveAttribute('aria-pressed', 'true')
+    const bfGroup = within(bfSheet).getByRole('group', { name: /수유 방향/ })
+    expect(within(bfGroup).getByRole('radio', { name: '우' })).toBeChecked()
     await user.click(within(bfSheet).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(createdPayloads).toContainEqual({ activity_type_id: 2, details: { side: '우' } })
     })
 
-    // Formula prefills 160ml for 1-tap save
+    // Formula prefills 160ml for 1-tap save & syncs :user-invalid / aria-invalid after interaction
     await user.click(within(quickBar).getByRole('button', { name: /분유/ }))
     const formulaSheet = screen.getByRole('dialog', { name: /분유 기록/ })
-    expect(within(formulaSheet).getByLabelText(/수유량/)).toHaveValue(160)
+    const formulaInput = within(formulaSheet).getByLabelText(/수유량/)
+    expect(formulaInput).toHaveValue(160)
+    expect(formulaInput).toHaveAttribute('inputmode', 'numeric')
+    expect(formulaInput).toHaveAttribute('aria-invalid', 'false')
+    expect(formulaInput).not.toHaveAttribute('aria-describedby')
+
+    // Clearing required field and blurring triggers aria-invalid="true" + aria-describedby
+    await user.clear(formulaInput)
+    await user.tab()
+    expect(formulaInput).toHaveAttribute('aria-invalid', 'true')
+    const errorId = formulaInput.getAttribute('aria-describedby')
+    expect(errorId).toBeTruthy()
+    expect(document.getElementById(errorId!)).toHaveTextContent(/수유량을 입력/)
+
+    // Fixing the value clears aria-invalid and aria-describedby
+    await user.type(formulaInput, '160')
+    expect(formulaInput).toHaveAttribute('aria-invalid', 'false')
+    expect(formulaInput).not.toHaveAttribute('aria-describedby')
+
+    expect(within(formulaSheet).getByLabelText(/메모/)).toHaveClass('ft-textarea-autosize')
     await user.click(within(formulaSheet).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(createdPayloads).toContainEqual({ activity_type_id: 3, details: { amount_ml: 160 } })
@@ -387,5 +411,100 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     await waitFor(() => {
       expect(within(timeline).getByTestId('entry-row-11')).toBeInTheDocument()
     })
+  })
+
+  it('applies horizontal scroll fade affordance and IntersectionObserver fallback to QuickActionBar', async () => {
+    const observers: Array<{
+      cb: (entries: Array<{ target: Element; intersectionRatio: number }>) => void
+      targets: Element[]
+    }> = []
+    const disconnectSpy = vi.fn()
+
+    class MockIntersectionObserver {
+      private record: {
+        cb: (entries: Array<{ target: Element; intersectionRatio: number }>) => void
+        targets: Element[]
+      }
+      constructor(cb: (entries: Array<{ target: Element; intersectionRatio: number }>) => void) {
+        this.record = { cb, targets: [] }
+        observers.push(this.record)
+      }
+      observe(target: Element) {
+        this.record.targets.push(target)
+      }
+      disconnect() {
+        disconnectSpy()
+      }
+    }
+
+    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver)
+    const supportsSpy = vi.spyOn(CSS, 'supports').mockReturnValue(false)
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url === '/api/me') {
+        return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
+      }
+        if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+        if (url === '/api/subjects') {
+          return jsonResponse([
+            {
+              id: 10,
+              name: '장현',
+              birth_date: '2026-06-15',
+              trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Editor' }],
+            },
+          ])
+        }
+        if (url === '/api/trackers/100') {
+          return jsonResponse({
+            id: 100,
+            subject_id: 10,
+            category: 'babycare',
+            name: '장현 육아',
+            my_role: 'Editor',
+            subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+            created_at: '2026-12-17T00:00:00Z',
+            updated_at: '2026-12-17T00:00:00Z',
+            activity_types: NINE_ACTIVITY_TYPES,
+          })
+        }
+        if (url === '/api/trackers/100/entries') return jsonResponse([])
+        if (url === '/api/trackers/100/entries/prefill') {
+          return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
+        }
+        if (url === '/api/trackers/100/timers') return jsonResponse([])
+        return jsonResponse({ detail: 'Not Found' }, 404)
+    })
+
+    const { unmount } = render(<App />)
+    const quickBar = await screen.findByTestId('quick-action-bar')
+    expect(quickBar).toHaveClass('ft-quick-scroller')
+    const quickBarObserver = observers.find((o) =>
+      o.targets.includes(quickBar.firstElementChild!),
+    )
+    expect(quickBarObserver).toBeDefined()
+    expect(quickBarObserver!.targets).toEqual([
+      quickBar.firstElementChild,
+      quickBar.lastElementChild,
+    ])
+
+    quickBarObserver!.cb([
+      { target: quickBar.firstElementChild!, intersectionRatio: 1 },
+      { target: quickBar.lastElementChild!, intersectionRatio: 0.5 },
+    ])
+    expect(quickBar).not.toHaveClass('more-start')
+    expect(quickBar).toHaveClass('more-end')
+
+    quickBarObserver!.cb([
+      { target: quickBar.firstElementChild!, intersectionRatio: 0.4 },
+      { target: quickBar.lastElementChild!, intersectionRatio: 1 },
+    ])
+    expect(quickBar).toHaveClass('more-start')
+    expect(quickBar).not.toHaveClass('more-end')
+
+    unmount()
+    expect(disconnectSpy).toHaveBeenCalled()
+    supportsSpy.mockRestore()
   })
 })

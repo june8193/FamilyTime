@@ -1,4 +1,5 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
+import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import type { CustomFieldDefinition, EntryItem } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import {
@@ -60,6 +61,8 @@ export function EntryDetailModal({
 }: EntryDetailModalProps) {
   const titleId = useId()
   const confirmTitleId = useId()
+  const formRef = useRef<HTMLFormElement>(null)
+  useAccessibleFormValidation(formRef)
   const [form, setForm] = useState<EntryFormState>(() => entryToFormState(entry, fieldSchema))
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -139,7 +142,7 @@ export function EntryDetailModal({
           <span>수정: {entry.updated_by_name ?? '알 수 없음'}</span>
         </div>
 
-        <form onSubmit={(e) => void handleSave(e)} className="mt-4 space-y-4">
+        <form ref={formRef} onSubmit={(e) => void handleSave(e)} className="mt-4 space-y-4">
           <EntryFieldsSection
             activityType={activityType}
             supportsTimer={supportsTimer}

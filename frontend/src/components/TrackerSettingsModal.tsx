@@ -1,4 +1,5 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import type {
   MemberDirectoryItem,
   TrackerDetail,
@@ -21,6 +22,8 @@ export function TrackerSettingsModal({
   onUpdated,
 }: TrackerSettingsModalProps) {
   const titleId = useId()
+  const trackerFormRef = useRef<HTMLFormElement>(null)
+  useAccessibleFormValidation(trackerFormRef)
   const [trackerName, setTrackerName] = useState(tracker.name)
   const [subjectName, setSubjectName] = useState(tracker.subject.name)
   const [birthDate, setBirthDate] = useState(tracker.subject.birth_date ?? '')
@@ -167,13 +170,13 @@ export function TrackerSettingsModal({
           </p>
         )}
 
-        <form onSubmit={(e) => void handleSaveTracker(e)} className="mt-4 space-y-3">
+        <form ref={trackerFormRef} onSubmit={(e) => void handleSaveTracker(e)} className="mt-4 space-y-3">
           <div>
-            <label htmlFor="settings-tracker-name" className="block text-xs font-medium text-slate-700">
+            <label htmlFor={`${titleId}-tracker-name`} className="block text-xs font-medium text-slate-700">
               트래커 이름
             </label>
             <input
-              id="settings-tracker-name"
+              id={`${titleId}-tracker-name`}
               type="text"
               required
               value={trackerName}
@@ -183,11 +186,11 @@ export function TrackerSettingsModal({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="settings-subject-name" className="block text-xs font-medium text-slate-700">
+              <label htmlFor={`${titleId}-subject-name`} className="block text-xs font-medium text-slate-700">
                 Subject 이름
               </label>
               <input
-                id="settings-subject-name"
+                id={`${titleId}-subject-name`}
                 type="text"
                 required
                 value={subjectName}
@@ -196,11 +199,11 @@ export function TrackerSettingsModal({
               />
             </div>
             <div>
-              <label htmlFor="settings-subject-birth" className="block text-xs font-medium text-slate-700">
+              <label htmlFor={`${titleId}-subject-birth`} className="block text-xs font-medium text-slate-700">
                 생년월일 (선택)
               </label>
               <input
-                id="settings-subject-birth"
+                id={`${titleId}-subject-birth`}
                 type="date"
                 value={birthDate}
                 onChange={(e) => setBirthDate(e.target.value)}
@@ -223,11 +226,11 @@ export function TrackerSettingsModal({
           <h3 className="text-sm font-semibold text-slate-900">Tracker Role 관리</h3>
           <form onSubmit={(e) => void handleAssignMember(e)} className="mt-3 flex flex-wrap gap-2">
             <div className="min-w-[160px] flex-1">
-              <label htmlFor="assign-member-select" className="sr-only">
+              <label htmlFor={`${titleId}-assign-member`} className="sr-only">
                 가족 구성원
               </label>
               <select
-                id="assign-member-select"
+                id={`${titleId}-assign-member`}
                 aria-label="가족 구성원"
                 value={selectedMemberId}
                 onChange={(e) => setSelectedMemberId(e.target.value)}
@@ -242,11 +245,11 @@ export function TrackerSettingsModal({
               </select>
             </div>
             <div>
-              <label htmlFor="assign-role-select" className="sr-only">
+              <label htmlFor={`${titleId}-assign-role`} className="sr-only">
                 트래커 역할
               </label>
               <select
-                id="assign-role-select"
+                id={`${titleId}-assign-role`}
                 aria-label="트래커 역할"
                 value={selectedRole}
                 onChange={(e) => setSelectedRole(e.target.value as TrackerRole)}

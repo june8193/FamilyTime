@@ -1,4 +1,5 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
+import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import type { SubjectWithTrackers, TrackerSummary } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import { NativeDialog } from './NativeDialog'
@@ -15,6 +16,12 @@ export function CreateSubjectTrackerModal({
   onCreated,
 }: CreateSubjectTrackerModalProps) {
   const titleId = useId()
+  const existingSubjectId = `${titleId}-existing-subject`
+  const newSubjectNameId = `${titleId}-new-subject-name`
+  const newSubjectBirthId = `${titleId}-new-subject-birth`
+  const newTrackerNameId = `${titleId}-new-tracker-name`
+  const formRef = useRef<HTMLFormElement>(null)
+  useAccessibleFormValidation(formRef)
   const ownedSubjects = subjects.filter((s) => s.trackers.some((t) => t.my_role === 'Owner'))
   const [subjectMode, setSubjectMode] = useState<'new' | 'existing'>(
     ownedSubjects.length > 0 ? 'existing' : 'new',
@@ -102,7 +109,7 @@ export function CreateSubjectTrackerModal({
           </p>
         )}
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
+        <form ref={formRef} onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
           {ownedSubjects.length > 0 && (
             <div className="flex gap-2">
               <button
@@ -132,11 +139,11 @@ export function CreateSubjectTrackerModal({
 
           {subjectMode === 'existing' && ownedSubjects.length > 0 ? (
             <div>
-              <label htmlFor="existing-subject-select" className="block text-xs font-medium text-slate-700">
+              <label htmlFor={existingSubjectId} className="block text-xs font-medium text-slate-700">
                 Subject
               </label>
               <select
-                id="existing-subject-select"
+                id={existingSubjectId}
                 value={selectedSubjectId}
                 onChange={(e) => setSelectedSubjectId(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
@@ -151,11 +158,11 @@ export function CreateSubjectTrackerModal({
           ) : (
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="new-subject-name" className="block text-xs font-medium text-slate-700">
+                <label htmlFor={newSubjectNameId} className="block text-xs font-medium text-slate-700">
                   Subject 이름
                 </label>
                 <input
-                  id="new-subject-name"
+                  id={newSubjectNameId}
                   type="text"
                   required
                   placeholder="예: 장현"
@@ -165,11 +172,11 @@ export function CreateSubjectTrackerModal({
                 />
               </div>
               <div>
-                <label htmlFor="new-subject-birth" className="block text-xs font-medium text-slate-700">
+                <label htmlFor={newSubjectBirthId} className="block text-xs font-medium text-slate-700">
                   생년월일 (선택)
                 </label>
                 <input
-                  id="new-subject-birth"
+                  id={newSubjectBirthId}
                   type="date"
                   value={birthDate}
                   onChange={(e) => setBirthDate(e.target.value)}
@@ -180,11 +187,11 @@ export function CreateSubjectTrackerModal({
           )}
 
           <div>
-            <label htmlFor="new-tracker-name" className="block text-xs font-medium text-slate-700">
+            <label htmlFor={newTrackerNameId} className="block text-xs font-medium text-slate-700">
               트래커 이름
             </label>
             <input
-              id="new-tracker-name"
+              id={newTrackerNameId}
               type="text"
               required
               placeholder="예: 장현 육아"

@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 
 export interface AdminMember {
   id: number
@@ -25,6 +26,13 @@ async function readErrorDetail(res: Response, fallback: string): Promise<string>
 }
 
 export function AdminWhitelistPanel() {
+  const idPrefix = useId()
+  const emailInputId = `${idPrefix}-email`
+  const emailErrorId = `${idPrefix}-email-error`
+  const nameInputId = `${idPrefix}-name`
+  const nameErrorId = `${idPrefix}-name-error`
+  const addFormRef = useRef<HTMLFormElement>(null)
+  useAccessibleFormValidation(addFormRef)
   const [members, setMembers] = useState<AdminMember[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -186,35 +194,47 @@ export function AdminWhitelistPanel() {
         </p>
       )}
 
-      <form onSubmit={(e) => void handleAddMember(e)} className="mt-4 space-y-2.5 rounded-xl bg-slate-50 p-3.5">
+      <form ref={addFormRef} onSubmit={(e) => void handleAddMember(e)} className="mt-4 space-y-2.5 rounded-xl bg-slate-50 p-3.5">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <div>
-            <label htmlFor="new-member-email" className="block text-xs font-medium text-slate-700">
+            <label htmlFor={emailInputId} className="block text-xs font-medium text-slate-700">
               이메일
             </label>
             <input
-              id="new-member-email"
+              id={emailInputId}
               type="email"
               required
+              autoComplete="email"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               value={email}
+              data-error={emailErrorId}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="family@gmail.com"
               className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
             />
+            <p id={emailErrorId} className="ft-field-error">
+              올바른 이메일 주소를 입력하세요.
+            </p>
           </div>
           <div>
-            <label htmlFor="new-member-name" className="block text-xs font-medium text-slate-700">
+            <label htmlFor={nameInputId} className="block text-xs font-medium text-slate-700">
               호칭
             </label>
             <input
-              id="new-member-name"
+              id={nameInputId}
               type="text"
               required
               value={displayName}
+              data-error={nameErrorId}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="할머니"
               className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
             />
+            <p id={nameErrorId} className="ft-field-error">
+              호칭을 입력하세요.
+            </p>
           </div>
         </div>
         <div className="flex items-center justify-between gap-2">
@@ -253,30 +273,50 @@ export function AdminWhitelistPanel() {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     {isEditing ? (
-                      <div className="flex items-center gap-1.5">
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          void handleSaveName(member.id)
+                        }}
+                        className="flex items-center gap-1.5"
+                      >
                         <input
                           aria-label="새 호칭"
                           type="text"
+                          required
                           value={editingName}
                           onChange={(e) => setEditingName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') {
+                              e.preventDefault()
+                              setEditingId(null)
+                              setEditingName('')
+                              return
+                            }
+                            if (e.key === 'Enter' && (e.nativeEvent.isComposing || e.keyCode === 229)) {
+                              e.preventDefault()
+                            }
+                          }}
                           className="rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-900"
                         />
                         <button
-                          type="button"
+                          type="submit"
                           disabled={isBusy}
-                          onClick={() => void handleSaveName(member.id)}
                           className="rounded-md bg-slate-900 px-2 py-1 text-xs font-medium text-white"
                         >
                           저장
                         </button>
                         <button
                           type="button"
-                          onClick={() => setEditingId(null)}
+                          onClick={() => {
+                            setEditingId(null)
+                            setEditingName('')
+                          }}
                           className="rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-600"
                         >
                           취소
                         </button>
-                      </div>
+                      </form>
                     ) : (
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-sm font-medium text-slate-900">

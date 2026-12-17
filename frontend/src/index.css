@@ -336,3 +336,142 @@ dialog[open].ft-modal-dialog.ft-bottom-sheet {
     animation: none;
   }
 }
+
+/* Native radio chip styling via label:has(:checked) */
+.ft-radio-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  border-radius: 0.75rem;
+  border: 1px solid #e7e5e4;
+  background-color: #fafaf9;
+  color: #475569;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.ft-radio-chip:has(:disabled) {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ft-radio-chip:has(:focus-visible) {
+  outline: 2px solid var(--ft-accent);
+  outline-offset: 2px;
+}
+
+.ft-radio-chip:has(:checked) {
+  border-color: #2563eb;
+  background-color: #eff6ff;
+  color: #1d4ed8;
+}
+
+.ft-radio-chip[data-tone="pink"]:has(:checked) {
+  border-color: #ec4899;
+  background-color: #fdf2f8;
+  color: #be185d;
+}
+
+.ft-radio-chip[data-tone="teal"]:has(:checked) {
+  border-color: #0d9488;
+  background-color: #f0fdfa;
+  color: #0f766e;
+}
+
+.ft-textarea-autosize {
+  field-sizing: content;
+  width: 100%;
+  height: auto;
+  min-block-size: 2lh;
+  max-block-size: 8lh;
+  resize: vertical;
+}
+
+/* Accessible validation feedback: only after user interaction (:user-invalid / fallback) */
+:is(input, select, textarea):not([type="radio"], [type="checkbox"]):is(:user-invalid, .user-invalid-fallback) {
+  border-color: var(--ft-danger-text);
+  background-color: var(--ft-danger-bg);
+}
+
+.ft-field-error {
+  display: none;
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ft-danger-text);
+}
+
+:is(input, select, textarea):is(:user-invalid, .user-invalid-fallback) ~ .ft-field-error {
+  display: block;
+}
+
+/* Horizontal scrollability fade affordance + scroll-snap for QuickActionBar */
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.ft-quick-scroller {
+  scroll-snap-type: inline proximity;
+  --fade-size: 2.25rem;
+  scroll-padding-inline: var(--fade-size);
+  --fade-dir: right;
+  --fade-start-pos: 0;
+  --fade-end-pos: 100%;
+  mask:
+    linear-gradient(black, black) no-clip subtract,
+    linear-gradient(to var(--fade-dir), black, transparent) var(--fade-start-pos) 0 / var(--fade-start) 100% no-repeat no-clip,
+    linear-gradient(to var(--fade-dir), transparent, black) var(--fade-end-pos) 0 / var(--fade-end) 100% no-repeat no-clip;
+
+  &:dir(rtl) {
+    --fade-dir: left;
+    --fade-start-pos: 100%;
+    --fade-end-pos: 0;
+  }
+}
+
+.ft-quick-scroller > button {
+  scroll-snap-align: start;
+}
+
+@supports (animation-timeline: scroll()) {
+  .ft-quick-scroller {
+    animation: reveal-fade-start linear both, hide-fade-end linear both;
+    animation-timeline: scroll(self inline);
+    animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
+  }
+}
+
+@supports not (animation-timeline: scroll()) {
+  .ft-quick-scroller {
+    transition: --fade-start 0.2s, --fade-end 0.2s;
+
+    &.more-start {
+      --fade-start: var(--fade-size);
+    }
+
+    &.more-end {
+      --fade-end: var(--fade-size);
+    }
+  }
+}
+
+@keyframes reveal-fade-start {
+  to {
+    --fade-start: var(--fade-size);
+  }
+}
+
+@keyframes hide-fade-end {
+  from {
+    --fade-end: var(--fade-size);
+  }
+}

@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import type {
   ActivityTypeItem,
   CustomFieldDefinition,
@@ -7,6 +8,7 @@ import type {
 import { readErrorDetail } from '../utils/api'
 
 interface DraftField {
+  uid: string
   key: string
   label: string
   type: CustomFieldType
@@ -16,8 +18,9 @@ interface DraftField {
   displayMode: 'chip' | 'dropdown'
 }
 
-function emptyDraftField(index: number): DraftField {
+function emptyDraftField(uid: string, index: number): DraftField {
   return {
+    uid,
     key: `field_${index + 1}`,
     label: '',
     type: 'text',
@@ -28,9 +31,13 @@ function emptyDraftField(index: number): DraftField {
   }
 }
 
-function toDraftFields(schema: CustomFieldDefinition[] | null): DraftField[] {
+function toDraftFields(
+  schema: CustomFieldDefinition[] | null,
+  makeUid: () => string,
+): DraftField[] {
   if (!Array.isArray(schema)) return []
   return schema.map((f) => ({
+    uid: makeUid(),
     key: f.key,
     label: f.label,
     type: f.type,
@@ -78,6 +85,13 @@ export function CustomActivityTypesSection({
   onUpdated,
   onError,
 }: CustomActivityTypesSectionProps) {
+  const idPrefix = useId()
+  const nextUidRef = useRef(0)
+  const makeUid = () => `${idPrefix}-field-${nextUidRef.current++}`
+  const customAtNameId = `${idPrefix}-at-name`
+  const formRef = useRef<HTMLFormElement>(null)
+  useAccessibleFormValidation(formRef)
+
   const [types, setTypes] = useState<ActivityTypeItem[]>([])
   const [editingId, setEditingId] = useState<number | null>(null)
   const [name, setName] = useState('')
@@ -114,7 +128,7 @@ export function CustomActivityTypesSection({
     setEditingId(activityType.id)
     setName(activityType.name)
     setSupportsTimer(activityType.supports_timer)
-    setFields(toDraftFields(activityType.field_schema))
+    setFields(toDraftFields(activityType.field_schema, makeUid))
     onError(null)
   }
 
@@ -185,14 +199,14 @@ export function CustomActivityTypesSection({
         사전 정의 9종 외에 트래커 전용 활동 유형과 동적 입력 필드를 추가할 수 있습니다.
       </p>
 
-      <form onSubmit={(e) => void handleSubmit(e)} className="mt-3 space-y-3 rounded-xl bg-slate-50 p-3">
+      <form ref={formRef} onSubmit={(e) => void handleSubmit(e)} className="mt-3 space-y-3 rounded-xl bg-slate-50 p-3">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-[160px] flex-1">
-            <label htmlFor="custom-at-name" className="block text-xs font-medium text-slate-700">
+            <label htmlFor={customAtNameId} className="block text-xs font-medium text-slate-700">
               활동 유형 이름
             </label>
             <input
-              id="custom-at-name"
+              id={customAtNameId}
               type="text"
               required
               value={name}
@@ -216,7 +230,7 @@ export function CustomActivityTypesSection({
             <span className="text-xs font-semibold text-slate-700">입력 필드 ({fields.length})</span>
             <button
               type="button"
-              onClick={() => setFields((prev) => [...prev, emptyDraftField(prev.length)])}
+              onClick={() => setFields((prev) => [...prev, emptyDraftField(makeUid(), prev.length)])}
               className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 ft-text-xs font-semibold text-slate-700 hover:bg-slate-100"
             >
               + 필드 추가
@@ -224,17 +238,17 @@ export function CustomActivityTypesSection({
           </div>
 
           {fields.map((field, idx) => (
-            <div key={idx} className="space-y-2 rounded-lg border border-slate-200 bg-white p-2.5">
+            <div key={field.uid} className="space-y-2 rounded-lg border border-slate-200 bg-white p-2.5">
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label
-                    htmlFor={`field-label-${idx}`}
+                    htmlFor={`${field.uid}-label`}
                     className="block ft-text-xs font-medium text-slate-600"
                   >
                     필드 {idx + 1} 이름
                   </label>
                   <input
-                    id={`field-label-${idx}`}
+                    id={`${field.uid}-label`}
                     type="text"
                     required
                     value={field.label}
@@ -244,13 +258,13 @@ export function CustomActivityTypesSection({
                 </div>
                 <div>
                   <label
-                    htmlFor={`field-type-${idx}`}
+                    htmlFor={`${field.uid}-type`}
                     className="block ft-text-xs font-medium text-slate-600"
                   >
                     필드 {idx + 1} 타입
                   </label>
                   <select
-                    id={`field-type-${idx}`}
+                    id={`${field.uid}-type`}
                     value={field.type}
                     onChange={(e) =>
                       updateField(idx, { type: e.target.value as CustomFieldType })
@@ -269,13 +283,13 @@ export function CustomActivityTypesSection({
                 {field.type === 'number' && (
                   <div className="w-28">
                     <label
-                      htmlFor={`field-unit-${idx}`}
+                      htmlFor={`${field.uid}-unit`}
                       className="block ft-text-xs font-medium text-slate-600"
                     >
                       필드 {idx + 1} 단위
                     </label>
                     <input
-                      id={`field-unit-${idx}`}
+                      id={`${field.uid}-unit`}
                       type="text"
                       value={field.unit}
                       onChange={(e) => updateField(idx, { unit: e.target.value })}
@@ -289,13 +303,13 @@ export function CustomActivityTypesSection({
                   <>
                     <div className="min-w-[160px] flex-1">
                       <label
-                        htmlFor={`field-options-${idx}`}
+                        htmlFor={`${field.uid}-options`}
                         className="block ft-text-xs font-medium text-slate-600"
                       >
                         필드 {idx + 1} 선택지 (쉼표 구분)
                       </label>
                       <input
-                        id={`field-options-${idx}`}
+                        id={`${field.uid}-options`}
                         type="text"
                         required
                         value={field.optionsText}
@@ -306,13 +320,13 @@ export function CustomActivityTypesSection({
                     </div>
                     <div>
                       <label
-                        htmlFor={`field-mode-${idx}`}
+                        htmlFor={`${field.uid}-mode`}
                         className="block ft-text-xs font-medium text-slate-600"
                       >
                         필드 {idx + 1} 표시 방식
                       </label>
                       <select
-                        id={`field-mode-${idx}`}
+                        id={`${field.uid}-mode`}
                         value={field.displayMode}
                         onChange={(e) =>
                           updateField(idx, {

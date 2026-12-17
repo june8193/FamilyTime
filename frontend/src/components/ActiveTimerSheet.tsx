@@ -1,4 +1,5 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
+import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import type { CustomFieldDefinition, EntryItem } from '../types/tracker'
 import {
   buildEntryDetailsPayload,
@@ -62,6 +63,8 @@ export function ActiveTimerSheet({
   onConflict,
 }: ActiveTimerSheetProps) {
   const titleId = useId()
+  const formRef = useRef<HTMLFormElement>(null)
+  useAccessibleFormValidation(formRef)
   const [form, setForm] = useState<EntryFormState>(() => buildTimerFormState(timer, fieldSchema))
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -147,7 +150,7 @@ export function ActiveTimerSheet({
           </button>
         </div>
 
-        <form onSubmit={(e) => void handleStopWithCorrection(e)} className="mt-4 space-y-4">
+        <form ref={formRef} onSubmit={(e) => void handleStopWithCorrection(e)} className="mt-4 space-y-4">
           <EntryFieldsSection
             activityType={activityType}
             supportsTimer

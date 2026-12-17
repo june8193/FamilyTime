@@ -1,4 +1,5 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
+import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import type { ActivityTypeItem, EntryPrefillHints } from '../types/tracker'
 import {
   buildEntryDetailsPayload,
@@ -32,6 +33,8 @@ export function EntryFormSheet({
   onConflict,
 }: EntryFormSheetProps) {
   const titleId = useId()
+  const formRef = useRef<HTMLFormElement>(null)
+  useAccessibleFormValidation(formRef)
   const [form, setForm] = useState<EntryFormState>(() => {
     const now = new Date()
     return {
@@ -138,7 +141,7 @@ export function EntryFormSheet({
           </button>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-4">
+        <form ref={formRef} onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-4">
           <EntryFieldsSection
             activityType={activityType}
             supportsTimer={activityType.supports_timer}
