@@ -192,7 +192,7 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
 
     // Reorder quick actions: move 분유 up and save
     await user.click(screen.getByRole('button', { name: /순서 변경/ }))
-    const reorderModal = screen.getByRole('dialog', { name: /퀵액션 순서 변경/ })
+    const reorderModal = screen.getByRole('dialog', { name: /기록 순서 변경/ })
     const formulaRow = within(reorderModal).getByTestId('reorder-item-formula')
     await user.click(within(formulaRow).getByRole('button', { name: /위로/ }))
     await user.click(within(reorderModal).getByRole('button', { name: /저장/ }))
@@ -378,7 +378,12 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     render(<App />)
 
     const timeline = await screen.findByTestId('entries-timeline')
+    expect(within(timeline).getByRole('heading', { name: '타임라인' })).toBeInTheDocument()
+    expect(within(timeline).queryByText(/타임라인 \(/)).not.toBeInTheDocument()
     expect(timeline.querySelectorAll('.ft-timeline-day-group')).toHaveLength(2)
+    expect(timeline.querySelector('ul')?.className).toContain('divide-y')
+    const entryRow11 = within(timeline).getByTestId('entry-row-11')
+    expect(entryRow11.className).not.toContain('border')
     expect(within(timeline).getByText('2026-12-17 (목)')).toBeInTheDocument()
     expect(within(timeline).getByText('2026-12-16 (수)')).toBeInTheDocument()
     expect(within(timeline).queryByText(/^(오늘|어제|내일)$/)).not.toBeInTheDocument()

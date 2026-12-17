@@ -48,8 +48,8 @@ export function EntryTimeline({
       className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm"
     >
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--ft-text-muted)] tabular-nums">
-          타임라인 ({entries.length}건)
+        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--ft-text-muted)]">
+          타임라인
         </h2>
       </div>
 
@@ -64,7 +64,7 @@ export function EntryTimeline({
               <h3 className="sticky top-0 z-10 border-b border-[var(--ft-border)] bg-[var(--ft-bg-surface)]/95 py-1.5 text-xs font-extrabold text-[var(--ft-text-secondary)] tabular-nums">
                 {group.label}
               </h3>
-              <ul className="mt-2 space-y-2">
+              <ul className="divide-y divide-[var(--ft-border)]">
                 {group.items.map((entry) => {
                   const summary = formatEntrySummary(entry, activityTypes)
                   const timeText =
@@ -78,11 +78,11 @@ export function EntryTimeline({
                         type="button"
                         data-testid={`entry-row-${entry.id}`}
                         onClick={() => onSelectEntry(entry)}
-                        className="flex w-full items-center justify-between gap-3 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3.5 py-2.5 text-left transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)]/50"
+                        className="flex w-full items-center justify-between gap-3 px-1.5 py-3 text-left transition hover:bg-[var(--ft-bg-subtle)]/70 focus-visible:outline-2 focus-visible:outline-[var(--ft-accent)]"
                       >
                         <div className="flex min-w-0 items-center gap-3">
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ft-bg-surface)] text-[var(--ft-text-secondary)] shadow-xs">
-                            <ActivityIcon code={entry.activity_type_code} className="h-5 w-5" />
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)]">
+                            <ActivityIcon code={entry.activity_type_code} className="h-4 w-4" />
                           </span>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">

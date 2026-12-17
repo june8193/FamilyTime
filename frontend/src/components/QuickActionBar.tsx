@@ -64,7 +64,7 @@ export function QuickActionBar({
     <section className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--ft-text-muted)]">
-          빠른 기록 ({activityTypes.length}종)
+          기록
         </h2>
         <div className="flex items-center gap-1.5">
           <button

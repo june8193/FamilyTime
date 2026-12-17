@@ -78,7 +78,7 @@ describe('QuickOrderModal', () => {
     withViewTransitionAndReducedMotion(false, (startViewTransition) => {
       render(<QuickOrderModal activityTypes={SAMPLE_TYPES} onSave={vi.fn()} onClose={vi.fn()} />)
 
-      const dialog = screen.getByRole('dialog', { name: '퀵액션 순서 변경' })
+      const dialog = screen.getByRole('dialog', { name: '기록 순서 변경' })
       expect(dialog.tagName).toBe('DIALOG')
       expect(dialog).not.toHaveAttribute('role')
       expect(dialog).not.toHaveAttribute('aria-modal')
@@ -96,7 +96,7 @@ describe('QuickOrderModal', () => {
     withViewTransitionAndReducedMotion(true, (startViewTransition) => {
       render(<QuickOrderModal activityTypes={SAMPLE_TYPES} onSave={vi.fn()} onClose={vi.fn()} />)
 
-      const dialog = screen.getByRole('dialog', { name: '퀵액션 순서 변경' })
+      const dialog = screen.getByRole('dialog', { name: '기록 순서 변경' })
       const formulaRow = screen.getByTestId('reorder-item-formula')
       fireEvent.click(within(formulaRow).getByRole('button', { name: '위로' }))
 

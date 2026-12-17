@@ -453,19 +453,25 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     render(<App />)
 
     const banner = await screen.findByTestId('elapsed-summary-banner')
-    expect(within(banner).getByText('마지막 식사')).toBeInTheDocument()
+    // Compact pill strip without outer card border/box
+    expect(banner.className).not.toContain('border')
+    expect(banner.className).not.toContain('shadow-sm')
+
+    const mealLabel = within(banner).getByText('마지막 식사')
+    expect(mealLabel).toBeInTheDocument()
     expect(await within(banner).findByText('1시간 30분 전')).toBeInTheDocument()
+    expect(mealLabel.closest('[data-testid="elapsed-pill"]')?.className).toContain('rounded-full')
     expect(within(banner).getByText('마지막 수면')).toBeInTheDocument()
     expect(within(banner).getByText('2시간 30분 전')).toBeInTheDocument()
     expect(within(banner).getByText('마지막 기저귀')).toBeInTheDocument()
     expect(within(banner).getByText('45분 전')).toBeInTheDocument()
 
     // Ensure labels do not use truncate class
-    expect(within(banner).getByText('마지막 식사').className).not.toContain('truncate')
+    expect(mealLabel.className).not.toContain('truncate')
 
-    // Customize banner: uncheck 마지막 기저귀, check 목욕
-    await user.click(within(banner).getByRole('button', { name: '배너 설정' }))
-    const customDialog = screen.getByRole('dialog', { name: /경과 요약 배너 설정/ })
+    // Customize banner via trailing icon button: uncheck 마지막 기저귀, check 목욕
+    await user.click(within(banner).getByRole('button', { name: '경과 요약 항목 설정' }))
+    const customDialog = screen.getByRole('dialog', { name: /경과 요약 항목 설정/ })
     expect(customDialog.tagName).toBe('DIALOG')
     expect(customDialog).not.toHaveAttribute('role')
     expect(customDialog).not.toHaveAttribute('aria-modal')
@@ -477,6 +483,17 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     expect(within(banner).queryByText('마지막 기저귀')).not.toBeInTheDocument()
     expect(within(banner).getByText('마지막 목욕')).toBeInTheDocument()
     expect(within(banner).getByText('5시간 전')).toBeInTheDocument()
+
+    // Minimum 1 item must remain selected
+    await user.click(within(banner).getByRole('button', { name: '경과 요약 항목 설정' }))
+    const minDialog = screen.getByRole('dialog', { name: /경과 요약 항목 설정/ })
+    await user.click(within(minDialog).getByLabelText('마지막 식사'))
+    await user.click(within(minDialog).getByLabelText('마지막 수면'))
+    const lastCheckbox = within(minDialog).getByLabelText('마지막 목욕') as HTMLInputElement
+    expect(lastCheckbox).toBeChecked()
+    await user.click(lastCheckbox)
+    expect(lastCheckbox).toBeChecked()
+    await user.click(within(minDialog).getByRole('button', { name: '취소' }))
   })
 
   it('pauses Active Timer 1s interval when hidden and immediately resyncs + resumes on visible', async () => {

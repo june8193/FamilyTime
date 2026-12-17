@@ -78,7 +78,7 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
 
     expect(await within(mainColumn).findByRole('heading', { name: '장현 육아' })).toBeInTheDocument()
     expect(within(mainColumn).getByText(/장현 · 생후/)).toBeInTheDocument()
-    expect(within(mainColumn).getByText(/경과 요약/)).toBeInTheDocument()
+    expect(within(mainColumn).getByRole('region', { name: '경과 요약' })).toBeInTheDocument()
 
     // Ensure no unnecessary SSE member count text exists anywhere
     expect(screen.queryByText(/실시간 동기화/i)).not.toBeInTheDocument()

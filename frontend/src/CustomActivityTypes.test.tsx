@@ -110,7 +110,8 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
     render(<App />)
 
     await screen.findByTestId('quick-action-bar')
-    expect(screen.getByText('빠른 기록 (9종)')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '기록' })).toBeInTheDocument()
+    expect(screen.queryByText(/빠른 기록/)).not.toBeInTheDocument()
 
     const sidebar = await screen.findByTestId('desktop-sidebar')
     await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
@@ -162,8 +163,8 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
     expect(customQuickBtn.textContent).not.toContain('📌')
 
     // Reflected immediately in ElapsedSummaryBanner config modal
-    await user.click(screen.getByRole('button', { name: '배너 설정' }))
-    const bannerDialog = await screen.findByRole('dialog', { name: '경과 요약 배너 설정' })
+    await user.click(screen.getByRole('button', { name: '경과 요약 항목 설정' }))
+    const bannerDialog = await screen.findByRole('dialog', { name: '경과 요약 항목 설정' })
     expect(within(bannerDialog).getByLabelText('마지막 체온 측정')).toBeInTheDocument()
   })
 

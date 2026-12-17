@@ -62,7 +62,7 @@ export function QuickOrderModal({ activityTypes, onSave, onClose }: QuickOrderMo
     >
       <div className="w-full rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-5 text-[var(--ft-text-primary)] shadow-xl">
         <h2 id={titleId} className="text-base font-bold text-[var(--ft-text-primary)]">
-          퀵액션 순서 변경
+          기록 순서 변경
         </h2>
         <p className="mt-1 text-xs text-[var(--ft-text-muted)]">
           자주 쓰는 활동 유형을 위쪽으로 이동해 저장하세요.
