@@ -164,14 +164,13 @@ export function EntryFieldsSection({
       {code === 'formula' && (
         <div>
           <label htmlFor="formula-amount" className="block text-xs font-semibold text-slate-600">
-            수유량 (ml)
+            수유량 (ml, 선택)
           </label>
           <input
             id="formula-amount"
             type="number"
             min={1}
             max={2000}
-            required
             disabled={readOnly}
             value={form.amountMl}
             onChange={(e) => onChange({ amountMl: e.target.value })}
@@ -184,12 +183,11 @@ export function EntryFieldsSection({
         <div className="grid grid-cols-2 gap-2">
           <div>
             <label htmlFor="baby-food-menu" className="block text-xs font-semibold text-slate-600">
-              메뉴
+              메뉴 (선택)
             </label>
             <input
               id="baby-food-menu"
               type="text"
-              required
               disabled={readOnly}
               value={form.menu}
               onChange={(e) => onChange({ menu: e.target.value })}
@@ -244,12 +242,11 @@ export function EntryFieldsSection({
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label htmlFor="med-name" className="block text-xs font-semibold text-slate-600">
-                약명
+                약명 (선택)
               </label>
               <input
                 id="med-name"
                 type="text"
-                required
                 disabled={readOnly}
                 value={form.medicineName}
                 onChange={(e) => onChange({ medicineName: e.target.value })}
@@ -258,12 +255,11 @@ export function EntryFieldsSection({
             </div>
             <div>
               <label htmlFor="med-dosage" className="block text-xs font-semibold text-slate-600">
-                용량
+                용량 (선택)
               </label>
               <input
                 id="med-dosage"
                 type="text"
-                required
                 disabled={readOnly}
                 value={form.dosage}
                 onChange={(e) => onChange({ dosage: e.target.value })}
@@ -285,12 +281,11 @@ export function EntryFieldsSection({
         <div className="space-y-3">
           <div>
             <label htmlFor="hosp-name" className="block text-xs font-semibold text-slate-600">
-              병원명
+              병원명 (선택)
             </label>
             <input
               id="hosp-name"
               type="text"
-              required
               disabled={readOnly}
               value={form.hospitalName}
               onChange={(e) => onChange({ hospitalName: e.target.value })}
@@ -299,12 +294,11 @@ export function EntryFieldsSection({
           </div>
           <div>
             <label htmlFor="hosp-diag" className="block text-xs font-semibold text-slate-600">
-              진료 내용
+              진료 내용 (선택)
             </label>
             <input
               id="hosp-diag"
               type="text"
-              required
               disabled={readOnly}
               value={form.diagnosis}
               onChange={(e) => onChange({ diagnosis: e.target.value })}

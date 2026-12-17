@@ -267,13 +267,30 @@ def get_entry_prefill(
         )
 
     bf_details = _latest_details("breastfeeding")
-    formula_details = _latest_details("formula")
+    formula_rows = db.scalars(
+        select(Entry.details)
+        .join(ActivityType, ActivityType.id == Entry.activity_type_id)
+        .where(
+            Entry.tracker_id == tracker_id,
+            Entry.deleted_at.is_(None),
+            ActivityType.code == "formula",
+        )
+        .order_by(Entry.started_at.desc(), Entry.id.desc())
+        .limit(20)
+    ).all()
 
     last_side = bf_details.get("side") if isinstance(bf_details, dict) else None
-    last_ml = formula_details.get("amount_ml") if isinstance(formula_details, dict) else None
+    last_ml: int | None = None
+    for details in formula_rows:
+        if not isinstance(details, dict):
+            continue
+        candidate = details.get("amount_ml")
+        if isinstance(candidate, int) and not isinstance(candidate, bool):
+            last_ml = candidate
+            break
     return EntryPrefillResponse(
         breastfeeding_last_side=last_side if last_side in ("좌", "우") else None,
-        formula_last_amount_ml=last_ml if isinstance(last_ml, int) else None,
+        formula_last_amount_ml=last_ml,
     )
 
 

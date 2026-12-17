@@ -117,24 +117,24 @@ export function buildEntryDetailsPayload(
     case 'breastfeeding':
       return { side: form.side }
     case 'formula':
-      return { amount_ml: Number(form.amountMl) }
+      return form.amountMl.trim() ? { amount_ml: Number(form.amountMl) } : {}
     case 'baby_food':
       return {
-        menu: form.menu.trim(),
+        ...(form.menu.trim() ? { menu: form.menu.trim() } : {}),
         ...(form.amountG.trim() ? { amount_g: Number(form.amountG) } : {}),
       }
     case 'diaper':
       return { diaper_type: form.diaperType }
     case 'medication':
       return {
-        medicine_name: form.medicineName.trim(),
-        dosage: form.dosage.trim(),
+        ...(form.medicineName.trim() ? { medicine_name: form.medicineName.trim() } : {}),
+        ...(form.dosage.trim() ? { dosage: form.dosage.trim() } : {}),
         ...(form.temperatureC.trim() ? { temperature_c: Number(form.temperatureC) } : {}),
       }
     case 'hospital':
       return {
-        hospital_name: form.hospitalName.trim(),
-        diagnosis: form.diagnosis.trim(),
+        ...(form.hospitalName.trim() ? { hospital_name: form.hospitalName.trim() } : {}),
+        ...(form.diagnosis.trim() ? { diagnosis: form.diagnosis.trim() } : {}),
         ...(form.temperatureC.trim() ? { temperature_c: Number(form.temperatureC) } : {}),
       }
     default:
@@ -209,16 +209,17 @@ export function formatEntrySummary(
     case 'diaper':
       return typeof d.diaper_type === 'string' ? d.diaper_type : ''
     case 'medication': {
-      const name = typeof d.medicine_name === 'string' ? d.medicine_name : ''
-      const dosage = typeof d.dosage === 'string' ? ` ${d.dosage}` : ''
-      const temp = typeof d.temperature_c === 'number' ? ` · ${d.temperature_c}℃` : ''
-      return `${name}${dosage}${temp}`.trim()
+      const name = typeof d.medicine_name === 'string' ? d.medicine_name.trim() : ''
+      const dosage = typeof d.dosage === 'string' ? d.dosage.trim() : ''
+      const namePart = [name, dosage].filter(Boolean).join(' ')
+      const tempPart = typeof d.temperature_c === 'number' ? `${d.temperature_c}℃` : ''
+      return [namePart, tempPart].filter(Boolean).join(' · ')
     }
     case 'hospital': {
-      const hosp = typeof d.hospital_name === 'string' ? d.hospital_name : ''
-      const diag = typeof d.diagnosis === 'string' ? ` · ${d.diagnosis}` : ''
-      const temp = typeof d.temperature_c === 'number' ? ` · ${d.temperature_c}℃` : ''
-      return `${hosp}${diag}${temp}`.trim()
+      const hosp = typeof d.hospital_name === 'string' ? d.hospital_name.trim() : ''
+      const diag = typeof d.diagnosis === 'string' ? d.diagnosis.trim() : ''
+      const temp = typeof d.temperature_c === 'number' ? `${d.temperature_c}℃` : ''
+      return [hosp, diag, temp].filter(Boolean).join(' · ')
     }
     case 'bath':
       return '목욕 완료'

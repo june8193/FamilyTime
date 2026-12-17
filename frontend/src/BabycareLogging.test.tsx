@@ -331,4 +331,168 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
       expect(within(timeline).getByTestId('entry-row-11')).toBeInTheDocument()
     })
   })
+
+  it('allows saving formula, baby_food, medication, and hospital with empty optional fields and formats partial summaries cleanly', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-17T15:00:00'))
+
+    const createdPayloads: Array<{ activity_type_id: number; details: Record<string, unknown> }> = []
+    let entries: EntryItem[] = [
+      {
+        id: 21,
+        tracker_id: 100,
+        activity_type_id: 6,
+        activity_type_code: 'medication',
+        activity_type_name: '투약',
+        started_at: new Date('2026-12-17T11:00:00').toISOString(),
+        ended_at: null,
+        memo: null,
+        details: { temperature_c: 38.2 },
+        created_by: 1,
+        created_by_name: '아빠',
+        updated_by: 1,
+        updated_by_name: '아빠',
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: new Date('2026-12-17T11:00:00').toISOString(),
+        updated_at: new Date('2026-12-17T11:00:00').toISOString(),
+      },
+      {
+        id: 22,
+        tracker_id: 100,
+        activity_type_id: 7,
+        activity_type_code: 'hospital',
+        activity_type_name: '병원',
+        started_at: new Date('2026-12-17T12:00:00').toISOString(),
+        ended_at: null,
+        memo: null,
+        details: { diagnosis: '감기' },
+        created_by: 1,
+        created_by_name: '아빠',
+        updated_by: 1,
+        updated_by_name: '아빠',
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: new Date('2026-12-17T12:00:00').toISOString(),
+        updated_at: new Date('2026-12-17T12:00:00').toISOString(),
+      },
+    ]
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url === '/api/me') {
+        return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
+      }
+      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+      if (url === '/api/subjects') {
+        return jsonResponse([
+          {
+            id: 10,
+            name: '장현',
+            birth_date: '2026-06-15',
+            trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Editor' }],
+          },
+        ])
+      }
+      if (url === '/api/trackers/100') {
+        return jsonResponse({
+          id: 100,
+          subject_id: 10,
+          category: 'babycare',
+          name: '장현 육아',
+          my_role: 'Editor',
+          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+          created_at: '2026-06-15T00:00:00Z',
+          updated_at: '2026-06-15T00:00:00Z',
+          activity_types: NINE_ACTIVITY_TYPES,
+        })
+      }
+      if (url === '/api/trackers/100/entries' && method === 'GET') {
+        return jsonResponse(entries)
+      }
+      if (url === '/api/trackers/100/entries/prefill' && method === 'GET') {
+        return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: 160 })
+      }
+      if (url === '/api/trackers/100/entries' && method === 'POST') {
+        const body = JSON.parse(String(init?.body)) as {
+          activity_type_id: number
+          started_at: string
+          details: Record<string, unknown>
+          memo?: string | null
+        }
+        createdPayloads.push({ activity_type_id: body.activity_type_id, details: body.details })
+        const at = NINE_ACTIVITY_TYPES.find((a) => a.id === body.activity_type_id)!
+        const created: EntryItem = {
+          id: entries.length + 30,
+          tracker_id: 100,
+          activity_type_id: at.id,
+          activity_type_code: at.code,
+          activity_type_name: at.name,
+          started_at: body.started_at,
+          ended_at: null,
+          memo: body.memo ?? null,
+          details: body.details,
+          created_by: 1,
+          created_by_name: '아빠',
+          updated_by: 1,
+          updated_by_name: '아빠',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: body.started_at,
+          updated_at: body.started_at,
+        }
+        entries = [created, ...entries]
+        return jsonResponse(created, 201)
+      }
+      return jsonResponse({}, 404)
+    })
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<App />)
+
+    const timeline = await screen.findByTestId('entries-timeline')
+    // Partial medication & hospital summaries should not start with a leading '· '
+    expect(within(timeline).getByTestId('entry-row-21')).toHaveTextContent('38.2℃')
+    expect(within(timeline).getByTestId('entry-row-21').textContent).not.toMatch(/·\s*38\.2℃/)
+    expect(within(timeline).getByTestId('entry-row-22')).toHaveTextContent('감기')
+    expect(within(timeline).getByTestId('entry-row-22').textContent).not.toMatch(/·\s*감기/)
+
+    const quickBar = screen.getByTestId('quick-action-bar')
+
+    // Formula: clear prefilled 160 and save -> details: {}
+    await user.click(within(quickBar).getByRole('button', { name: /분유/ }))
+    const formulaSheet = screen.getByRole('dialog', { name: /분유 기록/ })
+    const formulaInput = within(formulaSheet).getByLabelText(/수유량/)
+    expect(formulaInput).toHaveValue(160)
+    await user.clear(formulaInput)
+    await user.click(within(formulaSheet).getByRole('button', { name: '저장' }))
+    await waitFor(() => {
+      expect(createdPayloads).toContainEqual({ activity_type_id: 3, details: {} })
+    })
+
+    // Re-open the empty-amount formula entry -> input must be empty, not 160
+    const createdFormulaId = entries.find((e) => e.activity_type_code === 'formula')!.id
+    await user.click(within(timeline).getByTestId(`entry-row-${createdFormulaId}`))
+    const detailModal = screen.getByRole('dialog', { name: /기록 상세/ })
+    expect(within(detailModal).getByLabelText(/수유량/)).toHaveValue(null)
+    await user.click(within(detailModal).getAllByRole('button', { name: '닫기' })[0])
+
+    // Baby food, medication, hospital: save with all detail inputs empty -> details: {}
+    for (const [label, activityTypeId] of [
+      ['이유식', 4],
+      ['투약', 6],
+      ['병원', 7],
+    ] as const) {
+      await user.click(within(quickBar).getByRole('button', { name: new RegExp(label) }))
+      const sheet = screen.getByRole('dialog', { name: new RegExp(`${label} 기록`) })
+      await user.click(within(sheet).getByRole('button', { name: '저장' }))
+      await waitFor(() => {
+        expect(createdPayloads).toContainEqual({ activity_type_id: activityTypeId, details: {} })
+      })
+    }
+  })
 })
