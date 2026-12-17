@@ -1,11 +1,14 @@
+import re
 from pathlib import Path
 from typing import Literal
 
 from fastapi import Request
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = BACKEND_DIR.parent
+_SCHEDULE_TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
 
 class Settings(BaseSettings):
@@ -19,8 +22,25 @@ class Settings(BaseSettings):
 
     app_env: Literal["development", "production"] = "development"
     port: int = 8101
-    database_url: str = f"sqlite:///{BACKEND_DIR / 'familytime.db'}"
+    database_url: str = ""
     frontend_dist_dir: Path = REPO_ROOT / "frontend" / "dist"
+    backup_dir: Path = REPO_ROOT / "data" / "backups"
+    backup_schedule_time: str = "04:00"
+    backup_max_count: int = Field(default=30, ge=1)
+
+    @field_validator("backup_schedule_time")
+    @classmethod
+    def _validate_backup_schedule_time(cls, value: str) -> str:
+        if not _SCHEDULE_TIME_RE.match(value):
+            raise ValueError("backup_schedule_time must be in HH:MM 24-hour format (00:00-23:59)")
+        return value
+
+    @model_validator(mode="after")
+    def _resolve_default_database_url(self) -> "Settings":
+        if not self.database_url:
+            db_filename = "familytime.db" if self.app_env == "production" else "familytime_dev.db"
+            self.database_url = f"sqlite:///{REPO_ROOT / 'data' / db_filename}"
+        return self
 
     initial_admin_emails: str = ""
     google_client_id: str = ""

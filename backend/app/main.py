@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 import secrets
 from collections.abc import Generator
 from contextlib import asynccontextmanager
@@ -13,10 +15,12 @@ from app.auth.admin_router import admin_router
 from app.auth.dev_router import dev_auth_router
 from app.auth.rate_limit import IpRateLimiter, extract_client_ip
 from app.auth.router import auth_router
+from app.backup import daily_backup_loop
 from app.config import Settings
-from app.db import create_db_engine, get_db
+from app.db import create_db_engine, get_db, resolve_sqlite_file_path
 from app.entries import entries_router, events_router, timers_router
 from app.entries.sse import init_sse_broker
+from app.migrations import run_startup_migrations_with_backup
 from app.models import Member
 from app.stats import stats_router
 from app.trackers import trackers_router
@@ -73,11 +77,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        run_startup_migrations_with_backup(
+            database_url=resolved_settings.database_url,
+            backup_dir=resolved_settings.backup_dir,
+            max_count=resolved_settings.backup_max_count,
+        )
         if inspect(engine).has_table("members"):
             with session_factory() as db:
                 bootstrap_initial_admins(db, resolved_settings.parsed_initial_admin_emails())
-        yield
-        engine.dispose()
+
+        backup_task: asyncio.Task[None] | None = None
+        db_file = resolve_sqlite_file_path(resolved_settings.database_url)
+        if db_file is not None:
+            backup_task = asyncio.create_task(
+                daily_backup_loop(
+                    source_db_path=db_file,
+                    backup_dir=resolved_settings.backup_dir,
+                    schedule_time=resolved_settings.backup_schedule_time,
+                    max_count=resolved_settings.backup_max_count,
+                )
+            )
+        try:
+            yield
+        finally:
+            if backup_task is not None:
+                backup_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await backup_task
+            engine.dispose()
 
     app = FastAPI(title="FamilyTime", lifespan=lifespan)
     init_sse_broker(app)
