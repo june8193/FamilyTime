@@ -231,8 +231,9 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     expect(formulaInput).toHaveAttribute('aria-invalid', 'false')
     expect(formulaInput).not.toHaveAttribute('aria-describedby')
 
-    // Clearing required field and blurring triggers aria-invalid="true" + aria-describedby
+    // Out-of-range value and blurring triggers aria-invalid="true" + aria-describedby
     await user.clear(formulaInput)
+    await user.type(formulaInput, '0')
     await user.tab()
     expect(formulaInput).toHaveAttribute('aria-invalid', 'true')
     const errorId = formulaInput.getAttribute('aria-describedby')
@@ -240,6 +241,7 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     expect(document.getElementById(errorId!)).toHaveTextContent(/수유량을 입력/)
 
     // Fixing the value clears aria-invalid and aria-describedby
+    await user.clear(formulaInput)
     await user.type(formulaInput, '160')
     expect(formulaInput).toHaveAttribute('aria-invalid', 'false')
     expect(formulaInput).not.toHaveAttribute('aria-describedby')
@@ -617,7 +619,7 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     const timeline = await screen.findByTestId('entries-timeline')
     await user.click(within(timeline).getByTestId('entry-row-21'))
 
-    const modal = screen.getByRole('dialog', { name: /기록 상세/ })
+    const modal = screen.getByRole('dialog', { name: /수면 상세/ })
     const endedInput = within(modal).getByLabelText('종료 시각 (선택)') as HTMLInputElement
     expect(endedInput.value).not.toBe('')
 
@@ -636,13 +638,13 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     expect(
       await within(modal).findByText('이미 아빠님이 수면 타이머를 진행 중입니다'),
     ).toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: /기록 상세/ })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: /수면 상세/ })).toBeInTheDocument()
 
     // Successful save sends ended_at: null and closes modal
     returnConflict = false
     await user.click(within(modal).getByRole('button', { name: '저장' }))
     await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: /기록 상세/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('dialog', { name: /수면 상세/ })).not.toBeInTheDocument()
     })
     expect(patchBodies.at(-1)?.ended_at).toBeNull()
   })
@@ -689,7 +691,7 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
 
     const timeline = await screen.findByTestId('entries-timeline')
     await user.click(within(timeline).getByTestId('entry-row-31'))
-    const viewerModal = screen.getByRole('dialog', { name: /기록 상세/ })
+    const viewerModal = screen.getByRole('dialog', { name: /수면 상세/ })
     expect(within(viewerModal).queryByRole('button', { name: '종료 시각 삭제' })).not.toBeInTheDocument()
 
     unmount()
@@ -858,7 +860,7 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     // Re-open the empty-amount formula entry -> input must be empty, not 160
     const createdFormulaId = entries.find((e) => e.activity_type_code === 'formula')!.id
     await user.click(within(timeline).getByTestId(`entry-row-${createdFormulaId}`))
-    const detailModal = screen.getByRole('dialog', { name: /기록 상세/ })
+    const detailModal = screen.getByRole('dialog', { name: /분유 상세/ })
     expect(within(detailModal).getByLabelText(/수유량/)).toHaveValue(null)
     await user.click(within(detailModal).getAllByRole('button', { name: '닫기' })[0])
 

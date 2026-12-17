@@ -213,7 +213,7 @@ describe('Inline field preset chips (Variant A)', () => {
     await user.click(within(quickBar).getByRole('button', { name: '이유식' }))
 
     const dialog = await screen.findByRole('dialog', { name: '이유식 기록' })
-    const menuInput = within(dialog).getByLabelText('메뉴') as HTMLInputElement
+    const menuInput = within(dialog).getByLabelText('메뉴 (선택)') as HTMLInputElement
     const amountInput = within(dialog).getByLabelText('양 (g, 선택)') as HTMLInputElement
 
     // Append mode: tap 고구마 -> 치즈 -> 고구마 (toggle off)
@@ -350,7 +350,7 @@ describe('Inline field preset chips (Variant A)', () => {
 
     // Open EntryDetailModal for custom_snack
     await user.click(await screen.findByText(/요거트/))
-    const detailDialog = await screen.findByRole('dialog', { name: '기록 상세' })
+    const detailDialog = await screen.findByRole('dialog', { name: '간식 상세' })
     await user.click(await within(detailDialog).findByRole('button', { name: '사과' }))
     expect((within(detailDialog).getByLabelText('간식명 *') as HTMLInputElement).value).toBe('요거트, 사과')
     await user.click(within(detailDialog).getByRole('button', { name: '90' }))
@@ -370,7 +370,7 @@ describe('Inline field preset chips (Variant A)', () => {
     setupFetchMock({ role: 'Viewer', initialPresets, entries })
     render(<App />)
     await user.click(await screen.findByText(/요거트/))
-    const viewerDialog = await screen.findByRole('dialog', { name: '기록 상세' })
+    const viewerDialog = await screen.findByRole('dialog', { name: '간식 상세' })
     expect(within(viewerDialog).queryByTestId('preset-chips-snack_item')).not.toBeInTheDocument()
     expect(within(viewerDialog).queryByRole('button', { name: '+ 추가' })).not.toBeInTheDocument()
   })

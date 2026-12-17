@@ -219,7 +219,7 @@ describe('TrackerSettingsModal bulk preset management', () => {
     render(<App />)
 
     await user.click(await screen.findByRole('button', { name: '트래커 설정' }))
-    const dialog = await screen.findByRole('dialog', { name: '트래커 설정 및 권한 관리' })
+    const dialog = await screen.findByRole('dialog', { name: '트래커 설정 · 권한 관리' })
 
     const menuField = await within(dialog).findByTestId('preset-field-4-menu')
     expect(within(menuField).getByText('소고기미음')).toBeInTheDocument()
