@@ -104,17 +104,11 @@ describe('AppSettingsView', () => {
     const onToggleLargeText = vi.fn()
     const onLogout = vi.fn().mockResolvedValue(undefined)
 
-    const { rerender } = render(
-      <AppSettingsView
-        member={REGULAR_MEMBER}
-        themePreference="system"
-        osScheme="light"
-        onChangeTheme={onChangeTheme}
-        largeTextMode={false}
-        onToggleLargeText={onToggleLargeText}
-        onLogout={onLogout}
-      />,
-    )
+    const { rerender } = renderAppSettings({
+      onChangeTheme,
+      onToggleLargeText,
+      onLogout,
+    })
 
     const view = screen.getByTestId('app-settings-view')
     const themeGroup = within(view).getByRole('group', { name: '화면 테마' })
