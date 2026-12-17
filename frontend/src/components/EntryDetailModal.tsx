@@ -146,6 +146,7 @@ export function EntryDetailModal({
             supportsTimer={supportsTimer}
             form={form}
             readOnly={!canEdit}
+            hadSavedEndedAt={Boolean(entry.ended_at)}
             onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
             onStartedAtChange={(val) => setForm((prev) => ({ ...prev, startedAt: val }))}
           />

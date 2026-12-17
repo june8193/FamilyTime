@@ -157,6 +157,7 @@ export function ActiveTimerSheet({
             supportsTimer
             form={form}
             readOnly={!canEdit}
+            allowClearEndedAt={false}
             onChange={patchForm}
             onStartedAtChange={(val) => patchForm({ startedAt: val })}
           />

@@ -316,7 +316,7 @@ def update_entry(
     entry.memo = normalized_memo
     entry.updated_by = current_member.id
     entry.updated_at = utcnow()
-    db.commit()
+    _commit_entry_or_timer_conflict(db, tracker_id, activity_type)
     db.refresh(entry)
     _publish_tracker_update(broker, tracker_id, "entry_updated", entry.id)
 
