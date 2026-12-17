@@ -52,12 +52,32 @@ class SubjectWithTrackersResponse(BaseModel):
     trackers: list[TrackerSummaryResponse]
 
 
+class TrackerMemberCreateRequest(BaseModel):
+    """Request body for assigning a Tracker Role to a Member."""
+
+    member_id: int
+    role: TrackerRole
+
+
 class TrackerCreateRequest(BaseModel):
     """Request body for creating a Tracker under a Subject."""
 
     subject_id: int
     category: TrackerCategoryLiteral = "babycare"
     name: str = Field(min_length=1, max_length=120)
+    members: list[TrackerMemberCreateRequest] = Field(default_factory=list)
+
+    @field_validator("members")
+    @classmethod
+    def _unique_member_ids(
+        cls, v: list[TrackerMemberCreateRequest]
+    ) -> list[TrackerMemberCreateRequest]:
+        seen: set[int] = set()
+        for item in v:
+            if item.member_id in seen:
+                raise ValueError(f"Duplicate member_id: {item.member_id}")
+            seen.add(item.member_id)
+        return v
 
 
 class TrackerUpdateRequest(BaseModel):
@@ -204,13 +224,6 @@ class TrackerMemberResponse(BaseModel):
     member_id: int
     email: str
     display_name: str
-    role: TrackerRole
-
-
-class TrackerMemberCreateRequest(BaseModel):
-    """Request body for assigning a Tracker Role to a Member."""
-
-    member_id: int
     role: TrackerRole
 
 

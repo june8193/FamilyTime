@@ -466,13 +466,18 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                   : '새 Subject와 Tracker를 만들어 기록을 시작하세요.'}
               </p>
               {!loadingSubjects && (
-                <button
-                  type="button"
-                  onClick={() => setCreateModalOpen(true)}
-                  className="mt-4 rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
-                >
-                  새 Subject / Tracker 만들기
-                </button>
+                <>
+                  <p className="mt-2 text-xs text-[var(--ft-text-muted)]">
+                    기존 Tracker를 공유받으려면 해당 Tracker의 Owner가 &apos;트래커 설정&apos;에서 권한을 부여해야 합니다.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setCreateModalOpen(true)}
+                    className="mt-4 rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+                  >
+                    새 Subject / Tracker 만들기
+                  </button>
+                </>
               )}
             </section>
           )}
@@ -506,6 +511,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
       {createModalOpen && (
         <CreateSubjectTrackerModal
           subjects={subjects}
+          currentMemberId={member.id}
           onClose={() => setCreateModalOpen(false)}
           onCreated={async (trackerId) => {
             await syncSubjects(trackerId)

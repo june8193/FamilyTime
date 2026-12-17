@@ -207,3 +207,143 @@ def test_rbac_viewer_cannot_write_and_only_owner_can_manage_settings_and_roles(
     assert last_owner_demote.status_code == 409
     last_owner_delete = client.delete(f"/api/trackers/{tid}/members/{co_owner.id}")
     assert last_owner_delete.status_code == 409
+
+
+def test_create_tracker_assigns_initial_members_atomically_and_preserves_backwards_compat(
+    client: TestClient, db_session: Session
+) -> None:
+    dad = _make_member(db_session, "dad@family.org", "아빠")
+    mom = _make_member(db_session, "mom@family.org", "엄마")
+    grandma = _make_member(db_session, "grandma@family.org", "할머니")
+    aunt = _make_member(db_session, "aunt@family.org", "고모")
+
+    _login_as(client, db_session, dad)
+    subject = client.post("/api/subjects", json={"name": "장현"}).json()
+
+    # Empty members list behaves identically to omitting members
+    tr_empty_res = client.post(
+        "/api/trackers",
+        json={"subject_id": subject["id"], "category": "babycare", "name": "아빠 전용", "members": []},
+    )
+    assert tr_empty_res.status_code == 201
+    assert tr_empty_res.json()["my_role"] == "Owner"
+
+    # Create tracker with initial family roles
+    tr_shared_res = client.post(
+        "/api/trackers",
+        json={
+            "subject_id": subject["id"],
+            "category": "babycare",
+            "name": "장현 육아",
+            "members": [
+                {"member_id": mom.id, "role": "Owner"},
+                {"member_id": grandma.id, "role": "Editor"},
+                {"member_id": aunt.id, "role": "Viewer"},
+            ],
+        },
+    )
+    assert tr_shared_res.status_code == 201
+    shared_id = tr_shared_res.json()["id"]
+    assert tr_shared_res.json()["my_role"] == "Owner"
+
+    for member, expected_role in [(mom, "Owner"), (grandma, "Editor"), (aunt, "Viewer")]:
+        _login_as(client, db_session, member)
+        subjects = client.get("/api/subjects").json()
+        assert len(subjects) == 1
+        assert [t["id"] for t in subjects[0]["trackers"]] == [shared_id]
+        assert subjects[0]["trackers"][0]["my_role"] == expected_role
+
+        trackers = client.get("/api/trackers").json()
+        assert [(t["id"], t["my_role"]) for t in trackers] == [(shared_id, expected_role)]
+
+
+def test_create_tracker_rejects_duplicate_or_creator_member_id_with_422(
+    client: TestClient, db_session: Session
+) -> None:
+    dad = _make_member(db_session, "dad@family.org", "아빠")
+    mom = _make_member(db_session, "mom@family.org", "엄마")
+
+    _login_as(client, db_session, dad)
+    subject = client.post("/api/subjects", json={"name": "장현"}).json()
+
+    dup_res = client.post(
+        "/api/trackers",
+        json={
+            "subject_id": subject["id"],
+            "category": "babycare",
+            "name": "중복 테스트",
+            "members": [
+                {"member_id": mom.id, "role": "Editor"},
+                {"member_id": mom.id, "role": "Viewer"},
+            ],
+        },
+    )
+    assert dup_res.status_code == 422
+
+    self_res = client.post(
+        "/api/trackers",
+        json={
+            "subject_id": subject["id"],
+            "category": "babycare",
+            "name": "본인 포함 테스트",
+            "members": [{"member_id": dad.id, "role": "Viewer"}],
+        },
+    )
+    assert self_res.status_code == 422
+
+    assert client.get("/api/trackers").json() == []
+
+
+def test_create_tracker_rejects_missing_or_inactive_member_with_404_and_rolls_back(
+    client: TestClient, db_session: Session
+) -> None:
+    dad = _make_member(db_session, "dad@family.org", "아빠")
+    mom = _make_member(db_session, "mom@family.org", "엄마")
+    inactive = Member(
+        email="inactive@family.org",
+        display_name="비활성",
+        is_active=False,
+        is_system_admin=False,
+        is_initial_admin=False,
+    )
+    db_session.add(inactive)
+    db_session.commit()
+    db_session.refresh(inactive)
+
+    _login_as(client, db_session, dad)
+    subject = client.post("/api/subjects", json={"name": "장현"}).json()
+
+    missing_res = client.post(
+        "/api/trackers",
+        json={
+            "subject_id": subject["id"],
+            "category": "babycare",
+            "name": "없는 멤버",
+            "members": [
+                {"member_id": mom.id, "role": "Editor"},
+                {"member_id": 999999, "role": "Viewer"},
+            ],
+        },
+    )
+    assert missing_res.status_code == 404
+
+    inactive_res = client.post(
+        "/api/trackers",
+        json={
+            "subject_id": subject["id"],
+            "category": "babycare",
+            "name": "비활성 멤버",
+            "members": [
+                {"member_id": mom.id, "role": "Editor"},
+                {"member_id": inactive.id, "role": "Viewer"},
+            ],
+        },
+    )
+    assert inactive_res.status_code == 404
+
+    assert client.get("/api/trackers").json() == []
+    _login_as(client, db_session, mom)
+    assert client.get("/api/trackers").json() == []
+
+
+
