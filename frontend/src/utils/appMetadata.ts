@@ -81,12 +81,16 @@ export function parseChangelog(markdown: string): ChangelogRelease[] {
   return releases
 }
 
+function normalizeVersion(version: string): string {
+  return version.trim().replace(/^v/i, '')
+}
+
 export function buildAppMetadata(version: string, changelogMarkdown: string): AppMetadata {
-  const normalizedVersion = version.trim().replace(/^v/i, '')
+  const normalizedVersion = normalizeVersion(version)
   const changelog = parseChangelog(changelogMarkdown)
 
   const matchingRelease = changelog.find(
-    (release) => release.version.replace(/^v/i, '') === normalizedVersion && release.releaseDate !== '',
+    (release) => normalizeVersion(release.version) === normalizedVersion && release.releaseDate !== '',
   )
   const fallbackRelease = changelog.find((release) => release.releaseDate !== '')
 
