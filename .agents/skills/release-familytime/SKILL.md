@@ -120,7 +120,7 @@ description: FamilyTime 프로젝트 릴리즈(버전 추천, CHANGELOG 작성, 
 
 1. **커밋 및 태그 생성**:
    ```powershell
-   git add backend/pyproject.toml frontend/package.json CHANGELOG.md
+   git add backend/pyproject.toml backend/uv.lock frontend/package.json CHANGELOG.md
    git commit -m "release: vX.Y.Z"
    git tag -a "vX.Y.Z" -m "release: vX.Y.Z"
    ```
