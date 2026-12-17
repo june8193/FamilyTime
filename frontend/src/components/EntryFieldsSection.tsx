@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react'
+import type { FieldPresetsController } from '../hooks/useFieldPresets'
 import type {
   BreastfeedingSide,
   DiaperType,
@@ -10,6 +11,8 @@ import {
   type ActivityTypeDescriptor,
   type EntryFormState,
 } from '../utils/babycare'
+import type { PresetApplyMode } from '../utils/presets'
+import { FieldPresetChips } from './FieldPresetChips'
 
 interface EntryFieldsSectionProps {
   activityType: ActivityTypeDescriptor
@@ -19,6 +22,7 @@ interface EntryFieldsSectionProps {
   readOnly?: boolean
   hadSavedEndedAt?: boolean
   allowClearEndedAt?: boolean
+  presets?: FieldPresetsController
   onChange: (patch: Partial<EntryFormState>) => void
   onStartedAtChange: (val: string) => void
 }
@@ -102,11 +106,13 @@ function TemperatureField({
   id,
   value,
   readOnly,
+  presetChips,
   onChange,
 }: {
   id: string
   value: string
   readOnly: boolean
+  presetChips?: ReactNode
   onChange: (val: string) => void
 }) {
   return (
@@ -126,6 +132,7 @@ function TemperatureField({
         onChange={(e) => onChange(e.target.value)}
         className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
       />
+      {presetChips}
     </div>
   )
 }
@@ -138,6 +145,7 @@ export function EntryFieldsSection({
   readOnly = false,
   hadSavedEndedAt = false,
   allowClearEndedAt = true,
+  presets,
   onChange,
   onStartedAtChange,
 }: EntryFieldsSectionProps) {
@@ -155,6 +163,24 @@ export function EntryFieldsSection({
       },
     })
   }
+
+  const renderPresetChips = (
+    fieldKey: string,
+    mode: PresetApplyMode,
+    currentValue: string,
+    onApply: (nextValue: string) => void,
+  ) => (
+    <FieldPresetChips
+      fieldKey={fieldKey}
+      mode={mode}
+      currentValue={currentValue}
+      presets={presets?.presetsByField[fieldKey] ?? []}
+      readOnly={readOnly}
+      onApply={onApply}
+      onAddPreset={presets?.addPreset}
+      onDeletePreset={presets?.removePreset}
+    />
+  )
 
   return (
     <>
@@ -214,6 +240,9 @@ export function EntryFieldsSection({
           <p id={`${idPrefix}-formula-amount-error`} className="ft-field-error">
             수유량을 입력하세요 (1~2000ml).
           </p>
+          {renderPresetChips('amount_ml', 'replace', form.amountMl, (amountMl) =>
+            onChange({ amountMl }),
+          )}
         </div>
       )}
 
@@ -236,6 +265,7 @@ export function EntryFieldsSection({
             <p id={`${idPrefix}-baby-food-menu-error`} className="ft-field-error">
               메뉴를 입력하세요.
             </p>
+            {renderPresetChips('menu', 'append', form.menu, (menu) => onChange({ menu }))}
           </div>
           <div>
             <label htmlFor={`${idPrefix}-baby-food-g`} className="block text-xs font-semibold text-slate-600">
@@ -252,6 +282,9 @@ export function EntryFieldsSection({
               onChange={(e) => onChange({ amountG: e.target.value })}
               className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
             />
+            {renderPresetChips('amount_g', 'replace', form.amountG, (amountG) =>
+              onChange({ amountG }),
+            )}
           </div>
         </div>
       )}
@@ -291,6 +324,9 @@ export function EntryFieldsSection({
               <p id={`${idPrefix}-med-name-error`} className="ft-field-error">
                 약명을 입력하세요.
               </p>
+              {renderPresetChips('medicine_name', 'replace', form.medicineName, (medicineName) =>
+                onChange({ medicineName }),
+              )}
             </div>
             <div>
               <label htmlFor={`${idPrefix}-med-dosage`} className="block text-xs font-semibold text-slate-600">
@@ -309,12 +345,18 @@ export function EntryFieldsSection({
               <p id={`${idPrefix}-med-dosage-error`} className="ft-field-error">
                 용량을 입력하세요.
               </p>
+              {renderPresetChips('dosage', 'replace', form.dosage, (dosage) =>
+                onChange({ dosage }),
+              )}
             </div>
           </div>
           <TemperatureField
             id={`${idPrefix}-med-temp`}
             value={form.temperatureC}
             readOnly={readOnly}
+            presetChips={renderPresetChips('temperature_c', 'replace', form.temperatureC, (temperatureC) =>
+              onChange({ temperatureC }),
+            )}
             onChange={(temperatureC) => onChange({ temperatureC })}
           />
         </div>
@@ -338,6 +380,9 @@ export function EntryFieldsSection({
             <p id={`${idPrefix}-hosp-name-error`} className="ft-field-error">
               병원명을 입력하세요.
             </p>
+            {renderPresetChips('hospital_name', 'replace', form.hospitalName, (hospitalName) =>
+              onChange({ hospitalName }),
+            )}
           </div>
           <div>
             <label htmlFor={`${idPrefix}-hosp-diag`} className="block text-xs font-semibold text-slate-600">
@@ -355,11 +400,17 @@ export function EntryFieldsSection({
             <p id={`${idPrefix}-hosp-diag-error`} className="ft-field-error">
               진료 내용을 입력하세요.
             </p>
+            {renderPresetChips('diagnosis', 'append', form.diagnosis, (diagnosis) =>
+              onChange({ diagnosis }),
+            )}
           </div>
           <TemperatureField
             id={`${idPrefix}-hosp-temp`}
             value={form.temperatureC}
             readOnly={readOnly}
+            presetChips={renderPresetChips('temperature_c', 'replace', form.temperatureC, (temperatureC) =>
+              onChange({ temperatureC }),
+            )}
             onChange={(temperatureC) => onChange({ temperatureC })}
           />
         </div>
@@ -395,6 +446,12 @@ export function EntryFieldsSection({
                     <p id={`${inputId}-error`} className="ft-field-error">
                       {field.label} 값을 입력하세요.
                     </p>
+                  )}
+                  {renderPresetChips(
+                    field.key,
+                    field.type === 'text' ? 'append' : 'replace',
+                    strVal,
+                    (val) => updateCustomField(field.key, val),
                   )}
                 </div>
               )
@@ -536,6 +593,7 @@ export function EntryFieldsSection({
             메모 내용을 입력하세요.
           </p>
         )}
+        {renderPresetChips('memo', 'append', form.memo, (memo) => onChange({ memo }))}
       </div>
     </>
   )

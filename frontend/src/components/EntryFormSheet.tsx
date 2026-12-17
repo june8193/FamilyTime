@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
+import { useFieldPresets } from '../hooks/useFieldPresets'
 import type { ActivityTypeItem, EntryPrefillHints } from '../types/tracker'
 import {
   buildEntryDetailsPayload,
@@ -59,6 +60,11 @@ export function EntryFormSheet({
 
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const fieldPresets = useFieldPresets(
+    trackerId,
+    activityType.id,
+    true,
+  )
 
   const patchForm = (patch: Partial<EntryFormState>) => {
     setForm((prev) => ({ ...prev, ...patch }))
@@ -147,6 +153,7 @@ export function EntryFormSheet({
             supportsTimer={activityType.supports_timer}
             form={form}
             prefill={prefill}
+            presets={fieldPresets}
             onChange={patchForm}
             onStartedAtChange={handleStartedAtChange}
           />
