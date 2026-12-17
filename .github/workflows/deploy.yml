@@ -37,10 +37,11 @@ jobs:
       - name: Build Frontend & Run Full-Stack Test Gate
         env:
           CI: "true"
+          pnpm_config_minimum_release_age: "0"
         run: |
           set -euo pipefail
-          (cd frontend && pnpm --config.minimum-release-age=0 build)
-          (cd frontend && pnpm --config.minimum-release-age=0 test)
+          (cd frontend && pnpm build)
+          (cd frontend && pnpm test)
           (cd backend && uv run pytest)
 
       - name: Reload PM2 & Verify Health / Tailscale Funnel
