@@ -133,16 +133,16 @@ export function useAccessibleFormValidation(
       }
     })
 
-    const handleNativeSync = (el: FormFieldElement, announce: boolean) => {
-      syncFieldAria(el, el.matches(':user-invalid'), announce)
+    const applyFallback = (el: FormFieldElement, announce: boolean) => {
+      const invalid = !el.validity.valid
+      el.classList.toggle('user-invalid-fallback', invalid)
+      syncFieldAria(el, invalid, announce)
     }
 
     const handleFallbackEvent = (event: Event, el: FormFieldElement) => {
       if (event.type === 'invalid') {
         dirtyStateMap.set(el, { hasInteracted: true, hasBlurred: true })
-        const invalid = !el.validity.valid
-        el.classList.toggle('user-invalid-fallback', invalid)
-        syncFieldAria(el, invalid, false)
+        applyFallback(el, false)
         return
       }
 
@@ -151,59 +151,36 @@ export function useAccessibleFormValidation(
         state.hasInteracted = true
         dirtyStateMap.set(el, state)
         if (state.hasBlurred) {
-          const invalid = !el.validity.valid
-          el.classList.toggle('user-invalid-fallback', invalid)
-          syncFieldAria(el, invalid, event.type === 'change')
+          applyFallback(el, event.type === 'change')
         }
       } else if (event.type === 'blur') {
         state.hasBlurred = true
         dirtyStateMap.set(el, state)
         if (state.hasInteracted) {
-          const invalid = !el.validity.valid
-          el.classList.toggle('user-invalid-fallback', invalid)
-          syncFieldAria(el, invalid, true)
+          applyFallback(el, true)
         }
       }
     }
 
-    const onBlur = (event: FocusEvent) => {
+    const dispatchFieldEvent = (event: Event, announceOnNative: boolean, requireAriaOnInput = false) => {
       if (!isFormField(event.target)) return
-      if (supportsNativeUserInvalid(event.target)) {
-        handleNativeSync(event.target, true)
-      } else {
-        handleFallbackEvent(event, event.target)
+      const el = event.target
+      if (event.type === 'invalid') {
+        announcedSet.add(el)
       }
-    }
-
-    const onInput = (event: Event) => {
-      if (!isFormField(event.target)) return
-      if (supportsNativeUserInvalid(event.target)) {
-        if (event.target.hasAttribute('aria-invalid')) {
-          handleNativeSync(event.target, false)
+      if (supportsNativeUserInvalid(el)) {
+        if (!requireAriaOnInput || el.hasAttribute('aria-invalid')) {
+          syncFieldAria(el, el.matches(':user-invalid'), announceOnNative)
         }
       } else {
-        handleFallbackEvent(event, event.target)
+        handleFallbackEvent(event, el)
       }
     }
 
-    const onChange = (event: Event) => {
-      if (!isFormField(event.target)) return
-      if (supportsNativeUserInvalid(event.target)) {
-        handleNativeSync(event.target, true)
-      } else {
-        handleFallbackEvent(event, event.target)
-      }
-    }
-
-    const onInvalid = (event: Event) => {
-      if (!isFormField(event.target)) return
-      announcedSet.add(event.target)
-      if (supportsNativeUserInvalid(event.target)) {
-        handleNativeSync(event.target, false)
-      } else {
-        handleFallbackEvent(event, event.target)
-      }
-    }
+    const onBlur = (event: FocusEvent) => dispatchFieldEvent(event, true)
+    const onInput = (event: Event) => dispatchFieldEvent(event, false, true)
+    const onChange = (event: Event) => dispatchFieldEvent(event, true)
+    const onInvalid = (event: Event) => dispatchFieldEvent(event, false)
 
     const onReset = () => {
       setTimeout(() => {
