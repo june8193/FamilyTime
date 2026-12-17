@@ -1,0 +1,417 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import type {
+  ActivityTypeItem,
+  CustomFieldDefinition,
+  CustomFieldType,
+} from '../types/tracker'
+import { readErrorDetail } from '../utils/api'
+
+interface DraftField {
+  key: string
+  label: string
+  type: CustomFieldType
+  required: boolean
+  unit: string
+  optionsText: string
+  displayMode: 'chip' | 'dropdown'
+}
+
+function emptyDraftField(index: number): DraftField {
+  return {
+    key: `field_${index + 1}`,
+    label: '',
+    type: 'text',
+    required: false,
+    unit: '',
+    optionsText: '',
+    displayMode: 'chip',
+  }
+}
+
+function toDraftFields(schema: CustomFieldDefinition[] | null): DraftField[] {
+  if (!Array.isArray(schema)) return []
+  return schema.map((f) => ({
+    key: f.key,
+    label: f.label,
+    type: f.type,
+    required: f.required,
+    unit: f.unit ?? '',
+    optionsText: Array.isArray(f.options) ? f.options.join(', ') : '',
+    displayMode: f.display_mode === 'dropdown' ? 'dropdown' : 'chip',
+  }))
+}
+
+function toFieldSchemaPayload(fields: DraftField[]): CustomFieldDefinition[] {
+  return fields.map((f, idx) => ({
+    key: f.key.trim() || `field_${idx + 1}`,
+    label: f.label.trim(),
+    type: f.type,
+    required: f.required,
+    unit: f.type === 'number' && f.unit.trim() ? f.unit.trim() : null,
+    options:
+      f.type === 'select'
+        ? f.optionsText
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : null,
+    display_mode: f.type === 'select' ? f.displayMode : null,
+  }))
+}
+
+interface CustomActivityTypesSectionProps {
+  trackerId: number
+  onUpdated: () => Promise<void>
+  onError: (msg: string | null) => void
+}
+
+async function fetchAllTrackerActivityTypes(trackerId: number): Promise<ActivityTypeItem[]> {
+  const res = await fetch(
+    `/api/trackers/${trackerId}/activity-types?include_inactive=true`,
+    { credentials: 'include' },
+  )
+  return res.ok ? ((await res.json()) as ActivityTypeItem[]) : []
+}
+
+export function CustomActivityTypesSection({
+  trackerId,
+  onUpdated,
+  onError,
+}: CustomActivityTypesSectionProps) {
+  const [types, setTypes] = useState<ActivityTypeItem[]>([])
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [name, setName] = useState('')
+  const [supportsTimer, setSupportsTimer] = useState(false)
+  const [fields, setFields] = useState<DraftField[]>([])
+  const [saving, setSaving] = useState(false)
+
+  const loadTypes = async () => {
+    setTypes(await fetchAllTrackerActivityTypes(trackerId))
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    async function init() {
+      const list = await fetchAllTrackerActivityTypes(trackerId)
+      if (!cancelled) {
+        setTypes(list)
+      }
+    }
+    void init()
+    return () => {
+      cancelled = true
+    }
+  }, [trackerId])
+
+  const resetForm = () => {
+    setEditingId(null)
+    setName('')
+    setSupportsTimer(false)
+    setFields([])
+  }
+
+  const startEdit = (activityType: ActivityTypeItem) => {
+    setEditingId(activityType.id)
+    setName(activityType.name)
+    setSupportsTimer(activityType.supports_timer)
+    setFields(toDraftFields(activityType.field_schema))
+    onError(null)
+  }
+
+  const updateField = (idx: number, patch: Partial<DraftField>) => {
+    setFields((prev) => prev.map((f, i) => (i === idx ? { ...f, ...patch } : f)))
+  }
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    onError(null)
+    setSaving(true)
+    try {
+      const url =
+        editingId !== null
+          ? `/api/trackers/${trackerId}/activity-types/${editingId}`
+          : `/api/trackers/${trackerId}/activity-types`
+      const method = editingId !== null ? 'PATCH' : 'POST'
+      const res = await fetch(url, {
+        method,
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          supports_timer: supportsTimer,
+          field_schema: toFieldSchemaPayload(fields),
+        }),
+      })
+      if (!res.ok) {
+        onError(await readErrorDetail(res, '커스텀 활동 유형을 저장하지 못했습니다.'))
+        return
+      }
+      resetForm()
+      await loadTypes()
+      await onUpdated()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleToggleActive = async (activityType: ActivityTypeItem) => {
+    onError(null)
+    const currentlyActive = activityType.is_active !== false
+    const res = currentlyActive
+      ? await fetch(`/api/trackers/${trackerId}/activity-types/${activityType.id}`, {
+          method: 'DELETE',
+          credentials: 'include',
+        })
+      : await fetch(`/api/trackers/${trackerId}/activity-types/${activityType.id}`, {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ is_active: true }),
+        })
+    if (!res.ok) {
+      onError(await readErrorDetail(res, '활동 유형 상태를 변경하지 못했습니다.'))
+      return
+    }
+    await loadTypes()
+    await onUpdated()
+  }
+
+  const customTypes = types.filter((t) => t.source_type === 'custom')
+
+  return (
+    <section className="mt-6 border-t border-slate-200 pt-4">
+      <h3 className="text-sm font-semibold text-slate-900">커스텀 활동 유형 관리</h3>
+      <p className="mt-0.5 text-[11px] text-slate-500">
+        사전 정의 9종 외에 트래커 전용 활동 유형과 동적 입력 필드를 추가할 수 있습니다.
+      </p>
+
+      <form onSubmit={(e) => void handleSubmit(e)} className="mt-3 space-y-3 rounded-xl bg-slate-50 p-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[160px] flex-1">
+            <label htmlFor="custom-at-name" className="block text-xs font-medium text-slate-700">
+              활동 유형 이름
+            </label>
+            <input
+              id="custom-at-name"
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="예: 체온 측정, 터미타임"
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+            />
+          </div>
+          <label className="flex items-center gap-1.5 pb-1.5 text-xs font-medium text-slate-700">
+            <input
+              type="checkbox"
+              checked={supportsTimer}
+              onChange={(e) => setSupportsTimer(e.target.checked)}
+            />
+            <span>타이머 지원</span>
+          </label>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-700">입력 필드 ({fields.length})</span>
+            <button
+              type="button"
+              onClick={() => setFields((prev) => [...prev, emptyDraftField(prev.length)])}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              + 필드 추가
+            </button>
+          </div>
+
+          {fields.map((field, idx) => (
+            <div key={idx} className="space-y-2 rounded-lg border border-slate-200 bg-white p-2.5">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label
+                    htmlFor={`field-label-${idx}`}
+                    className="block text-[11px] font-medium text-slate-600"
+                  >
+                    필드 {idx + 1} 이름
+                  </label>
+                  <input
+                    id={`field-label-${idx}`}
+                    type="text"
+                    required
+                    value={field.label}
+                    onChange={(e) => updateField(idx, { label: e.target.value })}
+                    className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor={`field-type-${idx}`}
+                    className="block text-[11px] font-medium text-slate-600"
+                  >
+                    필드 {idx + 1} 타입
+                  </label>
+                  <select
+                    id={`field-type-${idx}`}
+                    value={field.type}
+                    onChange={(e) =>
+                      updateField(idx, { type: e.target.value as CustomFieldType })
+                    }
+                    className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                  >
+                    <option value="number">숫자</option>
+                    <option value="text">텍스트</option>
+                    <option value="select">단일 선택</option>
+                    <option value="boolean">불리언 (예/아니오)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                {field.type === 'number' && (
+                  <div className="w-28">
+                    <label
+                      htmlFor={`field-unit-${idx}`}
+                      className="block text-[11px] font-medium text-slate-600"
+                    >
+                      필드 {idx + 1} 단위
+                    </label>
+                    <input
+                      id={`field-unit-${idx}`}
+                      type="text"
+                      value={field.unit}
+                      onChange={(e) => updateField(idx, { unit: e.target.value })}
+                      placeholder="예: ℃, kg"
+                      className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                    />
+                  </div>
+                )}
+
+                {field.type === 'select' && (
+                  <>
+                    <div className="min-w-[160px] flex-1">
+                      <label
+                        htmlFor={`field-options-${idx}`}
+                        className="block text-[11px] font-medium text-slate-600"
+                      >
+                        필드 {idx + 1} 선택지 (쉼표 구분)
+                      </label>
+                      <input
+                        id={`field-options-${idx}`}
+                        type="text"
+                        required
+                        value={field.optionsText}
+                        onChange={(e) => updateField(idx, { optionsText: e.target.value })}
+                        placeholder="좋음, 보통, 보챔"
+                        className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`field-mode-${idx}`}
+                        className="block text-[11px] font-medium text-slate-600"
+                      >
+                        필드 {idx + 1} 표시 방식
+                      </label>
+                      <select
+                        id={`field-mode-${idx}`}
+                        value={field.displayMode}
+                        onChange={(e) =>
+                          updateField(idx, {
+                            displayMode: e.target.value as 'chip' | 'dropdown',
+                          })
+                        }
+                        className="mt-0.5 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                      >
+                        <option value="chip">칩</option>
+                        <option value="dropdown">드롭다운</option>
+                      </select>
+                    </div>
+                  </>
+                )}
+
+                <label className="mt-3 flex items-center gap-1 text-[11px] font-medium text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={field.required}
+                    onChange={(e) => updateField(idx, { required: e.target.checked })}
+                  />
+                  <span>필드 {idx + 1} 필수</span>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => setFields((prev) => prev.filter((_, i) => i !== idx))}
+                  className="ml-auto mt-3 rounded px-2 py-0.5 text-[11px] font-medium text-rose-600 hover:bg-rose-50"
+                >
+                  삭제
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex justify-end gap-2">
+          {editingId !== null && (
+            <button
+              type="button"
+              onClick={resetForm}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700"
+            >
+              편집 취소
+            </button>
+          )}
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+          >
+            {editingId !== null ? '커스텀 활동 수정' : '커스텀 활동 저장'}
+          </button>
+        </div>
+      </form>
+
+      {customTypes.length > 0 && (
+        <ul className="mt-3 space-y-1.5">
+          {customTypes.map((activityType) => {
+            const active = activityType.is_active !== false
+            return (
+              <li
+                key={activityType.id}
+                className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs"
+              >
+                <div>
+                  <span className={`font-semibold ${active ? 'text-slate-900' : 'text-slate-400 line-through'}`}>
+                    {activityType.name}
+                  </span>
+                  <span className="ml-2 text-[11px] text-slate-500">
+                    {activityType.supports_timer ? '타이머' : '시점'} · 필드 {activityType.field_schema?.length ?? 0}개
+                  </span>
+                  {!active && (
+                    <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
+                      비활성
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => startEdit(activityType)}
+                    className="rounded border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    수정
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleActive(activityType)}
+                    className="rounded border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    {active ? '비활성화' : '활성화'}
+                  </button>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
+}

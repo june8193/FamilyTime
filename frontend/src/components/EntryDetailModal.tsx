@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
-import type { EntryItem } from '../types/tracker'
+import type { CustomFieldDefinition, EntryItem } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import {
   saveEntryRequest,
+  toCustomDetailsFormState,
   toLocalDateTimeInputValue,
   type EntryFormState,
 } from '../utils/babycare'
@@ -14,12 +15,16 @@ interface EntryDetailModalProps {
   entry: EntryItem
   canEdit: boolean
   supportsTimer: boolean
+  fieldSchema?: CustomFieldDefinition[] | null
   onClose: () => void
   onUpdated: () => Promise<void>
   onSoftDeleted: (deletedEntry: EntryItem) => Promise<void>
 }
 
-function entryToFormState(entry: EntryItem): EntryFormState {
+function entryToFormState(
+  entry: EntryItem,
+  fieldSchema?: CustomFieldDefinition[] | null,
+): EntryFormState {
   const d = entry.details
   return {
     startedAt: toLocalDateTimeInputValue(entry.started_at),
@@ -38,6 +43,7 @@ function entryToFormState(entry: EntryItem): EntryFormState {
     hospitalName: typeof d.hospital_name === 'string' ? d.hospital_name : '',
     diagnosis: typeof d.diagnosis === 'string' ? d.diagnosis : '',
     temperatureC: typeof d.temperature_c === 'number' ? String(d.temperature_c) : '',
+    customDetails: toCustomDetailsFormState(d, fieldSchema),
   }
 }
 
@@ -46,14 +52,17 @@ export function EntryDetailModal({
   entry,
   canEdit,
   supportsTimer,
+  fieldSchema,
   onClose,
   onUpdated,
   onSoftDeleted,
 }: EntryDetailModalProps) {
-  const [form, setForm] = useState<EntryFormState>(() => entryToFormState(entry))
+  const [form, setForm] = useState<EntryFormState>(() => entryToFormState(entry, fieldSchema))
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+
+  const activityType = { code: entry.activity_type_code, field_schema: fieldSchema ?? null }
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault()
@@ -63,7 +72,7 @@ export function EntryDetailModal({
       const errMsg = await saveEntryRequest({
         url: `/api/trackers/${trackerId}/entries/${entry.id}`,
         method: 'PATCH',
-        activityTypeCode: entry.activity_type_code,
+        activityType,
         form,
         fallbackError: '기록 수정에 실패했습니다.',
       })
@@ -133,7 +142,7 @@ export function EntryDetailModal({
 
         <form onSubmit={(e) => void handleSave(e)} className="mt-4 space-y-4">
           <EntryFieldsSection
-            code={entry.activity_type_code}
+            activityType={activityType}
             supportsTimer={supportsTimer}
             form={form}
             readOnly={!canEdit}

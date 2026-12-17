@@ -1,7 +1,8 @@
+import re
 from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models import TrackerRole
 
@@ -65,6 +66,102 @@ class TrackerUpdateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
 
 
+class CustomFieldDefinition(BaseModel):
+    """Schema definition for a single field on a custom Activity Type."""
+
+    key: str = Field(min_length=1, max_length=64)
+    label: str = Field(min_length=1, max_length=80)
+    type: Literal["number", "text", "select", "boolean"]
+    required: bool = False
+    unit: str | None = Field(default=None, max_length=24)
+    options: list[str] | None = None
+    display_mode: Literal["chip", "dropdown"] | None = None
+
+    @field_validator("key")
+    @classmethod
+    def _validate_key(cls, v: str) -> str:
+        stripped = v.strip()
+        if not stripped or not re.fullmatch(r"[a-zA-Z0-9_]+", stripped):
+            raise ValueError("Field key must contain only letters, digits, and underscores")
+        return stripped
+
+    @field_validator("label")
+    @classmethod
+    def _validate_label(cls, v: str) -> str:
+        stripped = v.strip()
+        if not stripped:
+            raise ValueError("Field label must not be blank")
+        return stripped
+
+    @model_validator(mode="after")
+    def _validate_type_specific(self) -> "CustomFieldDefinition":
+        if self.type == "number":
+            self.unit = self.unit.strip() if self.unit else None
+            if self.unit == "":
+                self.unit = None
+        else:
+            self.unit = None
+
+        if self.type == "select":
+            raw_opts = self.options or []
+            cleaned: list[str] = []
+            seen: set[str] = set()
+            for opt in raw_opts:
+                s = opt.strip()
+                if s and s not in seen:
+                    cleaned.append(s)
+                    seen.add(s)
+            if not cleaned:
+                raise ValueError("Select field must have at least one non-blank option")
+            self.options = cleaned
+            self.display_mode = self.display_mode or "chip"
+        else:
+            self.options = None
+            self.display_mode = None
+
+        return self
+
+
+def _validate_unique_field_keys(
+    fields: list[CustomFieldDefinition],
+) -> list[CustomFieldDefinition]:
+    seen: set[str] = set()
+    for field in fields:
+        if field.key in seen:
+            raise ValueError(f"Duplicate field key: {field.key}")
+        seen.add(field.key)
+    return fields
+
+
+class CustomActivityTypeCreateRequest(BaseModel):
+    """Request body for creating a custom Activity Type on a Tracker."""
+
+    name: str = Field(min_length=1, max_length=120)
+    supports_timer: bool = False
+    field_schema: list[CustomFieldDefinition] = Field(default_factory=list, max_length=30)
+
+    @field_validator("field_schema")
+    @classmethod
+    def _unique_keys(cls, v: list[CustomFieldDefinition]) -> list[CustomFieldDefinition]:
+        return _validate_unique_field_keys(v)
+
+
+class CustomActivityTypeUpdateRequest(BaseModel):
+    """Request body for updating or deactivating a custom Activity Type."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    supports_timer: bool | None = None
+    is_active: bool | None = None
+    field_schema: list[CustomFieldDefinition] | None = Field(default=None, max_length=30)
+
+    @field_validator("field_schema")
+    @classmethod
+    def _unique_keys(cls, v: list[CustomFieldDefinition] | None) -> list[CustomFieldDefinition] | None:
+        if v is None:
+            return None
+        return _validate_unique_field_keys(v)
+
+
 class ActivityTypeResponse(BaseModel):
     """Public representation of a built-in or custom Activity Type."""
 
@@ -77,6 +174,7 @@ class ActivityTypeResponse(BaseModel):
     name: str
     source_type: str
     supports_timer: bool
+    is_active: bool
     display_order: int
     field_schema: dict[str, Any] | list[dict[str, Any]] | None
 

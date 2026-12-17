@@ -189,6 +189,9 @@ class ActivityType(Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     source_type: Mapped[str] = mapped_column(String(20), nullable=False)
     supports_timer: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("1"), nullable=False
+    )
     display_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     field_schema: Mapped[dict[str, Any] | list[dict[str, Any]] | None] = mapped_column(
         JSON, nullable=True

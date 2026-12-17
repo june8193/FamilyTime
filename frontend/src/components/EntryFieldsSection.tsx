@@ -4,16 +4,48 @@ import type {
   EntryPrefillHints,
   SleepType,
 } from '../types/tracker'
-import { getOppositeBreastfeedingSide, type EntryFormState } from '../utils/babycare'
+import {
+  getOppositeBreastfeedingSide,
+  type ActivityTypeDescriptor,
+  type EntryFormState,
+} from '../utils/babycare'
 
 interface EntryFieldsSectionProps {
-  code: string
+  activityType: ActivityTypeDescriptor
   supportsTimer: boolean
   form: EntryFormState
   prefill?: EntryPrefillHints
   readOnly?: boolean
   onChange: (patch: Partial<EntryFormState>) => void
   onStartedAtChange: (val: string) => void
+}
+
+function ChoiceButton({
+  label,
+  selected,
+  disabled,
+  onClick,
+}: {
+  label: string
+  selected: boolean
+  disabled: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-pressed={selected}
+      onClick={onClick}
+      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+        selected
+          ? 'border-blue-600 bg-blue-50 text-blue-700'
+          : 'border-stone-200 bg-stone-50 text-slate-600'
+      }`}
+    >
+      {label}
+    </button>
+  )
 }
 
 function TemperatureField({
@@ -48,7 +80,7 @@ function TemperatureField({
 }
 
 export function EntryFieldsSection({
-  code,
+  activityType,
   supportsTimer,
   form,
   prefill,
@@ -56,9 +88,19 @@ export function EntryFieldsSection({
   onChange,
   onStartedAtChange,
 }: EntryFieldsSectionProps) {
+  const { code, field_schema: fieldSchema } = activityType
   const recommendedSide = prefill?.breastfeeding_last_side
     ? getOppositeBreastfeedingSide(prefill.breastfeeding_last_side)
     : null
+
+  const updateCustomField = (key: string, value: string | boolean) => {
+    onChange({
+      customDetails: {
+        ...form.customDetails,
+        [key]: value,
+      },
+    })
+  }
 
   return (
     <>
@@ -275,6 +317,102 @@ export function EntryFieldsSection({
             readOnly={readOnly}
             onChange={(temperatureC) => onChange({ temperatureC })}
           />
+        </div>
+      )}
+
+      {Array.isArray(fieldSchema) && fieldSchema.length > 0 && (
+        <div className="space-y-3">
+          {fieldSchema.map((field) => {
+            const rawVal = form.customDetails[field.key]
+            const strVal = typeof rawVal === 'string' ? rawVal : ''
+            const inputId = `custom-field-${field.key}`
+            const labelText = `${field.label}${field.unit ? ` (${field.unit})` : ''}${field.required ? ' *' : ''}`
+
+            if (field.type === 'number' || field.type === 'text') {
+              return (
+                <div key={field.key}>
+                  <label htmlFor={inputId} className="block text-xs font-semibold text-slate-600">
+                    {labelText}
+                  </label>
+                  <input
+                    id={inputId}
+                    type={field.type}
+                    step={field.type === 'number' ? 'any' : undefined}
+                    required={field.required}
+                    disabled={readOnly}
+                    value={strVal}
+                    onChange={(e) => updateCustomField(field.key, e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
+                  />
+                </div>
+              )
+            }
+
+            if (field.type === 'select') {
+              const options = field.options ?? []
+              if (field.display_mode === 'dropdown') {
+                return (
+                  <div key={field.key}>
+                    <label htmlFor={inputId} className="block text-xs font-semibold text-slate-600">
+                      {labelText}
+                    </label>
+                    <select
+                      id={inputId}
+                      required={field.required}
+                      disabled={readOnly}
+                      value={strVal}
+                      onChange={(e) => updateCustomField(field.key, e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm disabled:bg-stone-50"
+                    >
+                      <option value="">선택하세요</option>
+                      {options.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )
+              }
+
+              return (
+                <div key={field.key}>
+                  <p className="mb-1.5 text-xs font-semibold text-slate-600">{labelText}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {options.map((opt) => (
+                      <ChoiceButton
+                        key={opt}
+                        label={opt}
+                        selected={strVal === opt}
+                        disabled={readOnly}
+                        onClick={() => updateCustomField(field.key, opt)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )
+            }
+
+            return (
+              <div key={field.key}>
+                <p className="mb-1.5 text-xs font-semibold text-slate-600">{labelText}</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { label: '예', value: true },
+                    { label: '아니오', value: false },
+                  ].map((opt) => (
+                    <ChoiceButton
+                      key={opt.label}
+                      label={opt.label}
+                      selected={rawVal === opt.value}
+                      disabled={readOnly}
+                      onClick={() => updateCustomField(field.key, opt.value)}
+                    />
+                  ))}
+                </div>
+              </div>
+            )
+          })}
         </div>
       )}
 

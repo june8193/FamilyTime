@@ -1,5 +1,7 @@
 import type {
+  ActivityTypeItem,
   BreastfeedingSide,
+  CustomFieldDefinition,
   DiaperType,
   EntryItem,
   SleepType,
@@ -22,6 +24,7 @@ export interface EntryFormState {
   hospitalName: string
   diagnosis: string
   temperatureC: string
+  customDetails: Record<string, string | boolean>
 }
 
 export function getOppositeBreastfeedingSide(
@@ -30,20 +33,43 @@ export function getOppositeBreastfeedingSide(
   return lastSide === '좌' ? '우' : '좌'
 }
 
+export function toCustomDetailsFormState(
+  details: Record<string, unknown>,
+  fieldSchema?: CustomFieldDefinition[] | null,
+): Record<string, string | boolean> {
+  if (!Array.isArray(fieldSchema)) return {}
+  const result: Record<string, string | boolean> = {}
+  for (const field of fieldSchema) {
+    const val = details[field.key]
+    if (field.type === 'boolean') {
+      if (typeof val === 'boolean') {
+        result[field.key] = val
+      }
+    } else if (typeof val === 'number' || typeof val === 'string') {
+      result[field.key] = String(val)
+    } else {
+      result[field.key] = ''
+    }
+  }
+  return result
+}
+
+export type ActivityTypeDescriptor = Pick<ActivityTypeItem, 'code' | 'field_schema'>
+
 export async function saveEntryRequest(params: {
   url: string
   method: 'POST' | 'PATCH'
   activityTypeId?: number
-  activityTypeCode: string
+  activityType: ActivityTypeDescriptor
   form: EntryFormState
   fallbackError: string
 }): Promise<string | null> {
-  const { url, method, activityTypeId, activityTypeCode, form, fallbackError } = params
+  const { url, method, activityTypeId, activityType, form, fallbackError } = params
   const payload: Record<string, unknown> = {
     started_at: fromLocalDateTimeInputValue(form.startedAt),
     ended_at: form.endedAt ? fromLocalDateTimeInputValue(form.endedAt) : null,
     memo: form.memo.trim() || null,
-    details: buildEntryDetailsPayload(activityTypeCode, form),
+    details: buildEntryDetailsPayload(activityType, form),
   }
   if (activityTypeId !== undefined) {
     payload.activity_type_id = activityTypeId
@@ -61,10 +87,31 @@ export async function saveEntryRequest(params: {
 }
 
 export function buildEntryDetailsPayload(
-  code: string,
+  activityType: ActivityTypeDescriptor,
   form: EntryFormState,
 ): Record<string, unknown> {
-  switch (code) {
+  if (Array.isArray(activityType.field_schema)) {
+    const out: Record<string, unknown> = {}
+    for (const field of activityType.field_schema) {
+      const raw = form.customDetails[field.key]
+      if (field.type === 'boolean') {
+        if (typeof raw === 'boolean') {
+          out[field.key] = raw
+        }
+        continue
+      }
+      if (typeof raw !== 'string') continue
+      const trimmed = raw.trim()
+      if (!trimmed) continue
+      if (field.type === 'number') {
+        out[field.key] = Number(trimmed)
+      } else {
+        out[field.key] = trimmed
+      }
+    }
+    return out
+  }
+  switch (activityType.code) {
     case 'sleep':
       return { sleep_type: form.sleepType }
     case 'breastfeeding':
@@ -142,7 +189,10 @@ export function formatTimeHHmm(iso: string): string {
   return `${p.hour}:${p.minute}`
 }
 
-export function formatEntrySummary(entry: EntryItem): string {
+export function formatEntrySummary(
+  entry: EntryItem,
+  activityTypes?: ActivityTypeItem[],
+): string {
   const d = entry.details
   switch (entry.activity_type_code) {
     case 'sleep':
@@ -174,8 +224,31 @@ export function formatEntrySummary(entry: EntryItem): string {
       return '목욕 완료'
     case 'memo':
       return entry.memo ?? ''
-    default:
-      return entry.memo ?? ''
+    default: {
+      const matched = activityTypes?.find(
+        (activityType) => activityType.id === entry.activity_type_id,
+      )
+      const schema = matched?.field_schema
+      if (Array.isArray(schema) && schema.length > 0) {
+        const parts: string[] = []
+        for (const field of schema) {
+          const val = d[field.key]
+          if (val === undefined || val === null || val === '') continue
+          if (field.type === 'number' && typeof val === 'number') {
+            parts.push(`${val}${field.unit ?? ''}`)
+          } else if (field.type === 'boolean' && typeof val === 'boolean') {
+            parts.push(`${field.label} ${val ? '예' : '아니오'}`)
+          } else {
+            parts.push(String(val))
+          }
+        }
+        if (parts.length > 0) return parts.join(' · ')
+      }
+      const fallbackParts = Object.values(d)
+        .filter((v) => v !== null && v !== undefined && v !== '')
+        .map((v) => (typeof v === 'boolean' ? (v ? '예' : '아니오') : String(v)))
+      return fallbackParts.length > 0 ? fallbackParts.join(' · ') : (entry.memo ?? '')
+    }
   }
 }
 

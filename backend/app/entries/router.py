@@ -4,7 +4,7 @@ from typing import Annotated, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -19,10 +19,12 @@ from app.entries.schemas import (
     TimerStopRequest,
     TimerUpdateRequest,
     validate_builtin_entry_payload,
+    validate_custom_entry_payload,
 )
 from app.entries.sse import TrackerEventBroker, format_sse_event, get_sse_broker
 from app.models import ActivityType, Entry, Member, Tracker, ensure_utc, utcnow
 from app.trackers.rbac import EDITOR_TRACKER_ROLES, get_tracker_access
+from app.trackers.router import tracker_activity_types_filter
 
 entries_router = APIRouter(prefix="/api/trackers/{tracker_id}/entries", tags=["entries"])
 timers_router = APIRouter(prefix="/api/trackers/{tracker_id}/timers", tags=["timers"])
@@ -33,16 +35,14 @@ def _resolve_activity_type(db: Session, tracker: Tracker, activity_type_id: int)
     activity_type = db.scalar(
         select(ActivityType).where(
             ActivityType.id == activity_type_id,
-            or_(
-                (ActivityType.tracker_id.is_(None)) & (ActivityType.category == tracker.category),
-                ActivityType.tracker_id == tracker.id,
-            ),
+            ActivityType.is_active.is_(True),
+            tracker_activity_types_filter(tracker),
         )
     )
     if activity_type is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Activity Type does not belong to this Tracker",
+            detail="Activity Type is inactive or does not belong to this Tracker",
         )
     return activity_type
 
@@ -71,11 +71,13 @@ def _load_member_names(db: Session, entries: list[Entry]) -> dict[int, str]:
 
 
 def _validate_entry_payload(
-    code: str, details: dict, memo: str | None
+    activity_type: ActivityType, details: dict, memo: str | None
 ) -> tuple[dict, str | None]:
     try:
-        return validate_builtin_entry_payload(code, details, memo)
-    except ValueError as exc:
+        if activity_type.source_type == "custom":
+            return validate_custom_entry_payload(activity_type.field_schema, details, memo)
+        return validate_builtin_entry_payload(activity_type.code, details, memo)
+    except (ValueError, TypeError) as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
@@ -186,7 +188,7 @@ def create_entry(
         ended_at = started_at
 
     validated_details, normalized_memo = _validate_entry_payload(
-        activity_type.code, payload.details, payload.memo
+        activity_type, payload.details, payload.memo
     )
 
     entry = Entry(
@@ -305,7 +307,7 @@ def update_entry(
     next_memo = payload.memo if "memo" in payload.model_fields_set else entry.memo
 
     validated_details, normalized_memo = _validate_entry_payload(
-        activity_type.code, next_details, next_memo
+        activity_type, next_details, next_memo
     )
 
     entry.started_at = started_at
@@ -439,7 +441,7 @@ def start_timer(
 
     started_at = ensure_utc(payload.started_at) if payload.started_at is not None else utcnow()
     validated_details, normalized_memo = _validate_entry_payload(
-        activity_type.code, payload.details, payload.memo
+        activity_type, payload.details, payload.memo
     )
 
     entry = Entry(
@@ -480,7 +482,7 @@ def _apply_timer_fields(
     )
     next_memo = payload.memo if "memo" in payload.model_fields_set else entry.memo
     validated_details, normalized_memo = _validate_entry_payload(
-        activity_type.code, next_details, next_memo
+        activity_type, next_details, next_memo
     )
 
     entry.started_at = started_at

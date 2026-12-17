@@ -1,3 +1,4 @@
+import math
 from datetime import datetime
 from typing import Any, Literal
 
@@ -80,6 +81,11 @@ BUILTIN_BABYCARE_DETAIL_SCHEMAS: dict[str, type[BaseModel]] = {
 }
 
 
+def _normalize_memo(memo: str | None) -> str | None:
+    normalized = memo.strip() if memo is not None else None
+    return None if normalized == "" else normalized
+
+
 def validate_builtin_entry_payload(
     code: str, details: dict[str, Any], memo: str | None
 ) -> tuple[dict[str, Any], str | None]:
@@ -93,14 +99,70 @@ def validate_builtin_entry_payload(
     except ValidationError as exc:
         raise ValueError(str(exc)) from exc
 
-    normalized_memo = memo.strip() if memo is not None else None
-    if normalized_memo == "":
-        normalized_memo = None
-
+    normalized_memo = _normalize_memo(memo)
     if code == "memo" and normalized_memo is None:
         raise ValueError("memo is required for memo Activity Type")
 
     return parsed.model_dump(exclude_none=True), normalized_memo
+
+
+def _validate_custom_field_value(field: dict[str, Any], raw: Any) -> Any:
+    ftype = field.get("type")
+    label = field.get("label", field.get("key", "field"))
+    if ftype == "number":
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw):
+            raise ValueError(f"{label} must be a finite number")
+        return raw
+    if ftype == "text":
+        if not isinstance(raw, str):
+            raise ValueError(f"{label} must be a string")
+        stripped = raw.strip()
+        if not stripped:
+            return None
+        return stripped
+    if ftype == "select":
+        if not isinstance(raw, str):
+            raise ValueError(f"{label} must be a string")
+        options = field.get("options") or []
+        if raw not in options:
+            raise ValueError(f"{label} must be one of {options}")
+        return raw
+    if ftype == "boolean":
+        if not isinstance(raw, bool):
+            raise ValueError(f"{label} must be a boolean")
+        return raw
+    raise ValueError(f"Unsupported field type: {ftype}")
+
+
+def validate_custom_entry_payload(
+    field_schema: list[dict[str, Any]] | dict[str, Any] | None,
+    details: dict[str, Any],
+    memo: str | None,
+) -> tuple[dict[str, Any], str | None]:
+    """Validate and normalize details and memo against a custom Activity Type's field_schema."""
+    if not isinstance(details, dict):
+        raise TypeError("details must be an object")
+
+    fields = field_schema if isinstance(field_schema, list) else []
+    schema_by_key = {f["key"]: f for f in fields if isinstance(f, dict) and "key" in f}
+
+    unknown_keys = set(details.keys()) - set(schema_by_key.keys())
+    if unknown_keys:
+        raise ValueError(f"Unknown detail fields: {sorted(unknown_keys)}")
+
+    normalized: dict[str, Any] = {}
+    for key, field in schema_by_key.items():
+        label = field.get("label", key)
+        required = bool(field.get("required", False))
+        raw = details.get(key)
+        validated_val = None if raw is None else _validate_custom_field_value(field, raw)
+        if validated_val is None:
+            if required:
+                raise ValueError(f"{label} is required")
+            continue
+        normalized[key] = validated_val
+
+    return normalized, _normalize_memo(memo)
 
 
 class EntryCreateRequest(BaseModel):

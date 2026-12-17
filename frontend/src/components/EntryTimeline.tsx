@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { EntryItem } from '../types/tracker'
+import type { ActivityTypeItem, EntryItem } from '../types/tracker'
 import {
   formatEntrySummary,
   formatTimeHHmm,
@@ -10,11 +10,17 @@ import { ActivityIcon } from './ActivityIcon'
 
 interface EntryTimelineProps {
   entries: EntryItem[]
+  activityTypes?: ActivityTypeItem[]
   largeTextMode: boolean
   onSelectEntry: (entry: EntryItem) => void
 }
 
-export function EntryTimeline({ entries, largeTextMode, onSelectEntry }: EntryTimelineProps) {
+export function EntryTimeline({
+  entries,
+  activityTypes,
+  largeTextMode,
+  onSelectEntry,
+}: EntryTimelineProps) {
   const groupedDays = useMemo(() => {
     const groups: Array<{ dateKey: string; label: string; items: EntryItem[] }> = []
     const byKey = new Map<string, { dateKey: string; label: string; items: EntryItem[] }>()
@@ -60,7 +66,7 @@ export function EntryTimeline({ entries, largeTextMode, onSelectEntry }: EntryTi
               </h3>
               <ul className="mt-2 space-y-2">
                 {group.items.map((entry) => {
-                  const summary = formatEntrySummary(entry)
+                  const summary = formatEntrySummary(entry, activityTypes)
                   const timeText =
                     entry.ended_at && entry.ended_at !== entry.started_at
                       ? `${formatTimeHHmm(entry.started_at)} ~ ${formatTimeHHmm(entry.ended_at)}`

@@ -1,3 +1,4 @@
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -11,6 +12,8 @@ from app.models import ActivityType, Member, Subject, Tracker, TrackerMembership
 from app.trackers.rbac import OWNER_TRACKER_ROLES, get_tracker_access
 from app.trackers.schemas import (
     ActivityTypeResponse,
+    CustomActivityTypeCreateRequest,
+    CustomActivityTypeUpdateRequest,
     MemberDirectoryResponse,
     SubjectCreateRequest,
     SubjectSummaryResponse,
@@ -63,19 +66,21 @@ def _to_tracker_member_response(member: Member, role: str) -> TrackerMemberRespo
     )
 
 
-def _list_tracker_activity_types(db: Session, tracker: Tracker) -> list[ActivityType]:
-    return list(
-        db.scalars(
-            select(ActivityType)
-            .where(
-                or_(
-                    (ActivityType.tracker_id.is_(None)) & (ActivityType.category == tracker.category),
-                    ActivityType.tracker_id == tracker.id,
-                )
-            )
-            .order_by(ActivityType.display_order.asc(), ActivityType.id.asc())
-        )
+def tracker_activity_types_filter(tracker: Tracker):
+    """Return SQLAlchemy predicate matching built-in or custom Activity Types for a Tracker."""
+    return or_(
+        (ActivityType.tracker_id.is_(None)) & (ActivityType.category == tracker.category),
+        ActivityType.tracker_id == tracker.id,
     )
+
+
+def _list_tracker_activity_types(
+    db: Session, tracker: Tracker, *, include_inactive: bool = False
+) -> list[ActivityType]:
+    stmt = select(ActivityType).where(tracker_activity_types_filter(tracker))
+    if not include_inactive:
+        stmt = stmt.where(ActivityType.is_active.is_(True))
+    return list(db.scalars(stmt.order_by(ActivityType.display_order.asc(), ActivityType.id.asc())))
 
 
 def _require_subject_owner(db: Session, subject_id: int, member: Member) -> Subject:
@@ -315,13 +320,125 @@ def list_tracker_activity_types(
     tracker_id: int,
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
+    include_inactive: bool = False,
 ) -> list[ActivityTypeResponse]:
     """List built-in and custom Activity Types for an accessible Tracker."""
     access = get_tracker_access(db, tracker_id, current_member)
     return [
         ActivityTypeResponse.model_validate(at)
-        for at in _list_tracker_activity_types(db, access.tracker)
+        for at in _list_tracker_activity_types(
+            db, access.tracker, include_inactive=include_inactive
+        )
     ]
+
+
+def _get_editable_custom_activity_type(
+    db: Session, tracker: Tracker, activity_type_id: int
+) -> ActivityType:
+    activity_type = db.scalar(
+        select(ActivityType).where(
+            ActivityType.id == activity_type_id,
+            tracker_activity_types_filter(tracker),
+        )
+    )
+    if activity_type is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Activity Type not found"
+        )
+    if activity_type.source_type == "built-in" or activity_type.tracker_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Built-in Activity Types cannot be modified or deleted",
+        )
+    return activity_type
+
+
+@trackers_router.post(
+    "/trackers/{tracker_id}/activity-types",
+    response_model=ActivityTypeResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_custom_activity_type(
+    tracker_id: int,
+    payload: CustomActivityTypeCreateRequest,
+    current_member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+) -> ActivityTypeResponse:
+    """Create a custom Activity Type on a Tracker (Owner only)."""
+    access = get_tracker_access(db, tracker_id, current_member, allowed_roles=OWNER_TRACKER_ROLES)
+    name = _require_non_blank(payload.name, "Activity Type name")
+
+    max_order = db.scalar(
+        select(func.max(ActivityType.display_order)).where(
+            tracker_activity_types_filter(access.tracker)
+        )
+    )
+    next_order = int(max_order or 0) + 1
+    code = f"custom_{uuid.uuid4().hex[:12]}"
+
+    activity_type = ActivityType(
+        tracker_id=access.tracker.id,
+        category=access.tracker.category,
+        code=code,
+        name=name,
+        source_type="custom",
+        supports_timer=payload.supports_timer,
+        is_active=True,
+        display_order=next_order,
+        field_schema=[field.model_dump() for field in payload.field_schema],
+    )
+    db.add(activity_type)
+    db.commit()
+    db.refresh(activity_type)
+    return ActivityTypeResponse.model_validate(activity_type)
+
+
+@trackers_router.patch(
+    "/trackers/{tracker_id}/activity-types/{activity_type_id}",
+    response_model=ActivityTypeResponse,
+)
+def update_custom_activity_type(
+    tracker_id: int,
+    activity_type_id: int,
+    payload: CustomActivityTypeUpdateRequest,
+    current_member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+) -> ActivityTypeResponse:
+    """Update a custom Activity Type on a Tracker (Owner only, built-in blocked)."""
+    access = get_tracker_access(db, tracker_id, current_member, allowed_roles=OWNER_TRACKER_ROLES)
+    activity_type = _get_editable_custom_activity_type(db, access.tracker, activity_type_id)
+
+    if "name" in payload.model_fields_set and payload.name is not None:
+        activity_type.name = _require_non_blank(payload.name, "Activity Type name")
+    if "supports_timer" in payload.model_fields_set and payload.supports_timer is not None:
+        activity_type.supports_timer = payload.supports_timer
+    if "is_active" in payload.model_fields_set and payload.is_active is not None:
+        activity_type.is_active = payload.is_active
+    if "field_schema" in payload.model_fields_set and payload.field_schema is not None:
+        activity_type.field_schema = [field.model_dump() for field in payload.field_schema]
+
+    db.commit()
+    db.refresh(activity_type)
+    return ActivityTypeResponse.model_validate(activity_type)
+
+
+@trackers_router.delete(
+    "/trackers/{tracker_id}/activity-types/{activity_type_id}",
+    response_model=ActivityTypeResponse,
+)
+def deactivate_custom_activity_type(
+    tracker_id: int,
+    activity_type_id: int,
+    current_member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+) -> ActivityTypeResponse:
+    """Deactivate a custom Activity Type so existing Entries remain intact (Owner only)."""
+    access = get_tracker_access(db, tracker_id, current_member, allowed_roles=OWNER_TRACKER_ROLES)
+    activity_type = _get_editable_custom_activity_type(db, access.tracker, activity_type_id)
+    activity_type.is_active = False
+    db.commit()
+    db.refresh(activity_type)
+    return ActivityTypeResponse.model_validate(activity_type)
 
 
 @trackers_router.get("/trackers/{tracker_id}/members", response_model=list[TrackerMemberResponse])

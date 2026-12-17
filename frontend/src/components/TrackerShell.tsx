@@ -362,6 +362,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
 
               <ActiveTimerBanner
                 timers={activeTimers}
+                activityTypes={activeTracker.activity_types}
                 myRole={activeTracker.my_role}
                 largeTextMode={largeTextMode}
                 onStopTimer={handleStopTimer}
@@ -379,6 +380,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
 
               <EntryTimeline
                 entries={entries}
+                activityTypes={activeTracker.activity_types}
                 largeTextMode={largeTextMode}
                 onSelectEntry={setSelectedEntry}
               />
@@ -470,6 +472,10 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
           trackerId={activeTracker.id}
           timer={selectedActiveTimer}
           canEdit={activeTracker.my_role !== 'Viewer'}
+          fieldSchema={
+            activeTracker.activity_types.find((a) => a.id === selectedActiveTimer.activity_type_id)
+              ?.field_schema
+          }
           onClose={() => setSelectedActiveTimer(null)}
           onUpdated={refreshTrackerData}
           onConflict={showStatusToast}
@@ -484,6 +490,10 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
           supportsTimer={
             activeTracker.activity_types.find((a) => a.id === selectedEntry.activity_type_id)
               ?.supports_timer ?? false
+          }
+          fieldSchema={
+            activeTracker.activity_types.find((a) => a.id === selectedEntry.activity_type_id)
+              ?.field_schema
           }
           onClose={() => setSelectedEntry(null)}
           onUpdated={refreshTrackerData}

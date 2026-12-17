@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { EntryItem, TrackerRole } from '../types/tracker'
+import type { ActivityTypeItem, EntryItem, TrackerRole } from '../types/tracker'
 import {
   formatEntrySummary,
   formatTimeHHmm,
@@ -10,6 +10,7 @@ import { ActivityIcon } from './ActivityIcon'
 
 interface ActiveTimerBannerProps {
   timers: EntryItem[]
+  activityTypes?: ActivityTypeItem[]
   myRole: TrackerRole
   largeTextMode: boolean
   onStopTimer: (timer: EntryItem) => Promise<void>
@@ -18,6 +19,7 @@ interface ActiveTimerBannerProps {
 
 export function ActiveTimerBanner({
   timers,
+  activityTypes,
   myRole,
   largeTextMode,
   onStopTimer,
@@ -44,7 +46,7 @@ export function ActiveTimerBanner({
       {timers.map((timer) => {
         const overdue = isTimerOverdue(timer, nowMs)
         const elapsed = formatTimerElapsed(timer.started_at, nowMs)
-        const summary = formatEntrySummary(timer)
+        const summary = formatEntrySummary(timer, activityTypes)
 
         return (
           <div

@@ -28,6 +28,18 @@ export interface SubjectWithTrackers {
   trackers: TrackerSummary[]
 }
 
+export type CustomFieldType = 'number' | 'text' | 'select' | 'boolean'
+
+export interface CustomFieldDefinition {
+  key: string
+  label: string
+  type: CustomFieldType
+  required: boolean
+  unit?: string | null
+  options?: string[] | null
+  display_mode?: 'chip' | 'dropdown' | null
+}
+
 export interface ActivityTypeItem {
   id: number
   tracker_id: number | null
@@ -36,8 +48,9 @@ export interface ActivityTypeItem {
   name: string
   source_type: 'built-in' | 'custom' | string
   supports_timer: boolean
+  is_active?: boolean
   display_order: number
-  field_schema: unknown
+  field_schema: CustomFieldDefinition[] | null
 }
 
 export interface TrackerDetail {

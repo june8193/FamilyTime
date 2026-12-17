@@ -1,0 +1,304 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from './App'
+import type { ActivityTypeItem, EntryItem } from './types/tracker'
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+const NINE_ACTIVITY_TYPES: ActivityTypeItem[] = [
+  { id: 1, tracker_id: null, category: 'babycare', code: 'sleep', name: '수면', source_type: 'built-in', supports_timer: true, is_active: true, display_order: 1, field_schema: null },
+  { id: 2, tracker_id: null, category: 'babycare', code: 'breastfeeding', name: '모유수유', source_type: 'built-in', supports_timer: true, is_active: true, display_order: 2, field_schema: null },
+  { id: 3, tracker_id: null, category: 'babycare', code: 'formula', name: '분유', source_type: 'built-in', supports_timer: false, is_active: true, display_order: 3, field_schema: null },
+  { id: 4, tracker_id: null, category: 'babycare', code: 'baby_food', name: '이유식', source_type: 'built-in', supports_timer: false, is_active: true, display_order: 4, field_schema: null },
+  { id: 5, tracker_id: null, category: 'babycare', code: 'diaper', name: '기저귀', source_type: 'built-in', supports_timer: false, is_active: true, display_order: 5, field_schema: null },
+  { id: 6, tracker_id: null, category: 'babycare', code: 'medication', name: '투약', source_type: 'built-in', supports_timer: false, is_active: true, display_order: 6, field_schema: null },
+  { id: 7, tracker_id: null, category: 'babycare', code: 'hospital', name: '병원', source_type: 'built-in', supports_timer: false, is_active: true, display_order: 7, field_schema: null },
+  { id: 8, tracker_id: null, category: 'babycare', code: 'bath', name: '목욕', source_type: 'built-in', supports_timer: false, is_active: true, display_order: 8, field_schema: null },
+  { id: 9, tracker_id: null, category: 'babycare', code: 'memo', name: '메모', source_type: 'built-in', supports_timer: false, is_active: true, display_order: 9, field_schema: null },
+]
+
+describe('Custom Activity Types, dynamic field_schema form, and banner/timer integration', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('allows Owner to create custom Activity Type and reflects it in quick actions and elapsed banner', async () => {
+    const customTypes: ActivityTypeItem[] = []
+    const entries: EntryItem[] = []
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input.toString()
+        const method = init?.method ?? 'GET'
+
+        if (url === '/api/me') {
+          return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
+        }
+        if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+        if (url === '/api/subjects') {
+          return jsonResponse([
+            {
+              id: 10,
+              name: '장현',
+              birth_date: '2026-06-15',
+              trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' }],
+            },
+          ])
+        }
+        if (url === '/api/trackers/100') {
+          return jsonResponse({
+            id: 100,
+            subject_id: 10,
+            category: 'babycare',
+            name: '장현 육아',
+            my_role: 'Owner',
+            subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+            created_at: '2026-12-17T00:00:00Z',
+            updated_at: '2026-12-17T00:00:00Z',
+            activity_types: [...NINE_ACTIVITY_TYPES, ...customTypes.filter((t) => t.is_active)],
+          })
+        }
+        if (url === '/api/trackers/100/activity-types?include_inactive=true') {
+          return jsonResponse([...NINE_ACTIVITY_TYPES, ...customTypes])
+        }
+        if (url === '/api/trackers/100/activity-types' && method === 'POST') {
+          const body = JSON.parse(String(init?.body)) as {
+            name: string
+            supports_timer: boolean
+            field_schema: ActivityTypeItem['field_schema']
+          }
+          const created: ActivityTypeItem = {
+            id: 100 + customTypes.length + 1,
+            tracker_id: 100,
+            category: 'babycare',
+            code: `custom_${customTypes.length + 1}`,
+            name: body.name,
+            source_type: 'custom',
+            supports_timer: body.supports_timer,
+            is_active: true,
+            display_order: 10 + customTypes.length,
+            field_schema: body.field_schema,
+          }
+          customTypes.push(created)
+          return jsonResponse(created, 201)
+        }
+        if (url === '/api/trackers/100/members') return jsonResponse([])
+        if (url === '/api/members/directory') return jsonResponse([])
+        if (url === '/api/trackers/100/entries') return jsonResponse(entries)
+        if (url === '/api/trackers/100/entries/prefill') {
+          return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
+        }
+        if (url === '/api/trackers/100/timers') return jsonResponse([])
+
+        return jsonResponse({ detail: `Unhandled ${method} ${url}` }, 404)
+      }),
+    )
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    await screen.findByTestId('quick-action-bar')
+    expect(screen.getByText('빠른 기록 (9종)')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '트래커 설정' }))
+    const dialog = await screen.findByRole('dialog', { name: '트래커 설정 및 권한 관리' })
+
+    // Create custom Activity Type
+    await user.type(within(dialog).getByLabelText('활동 유형 이름'), '체온 측정')
+    await user.click(within(dialog).getByLabelText('타이머 지원'))
+    await user.click(within(dialog).getByRole('button', { name: '+ 필드 추가' }))
+
+    await user.type(within(dialog).getByLabelText('필드 1 이름'), '체온')
+    await user.selectOptions(within(dialog).getByLabelText('필드 1 타입'), 'number')
+    await user.type(within(dialog).getByLabelText('필드 1 단위'), '℃')
+    await user.click(within(dialog).getByLabelText('필드 1 필수'))
+
+    await user.click(within(dialog).getByRole('button', { name: '커스텀 활동 저장' }))
+
+    await waitFor(() => {
+      expect(within(dialog).getByText('체온 측정')).toBeInTheDocument()
+    })
+
+    await user.click(within(dialog).getByRole('button', { name: '닫기' }))
+
+    // Reflected immediately in QuickActionBar
+    const quickBar = screen.getByTestId('quick-action-bar')
+    expect(within(quickBar).getByRole('button', { name: /체온 측정/ })).toBeInTheDocument()
+
+    // Reflected immediately in ElapsedSummaryBanner config modal
+    await user.click(screen.getByRole('button', { name: '배너 설정' }))
+    const bannerDialog = await screen.findByRole('dialog', { name: '경과 요약 배너 설정' })
+    expect(within(bannerDialog).getByLabelText('마지막 체온 측정')).toBeInTheDocument()
+  })
+
+  it('renders dynamic 4-type form in bottom sheet, starts/overdue-corrects custom timer, and formats timeline summary', async () => {
+    const customActivity: ActivityTypeItem = {
+      id: 101,
+      tracker_id: 100,
+      category: 'babycare',
+      code: 'custom_tummy',
+      name: '터미타임',
+      source_type: 'custom',
+      supports_timer: true,
+      is_active: true,
+      display_order: 10,
+      field_schema: [
+        { key: 'weight', label: '체중', type: 'number', required: true, unit: 'kg' },
+        { key: 'note', label: '관찰', type: 'text', required: false },
+        {
+          key: 'mood',
+          label: '기분',
+          type: 'select',
+          required: true,
+          options: ['좋음', '보통'],
+          display_mode: 'chip',
+        },
+        { key: 'head_up', label: '고개 들기', type: 'boolean', required: true },
+      ],
+    }
+
+    const fiveHoursAgo = new Date(Date.now() - 5 * 3_600_000).toISOString()
+    const entries: EntryItem[] = [
+      {
+        id: 201,
+        tracker_id: 100,
+        activity_type_id: 101,
+        activity_type_code: 'custom_tummy',
+        activity_type_name: '터미타임',
+        started_at: '2026-12-17T01:00:00Z',
+        ended_at: '2026-12-17T01:10:00Z',
+        memo: null,
+        details: { weight: 7.2, mood: '좋음', head_up: true },
+        created_by: 1,
+        created_by_name: '아빠',
+        updated_by: 1,
+        updated_by_name: '아빠',
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: '2026-12-17T01:00:00Z',
+        updated_at: '2026-12-17T01:00:00Z',
+      },
+    ]
+    const timers: EntryItem[] = [
+      {
+        id: 202,
+        tracker_id: 100,
+        activity_type_id: 101,
+        activity_type_code: 'custom_tummy',
+        activity_type_name: '터미타임',
+        started_at: fiveHoursAgo,
+        ended_at: null,
+        memo: null,
+        details: { weight: 7.3, mood: '보통', head_up: false },
+        created_by: 1,
+        created_by_name: '아빠',
+        updated_by: 1,
+        updated_by_name: '아빠',
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: fiveHoursAgo,
+        updated_at: fiveHoursAgo,
+      },
+    ]
+
+    let postedDetails: Record<string, unknown> | null = null
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input.toString()
+        const method = init?.method ?? 'GET'
+
+        if (url === '/api/me') {
+          return jsonResponse({ id: 2, email: 'mom@family.org', display_name: '엄마', is_system_admin: false })
+        }
+        if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+        if (url === '/api/subjects') {
+          return jsonResponse([
+            {
+              id: 10,
+              name: '장현',
+              birth_date: '2026-06-15',
+              trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Editor' }],
+            },
+          ])
+        }
+        if (url === '/api/trackers/100') {
+          return jsonResponse({
+            id: 100,
+            subject_id: 10,
+            category: 'babycare',
+            name: '장현 육아',
+            my_role: 'Editor',
+            subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+            created_at: '2026-12-17T00:00:00Z',
+            updated_at: '2026-12-17T00:00:00Z',
+            activity_types: [...NINE_ACTIVITY_TYPES, customActivity],
+          })
+        }
+        if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
+        if (url === '/api/trackers/100/entries' && method === 'POST') {
+          const body = JSON.parse(String(init?.body)) as { details: Record<string, unknown> }
+          postedDetails = body.details
+          return jsonResponse({ ...entries[0], id: 203, details: body.details }, 201)
+        }
+        if (url === '/api/trackers/100/entries/prefill') {
+          return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
+        }
+        if (url === '/api/trackers/100/timers') return jsonResponse(timers)
+
+        return jsonResponse({ detail: `Unhandled ${method} ${url}` }, 404)
+      }),
+    )
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    // Overdue 4h warning for custom timer
+    const timerCard = await screen.findByTestId('active-timer-202')
+    expect(timerCard).toHaveAttribute('data-overdue', 'true')
+    expect(within(timerCard).getByText('종료를 잊으셨나요?')).toBeInTheDocument()
+
+    // Tapping [종료] on overdue custom timer opens correction sheet with custom fields
+    await user.click(within(timerCard).getByRole('button', { name: '종료' }))
+    const correctionDialog = await screen.findByRole('dialog', { name: '터미타임 타이머 보정' })
+    expect(within(correctionDialog).getByLabelText(/체중/)).toHaveValue(7.3)
+    await user.click(within(correctionDialog).getByRole('button', { name: '닫기' }))
+
+    // Timeline formats custom entry details
+    const timeline = screen.getByTestId('entries-timeline')
+    expect(within(timeline).getByText(/7\.2kg/)).toBeInTheDocument()
+
+    // Open custom Activity Type bottom sheet and submit 4 dynamic field types
+    await user.click(within(screen.getByTestId('quick-action-bar')).getByRole('button', { name: /터미타임/ }))
+    const sheet = await screen.findByRole('dialog', { name: '터미타임 기록' })
+    await user.type(within(sheet).getByLabelText(/체중/), '7.5')
+    await user.type(within(sheet).getByLabelText(/관찰/), '활발함')
+    await user.click(within(sheet).getByRole('button', { name: '좋음' }))
+    await user.click(within(sheet).getByRole('button', { name: '예' }))
+    await user.click(within(sheet).getByRole('button', { name: '저장' }))
+
+    await waitFor(() => {
+      expect(postedDetails).toEqual({
+        weight: 7.5,
+        note: '활발함',
+        mood: '좋음',
+        head_up: true,
+      })
+    })
+  })
+})

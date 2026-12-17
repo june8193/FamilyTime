@@ -48,6 +48,7 @@ export function EntryFormSheet({
       hospitalName: '',
       diagnosis: '',
       temperatureC: '',
+      customDetails: {},
     }
   })
 
@@ -80,7 +81,7 @@ export function EntryFormSheet({
         url: `/api/trackers/${trackerId}/entries`,
         method: 'POST',
         activityTypeId: activityType.id,
-        activityTypeCode: activityType.code,
+        activityType,
         form,
         fallbackError: '기록 저장에 실패했습니다.',
       })
@@ -105,7 +106,7 @@ export function EntryFormSheet({
         activity_type_id: activityType.id,
         started_at: form.startedAt ? fromLocalDateTimeInputValue(form.startedAt) : undefined,
         memo: form.memo.trim() || null,
-        details: buildEntryDetailsPayload(activityType.code, form),
+        details: buildEntryDetailsPayload(activityType, form),
       },
       fallbackError: '타이머 시작에 실패했습니다.',
       conflictStatuses: [409],
@@ -141,7 +142,7 @@ export function EntryFormSheet({
 
         <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-4">
           <EntryFieldsSection
-            code={activityType.code}
+            activityType={activityType}
             supportsTimer={activityType.supports_timer}
             form={form}
             prefill={prefill}

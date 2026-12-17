@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import type { EntryItem } from '../types/tracker'
+import type { CustomFieldDefinition, EntryItem } from '../types/tracker'
 import {
   buildEntryDetailsPayload,
   executeTimerMutation,
   fromLocalDateTimeInputValue,
   suggestSleepType,
+  toCustomDetailsFormState,
   toLocalDateTimeInputValue,
   type EntryFormState,
 } from '../utils/babycare'
@@ -15,12 +16,16 @@ interface ActiveTimerSheetProps {
   trackerId: number
   timer: EntryItem
   canEdit: boolean
+  fieldSchema?: CustomFieldDefinition[] | null
   onClose: () => void
   onUpdated: () => Promise<void>
   onConflict: (message: string) => void
 }
 
-function buildTimerFormState(timer: EntryItem): EntryFormState {
+function buildTimerFormState(
+  timer: EntryItem,
+  fieldSchema?: CustomFieldDefinition[] | null,
+): EntryFormState {
   const d = timer.details
   const startedDate = new Date(timer.started_at)
   return {
@@ -42,6 +47,7 @@ function buildTimerFormState(timer: EntryItem): EntryFormState {
     hospitalName: '',
     diagnosis: '',
     temperatureC: '',
+    customDetails: toCustomDetailsFormState(d, fieldSchema),
   }
 }
 
@@ -49,11 +55,12 @@ export function ActiveTimerSheet({
   trackerId,
   timer,
   canEdit,
+  fieldSchema,
   onClose,
   onUpdated,
   onConflict,
 }: ActiveTimerSheetProps) {
-  const [form, setForm] = useState<EntryFormState>(() => buildTimerFormState(timer))
+  const [form, setForm] = useState<EntryFormState>(() => buildTimerFormState(timer, fieldSchema))
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
@@ -81,6 +88,8 @@ export function ActiveTimerSheet({
     })
   }
 
+  const activityType = { code: timer.activity_type_code, field_schema: fieldSchema ?? null }
+
   const handleStopWithCorrection = async (e: FormEvent) => {
     e.preventDefault()
     await runTimerAction(
@@ -90,7 +99,7 @@ export function ActiveTimerSheet({
         started_at: fromLocalDateTimeInputValue(form.startedAt),
         ended_at: fromLocalDateTimeInputValue(form.endedAt),
         memo: form.memo.trim() || null,
-        details: buildEntryDetailsPayload(timer.activity_type_code, form),
+        details: buildEntryDetailsPayload(activityType, form),
       },
       '타이머 종료에 실패했습니다.',
     )
@@ -103,7 +112,7 @@ export function ActiveTimerSheet({
       {
         started_at: fromLocalDateTimeInputValue(form.startedAt),
         memo: form.memo.trim() || null,
-        details: buildEntryDetailsPayload(timer.activity_type_code, form),
+        details: buildEntryDetailsPayload(activityType, form),
       },
       '타이머 수정에 실패했습니다.',
     )
@@ -144,7 +153,7 @@ export function ActiveTimerSheet({
 
         <form onSubmit={(e) => void handleStopWithCorrection(e)} className="mt-4 space-y-4">
           <EntryFieldsSection
-            code={timer.activity_type_code}
+            activityType={activityType}
             supportsTimer
             form={form}
             readOnly={!canEdit}
