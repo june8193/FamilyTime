@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `uv` 기반 Python/FastAPI 백엔드와 `pnpm` 기반 React/Vite/Tailwind/TypeScript 프론트엔드 프로젝트가 초기화되고, 개발 환경(`8101`/`5174` 프록시)과 운영 단일 포트(`8100`) 실행 설정이 동작한다.
 - [ ] `GET /api/health`가 DB 연결 상태를 점검하여 `200 OK`를 반환한다.
