@@ -142,7 +142,7 @@ export function TrackerPresetsSection({
   }
 
   return (
-    <section className="mt-6 border-t border-[var(--ft-border)] pt-4">
+    <section>
       <h3 className="text-sm font-semibold text-[var(--ft-text-primary)]">빠른 입력 프리셋 관리</h3>
       <p className="mt-0.5 ft-text-xs text-[var(--ft-text-muted)]">
         활동 유형과 입력 필드별로 자주 쓰는 프리셋을 추가·삭제하고 노출 순서를 조정할 수 있습니다.

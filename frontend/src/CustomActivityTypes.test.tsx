@@ -116,6 +116,7 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
     const sidebar = await screen.findByTestId('desktop-sidebar')
     await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
     const settingsView = await screen.findByTestId('tracker-settings-view')
+    await user.click(within(settingsView).getByRole('tab', { name: '커스텀 활동' }))
 
     // Create custom Activity Type
     const atNameInput = within(settingsView).getByLabelText('활동 유형 이름')

@@ -193,7 +193,7 @@ export function CustomActivityTypesSection({
   const customTypes = types.filter((t) => t.source_type === 'custom')
 
   return (
-    <section className="mt-6 border-t border-[var(--ft-border)] pt-4">
+    <section>
       <h3 className="text-sm font-semibold text-[var(--ft-text-primary)]">커스텀 활동 유형 관리</h3>
       <p className="mt-0.5 ft-text-xs text-[var(--ft-text-muted)]">
         사전 정의 9종 외에 트래커 전용 활동 유형과 동적 입력 필드를 추가할 수 있습니다.

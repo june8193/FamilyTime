@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import {
   TRACKER_ROLE_LABEL,
@@ -12,6 +19,14 @@ import { readErrorDetail } from '../utils/api'
 import { CustomActivityTypesSection } from './CustomActivityTypesSection'
 import { TrackerPresetsSection } from './TrackerPresetsSection'
 
+export type TrackerSettingsSubTab = 'basic' | 'custom' | 'presets'
+
+const SETTINGS_SUB_TABS: readonly { id: TrackerSettingsSubTab; label: string }[] = [
+  { id: 'basic', label: '기본 · 권한' },
+  { id: 'custom', label: '커스텀 활동' },
+  { id: 'presets', label: '입력 프리셋' },
+]
+
 interface TrackerSettingsViewProps {
   tracker: TrackerDetail
   onUpdated: () => Promise<void>
@@ -23,7 +38,9 @@ export function TrackerSettingsView({
 }: TrackerSettingsViewProps) {
   const titleId = useId()
   const trackerFormRef = useRef<HTMLFormElement>(null)
+  const tabRefs = useRef<Partial<Record<TrackerSettingsSubTab, HTMLButtonElement | null>>>({})
   useAccessibleFormValidation(trackerFormRef)
+  const [activeSubTab, setActiveSubTab] = useState<TrackerSettingsSubTab>('basic')
   const [trackerName, setTrackerName] = useState(tracker.name)
   const [subjectName, setSubjectName] = useState(tracker.subject.name)
   const [birthDate, setBirthDate] = useState(tracker.subject.birth_date ?? '')
@@ -142,6 +159,29 @@ export function TrackerSettingsView({
     setMembers((prev) => prev.filter((m) => m.member_id !== memberId))
   }
 
+  const selectSubTab = (nextTab: TrackerSettingsSubTab) => {
+    setActiveSubTab(nextTab)
+    setError(null)
+  }
+
+  const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+    let nextIndex: number | null = null
+    if (e.key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % SETTINGS_SUB_TABS.length
+    } else if (e.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + SETTINGS_SUB_TABS.length) % SETTINGS_SUB_TABS.length
+    } else if (e.key === 'Home') {
+      nextIndex = 0
+    } else if (e.key === 'End') {
+      nextIndex = SETTINGS_SUB_TABS.length - 1
+    }
+    if (nextIndex === null) return
+    e.preventDefault()
+    const nextTab = SETTINGS_SUB_TABS[nextIndex]
+    selectSubTab(nextTab.id)
+    tabRefs.current[nextTab.id]?.focus()
+  }
+
   return (
     <section
       data-testid="tracker-settings-view"
@@ -150,17 +190,56 @@ export function TrackerSettingsView({
     >
       <div className="border-b border-[var(--ft-border)] pb-3">
         <h2 id={titleId} className="text-lg font-semibold text-[var(--ft-text-primary)]">
-          트래커 설정 · 권한 관리
+          트래커 설정
         </h2>
       </div>
 
-        {error && (
-          <p role="alert" className="mt-3 rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]">
-            {error}
-          </p>
-        )}
+      <div
+        role="tablist"
+        aria-label="트래커 설정 영역"
+        className="mt-4 flex flex-nowrap gap-1 overflow-x-auto rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-1"
+      >
+        {SETTINGS_SUB_TABS.map((tab, idx) => {
+          const isSelected = activeSubTab === tab.id
+          return (
+            <button
+              key={tab.id}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el
+              }}
+              id={`${titleId}-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={isSelected}
+              tabIndex={isSelected ? 0 : -1}
+              onClick={() => selectSubTab(tab.id)}
+              onKeyDown={(e) => handleTabKeyDown(e, idx)}
+              className={`relative flex-1 shrink-0 whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
+                isSelected
+                  ? "border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] text-[var(--ft-accent-text)] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-[var(--ft-accent)] after:content-['']"
+                  : 'border-transparent text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          )
+        })}
+      </div>
 
-        <form ref={trackerFormRef} onSubmit={(e) => void handleSaveTracker(e)} className="mt-4 space-y-3">
+      {error && (
+        <p role="alert" className="mt-3 rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]">
+          {error}
+        </p>
+      )}
+
+      <div
+        role="tabpanel"
+        aria-labelledby={`${titleId}-tab-${activeSubTab}`}
+        className="mt-4"
+      >
+        {activeSubTab === 'basic' && (
+          <>
+            <form ref={trackerFormRef} onSubmit={(e) => void handleSaveTracker(e)} className="space-y-3">
           <div>
             <label htmlFor={`${titleId}-tracker-name`} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
               트래커 이름
@@ -299,18 +378,25 @@ export function TrackerSettingsView({
             ))}
           </ul>
         </section>
+          </>
+        )}
 
-        <CustomActivityTypesSection
-          trackerId={tracker.id}
-          onUpdated={onUpdated}
-          onError={setError}
-        />
+        {activeSubTab === 'custom' && (
+          <CustomActivityTypesSection
+            trackerId={tracker.id}
+            onUpdated={onUpdated}
+            onError={setError}
+          />
+        )}
 
-      <TrackerPresetsSection
-          trackerId={tracker.id}
-          activityTypes={tracker.activity_types}
-          onError={setError}
-        />
+        {activeSubTab === 'presets' && (
+          <TrackerPresetsSection
+            trackerId={tracker.id}
+            activityTypes={tracker.activity_types}
+            onError={setError}
+          />
+        )}
+      </div>
     </section>
   )
 }

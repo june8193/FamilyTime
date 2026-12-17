@@ -173,12 +173,12 @@ function setupFetchMock(initialPresets: EntryFieldPresetItem[]) {
   })
 }
 
-describe('TrackerSettingsModal bulk preset management', () => {
+describe('TrackerSettingsView bulk preset management', () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
 
-  it('adds, deletes, and reorders presets in settings modal and reflects immediately in entry sheet', async () => {
+  it('adds, deletes, and reorders presets in inline settings sub-tab and reflects immediately in entry sheet', async () => {
     setupFetchMock([
       {
         id: 1,
@@ -221,6 +221,7 @@ describe('TrackerSettingsModal bulk preset management', () => {
     const sidebar = await screen.findByTestId('desktop-sidebar')
     await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
     const settingsView = await screen.findByTestId('tracker-settings-view')
+    await user.click(within(settingsView).getByRole('tab', { name: '입력 프리셋' }))
 
     const menuField = await within(settingsView).findByTestId('preset-field-4-menu')
     expect(within(menuField).getByText('소고기미음')).toBeInTheDocument()
