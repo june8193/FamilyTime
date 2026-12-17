@@ -29,10 +29,11 @@ Label: `wayfinder:map`
 - [AI 문의용 하루 일과 클립보드 복사 포맷 및 육아 통계 지표 정의](./issues/06-daily-ai-copy-format-and-statistics-spec.md): 프리셋(오늘/24시간/3일/7일)+직접 기간 선택 기반 구조화 마크다운 AI 복사(Subject 생년월일·월령 및 기간 요약 헤더 포함, Active Timer·작성자·질문 템플릿 제외), 자정(00:00) 구간 분할 기준, 밤잠 자동 제안(19:00~05:00), 분유·모유·이유식 통합 식사 간격 및 v1 통계 5종(KPI·24시간 블록·수면·수유·기저귀 차트, 7/14/30일+이동)을 확정.
 - [실시간 타이머 충돌·미종료 보정 UX 및 수정 이력 표시 정책 결정](./issues/07-timer-conflict-correction-and-audit-ux.md): 중복 타이머 시작·종료 시 토스트 안내+최신 상태 자동 동기화, 활동 유형별 미종료 경고 임계치(수면 14h/모유수유 2h/커스텀 4h, 자동 종료 없음) 및 경고 시 종료 시각 지정 바텀시트 자동 오픈, 타임라인 작성자 유지·상세 최종 수정자 표시·Soft Delete(확인 모달+5초 실행 취소, 부분 유니크 인덱스 `deleted_at IS NULL` 조건)를 확정.
 - [SQLite 자동 백업·마이그레이션 및 master 기준 배포·릴리즈 운영 정책 결정](./issues/08-backup-migration-ci-cd-and-release-ops.md): 환경별 DB 분리(:memory:/개발/운영), 마이그레이션 직전+일간 정기 WAL 안전 백업(경로·시각·최대 보존 개수 설정 가능), 프로젝트 루트 `.env`+`master` push 시 풀스택 테스트 통과 후 `pm2 reload` 및 `/api/health` 점검, Tailscale Funnel `:8443` 초기 1회 영속+상태 점검, `AssetManager` 6단계 `release-familytime` 스킬(SemVer·CHANGELOG·태그 푸시) 이식을 확정.
+- [데스크톱·모바일 육아 핵심 화면 인터랙티브 프로토타입 검증](./issues/09-babycare-ui-responsive-prototype.md): 데스크톱 좌측 트래커 사이드바+2컬럼 분할 뷰(옵션 B), 퀵액션 한 줄 가로 스크롤 및 큰 글씨 모드 토글, 상단 경과 요약 배너 기본 3종(마지막 식사·수면·기저귀)+사용자 커스텀 표시 항목 설정을 확정.
 
 ## Not yet specified
 
-- (현재 미지정 항목 없음 — 데스크톱·모바일 프로토타입 검증 항목은 [데스크톱·모바일 육아 핵심 화면 인터랙티브 프로토타입 검증](./issues/09-babycare-ui-responsive-prototype.md) 티켓으로 졸업됨)
+- (모든 결정 티켓 해결 완료 — 목표 지점에 도달함)
 
 ## Out of scope
 
