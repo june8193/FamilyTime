@@ -25,10 +25,11 @@ Label: `wayfinder:map`
 - [다중 테이블·카테고리 도메인 계층 및 가족 권한 모델 결정](./issues/02-multi-tracker-domain-hierarchy-and-permissions.md): Subject(대상자) > Tracker(카테고리) 2단 계층, 공통 Entry 테이블 + JSON details(불변 사전 정의 유형 + UI 커스텀 활동 유형/필드 동적 생성) 하이브리드 모델, 트래커별 Owner/Editor/Viewer 권한 모델(화이트리스트만 System Admin)을 확정하고 GLOSSARY.md에 핵심 용어를 정립.
 - [웹 기술 스택, 단일 포트 서빙 및 실시간 타이머 동기화 결정](./issues/03-web-tech-stack-and-realtime-sync-architecture.md): FastAPI + SQLite(WAL/Alembic) + React(Vite/Tailwind/경량 PWA) 스택, Tailscale Funnel(:8443) 뒤 단일 포트(운영 8100 / 개발 8101·5174) 서빙, 트래커·활동 유형별 최대 1개 진행 중 타이머 제약 및 SSE + 포그라운드 복귀 재동기화 방식을 확정하고 ADR-0002와 GLOSSARY.md에 반영.
 - [Tailscale Funnel(:8443) Google OAuth 화이트리스트 및 세션 정책 결정](./issues/04-google-oauth-whitelist-and-session-policy.md): 서버 사이드 Authorization Code+PKCE 로그인 및 미승인 계정 단순 차단·로그, .env 초기 System Admin 부트스트랩 + 앱 내 관리자 UI DB 화이트리스트 동적 관리, 180일 슬라이딩 DB 서버 세션(HttpOnly 쿠키·즉시 회수), /auth/* Rate Limit·미인증 정보 비노출 및 로컬 전용 Dev 로그인 우회를 확정하고 ADR-0003에 기록.
+- [육아(v1) 세부 기록 항목 스키마 및 데스크톱·모바일 UX 결정](./issues/05-babycare-v1-event-types-and-logging-ux.md): 사전 정의 9종 활동 유형(시간 구간형 수면·모유수유 2종, 시점형 분유·이유식·기저귀·투약·병원·목욕·메모 7종), 커스텀 필드 4종+타이머 토글, 분유·모유·이유식 통합 '마지막 식사' 배너, 프리필 바텀시트 1탭 저장 및 가족 호칭(display_name) 상시 표시를 확정하고, 반응형 레이아웃 최종 검증을 위한 프로토타입 티켓을 파생.
 
 ## Not yet specified
 
-- 데스크톱 대시보드 vs 모바일 원탭 기록 화면의 인터랙티브 프로토타입(`wayfinder:prototype`) 사전 검증 필요 여부 (육아 세부 항목 및 UX 티켓 해결 시 졸업 여부 결정)
+- (현재 미지정 항목 없음 — 데스크톱·모바일 프로토타입 검증 항목은 [데스크톱·모바일 육아 핵심 화면 인터랙티브 프로토타입 검증](./issues/09-babycare-ui-responsive-prototype.md) 티켓으로 졸업됨)
 
 ## Out of scope
 
