@@ -1,0 +1,284 @@
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import type { TrackerStatsResponse } from '../types/stats'
+import {
+  fetchTrackerStats,
+  formatMinutesAsDuration,
+  getLocalDateString,
+  ROUTINE_BLOCK_LEGEND,
+  shiftDateString,
+} from '../utils/stats'
+import { RoutineBlockStrip, RoutineHourAxis } from './RoutineBlockStrip'
+
+interface StatsDashboardProps {
+  trackerId: number
+  refreshTrigger: string
+}
+
+const PRESET_DAYS = [7, 14, 30] as const
+type PresetDays = (typeof PRESET_DAYS)[number]
+
+function DailyBarRow({
+  dateLabel,
+  summaryLabel,
+  summaryWidthClass = 'w-24',
+  children,
+}: {
+  dateLabel: string
+  summaryLabel: string
+  summaryWidthClass?: string
+  children: ReactNode
+}) {
+  return (
+    <div className="flex items-center gap-2 text-xs">
+      <span className="w-10 shrink-0 text-[11px] font-semibold text-slate-600">{dateLabel}</span>
+      <div className="flex h-4 flex-1 overflow-hidden rounded-md bg-stone-100">{children}</div>
+      <span className={`${summaryWidthClass} shrink-0 text-right text-[11px] font-medium text-slate-700`}>
+        {summaryLabel}
+      </span>
+    </div>
+  )
+}
+
+export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProps) {
+  const [days, setDays] = useState<PresetDays>(7)
+  const [endDate, setEndDate] = useState<string>(() => getLocalDateString())
+  const [stats, setStats] = useState<TrackerStatsResponse | null>(null)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  const requestKey = `${trackerId}:${days}:${endDate}:${refreshTrigger}`
+  const loading = loadedKey !== requestKey
+
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      const data = await fetchTrackerStats(trackerId, { days, endDate })
+      if (!cancelled) {
+        setStats(data)
+        setLoadedKey(requestKey)
+      }
+    }
+    void load()
+    return () => {
+      cancelled = true
+    }
+  }, [trackerId, days, endDate, refreshTrigger, requestKey])
+
+  const maxSleepMinutes = useMemo(() => {
+    if (!stats) return 60
+    return Math.max(60, ...stats.daily.map((d) => d.total_sleep_minutes))
+  }, [stats])
+
+  const maxFormulaMl = useMemo(() => {
+    if (!stats) return 100
+    return Math.max(100, ...stats.daily.map((d) => d.formula_ml))
+  }, [stats])
+
+  const maxDiaperCount = useMemo(() => {
+    if (!stats) return 1
+    return Math.max(1, ...stats.daily.map((d) => d.diaper_total_count))
+  }, [stats])
+
+  const routineDaysToDisplay = useMemo(() => {
+    if (!stats) return []
+    return stats.routine_days.slice(-14).reverse()
+  }, [stats])
+
+  return (
+    <section data-testid="stats-dashboard" className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-4 py-3 shadow-sm">
+        <div className="flex items-center gap-1.5" role="group" aria-label="조회 기간 프리셋">
+          {PRESET_DAYS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              aria-pressed={days === preset}
+              onClick={() => setDays(preset)}
+              className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                days === preset
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-stone-100 text-slate-700 hover:bg-stone-200'
+              }`}
+            >
+              {preset}일
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-label="이전 기간"
+            onClick={() => setEndDate((prev) => shiftDateString(prev, -days))}
+            className="rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-stone-100"
+          >
+            &lt;
+          </button>
+          <span className="text-xs font-semibold text-slate-700">
+            {stats ? `${stats.start_date} ~ ${stats.end_date}` : endDate}
+          </span>
+          <button
+            type="button"
+            aria-label="다음 기간"
+            onClick={() => setEndDate((prev) => shiftDateString(prev, days))}
+            className="rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-stone-100"
+          >
+            &gt;
+          </button>
+        </div>
+      </div>
+
+      {loading && !stats && (
+        <div className="rounded-2xl border border-stone-200 bg-white p-6 text-center text-xs text-slate-500 shadow-sm">
+          통계를 불러오는 중...
+        </div>
+      )}
+
+      {stats && (
+        <>
+          {/* 1. 핵심 요약 KPI 카드 */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
+              <p className="text-[11px] font-semibold text-slate-500">일 평균 총 수면시간</p>
+              <p className="mt-1 text-base font-extrabold text-slate-900">
+                {formatMinutesAsDuration(stats.kpi.avg_daily_sleep_minutes)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
+              <p className="text-[11px] font-semibold text-slate-500">평균 밤잠 입면 · 기상</p>
+              <p className="mt-1 text-base font-extrabold text-slate-900">
+                {stats.kpi.avg_night_bedtime && stats.kpi.avg_night_waketime
+                  ? `${stats.kpi.avg_night_bedtime} ~ ${stats.kpi.avg_night_waketime}`
+                  : '-'}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
+              <p className="text-[11px] font-semibold text-slate-500">평균 식사 간격</p>
+              <p className="mt-1 text-base font-extrabold text-slate-900">
+                {stats.kpi.avg_meal_interval_minutes !== null
+                  ? formatMinutesAsDuration(stats.kpi.avg_meal_interval_minutes)
+                  : '-'}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
+              <p className="text-[11px] font-semibold text-slate-500">일 평균 분유량</p>
+              <p className="mt-1 text-base font-extrabold text-slate-900">
+                {stats.kpi.avg_daily_formula_ml}ml
+              </p>
+            </div>
+          </div>
+
+          {/* 2. 24시간 일과 블록 차트 */}
+          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900">24시간 일과 블록</h3>
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
+                {ROUTINE_BLOCK_LEGEND.map((item) => (
+                  <span key={item.kind} className="inline-flex items-center gap-1">
+                    <span className={`h-2.5 w-2.5 rounded-sm ${item.colorClass}`} /> {item.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="mb-1.5 pl-12">
+              <RoutineHourAxis />
+            </div>
+
+            <div className="space-y-1.5">
+              {routineDaysToDisplay.map((day) => (
+                <div key={day.date} className="flex items-center gap-2">
+                  <span className="w-10 shrink-0 text-[11px] font-semibold text-slate-600">
+                    {day.label}
+                  </span>
+                  <RoutineBlockStrip blocks={day.blocks} />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 3. 일별 수면 추이 (낮잠/밤잠 누적 막대) */}
+          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900">일별 수면 추이</h3>
+              <span className="text-[11px] text-slate-500">밤잠 / 낮잠 누적</span>
+            </div>
+            <div className="space-y-2">
+              {stats.daily.map((day) => (
+                <DailyBarRow
+                  key={day.date}
+                  dateLabel={day.label}
+                  summaryLabel={formatMinutesAsDuration(day.total_sleep_minutes)}
+                  summaryWidthClass="w-20"
+                >
+                  <div
+                    className="bg-indigo-600"
+                    style={{ width: `${(day.night_sleep_minutes / maxSleepMinutes) * 100}%` }}
+                    title={`밤잠 ${formatMinutesAsDuration(day.night_sleep_minutes)}`}
+                  />
+                  <div
+                    className="bg-sky-400"
+                    style={{ width: `${(day.nap_sleep_minutes / maxSleepMinutes) * 100}%` }}
+                    title={`낮잠 ${formatMinutesAsDuration(day.nap_sleep_minutes)}`}
+                  />
+                </DailyBarRow>
+              ))}
+            </div>
+          </div>
+
+          {/* 4. 일별 분유량 · 식사 횟수 추이 */}
+          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900">일별 분유량 · 식사 횟수 추이</h3>
+              <span className="text-[11px] text-slate-500">ml / 통합 식사 횟수</span>
+            </div>
+            <div className="space-y-2">
+              {stats.daily.map((day) => (
+                <DailyBarRow
+                  key={day.date}
+                  dateLabel={day.label}
+                  summaryLabel={`${day.formula_ml}ml · ${day.meal_count}회`}
+                  summaryWidthClass="w-24"
+                >
+                  <div
+                    className="bg-amber-500"
+                    style={{ width: `${(day.formula_ml / maxFormulaMl) * 100}%` }}
+                  />
+                </DailyBarRow>
+              ))}
+            </div>
+          </div>
+
+          {/* 5. 일별 기저귀 추이 */}
+          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900">일별 기저귀 추이</h3>
+              <span className="text-[11px] text-slate-500">소변 / 대변 / 혼합</span>
+            </div>
+            <div className="space-y-2">
+              {stats.daily.map((day) => (
+                <DailyBarRow
+                  key={day.date}
+                  dateLabel={day.label}
+                  summaryLabel={`${day.diaper_total_count}회 (${day.diaper_pee_count}/${day.diaper_poop_count}/${day.diaper_mixed_count})`}
+                  summaryWidthClass="w-28"
+                >
+                  <div
+                    className="bg-teal-400"
+                    style={{ width: `${(day.diaper_pee_count / maxDiaperCount) * 100}%` }}
+                  />
+                  <div
+                    className="bg-amber-700"
+                    style={{ width: `${(day.diaper_poop_count / maxDiaperCount) * 100}%` }}
+                  />
+                  <div
+                    className="bg-purple-500"
+                    style={{ width: `${(day.diaper_mixed_count / maxDiaperCount) * 100}%` }}
+                  />
+                </DailyBarRow>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}

@@ -19,6 +19,8 @@ import { EntryFormSheet } from './EntryFormSheet'
 import { EntryTimeline } from './EntryTimeline'
 import { QuickActionBar } from './QuickActionBar'
 import { QuickOrderModal } from './QuickOrderModal'
+import { StatsDashboard } from './StatsDashboard'
+import { TodaySummaryCard } from './TodaySummaryCard'
 import { TrackerSettingsModal } from './TrackerSettingsModal'
 
 interface TrackerShellProps {
@@ -94,6 +96,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   const [selectedEntry, setSelectedEntry] = useState<EntryItem | null>(null)
   const [selectedActiveTimer, setSelectedActiveTimer] = useState<EntryItem | null>(null)
   const [reorderModalOpen, setReorderModalOpen] = useState(false)
+  const [activeTab, setActiveTab] = useState<'timeline' | 'stats'>('timeline')
   const [quickOrderCodes, setQuickOrderCodes] = useState<string[]>([])
   const [largeTextMode, setLargeTextMode] = useState<boolean>(() => {
     try {
@@ -198,6 +201,16 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
       setActiveTracker(await fetchTrackerDetailById(selectedTrackerId))
     }
   }
+
+  const isBabycareTracker = activeTracker?.category === 'babycare'
+  const effectiveTab = isBabycareTracker ? activeTab : 'timeline'
+  const statsRefreshKey = useMemo(
+    () =>
+      `${entries.map((e) => `${e.id}:${e.updated_at}`).join('|')}::${activeTimers
+        .map((t) => `${t.id}:${t.updated_at}`)
+        .join('|')}`,
+    [entries, activeTimers],
+  )
 
   const ageLabel = activeTracker ? formatSubjectAgeLabel(activeTracker.subject.birth_date) : null
 
@@ -360,30 +373,74 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                 </div>
               </section>
 
-              <ActiveTimerBanner
-                timers={activeTimers}
-                activityTypes={activeTracker.activity_types}
-                myRole={activeTracker.my_role}
-                largeTextMode={largeTextMode}
-                onStopTimer={handleStopTimer}
-                onSelectTimer={setSelectedActiveTimer}
-              />
+              {isBabycareTracker && (
+                <div
+                  role="tablist"
+                  aria-label="트래커 보기 전환"
+                  className="flex gap-1.5 rounded-2xl border border-stone-200 bg-white p-1.5 shadow-sm"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={effectiveTab === 'timeline'}
+                    onClick={() => setActiveTab('timeline')}
+                    className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                      effectiveTab === 'timeline'
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-600 hover:bg-stone-100'
+                    }`}
+                  >
+                    타임라인
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={effectiveTab === 'stats'}
+                    onClick={() => setActiveTab('stats')}
+                    className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                      effectiveTab === 'stats'
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-600 hover:bg-stone-100'
+                    }`}
+                  >
+                    통계
+                  </button>
+                </div>
+              )}
 
-              <QuickActionBar
-                activityTypes={orderedActivityTypes}
-                myRole={activeTracker.my_role}
-                largeTextMode={largeTextMode}
-                onToggleLargeText={toggleLargeText}
-                onOpenReorder={() => setReorderModalOpen(true)}
-                onSelectActivityType={setActiveSheetType}
-              />
+              {effectiveTab === 'timeline' ? (
+                <>
+                  <ActiveTimerBanner
+                    timers={activeTimers}
+                    activityTypes={activeTracker.activity_types}
+                    myRole={activeTracker.my_role}
+                    largeTextMode={largeTextMode}
+                    onStopTimer={handleStopTimer}
+                    onSelectTimer={setSelectedActiveTimer}
+                  />
 
-              <EntryTimeline
-                entries={entries}
-                activityTypes={activeTracker.activity_types}
-                largeTextMode={largeTextMode}
-                onSelectEntry={setSelectedEntry}
-              />
+                  <QuickActionBar
+                    activityTypes={orderedActivityTypes}
+                    myRole={activeTracker.my_role}
+                    largeTextMode={largeTextMode}
+                    onToggleLargeText={toggleLargeText}
+                    onOpenReorder={() => setReorderModalOpen(true)}
+                    onSelectActivityType={setActiveSheetType}
+                  />
+
+                  <EntryTimeline
+                    entries={entries}
+                    activityTypes={activeTracker.activity_types}
+                    largeTextMode={largeTextMode}
+                    onSelectEntry={setSelectedEntry}
+                  />
+                </>
+              ) : (
+                <StatsDashboard
+                  trackerId={activeTracker.id}
+                  refreshTrigger={statsRefreshKey}
+                />
+              )}
             </>
           ) : (
             <section className="rounded-2xl border border-stone-200 bg-white p-6 text-center shadow-sm">
@@ -421,12 +478,12 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
             activeTimers={activeTimers}
           />
 
-          <section className="rounded-2xl border border-dashed border-stone-300 bg-white/70 p-4">
-            <h2 className="text-xs font-bold text-slate-500">오늘 요약 · AI 일과 복사</h2>
-            <p className="mt-1 text-xs text-slate-400">
-              일일 통계 차트 및 AI 상담 복사 슬롯
-            </p>
-          </section>
+          {isBabycareTracker && (
+            <TodaySummaryCard
+              trackerId={selectedTrackerId}
+              refreshTrigger={statsRefreshKey}
+            />
+          )}
         </aside>
       </div>
 
