@@ -480,10 +480,13 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     const { unmount } = render(<App />)
     const quickBar = await screen.findByTestId('quick-action-bar')
     expect(quickBar).toHaveClass('ft-quick-scroller')
-    const quickBarObserver = observers.find((o) =>
-      o.targets.includes(quickBar.firstElementChild!),
-    )
-    expect(quickBarObserver).toBeDefined()
+    let quickBarObserver: (typeof observers)[number] | undefined
+    await waitFor(() => {
+      quickBarObserver = observers.find((o) =>
+        o.targets.includes(quickBar.firstElementChild!),
+      )
+      expect(quickBarObserver).toBeDefined()
+    })
     expect(quickBarObserver!.targets).toEqual([
       quickBar.firstElementChild,
       quickBar.lastElementChild,
