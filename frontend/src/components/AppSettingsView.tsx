@@ -83,7 +83,6 @@ export function AppSettingsView({
     <section
       data-testid="app-settings-view"
       aria-labelledby={titleId}
-      data-version={metadata.version}
       className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-5 text-[var(--ft-text-primary)] shadow-sm sm:p-6"
     >
       <div className="border-b border-[var(--ft-border)] pb-3">
