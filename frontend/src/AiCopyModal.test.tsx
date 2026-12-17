@@ -142,10 +142,21 @@ describe('AI 상담용 하루 일과 구조화 마크다운 클립보드 복사 
     await user.click(within(rightCard).getByRole('button', { name: 'AI 일과 복사' }))
 
     const dialog = await screen.findByRole('dialog', { name: 'AI 상담용 일과 복사' })
+    expect(dialog.tagName).toBe('DIALOG')
+    expect(dialog).not.toHaveAttribute('role')
+    expect(dialog).not.toHaveAttribute('aria-modal')
+    expect(dialog).toHaveAttribute('aria-labelledby')
+    expect(dialog).toHaveAttribute('closedby', 'any')
+
+    const preview = within(dialog).getByTestId('ai-copy-preview')
+    expect(preview.tagName).toBe('PRE')
+    expect(preview).toHaveAttribute('tabindex', '0')
+    expect(preview).toHaveAttribute('role', 'region')
+    expect(preview).toHaveAttribute('aria-labelledby')
+    expect(preview.querySelector('code')).not.toBeNull()
+
     await waitFor(() => {
-      expect(within(dialog).getByTestId('ai-copy-preview')).toHaveTextContent(
-        '# 장현 육아 일과 (생후 120일 / 3개월)',
-      )
+      expect(preview).toHaveTextContent('# 장현 육아 일과 (생후 120일 / 3개월)')
     })
     expect(aiCopyRequests.some((u) => u.includes('preset=last_24h'))).toBe(true)
 
@@ -166,12 +177,15 @@ describe('AI 상담용 하루 일과 구조화 마크다운 클립보드 복사 
     await user.type(endInput, '2026-12-12')
 
     await waitFor(() => {
+      const expectedTz = Intl.DateTimeFormat().resolvedOptions().timeZone
       expect(
         aiCopyRequests.some(
           (u) =>
             u.includes('preset=custom') &&
             u.includes('start_date=2026-12-10') &&
-            u.includes('end_date=2026-12-12'),
+            u.includes('end_date=2026-12-12') &&
+            (!expectedTz ||
+              new URL(u, 'http://localhost').searchParams.get('time_zone') === expectedTz),
         ),
       ).toBe(true)
     })
@@ -179,12 +193,27 @@ describe('AI 상담용 하루 일과 구조화 마크다운 클립보드 복사 
       '기간: 2026-12-10 00:00 ~ 2026-12-12 23:59',
     )
 
-    // Copy to clipboard and verify toast feedback
+    // Copy to clipboard and verify both inline role="status" feedback and Top-Layer toast
     await user.click(within(dialog).getByRole('button', { name: '클립보드 복사' }))
     await waitFor(() => {
       expect(writeTextMock).toHaveBeenCalledTimes(1)
     })
     expect(writeTextMock.mock.calls[0]?.[0]).toContain('# 장현 육아 일과 (생후 120일 / 3개월)')
-    expect(screen.getByRole('alert')).toHaveTextContent('클립보드에 복사되었습니다.')
+    expect(within(dialog).getByRole('status')).toHaveTextContent('클립보드에 복사되었습니다.')
+    const toastRegion = screen.getByRole('region', { name: '알림' })
+    expect(within(toastRegion).getByRole('status')).toHaveTextContent('클립보드에 복사되었습니다.')
+
+    // Clipboard failure also surfaces via modal inline role="status"
+    writeTextMock.mockRejectedValueOnce(new Error('Clipboard denied'))
+    await user.click(within(dialog).getByRole('button', { name: '클립보드 복사' }))
+    await waitFor(() => {
+      expect(within(dialog).getByRole('status')).toHaveTextContent(
+        '클립보드 복사에 실패했습니다. 아래 텍스트를 직접 선택해 복사해주세요.',
+      )
+    })
+
+    // Esc closes the native dialog
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'AI 상담용 일과 복사' })).not.toBeInTheDocument()
   })
 })

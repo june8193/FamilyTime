@@ -265,3 +265,48 @@ def test_ai_copy_presets_custom_range_and_missing_birth_date(
         ).status_code
         == 422
     )
+
+
+def test_ai_copy_iana_time_zone_dst_midnight_split_and_invalid_zone(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, _viewer, _outsider = _setup_tracker_with_roles(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    # 2026-03-07 22:00 EST ~ 2026-03-08 06:00 EDT (2h on 03-07 + 5h on 03-08 = 7h total)
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["sleep"],
+                "started_at": "2026-03-07T22:00:00-05:00",
+                "ended_at": "2026-03-08T06:00:00-04:00",
+                "details": {"sleep_type": "밤잠"},
+            },
+        ).status_code
+        == 201
+    )
+
+    res = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={
+            "preset": "custom",
+            "start_date": "2026-03-07",
+            "end_date": "2026-03-08",
+            "time_zone": "America/New_York",
+            "tz_offset_minutes": 540,
+        },
+    )
+    assert res.status_code == 200
+    md = res.json()["markdown"]
+    assert "총 수면시간: 7시간 (밤잠 7시간 / 낮잠 0분)" in md
+    assert "- 22:00 ~ 24:00 수면 (밤잠, 2시간)" in md
+    assert "- 00:00 ~ 06:00 수면 (밤잠, 5시간)" in md
+
+    invalid_res = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={"time_zone": "Invalid/Zone"},
+    )
+    assert invalid_res.status_code == 422

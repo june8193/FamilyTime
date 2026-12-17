@@ -25,11 +25,12 @@ def get_tracker_stats(
     end_date: date | None = None,
     start_date: date | None = None,
     tz_offset_minutes: Annotated[int, Query(ge=-720, le=840)] = 540,
+    time_zone: str | None = None,
 ) -> TrackerStatsResponse:
     """Return babycare statistics for an accessible Tracker."""
     get_tracker_access(db, tracker_id, current_member)
 
-    tz = make_tz(tz_offset_minutes)
+    tz = make_tz(tz_offset_minutes, time_zone)
     resolved_end = end_date or datetime.now(tz).date()
     resolved_start = start_date or (resolved_end - timedelta(days=days - 1))
 
@@ -45,7 +46,7 @@ def get_tracker_stats(
         )
 
     window_start_utc, window_end_utc = utc_window_for_local_dates(
-        resolved_start, resolved_end, tz_offset_minutes
+        resolved_start, resolved_end, tz
     )
 
     rows = db.execute(
@@ -66,7 +67,7 @@ def get_tracker_stats(
         rows=[(entry, at) for entry, at in rows],
         start_date=resolved_start,
         end_date=resolved_end,
-        tz_offset_minutes=tz_offset_minutes,
+        tz=tz,
     )
 
 
@@ -80,15 +81,17 @@ def get_tracker_ai_copy(
     end_date: date | None = None,
     tz_offset_minutes: Annotated[int, Query(ge=-720, le=840)] = 540,
     now_iso: datetime | None = None,
+    time_zone: str | None = None,
 ) -> AiCopyResponse:
     """Return structured Markdown for AI consultation over the selected preset or date range."""
     access = get_tracker_access(db, tracker_id, current_member)
     tracker = access.tracker
+    tz = make_tz(tz_offset_minutes, time_zone)
     window = resolve_ai_copy_window(
         preset=preset,
         start_date=start_date,
         end_date=end_date,
-        tz_offset_minutes=tz_offset_minutes,
+        tz=tz,
         now_iso=now_iso,
     )
 

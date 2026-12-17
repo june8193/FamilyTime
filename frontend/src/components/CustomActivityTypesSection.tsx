@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import type {
   ActivityTypeItem,
   CustomFieldDefinition,
@@ -7,6 +8,7 @@ import type {
 import { readErrorDetail } from '../utils/api'
 
 interface DraftField {
+  uid: string
   key: string
   label: string
   type: CustomFieldType
@@ -16,8 +18,9 @@ interface DraftField {
   displayMode: 'chip' | 'dropdown'
 }
 
-function emptyDraftField(index: number): DraftField {
+function emptyDraftField(uid: string, index: number): DraftField {
   return {
+    uid,
     key: `field_${index + 1}`,
     label: '',
     type: 'text',
@@ -28,9 +31,13 @@ function emptyDraftField(index: number): DraftField {
   }
 }
 
-function toDraftFields(schema: CustomFieldDefinition[] | null): DraftField[] {
+function toDraftFields(
+  schema: CustomFieldDefinition[] | null,
+  makeUid: () => string,
+): DraftField[] {
   if (!Array.isArray(schema)) return []
   return schema.map((f) => ({
+    uid: makeUid(),
     key: f.key,
     label: f.label,
     type: f.type,
@@ -78,6 +85,13 @@ export function CustomActivityTypesSection({
   onUpdated,
   onError,
 }: CustomActivityTypesSectionProps) {
+  const idPrefix = useId()
+  const nextUidRef = useRef(0)
+  const makeUid = () => `${idPrefix}-field-${nextUidRef.current++}`
+  const customAtNameId = `${idPrefix}-at-name`
+  const formRef = useRef<HTMLFormElement>(null)
+  useAccessibleFormValidation(formRef)
+
   const [types, setTypes] = useState<ActivityTypeItem[]>([])
   const [editingId, setEditingId] = useState<number | null>(null)
   const [name, setName] = useState('')
@@ -114,7 +128,7 @@ export function CustomActivityTypesSection({
     setEditingId(activityType.id)
     setName(activityType.name)
     setSupportsTimer(activityType.supports_timer)
-    setFields(toDraftFields(activityType.field_schema))
+    setFields(toDraftFields(activityType.field_schema, makeUid))
     onError(null)
   }
 
@@ -181,18 +195,18 @@ export function CustomActivityTypesSection({
   return (
     <section className="mt-6 border-t border-slate-200 pt-4">
       <h3 className="text-sm font-semibold text-slate-900">커스텀 활동 유형 관리</h3>
-      <p className="mt-0.5 text-[11px] text-slate-500">
+      <p className="mt-0.5 ft-text-xs text-slate-500">
         사전 정의 9종 외에 트래커 전용 활동 유형과 동적 입력 필드를 추가할 수 있습니다.
       </p>
 
-      <form onSubmit={(e) => void handleSubmit(e)} className="mt-3 space-y-3 rounded-xl bg-slate-50 p-3">
+      <form ref={formRef} onSubmit={(e) => void handleSubmit(e)} className="mt-3 space-y-3 rounded-xl bg-slate-50 p-3">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-[160px] flex-1">
-            <label htmlFor="custom-at-name" className="block text-xs font-medium text-slate-700">
+            <label htmlFor={customAtNameId} className="block text-xs font-medium text-slate-700">
               활동 유형 이름
             </label>
             <input
-              id="custom-at-name"
+              id={customAtNameId}
               type="text"
               required
               value={name}
@@ -216,25 +230,25 @@ export function CustomActivityTypesSection({
             <span className="text-xs font-semibold text-slate-700">입력 필드 ({fields.length})</span>
             <button
               type="button"
-              onClick={() => setFields((prev) => [...prev, emptyDraftField(prev.length)])}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+              onClick={() => setFields((prev) => [...prev, emptyDraftField(makeUid(), prev.length)])}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 ft-text-xs font-semibold text-slate-700 hover:bg-slate-100"
             >
               + 필드 추가
             </button>
           </div>
 
           {fields.map((field, idx) => (
-            <div key={idx} className="space-y-2 rounded-lg border border-slate-200 bg-white p-2.5">
+            <div key={field.uid} className="space-y-2 rounded-lg border border-slate-200 bg-white p-2.5">
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label
-                    htmlFor={`field-label-${idx}`}
-                    className="block text-[11px] font-medium text-slate-600"
+                    htmlFor={`${field.uid}-label`}
+                    className="block ft-text-xs font-medium text-slate-600"
                   >
                     필드 {idx + 1} 이름
                   </label>
                   <input
-                    id={`field-label-${idx}`}
+                    id={`${field.uid}-label`}
                     type="text"
                     required
                     value={field.label}
@@ -244,13 +258,13 @@ export function CustomActivityTypesSection({
                 </div>
                 <div>
                   <label
-                    htmlFor={`field-type-${idx}`}
-                    className="block text-[11px] font-medium text-slate-600"
+                    htmlFor={`${field.uid}-type`}
+                    className="block ft-text-xs font-medium text-slate-600"
                   >
                     필드 {idx + 1} 타입
                   </label>
                   <select
-                    id={`field-type-${idx}`}
+                    id={`${field.uid}-type`}
                     value={field.type}
                     onChange={(e) =>
                       updateField(idx, { type: e.target.value as CustomFieldType })
@@ -269,13 +283,13 @@ export function CustomActivityTypesSection({
                 {field.type === 'number' && (
                   <div className="w-28">
                     <label
-                      htmlFor={`field-unit-${idx}`}
-                      className="block text-[11px] font-medium text-slate-600"
+                      htmlFor={`${field.uid}-unit`}
+                      className="block ft-text-xs font-medium text-slate-600"
                     >
                       필드 {idx + 1} 단위
                     </label>
                     <input
-                      id={`field-unit-${idx}`}
+                      id={`${field.uid}-unit`}
                       type="text"
                       value={field.unit}
                       onChange={(e) => updateField(idx, { unit: e.target.value })}
@@ -289,13 +303,13 @@ export function CustomActivityTypesSection({
                   <>
                     <div className="min-w-[160px] flex-1">
                       <label
-                        htmlFor={`field-options-${idx}`}
-                        className="block text-[11px] font-medium text-slate-600"
+                        htmlFor={`${field.uid}-options`}
+                        className="block ft-text-xs font-medium text-slate-600"
                       >
                         필드 {idx + 1} 선택지 (쉼표 구분)
                       </label>
                       <input
-                        id={`field-options-${idx}`}
+                        id={`${field.uid}-options`}
                         type="text"
                         required
                         value={field.optionsText}
@@ -306,13 +320,13 @@ export function CustomActivityTypesSection({
                     </div>
                     <div>
                       <label
-                        htmlFor={`field-mode-${idx}`}
-                        className="block text-[11px] font-medium text-slate-600"
+                        htmlFor={`${field.uid}-mode`}
+                        className="block ft-text-xs font-medium text-slate-600"
                       >
                         필드 {idx + 1} 표시 방식
                       </label>
                       <select
-                        id={`field-mode-${idx}`}
+                        id={`${field.uid}-mode`}
                         value={field.displayMode}
                         onChange={(e) =>
                           updateField(idx, {
@@ -328,7 +342,7 @@ export function CustomActivityTypesSection({
                   </>
                 )}
 
-                <label className="mt-3 flex items-center gap-1 text-[11px] font-medium text-slate-700">
+                <label className="mt-3 flex items-center gap-1 ft-text-xs font-medium text-slate-700">
                   <input
                     type="checkbox"
                     checked={field.required}
@@ -340,7 +354,7 @@ export function CustomActivityTypesSection({
                 <button
                   type="button"
                   onClick={() => setFields((prev) => prev.filter((_, i) => i !== idx))}
-                  className="ml-auto mt-3 rounded px-2 py-0.5 text-[11px] font-medium text-rose-600 hover:bg-rose-50"
+                  className="ml-auto mt-3 rounded px-2 py-0.5 ft-text-xs font-medium text-rose-600 hover:bg-rose-50"
                 >
                   삭제
                 </button>
@@ -382,11 +396,11 @@ export function CustomActivityTypesSection({
                   <span className={`font-semibold ${active ? 'text-slate-900' : 'text-slate-400 line-through'}`}>
                     {activityType.name}
                   </span>
-                  <span className="ml-2 text-[11px] text-slate-500">
+                  <span className="ml-2 ft-text-xs text-slate-500">
                     {activityType.supports_timer ? '타이머' : '시점'} · 필드 {activityType.field_schema?.length ?? 0}개
                   </span>
                   {!active && (
-                    <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
+                    <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 ft-text-2xs text-slate-500">
                       비활성
                     </span>
                   )}
@@ -395,14 +409,14 @@ export function CustomActivityTypesSection({
                   <button
                     type="button"
                     onClick={() => startEdit(activityType)}
-                    className="rounded border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                    className="rounded border border-slate-300 px-2 py-1 ft-text-xs font-medium text-slate-700 hover:bg-slate-50"
                   >
                     수정
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleToggleActive(activityType)}
-                    className="rounded border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                    className="rounded border border-slate-300 px-2 py-1 ft-text-xs font-medium text-slate-700 hover:bg-slate-50"
                   >
                     {active ? '비활성화' : '활성화'}
                   </button>

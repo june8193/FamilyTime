@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
 import type { ActivityTypeItem, EntryItem, TrackerRole } from '../types/tracker'
+import { useVisibilityNow } from '../hooks/useVisibilityNow'
 import {
   formatEntrySummary,
   formatTimeHHmm,
@@ -25,15 +25,7 @@ export function ActiveTimerBanner({
   onStopTimer,
   onSelectTimer,
 }: ActiveTimerBannerProps) {
-  const [nowMs, setNowMs] = useState(() => Date.now())
-
-  useEffect(() => {
-    if (timers.length === 0) return
-    const id = window.setInterval(() => {
-      setNowMs(Date.now())
-    }, 1000)
-    return () => window.clearInterval(id)
-  }, [timers.length])
+  const nowMs = useVisibilityNow(1000, timers.length > 0)
 
   if (timers.length === 0) return null
 
@@ -73,13 +65,13 @@ export function ActiveTimerBanner({
                     {timer.activity_type_name}
                   </span>
                   {summary && (
-                    <span className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                    <span className="rounded-full bg-white/80 px-2 py-0.5 ft-text-xs font-semibold text-slate-700">
                       {summary}
                     </span>
                   )}
                   <span className="font-mono text-xs font-bold">{elapsed}</span>
                   {overdue && (
-                    <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                    <span className="rounded-full bg-amber-200 px-2 py-0.5 ft-text-xs font-bold text-amber-900">
                       종료를 잊으셨나요?
                     </span>
                   )}

@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
+import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import type { CustomFieldDefinition, EntryItem } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import {
@@ -9,6 +10,7 @@ import {
 } from '../utils/babycare'
 import { ActivityIcon } from './ActivityIcon'
 import { EntryFieldsSection } from './EntryFieldsSection'
+import { BottomSheetDialog, NativeDialog } from './NativeDialog'
 
 interface EntryDetailModalProps {
   trackerId: number
@@ -57,6 +59,10 @@ export function EntryDetailModal({
   onUpdated,
   onSoftDeleted,
 }: EntryDetailModalProps) {
+  const titleId = useId()
+  const confirmTitleId = useId()
+  const formRef = useRef<HTMLFormElement>(null)
+  useAccessibleFormValidation(formRef)
   const [form, setForm] = useState<EntryFormState>(() => entryToFormState(entry, fieldSchema))
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -113,17 +119,13 @@ export function EntryDetailModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="기록 상세"
-        className="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl"
-      >
-        <div className="flex items-center justify-between border-b border-stone-200 pb-3">
+    <BottomSheetDialog open={true} onClose={onClose} labelledBy={titleId}>
+      <div className="flex items-center justify-between border-b border-stone-200 pb-3">
           <div className="flex items-center gap-2">
             <ActivityIcon code={entry.activity_type_code} className="h-5 w-5" />
-            <h2 className="text-base font-bold text-slate-900">{entry.activity_type_name} 상세</h2>
+            <h2 id={titleId} className="text-base font-bold text-slate-900">
+              {entry.activity_type_name} 상세
+            </h2>
           </div>
           <button
             type="button"
@@ -140,7 +142,7 @@ export function EntryDetailModal({
           <span>수정: {entry.updated_by_name ?? '알 수 없음'}</span>
         </div>
 
-        <form onSubmit={(e) => void handleSave(e)} className="mt-4 space-y-4">
+        <form ref={formRef} onSubmit={(e) => void handleSave(e)} className="mt-4 space-y-4">
           <EntryFieldsSection
             activityType={activityType}
             supportsTimer={supportsTimer}
@@ -189,40 +191,43 @@ export function EntryDetailModal({
             </div>
           </div>
         </form>
-      </div>
 
-      {confirmDeleteOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="삭제 확인"
-            className="w-full max-w-xs rounded-2xl bg-white p-5 shadow-2xl"
-          >
-            <h3 className="text-sm font-bold text-slate-900">기록을 삭제할까요?</h3>
-            <p className="mt-1.5 text-xs text-slate-600">
-              삭제 후 5초 동안 실행 취소로 복구할 수 있습니다.
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteOpen(false)}
-                className="rounded-xl border border-stone-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-stone-50"
-              >
-                취소
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => void handleConfirmDelete()}
-                className="rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
-              >
-                삭제 확인
-              </button>
-            </div>
+      <NativeDialog
+        open={confirmDeleteOpen}
+        onClose={() => setConfirmDeleteOpen(false)}
+        labelledBy={confirmTitleId}
+        lightDismiss
+        className="w-full max-w-xs"
+      >
+        <div className="w-full rounded-2xl bg-white p-5 shadow-2xl">
+          <h3 id={confirmTitleId} className="text-sm font-bold text-slate-900">
+            기록을 삭제할까요?
+          </h3>
+          <p className="mt-1.5 text-xs text-slate-600">
+            삭제 후 5초 동안 실행 취소로 복구할 수 있습니다.
+          </p>
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              type="button"
+              ref={(el) => {
+                el?.setAttribute('autofocus', '')
+              }}
+              onClick={() => setConfirmDeleteOpen(false)}
+              className="rounded-xl border border-stone-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-stone-50"
+            >
+              취소
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => void handleConfirmDelete()}
+              className="rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+            >
+              삭제 확인
+            </button>
           </div>
         </div>
-      )}
-    </div>
+      </NativeDialog>
+    </BottomSheetDialog>
   )
 }

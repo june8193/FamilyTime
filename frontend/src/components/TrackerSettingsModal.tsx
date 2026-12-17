@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import type {
   MemberDirectoryItem,
   TrackerDetail,
@@ -7,6 +8,7 @@ import type {
 } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import { CustomActivityTypesSection } from './CustomActivityTypesSection'
+import { NativeDialog } from './NativeDialog'
 
 interface TrackerSettingsModalProps {
   tracker: TrackerDetail
@@ -19,6 +21,9 @@ export function TrackerSettingsModal({
   onClose,
   onUpdated,
 }: TrackerSettingsModalProps) {
+  const titleId = useId()
+  const trackerFormRef = useRef<HTMLFormElement>(null)
+  useAccessibleFormValidation(trackerFormRef)
   const [trackerName, setTrackerName] = useState(tracker.name)
   const [subjectName, setSubjectName] = useState(tracker.subject.name)
   const [birthDate, setBirthDate] = useState(tracker.subject.birth_date ?? '')
@@ -138,19 +143,22 @@ export function TrackerSettingsModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="트래커 설정 및 권한 관리"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+    <NativeDialog
+      open={true}
+      onClose={onClose}
+      labelledBy={titleId}
+      lightDismiss
+      className="w-full max-w-lg"
     >
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h2 className="text-lg font-semibold text-slate-900">트래커 설정 · 권한 관리</h2>
+      <div className="max-h-[90dvh] w-full overflow-y-auto rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-6 text-[var(--ft-text-primary)] shadow-xl">
+        <div className="flex items-center justify-between border-b border-[var(--ft-border)] pb-3">
+          <h2 id={titleId} className="text-lg font-semibold text-[var(--ft-text-primary)]">
+            트래커 설정 · 권한 관리
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-2.5 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100"
+            className="rounded-lg px-2.5 py-1 text-xs font-medium text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)]"
           >
             닫기
           </button>
@@ -162,13 +170,13 @@ export function TrackerSettingsModal({
           </p>
         )}
 
-        <form onSubmit={(e) => void handleSaveTracker(e)} className="mt-4 space-y-3">
+        <form ref={trackerFormRef} onSubmit={(e) => void handleSaveTracker(e)} className="mt-4 space-y-3">
           <div>
-            <label htmlFor="settings-tracker-name" className="block text-xs font-medium text-slate-700">
+            <label htmlFor={`${titleId}-tracker-name`} className="block text-xs font-medium text-slate-700">
               트래커 이름
             </label>
             <input
-              id="settings-tracker-name"
+              id={`${titleId}-tracker-name`}
               type="text"
               required
               value={trackerName}
@@ -178,11 +186,11 @@ export function TrackerSettingsModal({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="settings-subject-name" className="block text-xs font-medium text-slate-700">
+              <label htmlFor={`${titleId}-subject-name`} className="block text-xs font-medium text-slate-700">
                 Subject 이름
               </label>
               <input
-                id="settings-subject-name"
+                id={`${titleId}-subject-name`}
                 type="text"
                 required
                 value={subjectName}
@@ -191,11 +199,11 @@ export function TrackerSettingsModal({
               />
             </div>
             <div>
-              <label htmlFor="settings-subject-birth" className="block text-xs font-medium text-slate-700">
+              <label htmlFor={`${titleId}-subject-birth`} className="block text-xs font-medium text-slate-700">
                 생년월일 (선택)
               </label>
               <input
-                id="settings-subject-birth"
+                id={`${titleId}-subject-birth`}
                 type="date"
                 value={birthDate}
                 onChange={(e) => setBirthDate(e.target.value)}
@@ -218,11 +226,11 @@ export function TrackerSettingsModal({
           <h3 className="text-sm font-semibold text-slate-900">Tracker Role 관리</h3>
           <form onSubmit={(e) => void handleAssignMember(e)} className="mt-3 flex flex-wrap gap-2">
             <div className="min-w-[160px] flex-1">
-              <label htmlFor="assign-member-select" className="sr-only">
+              <label htmlFor={`${titleId}-assign-member`} className="sr-only">
                 가족 구성원
               </label>
               <select
-                id="assign-member-select"
+                id={`${titleId}-assign-member`}
                 aria-label="가족 구성원"
                 value={selectedMemberId}
                 onChange={(e) => setSelectedMemberId(e.target.value)}
@@ -237,11 +245,11 @@ export function TrackerSettingsModal({
               </select>
             </div>
             <div>
-              <label htmlFor="assign-role-select" className="sr-only">
+              <label htmlFor={`${titleId}-assign-role`} className="sr-only">
                 트래커 역할
               </label>
               <select
-                id="assign-role-select"
+                id={`${titleId}-assign-role`}
                 aria-label="트래커 역할"
                 value={selectedRole}
                 onChange={(e) => setSelectedRole(e.target.value as TrackerRole)}
@@ -270,7 +278,7 @@ export function TrackerSettingsModal({
               >
                 <div className="min-w-0">
                   <p className="truncate text-xs font-semibold text-slate-900">{m.display_name}</p>
-                  <p className="truncate text-[11px] text-slate-500">{m.email}</p>
+                  <p className="truncate ft-text-xs text-slate-500">{m.email}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <select
@@ -304,6 +312,6 @@ export function TrackerSettingsModal({
           onError={setError}
         />
       </div>
-    </div>
+    </NativeDialog>
   )
 }

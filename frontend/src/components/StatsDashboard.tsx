@@ -12,6 +12,7 @@ import { RoutineBlockStrip, RoutineHourAxis } from './RoutineBlockStrip'
 interface StatsDashboardProps {
   trackerId: number
   refreshTrigger: string
+  active?: boolean
 }
 
 const PRESET_DAYS = [7, 14, 30] as const
@@ -29,17 +30,19 @@ function DailyBarRow({
   children: ReactNode
 }) {
   return (
-    <div className="flex items-center gap-2 text-xs">
-      <span className="w-10 shrink-0 text-[11px] font-semibold text-slate-600">{dateLabel}</span>
-      <div className="flex h-4 flex-1 overflow-hidden rounded-md bg-stone-100">{children}</div>
-      <span className={`${summaryWidthClass} shrink-0 text-right text-[11px] font-medium text-slate-700`}>
+    <li className="flex items-center gap-2 text-xs">
+      <span className="w-10 shrink-0 ft-text-xs font-semibold text-slate-600">{dateLabel}</span>
+      <div aria-hidden="true" className="flex h-4 flex-1 overflow-hidden rounded-md bg-stone-100">
+        {children}
+      </div>
+      <span className={`${summaryWidthClass} shrink-0 text-right ft-text-xs font-medium text-slate-700`}>
         {summaryLabel}
       </span>
-    </div>
+    </li>
   )
 }
 
-export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProps) {
+export function StatsDashboard({ trackerId, refreshTrigger, active = true }: StatsDashboardProps) {
   const [days, setDays] = useState<PresetDays>(7)
   const [endDate, setEndDate] = useState<string>(() => getLocalDateString())
   const [stats, setStats] = useState<TrackerStatsResponse | null>(null)
@@ -48,6 +51,7 @@ export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProp
   const loading = loadedKey !== requestKey
 
   useEffect(() => {
+    if (!active || loadedKey === requestKey) return
     let cancelled = false
     async function load() {
       const data = await fetchTrackerStats(trackerId, { days, endDate })
@@ -60,7 +64,7 @@ export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProp
     return () => {
       cancelled = true
     }
-  }, [trackerId, days, endDate, refreshTrigger, requestKey])
+  }, [active, loadedKey, trackerId, days, endDate, refreshTrigger, requestKey])
 
   const maxSleepMinutes = useMemo(() => {
     if (!stats) return 60
@@ -79,7 +83,7 @@ export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProp
 
   const routineDaysToDisplay = useMemo(() => {
     if (!stats) return []
-    return stats.routine_days.slice(-14).reverse()
+    return stats.routine_days.slice(-14).toReversed()
   }, [stats])
 
   return (
@@ -137,13 +141,13 @@ export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProp
           {/* 1. 핵심 요약 KPI 카드 */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
-              <p className="text-[11px] font-semibold text-slate-500">일 평균 총 수면시간</p>
+              <p className="ft-text-xs font-semibold text-slate-500">일 평균 총 수면시간</p>
               <p className="mt-1 text-base font-extrabold text-slate-900">
                 {formatMinutesAsDuration(stats.kpi.avg_daily_sleep_minutes)}
               </p>
             </div>
             <div className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
-              <p className="text-[11px] font-semibold text-slate-500">평균 밤잠 입면 · 기상</p>
+              <p className="ft-text-xs font-semibold text-slate-500">평균 밤잠 입면 · 기상</p>
               <p className="mt-1 text-base font-extrabold text-slate-900">
                 {stats.kpi.avg_night_bedtime && stats.kpi.avg_night_waketime
                   ? `${stats.kpi.avg_night_bedtime} ~ ${stats.kpi.avg_night_waketime}`
@@ -151,7 +155,7 @@ export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProp
               </p>
             </div>
             <div className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
-              <p className="text-[11px] font-semibold text-slate-500">평균 식사 간격</p>
+              <p className="ft-text-xs font-semibold text-slate-500">평균 식사 간격</p>
               <p className="mt-1 text-base font-extrabold text-slate-900">
                 {stats.kpi.avg_meal_interval_minutes !== null
                   ? formatMinutesAsDuration(stats.kpi.avg_meal_interval_minutes)
@@ -159,7 +163,7 @@ export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProp
               </p>
             </div>
             <div className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
-              <p className="text-[11px] font-semibold text-slate-500">일 평균 분유량</p>
+              <p className="ft-text-xs font-semibold text-slate-500">일 평균 분유량</p>
               <p className="mt-1 text-base font-extrabold text-slate-900">
                 {stats.kpi.avg_daily_formula_ml}ml
               </p>
@@ -170,7 +174,7 @@ export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProp
           <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-900">24시간 일과 블록</h3>
-              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
+              <div className="flex flex-wrap items-center gap-2 ft-text-xs text-slate-600">
                 {ROUTINE_BLOCK_LEGEND.map((item) => (
                   <span key={item.kind} className="inline-flex items-center gap-1">
                     <span className={`h-2.5 w-2.5 rounded-sm ${item.colorClass}`} /> {item.label}
@@ -186,7 +190,7 @@ export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProp
             <div className="space-y-1.5">
               {routineDaysToDisplay.map((day) => (
                 <div key={day.date} className="flex items-center gap-2">
-                  <span className="w-10 shrink-0 text-[11px] font-semibold text-slate-600">
+                  <span className="w-10 shrink-0 ft-text-xs font-semibold text-slate-600">
                     {day.label}
                   </span>
                   <RoutineBlockStrip blocks={day.blocks} />
@@ -199,38 +203,36 @@ export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProp
           <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">일별 수면 추이</h3>
-              <span className="text-[11px] text-slate-500">밤잠 / 낮잠 누적</span>
+              <span className="ft-text-xs text-slate-500">밤잠 / 낮잠 누적</span>
             </div>
-            <div className="space-y-2">
+            <ul className="space-y-2">
               {stats.daily.map((day) => (
                 <DailyBarRow
                   key={day.date}
                   dateLabel={day.label}
-                  summaryLabel={formatMinutesAsDuration(day.total_sleep_minutes)}
-                  summaryWidthClass="w-20"
+                  summaryLabel={`${formatMinutesAsDuration(day.total_sleep_minutes)} (밤잠 ${formatMinutesAsDuration(day.night_sleep_minutes)} · 낮잠 ${formatMinutesAsDuration(day.nap_sleep_minutes)})`}
+                  summaryWidthClass="w-44 sm:w-52"
                 >
                   <div
                     className="bg-indigo-600"
                     style={{ width: `${(day.night_sleep_minutes / maxSleepMinutes) * 100}%` }}
-                    title={`밤잠 ${formatMinutesAsDuration(day.night_sleep_minutes)}`}
                   />
                   <div
                     className="bg-sky-400"
                     style={{ width: `${(day.nap_sleep_minutes / maxSleepMinutes) * 100}%` }}
-                    title={`낮잠 ${formatMinutesAsDuration(day.nap_sleep_minutes)}`}
                   />
                 </DailyBarRow>
               ))}
-            </div>
+            </ul>
           </div>
 
           {/* 4. 일별 분유량 · 식사 횟수 추이 */}
           <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">일별 분유량 · 식사 횟수 추이</h3>
-              <span className="text-[11px] text-slate-500">ml / 통합 식사 횟수</span>
+              <span className="ft-text-xs text-slate-500">ml / 통합 식사 횟수</span>
             </div>
-            <div className="space-y-2">
+            <ul className="space-y-2">
               {stats.daily.map((day) => (
                 <DailyBarRow
                   key={day.date}
@@ -244,22 +246,22 @@ export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProp
                   />
                 </DailyBarRow>
               ))}
-            </div>
+            </ul>
           </div>
 
           {/* 5. 일별 기저귀 추이 */}
           <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">일별 기저귀 추이</h3>
-              <span className="text-[11px] text-slate-500">소변 / 대변 / 혼합</span>
+              <span className="ft-text-xs text-slate-500">소변 / 대변 / 혼합</span>
             </div>
-            <div className="space-y-2">
+            <ul className="space-y-2">
               {stats.daily.map((day) => (
                 <DailyBarRow
                   key={day.date}
                   dateLabel={day.label}
-                  summaryLabel={`${day.diaper_total_count}회 (${day.diaper_pee_count}/${day.diaper_poop_count}/${day.diaper_mixed_count})`}
-                  summaryWidthClass="w-28"
+                  summaryLabel={`${day.diaper_total_count}회 (소변 ${day.diaper_pee_count} · 대변 ${day.diaper_poop_count} · 혼합 ${day.diaper_mixed_count})`}
+                  summaryWidthClass="w-40 sm:w-48"
                 >
                   <div
                     className="bg-teal-400"
@@ -275,7 +277,7 @@ export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProp
                   />
                 </DailyBarRow>
               ))}
-            </div>
+            </ul>
           </div>
         </>
       )}

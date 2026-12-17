@@ -27,6 +27,8 @@ describe('FamilyTime auth shell', () => {
     render(<App />)
 
     expect(await screen.findByRole('heading', { name: 'FamilyTime' })).toBeInTheDocument()
+    const main = screen.getByRole('main')
+    expect(main).toHaveClass('min-h-dvh')
     const loginLink = screen.getByRole('link', { name: 'Google로 로그인' })
     expect(loginLink).toHaveAttribute('href', '/auth/google/login')
     expect(screen.queryByText(/Dev 로그인/i)).not.toBeInTheDocument()
@@ -236,20 +238,54 @@ describe('FamilyTime auth shell', () => {
     expect(rootRow.querySelector('button[data-action="delete-member"]')).toBeDisabled()
 
     // Add a new Member
-    await user.type(screen.getByLabelText('이메일'), 'grandma@family.org')
+    const emailInput = screen.getByLabelText('이메일')
+    expect(emailInput).toHaveAttribute('autocomplete', 'email')
+    expect(emailInput).toHaveAttribute('autocorrect', 'off')
+    expect(emailInput).toHaveAttribute('autocapitalize', 'none')
+    expect(emailInput).toHaveAttribute('spellcheck', 'false')
+    await user.type(emailInput, 'grandma@family.org')
     await user.type(screen.getByLabelText('호칭'), '할머니')
     await user.click(screen.getByRole('button', { name: '구성원 추가' }))
 
     expect(await screen.findByText('grandma@family.org')).toBeInTheDocument()
     expect(screen.getByText('할머니')).toBeInTheDocument()
 
-    // Edit display_name of aunt
+    // Edit display_name of aunt: Esc cancels, IME composing Enter does not submit, normal Enter submits
     const auntRow = screen.getByTestId('member-row-2')
     await user.click(auntRow.querySelector('button[data-action="edit-name"]')!)
+    const escInput = screen.getByLabelText('새 호칭')
+    await user.clear(escInput)
+    await user.type(escInput, '임시호칭{Escape}')
+    expect(screen.queryByLabelText('새 호칭')).not.toBeInTheDocument()
+    expect(screen.getByText('고모')).toBeInTheDocument()
+
+    await user.click(screen.getByTestId('member-row-2').querySelector('button[data-action="edit-name"]')!)
     const nameInput = screen.getByLabelText('새 호칭')
+    expect(nameInput.closest('form')).not.toBeNull()
     await user.clear(nameInput)
     await user.type(nameInput, '큰고모')
-    await user.click(screen.getByRole('button', { name: '저장' }))
+
+    // Korean IME composing Enter (isComposing: true or keyCode: 229) must NOT submit
+    const composingEnter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+      isComposing: true,
+    })
+    nameInput.dispatchEvent(composingEnter)
+    expect(screen.getByLabelText('새 호칭')).toBeInTheDocument()
+
+    const safariImeEnter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      keyCode: 229,
+      bubbles: true,
+      cancelable: true,
+    })
+    nameInput.dispatchEvent(safariImeEnter)
+    expect(screen.getByLabelText('새 호칭')).toBeInTheDocument()
+
+    // Normal Enter submits the <form>
+    await user.keyboard('{Enter}')
     expect(await screen.findByText('큰고모')).toBeInTheDocument()
 
     // Toggle active status and admin privilege on aunt

@@ -108,10 +108,10 @@ export function App() {
 
   if (auth.status === 'loading') {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 text-slate-900">
-        <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">FamilyTime</h1>
-          <p className="mt-2 text-sm text-slate-500">세션을 확인하는 중...</p>
+      <main className="flex min-h-dvh flex-col items-center justify-center bg-[var(--ft-bg-canvas)] px-4 text-[var(--ft-text-primary)]">
+        <div className="w-full max-w-sm rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-8 text-center shadow-sm">
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--ft-text-primary)]">FamilyTime</h1>
+          <p className="mt-2 text-sm text-[var(--ft-text-muted)]">세션을 확인하는 중...</p>
         </div>
       </main>
     )
@@ -119,11 +119,11 @@ export function App() {
 
   if (auth.status === 'forbidden') {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 text-slate-900">
-        <div className="w-full max-w-sm rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">FamilyTime</h1>
-          <p className="mt-3 text-sm font-medium text-rose-700">등록되지 않은 가족 계정입니다</p>
-          <p className="mt-2 text-xs text-slate-500">
+      <main className="flex min-h-dvh flex-col items-center justify-center bg-[var(--ft-bg-canvas)] px-4 text-[var(--ft-text-primary)]">
+        <div className="w-full max-w-sm rounded-2xl border border-[var(--ft-danger-border)] bg-[var(--ft-bg-surface)] p-8 text-center shadow-sm">
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--ft-text-primary)]">FamilyTime</h1>
+          <p className="mt-3 text-sm font-medium text-[var(--ft-danger-text)]">등록되지 않은 가족 계정입니다</p>
+          <p className="mt-2 text-xs text-[var(--ft-text-muted)]">
             가족 화이트리스트에 등록된 계정으로만 이용할 수 있습니다.
           </p>
         </div>
@@ -133,23 +133,23 @@ export function App() {
 
   if (auth.status === 'unauthenticated') {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 text-slate-900">
-        <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">FamilyTime</h1>
-          <p className="mt-2 text-sm text-slate-600">
+      <main className="flex min-h-dvh flex-col items-center justify-center bg-[var(--ft-bg-canvas)] px-4 text-[var(--ft-text-primary)]">
+        <div className="w-full max-w-sm rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-8 text-center shadow-sm">
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--ft-text-primary)]">FamilyTime</h1>
+          <p className="mt-2 text-sm text-[var(--ft-text-secondary)]">
             가족 일상을 함께 기록하는 프라이빗 공간
           </p>
 
           <a
             href="/auth/google/login"
-            className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800"
+            className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[var(--ft-accent)] px-4 py-2.5 text-sm font-medium text-white transition hover:opacity-90"
           >
             Google로 로그인
           </a>
 
           {devPersonas.length > 0 && (
-            <section className="mt-6 border-t border-slate-200 pt-5 text-left">
-              <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
+            <section className="mt-6 border-t border-[var(--ft-border)] pt-5 text-left">
+              <p className="text-xs font-medium uppercase tracking-wider text-[var(--ft-text-muted)]">
                 Dev 로그인 (로컬 전용)
               </p>
               <div className="mt-2.5 grid grid-cols-3 gap-2">
@@ -159,7 +159,7 @@ export function App() {
                     type="button"
                     disabled={busyPersona !== null}
                     onClick={() => void handleDevLogin(persona.key)}
-                    className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-800 transition hover:bg-slate-100 disabled:opacity-50"
+                    className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-2 text-xs font-medium text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
                   >
                     {persona.role_label}
                   </button>

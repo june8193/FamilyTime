@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { ActivityTypeItem, TrackerRole } from '../types/tracker'
 import { ActivityIcon } from './ActivityIcon'
 
@@ -18,6 +19,47 @@ export function QuickActionBar({
   onOpenReorder,
   onSelectActivityType,
 }: QuickActionBarProps) {
+  const scrollerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const scroller = scrollerRef.current
+    if (!scroller) return
+    const supportsScrollTimeline =
+      typeof CSS !== 'undefined' &&
+      typeof CSS.supports === 'function' &&
+      CSS.supports('animation-timeline', 'scroll()')
+    if (supportsScrollTimeline || typeof IntersectionObserver === 'undefined') {
+      return
+    }
+
+    const first = scroller.firstElementChild
+    const last = scroller.lastElementChild
+    if (!first || !last) return
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const { target, intersectionRatio } of entries) {
+          if (target === first) {
+            scroller.classList.toggle('more-start', intersectionRatio < 1)
+          }
+          if (target === last) {
+            scroller.classList.toggle('more-end', intersectionRatio < 1)
+          }
+        }
+      },
+      { root: scroller, threshold: 1, rootMargin: '1px' },
+    )
+
+    observer.observe(first)
+    if (last !== first) {
+      observer.observe(last)
+    }
+
+    return () => {
+      observer.disconnect()
+    }
+  }, [activityTypes])
+
   return (
     <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -50,8 +92,9 @@ export function QuickActionBar({
       </div>
 
       <div
+        ref={scrollerRef}
         data-testid="quick-action-bar"
-        className="flex flex-nowrap gap-2 overflow-x-auto pb-1"
+        className="ft-quick-scroller flex flex-nowrap gap-2 overflow-x-auto pb-1"
       >
         {activityTypes.map((at) => (
           <button

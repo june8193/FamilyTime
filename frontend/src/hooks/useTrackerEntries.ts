@@ -1,6 +1,25 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
 import type { EntryItem, EntryPrefillHints } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
+
+function clearTimerRef(timerRef: MutableRefObject<number | null>) {
+  if (timerRef.current !== null) {
+    window.clearTimeout(timerRef.current)
+    timerRef.current = null
+  }
+}
+
+function scheduleTimerRef(
+  timerRef: MutableRefObject<number | null>,
+  delayMs: number,
+  onExpire: () => void,
+) {
+  clearTimerRef(timerRef)
+  timerRef.current = window.setTimeout(() => {
+    timerRef.current = null
+    onExpire()
+  }, delayMs)
+}
 
 const EMPTY_PREFILL: EntryPrefillHints = {
   breastfeeding_last_side: null,
@@ -54,19 +73,41 @@ export function useTrackerEntries(trackerId: number | null) {
   const [prefill, setPrefill] = useState<EntryPrefillHints>(EMPTY_PREFILL)
   const [undoToast, setUndoToast] = useState<{ entryId: number; name: string } | null>(null)
   const [statusToast, setStatusToast] = useState<string | null>(null)
+  const [alertToast, setAlertToast] = useState<string | null>(null)
   const undoTimerRef = useRef<number | null>(null)
   const statusTimerRef = useRef<number | null>(null)
+  const alertTimerRef = useRef<number | null>(null)
 
-  const showStatusToast = useCallback((message: string) => {
-    if (statusTimerRef.current !== null) {
-      window.clearTimeout(statusTimerRef.current)
-    }
-    setStatusToast(message)
-    statusTimerRef.current = window.setTimeout(() => {
-      setStatusToast(null)
-      statusTimerRef.current = null
-    }, 4500)
+  const showToast = useCallback((message: string, variant: 'status' | 'alert' = 'status') => {
+    const setTarget = variant === 'alert' ? setAlertToast : setStatusToast
+    const timerRef = variant === 'alert' ? alertTimerRef : statusTimerRef
+    setTarget((prev) => (prev === message ? `${message}\u00A0` : message))
+    scheduleTimerRef(timerRef, 4500, () => setTarget(null))
   }, [])
+
+  const dismissStatusToast = useCallback(() => {
+    clearTimerRef(statusTimerRef)
+    setStatusToast(null)
+  }, [])
+
+  const dismissAlertToast = useCallback(() => {
+    clearTimerRef(alertTimerRef)
+    setAlertToast(null)
+  }, [])
+
+  const dismissUndoToast = useCallback(() => {
+    clearTimerRef(undoTimerRef)
+    setUndoToast(null)
+  }, [])
+
+  const pauseUndoTimer = useCallback(() => {
+    clearTimerRef(undoTimerRef)
+  }, [])
+
+  const resumeUndoTimer = useCallback(() => {
+    if (!undoToast || undoTimerRef.current !== null) return
+    scheduleTimerRef(undoTimerRef, 5000, () => setUndoToast(null))
+  }, [undoToast])
 
   const refreshTrackerData = useCallback(async () => {
     if (trackerId === null) return
@@ -125,36 +166,24 @@ export function useTrackerEntries(trackerId: number | null) {
 
   useEffect(() => {
     return () => {
-      if (undoTimerRef.current !== null) {
-        window.clearTimeout(undoTimerRef.current)
-      }
-      if (statusTimerRef.current !== null) {
-        window.clearTimeout(statusTimerRef.current)
-      }
+      clearTimerRef(undoTimerRef)
+      clearTimerRef(statusTimerRef)
+      clearTimerRef(alertTimerRef)
     }
   }, [])
 
   const handleSoftDeleted = useCallback(
     async (deletedEntry: EntryItem) => {
       await refreshTrackerData()
-      if (undoTimerRef.current !== null) {
-        window.clearTimeout(undoTimerRef.current)
-      }
       setUndoToast({ entryId: deletedEntry.id, name: deletedEntry.activity_type_name })
-      undoTimerRef.current = window.setTimeout(() => {
-        setUndoToast(null)
-        undoTimerRef.current = null
-      }, 5000)
+      scheduleTimerRef(undoTimerRef, 5000, () => setUndoToast(null))
     },
     [refreshTrackerData],
   )
 
   const handleUndoDelete = useCallback(async () => {
     if (!undoToast || trackerId === null) return
-    if (undoTimerRef.current !== null) {
-      window.clearTimeout(undoTimerRef.current)
-      undoTimerRef.current = null
-    }
+    clearTimerRef(undoTimerRef)
     const targetId = undoToast.entryId
     setUndoToast(null)
     const res = await fetch(`/api/trackers/${trackerId}/entries/${targetId}/restore`, {
@@ -177,11 +206,11 @@ export function useTrackerEntries(trackerId: number | null) {
       })
       if (!res.ok) {
         const message = await readErrorDetail(res, '타이머 종료에 실패했습니다.')
-        showStatusToast(message)
+        showToast(message, 'alert')
       }
       await refreshTrackerData()
     },
-    [trackerId, refreshTrackerData, showStatusToast],
+    [trackerId, refreshTrackerData, showToast],
   )
 
   return {
@@ -190,7 +219,13 @@ export function useTrackerEntries(trackerId: number | null) {
     prefill,
     undoToast,
     statusToast,
-    showStatusToast,
+    alertToast,
+    showToast,
+    dismissStatusToast,
+    dismissAlertToast,
+    dismissUndoToast,
+    pauseUndoTimer,
+    resumeUndoTimer,
     refreshTrackerData,
     handleSoftDeleted,
     handleUndoDelete,

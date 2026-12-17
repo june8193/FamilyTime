@@ -113,14 +113,31 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
     expect(screen.getByText('빠른 기록 (9종)')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '트래커 설정' }))
-    const dialog = await screen.findByRole('dialog', { name: '트래커 설정 및 권한 관리' })
+    const dialog = await screen.findByRole('dialog', { name: /트래커 설정/ })
 
     // Create custom Activity Type
-    await user.type(within(dialog).getByLabelText('활동 유형 이름'), '체온 측정')
+    const atNameInput = within(dialog).getByLabelText('활동 유형 이름')
+    expect(atNameInput.id).not.toBe('custom-at-name')
+    await user.type(atNameInput, '체온 측정')
     await user.click(within(dialog).getByLabelText('타이머 지원'))
+    await user.click(within(dialog).getByRole('button', { name: '+ 필드 추가' }))
+    await user.click(within(dialog).getByRole('button', { name: '+ 필드 추가' }))
     await user.click(within(dialog).getByRole('button', { name: '+ 필드 추가' }))
 
     await user.type(within(dialog).getByLabelText('필드 1 이름'), '체온')
+    await user.type(within(dialog).getByLabelText('필드 2 이름'), '삭제될필드')
+    const thirdInput = within(dialog).getByLabelText('필드 3 이름') as HTMLInputElement
+    await user.type(thirdInput, '유지될필드')
+
+    // Delete middle (2nd) field and verify 3rd field's DOM node & value are preserved
+    const deleteButtons = within(dialog).getAllByRole('button', { name: '삭제' })
+    await user.click(deleteButtons[1])
+    expect(within(dialog).getByLabelText('필드 2 이름')).toBe(thirdInput)
+    expect(thirdInput).toHaveValue('유지될필드')
+    // Clean up extra field so only 1st field remains for submission
+    const remainingDeleteButtons = within(dialog).getAllByRole('button', { name: '삭제' })
+    await user.click(remainingDeleteButtons[1])
+
     await user.selectOptions(within(dialog).getByLabelText('필드 1 타입'), 'number')
     await user.type(within(dialog).getByLabelText('필드 1 단위'), '℃')
     await user.click(within(dialog).getByLabelText('필드 1 필수'))
@@ -288,8 +305,10 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
     const sheet = await screen.findByRole('dialog', { name: '터미타임 기록' })
     await user.type(within(sheet).getByLabelText(/체중/), '7.5')
     await user.type(within(sheet).getByLabelText(/관찰/), '활발함')
-    await user.click(within(sheet).getByRole('button', { name: '좋음' }))
-    await user.click(within(sheet).getByRole('button', { name: '예' }))
+    const moodGroup = within(sheet).getByRole('group', { name: /기분/ })
+    await user.click(within(moodGroup).getByRole('radio', { name: '좋음' }))
+    const headUpGroup = within(sheet).getByRole('group', { name: /고개 들기/ })
+    await user.click(within(headUpGroup).getByRole('radio', { name: '예' }))
     await user.click(within(sheet).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {

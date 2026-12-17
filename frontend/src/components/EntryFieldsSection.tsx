@@ -1,3 +1,4 @@
+import { useId, type ReactNode } from 'react'
 import type {
   BreastfeedingSide,
   DiaperType,
@@ -20,31 +21,78 @@ interface EntryFieldsSectionProps {
   onStartedAtChange: (val: string) => void
 }
 
-function ChoiceButton({
-  label,
-  selected,
-  disabled,
-  onClick,
-}: {
+interface RadioOption<T extends string> {
   label: string
-  selected: boolean
+  value: T
+}
+
+function RadioChipGroup<T extends string>({
+  legend,
+  legendExtra,
+  name,
+  options,
+  value,
+  disabled,
+  required,
+  tone = 'blue',
+  layout = 'grid-2',
+  size = 'sm',
+  onSelect,
+}: {
+  legend: string
+  legendExtra?: ReactNode
+  name: string
+  options: readonly RadioOption<T>[]
+  value: T | null
   disabled: boolean
-  onClick: () => void
+  required?: boolean
+  tone?: 'blue' | 'pink' | 'teal'
+  layout?: 'grid-2' | 'grid-3' | 'wrap'
+  size?: 'xs' | 'sm'
+  onSelect: (value: T) => void
 }) {
+  const layoutClass =
+    layout === 'grid-3'
+      ? 'grid grid-cols-3 gap-2'
+      : layout === 'wrap'
+        ? 'flex flex-wrap gap-2'
+        : 'grid grid-cols-2 gap-2'
+  const sizeClass = size === 'xs' ? 'px-3 py-2 text-xs font-bold' : 'px-3 py-2.5 text-sm font-bold'
+
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      aria-pressed={selected}
-      onClick={onClick}
-      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
-        selected
-          ? 'border-blue-600 bg-blue-50 text-blue-700'
-          : 'border-stone-200 bg-stone-50 text-slate-600'
-      }`}
-    >
-      {label}
-    </button>
+    <fieldset className="min-w-0 border-0 p-0">
+      <legend className="mb-1.5 w-full text-xs font-semibold text-slate-600">
+        {legendExtra ? (
+          <span className="flex items-center justify-between gap-2">
+            <span>{legend}</span>
+            {legendExtra}
+          </span>
+        ) : (
+          legend
+        )}
+      </legend>
+      <div className={layoutClass}>
+        {options.map((opt) => (
+          <label
+            key={opt.value}
+            data-tone={tone}
+            className={`ft-radio-chip ${sizeClass}`}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={opt.value}
+              checked={value === opt.value}
+              required={required}
+              disabled={disabled}
+              onChange={() => onSelect(opt.value)}
+              className="visually-hidden"
+            />
+            <span>{opt.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   )
 }
 
@@ -67,6 +115,7 @@ function TemperatureField({
       <input
         id={id}
         type="number"
+        inputMode="decimal"
         step="0.1"
         min={30}
         max={45}
@@ -88,6 +137,7 @@ export function EntryFieldsSection({
   onChange,
   onStartedAtChange,
 }: EntryFieldsSectionProps) {
+  const idPrefix = useId()
   const { code, field_schema: fieldSchema } = activityType
   const recommendedSide = prefill?.breastfeeding_last_side
     ? getOppositeBreastfeedingSide(prefill.breastfeeding_last_side)
@@ -105,105 +155,94 @@ export function EntryFieldsSection({
   return (
     <>
       {code === 'sleep' && (
-        <div>
-          <p className="mb-1.5 text-xs font-semibold text-slate-600">
-            수면 구분 (19:00~05:00 밤잠 자동 제안)
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            {(['밤잠', '낮잠'] as const satisfies readonly SleepType[]).map((option) => (
-              <button
-                key={option}
-                type="button"
-                disabled={readOnly}
-                aria-pressed={form.sleepType === option}
-                onClick={() => onChange({ sleepType: option, sleepManuallySet: true })}
-                className={`rounded-xl border px-3 py-2.5 text-sm font-bold transition ${
-                  form.sleepType === option
-                    ? 'border-blue-600 bg-blue-50 text-blue-700'
-                    : 'border-stone-200 bg-stone-50 text-slate-600'
-                }`}
-              >
-                {option}
-              </button>
-            ))}
-          </div>
-        </div>
+        <RadioChipGroup
+          legend="수면 구분 (19:00~05:00 밤잠 자동 제안)"
+          name={`${idPrefix}-sleep-type`}
+          options={(['밤잠', '낮잠'] as const satisfies readonly SleepType[]).map((o) => ({
+            label: o,
+            value: o,
+          }))}
+          value={form.sleepType}
+          disabled={readOnly}
+          onSelect={(option) => onChange({ sleepType: option, sleepManuallySet: true })}
+        />
       )}
 
       {code === 'breastfeeding' && (
-        <div>
-          <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-600">수유 방향</span>
-            {prefill?.breastfeeding_last_side && recommendedSide && (
-              <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
+        <RadioChipGroup
+          legend="수유 방향"
+          legendExtra={
+            prefill?.breastfeeding_last_side && recommendedSide ? (
+              <span className="rounded-full bg-amber-50 px-2.5 py-0.5 ft-text-xs font-semibold text-amber-700">
                 직전: {prefill.breastfeeding_last_side} → 반대편({recommendedSide}) 추천
               </span>
-            )}
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            {(['좌', '우'] as const satisfies readonly BreastfeedingSide[]).map((option) => (
-              <button
-                key={option}
-                type="button"
-                disabled={readOnly}
-                aria-pressed={form.side === option}
-                onClick={() => onChange({ side: option })}
-                className={`rounded-xl border px-3 py-2.5 text-sm font-bold transition ${
-                  form.side === option
-                    ? 'border-pink-500 bg-pink-50 text-pink-700'
-                    : 'border-stone-200 bg-stone-50 text-slate-600'
-                }`}
-              >
-                {option}
-              </button>
-            ))}
-          </div>
-        </div>
+            ) : undefined
+          }
+          name={`${idPrefix}-breastfeeding-side`}
+          options={(['좌', '우'] as const satisfies readonly BreastfeedingSide[]).map((o) => ({
+            label: o,
+            value: o,
+          }))}
+          value={form.side}
+          disabled={readOnly}
+          tone="pink"
+          onSelect={(option) => onChange({ side: option })}
+        />
       )}
 
       {code === 'formula' && (
         <div>
-          <label htmlFor="formula-amount" className="block text-xs font-semibold text-slate-600">
+          <label htmlFor={`${idPrefix}-formula-amount`} className="block text-xs font-semibold text-slate-600">
             수유량 (ml)
           </label>
           <input
-            id="formula-amount"
+            id={`${idPrefix}-formula-amount`}
             type="number"
+            inputMode="numeric"
             min={1}
             max={2000}
             required
             disabled={readOnly}
             value={form.amountMl}
+            data-error={`${idPrefix}-formula-amount-error`}
             onChange={(e) => onChange({ amountMl: e.target.value })}
             className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm font-semibold text-slate-900 disabled:bg-stone-50"
           />
+          <p id={`${idPrefix}-formula-amount-error`} className="ft-field-error">
+            수유량을 입력하세요 (1~2000ml).
+          </p>
         </div>
       )}
 
       {code === 'baby_food' && (
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label htmlFor="baby-food-menu" className="block text-xs font-semibold text-slate-600">
+            <label htmlFor={`${idPrefix}-baby-food-menu`} className="block text-xs font-semibold text-slate-600">
               메뉴
             </label>
             <input
-              id="baby-food-menu"
+              id={`${idPrefix}-baby-food-menu`}
               type="text"
               required
               disabled={readOnly}
               value={form.menu}
+              data-error={`${idPrefix}-baby-food-menu-error`}
               onChange={(e) => onChange({ menu: e.target.value })}
               placeholder="예: 소고기 미음"
               className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
             />
+            <p id={`${idPrefix}-baby-food-menu-error`} className="ft-field-error">
+              메뉴를 입력하세요.
+            </p>
           </div>
           <div>
-            <label htmlFor="baby-food-g" className="block text-xs font-semibold text-slate-600">
+            <label htmlFor={`${idPrefix}-baby-food-g`} className="block text-xs font-semibold text-slate-600">
               양 (g, 선택)
             </label>
             <input
-              id="baby-food-g"
+              id={`${idPrefix}-baby-food-g`}
               type="number"
+              inputMode="numeric"
               min={1}
               max={2000}
               disabled={readOnly}
@@ -216,64 +255,64 @@ export function EntryFieldsSection({
       )}
 
       {code === 'diaper' && (
-        <div>
-          <p className="mb-1.5 text-xs font-semibold text-slate-600">기저귀 구분</p>
-          <div className="grid grid-cols-3 gap-2">
-            {(['소변', '대변', '혼합'] as const satisfies readonly DiaperType[]).map((option) => (
-              <button
-                key={option}
-                type="button"
-                disabled={readOnly}
-                aria-pressed={form.diaperType === option}
-                onClick={() => onChange({ diaperType: option })}
-                className={`rounded-xl border px-3 py-2.5 text-sm font-bold transition ${
-                  form.diaperType === option
-                    ? 'border-teal-600 bg-teal-50 text-teal-700'
-                    : 'border-stone-200 bg-stone-50 text-slate-600'
-                }`}
-              >
-                {option}
-              </button>
-            ))}
-          </div>
-        </div>
+        <RadioChipGroup
+          legend="기저귀 구분"
+          name={`${idPrefix}-diaper-type`}
+          options={(['소변', '대변', '혼합'] as const satisfies readonly DiaperType[]).map((o) => ({
+            label: o,
+            value: o,
+          }))}
+          value={form.diaperType}
+          disabled={readOnly}
+          tone="teal"
+          layout="grid-3"
+          onSelect={(option) => onChange({ diaperType: option })}
+        />
       )}
 
       {code === 'medication' && (
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label htmlFor="med-name" className="block text-xs font-semibold text-slate-600">
+              <label htmlFor={`${idPrefix}-med-name`} className="block text-xs font-semibold text-slate-600">
                 약명
               </label>
               <input
-                id="med-name"
+                id={`${idPrefix}-med-name`}
                 type="text"
                 required
                 disabled={readOnly}
                 value={form.medicineName}
+                data-error={`${idPrefix}-med-name-error`}
                 onChange={(e) => onChange({ medicineName: e.target.value })}
                 className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
               />
+              <p id={`${idPrefix}-med-name-error`} className="ft-field-error">
+                약명을 입력하세요.
+              </p>
             </div>
             <div>
-              <label htmlFor="med-dosage" className="block text-xs font-semibold text-slate-600">
+              <label htmlFor={`${idPrefix}-med-dosage`} className="block text-xs font-semibold text-slate-600">
                 용량
               </label>
               <input
-                id="med-dosage"
+                id={`${idPrefix}-med-dosage`}
                 type="text"
                 required
                 disabled={readOnly}
                 value={form.dosage}
+                data-error={`${idPrefix}-med-dosage-error`}
                 onChange={(e) => onChange({ dosage: e.target.value })}
                 placeholder="예: 5ml"
                 className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
               />
+              <p id={`${idPrefix}-med-dosage-error`} className="ft-field-error">
+                용량을 입력하세요.
+              </p>
             </div>
           </div>
           <TemperatureField
-            id="med-temp"
+            id={`${idPrefix}-med-temp`}
             value={form.temperatureC}
             readOnly={readOnly}
             onChange={(temperatureC) => onChange({ temperatureC })}
@@ -284,35 +323,43 @@ export function EntryFieldsSection({
       {code === 'hospital' && (
         <div className="space-y-3">
           <div>
-            <label htmlFor="hosp-name" className="block text-xs font-semibold text-slate-600">
+            <label htmlFor={`${idPrefix}-hosp-name`} className="block text-xs font-semibold text-slate-600">
               병원명
             </label>
             <input
-              id="hosp-name"
+              id={`${idPrefix}-hosp-name`}
               type="text"
               required
               disabled={readOnly}
               value={form.hospitalName}
+              data-error={`${idPrefix}-hosp-name-error`}
               onChange={(e) => onChange({ hospitalName: e.target.value })}
               className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
             />
+            <p id={`${idPrefix}-hosp-name-error`} className="ft-field-error">
+              병원명을 입력하세요.
+            </p>
           </div>
           <div>
-            <label htmlFor="hosp-diag" className="block text-xs font-semibold text-slate-600">
+            <label htmlFor={`${idPrefix}-hosp-diag`} className="block text-xs font-semibold text-slate-600">
               진료 내용
             </label>
             <input
-              id="hosp-diag"
+              id={`${idPrefix}-hosp-diag`}
               type="text"
               required
               disabled={readOnly}
               value={form.diagnosis}
+              data-error={`${idPrefix}-hosp-diag-error`}
               onChange={(e) => onChange({ diagnosis: e.target.value })}
               className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
             />
+            <p id={`${idPrefix}-hosp-diag-error`} className="ft-field-error">
+              진료 내용을 입력하세요.
+            </p>
           </div>
           <TemperatureField
-            id="hosp-temp"
+            id={`${idPrefix}-hosp-temp`}
             value={form.temperatureC}
             readOnly={readOnly}
             onChange={(temperatureC) => onChange({ temperatureC })}
@@ -325,7 +372,7 @@ export function EntryFieldsSection({
           {fieldSchema.map((field) => {
             const rawVal = form.customDetails[field.key]
             const strVal = typeof rawVal === 'string' ? rawVal : ''
-            const inputId = `custom-field-${field.key}`
+            const inputId = `${idPrefix}-custom-field-${field.key}`
             const labelText = `${field.label}${field.unit ? ` (${field.unit})` : ''}${field.required ? ' *' : ''}`
 
             if (field.type === 'number' || field.type === 'text') {
@@ -337,13 +384,20 @@ export function EntryFieldsSection({
                   <input
                     id={inputId}
                     type={field.type}
+                    inputMode={field.type === 'number' ? 'decimal' : undefined}
                     step={field.type === 'number' ? 'any' : undefined}
                     required={field.required}
                     disabled={readOnly}
                     value={strVal}
+                    data-error={field.required ? `${inputId}-error` : undefined}
                     onChange={(e) => updateCustomField(field.key, e.target.value)}
                     className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
                   />
+                  {field.required && (
+                    <p id={`${inputId}-error`} className="ft-field-error">
+                      {field.label} 값을 입력하세요.
+                    </p>
+                  )}
                 </div>
               )
             }
@@ -376,41 +430,36 @@ export function EntryFieldsSection({
               }
 
               return (
-                <div key={field.key}>
-                  <p className="mb-1.5 text-xs font-semibold text-slate-600">{labelText}</p>
-                  <div className="flex flex-wrap gap-2">
-                    {options.map((opt) => (
-                      <ChoiceButton
-                        key={opt}
-                        label={opt}
-                        selected={strVal === opt}
-                        disabled={readOnly}
-                        onClick={() => updateCustomField(field.key, opt)}
-                      />
-                    ))}
-                  </div>
-                </div>
+                <RadioChipGroup
+                  key={field.key}
+                  legend={labelText}
+                  name={`${idPrefix}-custom-${field.key}`}
+                  options={options.map((opt) => ({ label: opt, value: opt }))}
+                  value={strVal || null}
+                  disabled={readOnly}
+                  required={field.required}
+                  layout="wrap"
+                  size="xs"
+                  onSelect={(opt) => updateCustomField(field.key, opt)}
+                />
               )
             }
 
             return (
-              <div key={field.key}>
-                <p className="mb-1.5 text-xs font-semibold text-slate-600">{labelText}</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { label: '예', value: true },
-                    { label: '아니오', value: false },
-                  ].map((opt) => (
-                    <ChoiceButton
-                      key={opt.label}
-                      label={opt.label}
-                      selected={rawVal === opt.value}
-                      disabled={readOnly}
-                      onClick={() => updateCustomField(field.key, opt.value)}
-                    />
-                  ))}
-                </div>
-              </div>
+              <RadioChipGroup
+                key={field.key}
+                legend={labelText}
+                name={`${idPrefix}-custom-${field.key}`}
+                options={[
+                  { label: '예', value: 'true' },
+                  { label: '아니오', value: 'false' },
+                ]}
+                value={typeof rawVal === 'boolean' ? String(rawVal) : null}
+                disabled={readOnly}
+                required={field.required}
+                size="xs"
+                onSelect={(val) => updateCustomField(field.key, val === 'true')}
+              />
             )
           })}
         </div>
@@ -418,11 +467,11 @@ export function EntryFieldsSection({
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div>
-          <label htmlFor="entry-started-at" className="block text-xs font-semibold text-slate-600">
+          <label htmlFor={`${idPrefix}-started-at`} className="block text-xs font-semibold text-slate-600">
             시작 시각
           </label>
           <input
-            id="entry-started-at"
+            id={`${idPrefix}-started-at`}
             type="datetime-local"
             required
             disabled={readOnly}
@@ -433,11 +482,11 @@ export function EntryFieldsSection({
         </div>
         {supportsTimer && (
           <div>
-            <label htmlFor="entry-ended-at" className="block text-xs font-semibold text-slate-600">
+            <label htmlFor={`${idPrefix}-ended-at`} className="block text-xs font-semibold text-slate-600">
               종료 시각 (선택)
             </label>
             <input
-              id="entry-ended-at"
+              id={`${idPrefix}-ended-at`}
               type="datetime-local"
               disabled={readOnly}
               value={form.endedAt}
@@ -449,19 +498,25 @@ export function EntryFieldsSection({
       </div>
 
       <div>
-        <label htmlFor="entry-memo" className="block text-xs font-semibold text-slate-600">
+        <label htmlFor={`${idPrefix}-memo`} className="block text-xs font-semibold text-slate-600">
           {code === 'memo' ? '메모 내용' : '메모 (선택)'}
         </label>
         <textarea
-          id="entry-memo"
+          id={`${idPrefix}-memo`}
           rows={2}
           required={code === 'memo'}
           disabled={readOnly}
           value={form.memo}
+          data-error={code === 'memo' ? `${idPrefix}-memo-error` : undefined}
           onChange={(e) => onChange({ memo: e.target.value })}
           placeholder="특이사항을 입력하세요"
-          className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
+          className="ft-textarea-autosize mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
         />
+        {code === 'memo' && (
+          <p id={`${idPrefix}-memo-error`} className="ft-field-error">
+            메모 내용을 입력하세요.
+          </p>
+        )}
       </div>
     </>
   )

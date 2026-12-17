@@ -1,6 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
+import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import type { SubjectWithTrackers, TrackerSummary } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
+import { NativeDialog } from './NativeDialog'
 
 interface CreateSubjectTrackerModalProps {
   subjects: SubjectWithTrackers[]
@@ -13,6 +15,13 @@ export function CreateSubjectTrackerModal({
   onClose,
   onCreated,
 }: CreateSubjectTrackerModalProps) {
+  const titleId = useId()
+  const existingSubjectId = `${titleId}-existing-subject`
+  const newSubjectNameId = `${titleId}-new-subject-name`
+  const newSubjectBirthId = `${titleId}-new-subject-birth`
+  const newTrackerNameId = `${titleId}-new-tracker-name`
+  const formRef = useRef<HTMLFormElement>(null)
+  useAccessibleFormValidation(formRef)
   const ownedSubjects = subjects.filter((s) => s.trackers.some((t) => t.my_role === 'Owner'))
   const [subjectMode, setSubjectMode] = useState<'new' | 'existing'>(
     ownedSubjects.length > 0 ? 'existing' : 'new',
@@ -73,19 +82,22 @@ export function CreateSubjectTrackerModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="새 Subject 및 Tracker 만들기"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+    <NativeDialog
+      open={true}
+      onClose={onClose}
+      labelledBy={titleId}
+      lightDismiss
+      className="w-full max-w-md"
     >
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h2 className="text-lg font-semibold text-slate-900">새 Subject / Tracker</h2>
+      <div className="w-full rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-6 text-[var(--ft-text-primary)] shadow-xl">
+        <div className="flex items-center justify-between border-b border-[var(--ft-border)] pb-3">
+          <h2 id={titleId} className="text-lg font-semibold text-[var(--ft-text-primary)]">
+            새 Subject / Tracker
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-2.5 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100"
+            className="rounded-lg px-2.5 py-1 text-xs font-medium text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)]"
           >
             닫기
           </button>
@@ -97,7 +109,7 @@ export function CreateSubjectTrackerModal({
           </p>
         )}
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
+        <form ref={formRef} onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
           {ownedSubjects.length > 0 && (
             <div className="flex gap-2">
               <button
@@ -127,11 +139,11 @@ export function CreateSubjectTrackerModal({
 
           {subjectMode === 'existing' && ownedSubjects.length > 0 ? (
             <div>
-              <label htmlFor="existing-subject-select" className="block text-xs font-medium text-slate-700">
+              <label htmlFor={existingSubjectId} className="block text-xs font-medium text-slate-700">
                 Subject
               </label>
               <select
-                id="existing-subject-select"
+                id={existingSubjectId}
                 value={selectedSubjectId}
                 onChange={(e) => setSelectedSubjectId(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
@@ -146,11 +158,11 @@ export function CreateSubjectTrackerModal({
           ) : (
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="new-subject-name" className="block text-xs font-medium text-slate-700">
+                <label htmlFor={newSubjectNameId} className="block text-xs font-medium text-slate-700">
                   Subject 이름
                 </label>
                 <input
-                  id="new-subject-name"
+                  id={newSubjectNameId}
                   type="text"
                   required
                   placeholder="예: 장현"
@@ -160,11 +172,11 @@ export function CreateSubjectTrackerModal({
                 />
               </div>
               <div>
-                <label htmlFor="new-subject-birth" className="block text-xs font-medium text-slate-700">
+                <label htmlFor={newSubjectBirthId} className="block text-xs font-medium text-slate-700">
                   생년월일 (선택)
                 </label>
                 <input
-                  id="new-subject-birth"
+                  id={newSubjectBirthId}
                   type="date"
                   value={birthDate}
                   onChange={(e) => setBirthDate(e.target.value)}
@@ -175,11 +187,11 @@ export function CreateSubjectTrackerModal({
           )}
 
           <div>
-            <label htmlFor="new-tracker-name" className="block text-xs font-medium text-slate-700">
+            <label htmlFor={newTrackerNameId} className="block text-xs font-medium text-slate-700">
               트래커 이름
             </label>
             <input
-              id="new-tracker-name"
+              id={newTrackerNameId}
               type="text"
               required
               placeholder="예: 장현 육아"
@@ -207,6 +219,6 @@ export function CreateSubjectTrackerModal({
           </div>
         </form>
       </div>
-    </div>
+    </NativeDialog>
   )
 }

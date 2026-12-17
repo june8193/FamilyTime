@@ -7,6 +7,7 @@ import type {
   SleepType,
 } from '../types/tracker'
 import { readErrorDetail } from './api'
+import { formatMinutesAsDuration } from './stats'
 
 export interface EntryFormState {
   startedAt: string
@@ -337,17 +338,24 @@ export function formatTimerElapsed(startedAtIso: string, nowMs: number): string 
   return `${pad2(minutes)}:${pad2(seconds)}`
 }
 
+const relativeTimeFormatterKo = new Intl.RelativeTimeFormat('ko-KR', { numeric: 'always' })
+
 export function formatElapsedSince(iso: string, nowMs: number): string {
   const targetMs = new Date(iso).getTime()
   if (Number.isNaN(targetMs)) return '-'
   const diffMinutes = Math.max(0, Math.floor((nowMs - targetMs) / 60_000))
   if (diffMinutes < 1) return '방금 전'
-  if (diffMinutes < 60) return `${diffMinutes}분 전`
+  if (diffMinutes < 60) {
+    return relativeTimeFormatterKo.format(-diffMinutes, 'minute')
+  }
   const hours = Math.floor(diffMinutes / 60)
   const mins = diffMinutes % 60
   if (hours < 24) {
-    return mins > 0 ? `${hours}시간 ${mins}분 전` : `${hours}시간 전`
+    if (mins > 0) {
+      return `${formatMinutesAsDuration(diffMinutes)} 전`
+    }
+    return relativeTimeFormatterKo.format(-hours, 'hour')
   }
   const days = Math.floor(hours / 24)
-  return `${days}일 전`
+  return relativeTimeFormatterKo.format(-days, 'day')
 }

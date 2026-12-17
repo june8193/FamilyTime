@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -22,6 +22,14 @@ const NINE_ACTIVITY_TYPES = [
   { id: 8, tracker_id: null, category: 'babycare', code: 'bath', name: '목욕', source_type: 'built-in', supports_timer: false, display_order: 8, field_schema: null },
   { id: 9, tracker_id: null, category: 'babycare', code: 'memo', name: '메모', source_type: 'built-in', supports_timer: false, display_order: 9, field_schema: null },
 ]
+
+function expectNativeDialog(dialog: HTMLElement) {
+  expect(dialog.tagName).toBe('DIALOG')
+  expect(dialog).not.toHaveAttribute('role')
+  expect(dialog).not.toHaveAttribute('aria-modal')
+  expect(dialog).toHaveAttribute('aria-labelledby')
+  expect(dialog).toHaveAttribute('closedby', 'any')
+}
 
 describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delete', () => {
   beforeEach(() => {
@@ -126,7 +134,11 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     // Large text mode toggle
     const largeTextBtn = screen.getByRole('button', { name: /큰 글씨/ })
     await user.click(largeTextBtn)
-    expect(screen.getByTestId('tracker-content')).toHaveAttribute('data-large-text', 'true')
+    const trackerContent = screen.getByTestId('tracker-content')
+    expect(trackerContent).toHaveAttribute('data-large-text', 'true')
+    expect(document.querySelector('[class*="min-h-dvh"]')).not.toBeNull()
+    expect(document.querySelector('[class*="text-[10px]"]')).toBeNull()
+    expect(document.querySelector('[class*="text-[11px]"]')).toBeNull()
 
     // Reorder quick actions: move 분유 up and save
     await user.click(screen.getByRole('button', { name: /순서 변경/ }))
@@ -138,12 +150,17 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     const buttonsAfterReorder = within(quickBar).getAllByRole('button').map((b) => b.textContent)
     expect(buttonsAfterReorder[1]).toContain('분유')
 
-    // Sleep at 21:30 auto-suggests 밤잠 and allows 1-tap toggle to 낮잠
+    // Sleep at 21:30 auto-suggests 밤잠 and allows 1-tap toggle & arrow-key navigation to 낮잠
     await user.click(within(quickBar).getByRole('button', { name: /수면/ }))
     const sleepSheet = screen.getByRole('dialog', { name: /수면 기록/ })
-    expect(within(sleepSheet).getByRole('button', { name: '밤잠' })).toHaveAttribute('aria-pressed', 'true')
-    await user.click(within(sleepSheet).getByRole('button', { name: '낮잠' }))
-    expect(within(sleepSheet).getByRole('button', { name: '낮잠' })).toHaveAttribute('aria-pressed', 'true')
+    expectNativeDialog(sleepSheet)
+    const sleepGroup = within(sleepSheet).getByRole('group', { name: /수면 구분/ })
+    const nightRadio = within(sleepGroup).getByRole('radio', { name: '밤잠' })
+    const napRadio = within(sleepGroup).getByRole('radio', { name: '낮잠' })
+    expect(nightRadio).toBeChecked()
+    nightRadio.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(napRadio).toBeChecked()
     await user.click(within(sleepSheet).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(createdPayloads).toContainEqual({ activity_type_id: 1, details: { sleep_type: '낮잠' } })
@@ -153,16 +170,36 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     await user.click(within(quickBar).getByRole('button', { name: /모유수유/ }))
     const bfSheet = screen.getByRole('dialog', { name: /모유수유 기록/ })
     expect(within(bfSheet).getByText(/반대편.*우/)).toBeInTheDocument()
-    expect(within(bfSheet).getByRole('button', { name: '우' })).toHaveAttribute('aria-pressed', 'true')
+    const bfGroup = within(bfSheet).getByRole('group', { name: /수유 방향/ })
+    expect(within(bfGroup).getByRole('radio', { name: '우' })).toBeChecked()
     await user.click(within(bfSheet).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(createdPayloads).toContainEqual({ activity_type_id: 2, details: { side: '우' } })
     })
 
-    // Formula prefills 160ml for 1-tap save
+    // Formula prefills 160ml for 1-tap save & syncs :user-invalid / aria-invalid after interaction
     await user.click(within(quickBar).getByRole('button', { name: /분유/ }))
     const formulaSheet = screen.getByRole('dialog', { name: /분유 기록/ })
-    expect(within(formulaSheet).getByLabelText(/수유량/)).toHaveValue(160)
+    const formulaInput = within(formulaSheet).getByLabelText(/수유량/)
+    expect(formulaInput).toHaveValue(160)
+    expect(formulaInput).toHaveAttribute('inputmode', 'numeric')
+    expect(formulaInput).toHaveAttribute('aria-invalid', 'false')
+    expect(formulaInput).not.toHaveAttribute('aria-describedby')
+
+    // Clearing required field and blurring triggers aria-invalid="true" + aria-describedby
+    await user.clear(formulaInput)
+    await user.tab()
+    expect(formulaInput).toHaveAttribute('aria-invalid', 'true')
+    const errorId = formulaInput.getAttribute('aria-describedby')
+    expect(errorId).toBeTruthy()
+    expect(document.getElementById(errorId!)).toHaveTextContent(/수유량을 입력/)
+
+    // Fixing the value clears aria-invalid and aria-describedby
+    await user.type(formulaInput, '160')
+    expect(formulaInput).toHaveAttribute('aria-invalid', 'false')
+    expect(formulaInput).not.toHaveAttribute('aria-describedby')
+
+    expect(within(formulaSheet).getByLabelText(/메모/)).toHaveClass('ft-textarea-autosize')
     await user.click(within(formulaSheet).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(createdPayloads).toContainEqual({ activity_type_id: 3, details: { amount_ml: 160 } })
@@ -289,6 +326,7 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     render(<App />)
 
     const timeline = await screen.findByTestId('entries-timeline')
+    expect(timeline.querySelectorAll('.ft-timeline-day-group')).toHaveLength(2)
     expect(within(timeline).getByText('2026-12-17 (목)')).toBeInTheDocument()
     expect(within(timeline).getByText('2026-12-16 (수)')).toBeInTheDocument()
     expect(within(timeline).queryByText(/^(오늘|어제|내일)$/)).not.toBeInTheDocument()
@@ -297,7 +335,8 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
 
     // Open detail/edit modal for formula entry
     await user.click(within(timeline).getByTestId('entry-row-11'))
-    const detailModal = screen.getByRole('dialog', { name: /기록 상세/ })
+    const detailModal = screen.getByRole('dialog', { name: /분유 상세/ })
+    expectNativeDialog(detailModal)
     expect(within(detailModal).getByText(/작성.*할머니/)).toBeInTheDocument()
     expect(within(detailModal).getByText(/수정.*할머니/)).toBeInTheDocument()
 
@@ -311,13 +350,56 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
       expect(within(timeline).getByText('180ml')).toBeInTheDocument()
     })
 
-    // Open again and soft-delete via confirmation modal, then restore via 5s undo toast
+    // Open again and soft-delete via nested native <dialog> confirmation with safe-cancel autofocus
     await user.click(within(timeline).getByTestId('entry-row-11'))
-    const detailModal2 = screen.getByRole('dialog', { name: /기록 상세/ })
+    const detailModal2 = screen.getByRole('dialog', { name: /분유 상세/ })
     await user.click(within(detailModal2).getByRole('button', { name: '삭제' }))
 
-    const confirmModal = screen.getByRole('dialog', { name: /삭제 확인/ })
-    await user.click(within(confirmModal).getByRole('button', { name: '삭제 확인' }))
+    const confirmModal = screen.getByRole('dialog', { name: /기록을 삭제할까요\?/ })
+    expectNativeDialog(confirmModal)
+    expect(within(confirmModal).getByRole('button', { name: '취소' })).toHaveFocus()
+
+    // Pressing Escape closes only the nested confirm dialog, keeping detail modal open
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: /기록을 삭제할까요\?/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: /분유 상세/ })).toBeInTheDocument()
+
+    // Backdrop light-dismiss on nested confirm dialog closes ONLY confirm dialog, not outer detail modal
+    await user.click(within(detailModal2).getByRole('button', { name: '삭제' }))
+    const confirmModalBackdrop = screen.getByRole('dialog', { name: /기록을 삭제할까요\?/ })
+    const detailRectSpy = vi.spyOn(detailModal2, 'getBoundingClientRect').mockReturnValue({
+      left: 100,
+      right: 400,
+      top: 100,
+      bottom: 400,
+      width: 300,
+      height: 300,
+      x: 100,
+      y: 100,
+      toJSON: () => ({}),
+    })
+    const confirmRectSpy = vi.spyOn(confirmModalBackdrop, 'getBoundingClientRect').mockReturnValue({
+      left: 150,
+      right: 350,
+      top: 150,
+      bottom: 350,
+      width: 200,
+      height: 200,
+      x: 150,
+      y: 150,
+      toJSON: () => ({}),
+    })
+    fireEvent.pointerDown(confirmModalBackdrop, { clientX: 50, clientY: 50 })
+    fireEvent.pointerUp(confirmModalBackdrop, { clientX: 50, clientY: 50 })
+    detailRectSpy.mockRestore()
+    confirmRectSpy.mockRestore()
+    expect(screen.queryByRole('dialog', { name: /기록을 삭제할까요\?/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: /분유 상세/ })).toBeInTheDocument()
+
+    // Re-open nested confirm dialog and confirm deletion
+    await user.click(within(detailModal2).getByRole('button', { name: '삭제' }))
+    const confirmModal2 = screen.getByRole('dialog', { name: /기록을 삭제할까요\?/ })
+    await user.click(within(confirmModal2).getByRole('button', { name: '삭제 확인' }))
 
     await waitFor(() => {
       expect(within(timeline).queryByTestId('entry-row-11')).not.toBeInTheDocument()
@@ -330,5 +412,103 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     await waitFor(() => {
       expect(within(timeline).getByTestId('entry-row-11')).toBeInTheDocument()
     })
+  })
+
+  it('applies horizontal scroll fade affordance and IntersectionObserver fallback to QuickActionBar', async () => {
+    const observers: Array<{
+      cb: (entries: Array<{ target: Element; intersectionRatio: number }>) => void
+      targets: Element[]
+    }> = []
+    const disconnectSpy = vi.fn()
+
+    class MockIntersectionObserver {
+      private record: {
+        cb: (entries: Array<{ target: Element; intersectionRatio: number }>) => void
+        targets: Element[]
+      }
+      constructor(cb: (entries: Array<{ target: Element; intersectionRatio: number }>) => void) {
+        this.record = { cb, targets: [] }
+        observers.push(this.record)
+      }
+      observe(target: Element) {
+        this.record.targets.push(target)
+      }
+      disconnect() {
+        disconnectSpy()
+      }
+    }
+
+    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver)
+    const supportsSpy = vi.spyOn(CSS, 'supports').mockReturnValue(false)
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url === '/api/me') {
+        return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
+      }
+        if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+        if (url === '/api/subjects') {
+          return jsonResponse([
+            {
+              id: 10,
+              name: '장현',
+              birth_date: '2026-06-15',
+              trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Editor' }],
+            },
+          ])
+        }
+        if (url === '/api/trackers/100') {
+          return jsonResponse({
+            id: 100,
+            subject_id: 10,
+            category: 'babycare',
+            name: '장현 육아',
+            my_role: 'Editor',
+            subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+            created_at: '2026-12-17T00:00:00Z',
+            updated_at: '2026-12-17T00:00:00Z',
+            activity_types: NINE_ACTIVITY_TYPES,
+          })
+        }
+        if (url === '/api/trackers/100/entries') return jsonResponse([])
+        if (url === '/api/trackers/100/entries/prefill') {
+          return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
+        }
+        if (url === '/api/trackers/100/timers') return jsonResponse([])
+        return jsonResponse({ detail: 'Not Found' }, 404)
+    })
+
+    const { unmount } = render(<App />)
+    const quickBar = await screen.findByTestId('quick-action-bar')
+    expect(quickBar).toHaveClass('ft-quick-scroller')
+    let quickBarObserver: (typeof observers)[number] | undefined
+    await waitFor(() => {
+      quickBarObserver = observers.find((o) =>
+        o.targets.includes(quickBar.firstElementChild!),
+      )
+      expect(quickBarObserver).toBeDefined()
+    })
+    expect(quickBarObserver!.targets).toEqual([
+      quickBar.firstElementChild,
+      quickBar.lastElementChild,
+    ])
+
+    quickBarObserver!.cb([
+      { target: quickBar.firstElementChild!, intersectionRatio: 1 },
+      { target: quickBar.lastElementChild!, intersectionRatio: 0.5 },
+    ])
+    expect(quickBar).not.toHaveClass('more-start')
+    expect(quickBar).toHaveClass('more-end')
+
+    quickBarObserver!.cb([
+      { target: quickBar.firstElementChild!, intersectionRatio: 0.4 },
+      { target: quickBar.lastElementChild!, intersectionRatio: 1 },
+    ])
+    expect(quickBar).toHaveClass('more-start')
+    expect(quickBar).not.toHaveClass('more-end')
+
+    unmount()
+    expect(disconnectSpy).toHaveBeenCalled()
+    supportsSpy.mockRestore()
   })
 })
