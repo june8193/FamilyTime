@@ -67,7 +67,7 @@ function RadioChipGroup<T extends string>({
 
   return (
     <fieldset className="min-w-0 border-0 p-0">
-      <legend className="mb-1.5 w-full text-xs font-semibold text-slate-600">
+      <legend className="mb-1.5 w-full text-xs font-semibold text-[var(--ft-text-secondary)]">
         {legendExtra ? (
           <span className="flex items-center justify-between gap-2">
             <span>{legend}</span>
@@ -117,7 +117,7 @@ function TemperatureField({
 }) {
   return (
     <div>
-      <label htmlFor={id} className="block text-xs font-semibold text-slate-600">
+      <label htmlFor={id} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
         체온 (℃, 선택)
       </label>
       <input
@@ -130,7 +130,7 @@ function TemperatureField({
         disabled={readOnly}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
+        className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] tabular-nums disabled:bg-[var(--ft-bg-subtle)]"
       />
       {presetChips}
     </div>
@@ -203,7 +203,7 @@ export function EntryFieldsSection({
           legend="수유 방향"
           legendExtra={
             prefill?.breastfeeding_last_side && recommendedSide ? (
-              <span className="rounded-full bg-amber-50 px-2.5 py-0.5 ft-text-xs font-semibold text-amber-700">
+              <span className="rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-2.5 py-0.5 ft-text-xs font-semibold text-[var(--ft-warn-text)]">
                 직전: {prefill.breastfeeding_last_side} → 반대편({recommendedSide}) 추천
               </span>
             ) : undefined
@@ -222,7 +222,7 @@ export function EntryFieldsSection({
 
       {code === 'formula' && (
         <div>
-          <label htmlFor={`${idPrefix}-formula-amount`} className="block text-xs font-semibold text-slate-600">
+          <label htmlFor={`${idPrefix}-formula-amount`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
             수유량 (ml, 선택)
           </label>
           <input
@@ -235,7 +235,7 @@ export function EntryFieldsSection({
             value={form.amountMl}
             data-error={`${idPrefix}-formula-amount-error`}
             onChange={(e) => onChange({ amountMl: e.target.value })}
-            className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm font-semibold text-slate-900 disabled:bg-stone-50"
+            className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2.5 text-sm font-semibold text-[var(--ft-text-primary)] tabular-nums disabled:bg-[var(--ft-bg-subtle)]"
           />
           <p id={`${idPrefix}-formula-amount-error`} className="ft-field-error">
             수유량을 입력하세요 (1~2000ml).
@@ -249,7 +249,7 @@ export function EntryFieldsSection({
       {code === 'baby_food' && (
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label htmlFor={`${idPrefix}-baby-food-menu`} className="block text-xs font-semibold text-slate-600">
+            <label htmlFor={`${idPrefix}-baby-food-menu`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
               메뉴 (선택)
             </label>
             <input
@@ -260,7 +260,7 @@ export function EntryFieldsSection({
               data-error={`${idPrefix}-baby-food-menu-error`}
               onChange={(e) => onChange({ menu: e.target.value })}
               placeholder="예: 소고기 미음"
-              className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
+              className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
             />
             <p id={`${idPrefix}-baby-food-menu-error`} className="ft-field-error">
               메뉴를 입력하세요.
@@ -268,7 +268,7 @@ export function EntryFieldsSection({
             {renderPresetChips('menu', 'append', form.menu, (menu) => onChange({ menu }))}
           </div>
           <div>
-            <label htmlFor={`${idPrefix}-baby-food-g`} className="block text-xs font-semibold text-slate-600">
+            <label htmlFor={`${idPrefix}-baby-food-g`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
               양 (g, 선택)
             </label>
             <input
@@ -280,7 +280,7 @@ export function EntryFieldsSection({
               disabled={readOnly}
               value={form.amountG}
               onChange={(e) => onChange({ amountG: e.target.value })}
-              className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
+              className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] tabular-nums disabled:bg-[var(--ft-bg-subtle)]"
             />
             {renderPresetChips('amount_g', 'replace', form.amountG, (amountG) =>
               onChange({ amountG }),
@@ -309,7 +309,7 @@ export function EntryFieldsSection({
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label htmlFor={`${idPrefix}-med-name`} className="block text-xs font-semibold text-slate-600">
+              <label htmlFor={`${idPrefix}-med-name`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
                 약명 (선택)
               </label>
               <input
@@ -319,7 +319,7 @@ export function EntryFieldsSection({
                 value={form.medicineName}
                 data-error={`${idPrefix}-med-name-error`}
                 onChange={(e) => onChange({ medicineName: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
+                className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
               />
               <p id={`${idPrefix}-med-name-error`} className="ft-field-error">
                 약명을 입력하세요.
@@ -329,7 +329,7 @@ export function EntryFieldsSection({
               )}
             </div>
             <div>
-              <label htmlFor={`${idPrefix}-med-dosage`} className="block text-xs font-semibold text-slate-600">
+              <label htmlFor={`${idPrefix}-med-dosage`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
                 용량 (선택)
               </label>
               <input
@@ -340,7 +340,7 @@ export function EntryFieldsSection({
                 data-error={`${idPrefix}-med-dosage-error`}
                 onChange={(e) => onChange({ dosage: e.target.value })}
                 placeholder="예: 5ml"
-                className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
+                className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
               />
               <p id={`${idPrefix}-med-dosage-error`} className="ft-field-error">
                 용량을 입력하세요.
@@ -365,7 +365,7 @@ export function EntryFieldsSection({
       {code === 'hospital' && (
         <div className="space-y-3">
           <div>
-            <label htmlFor={`${idPrefix}-hosp-name`} className="block text-xs font-semibold text-slate-600">
+            <label htmlFor={`${idPrefix}-hosp-name`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
               병원명 (선택)
             </label>
             <input
@@ -375,7 +375,7 @@ export function EntryFieldsSection({
               value={form.hospitalName}
               data-error={`${idPrefix}-hosp-name-error`}
               onChange={(e) => onChange({ hospitalName: e.target.value })}
-              className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
+              className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
             />
             <p id={`${idPrefix}-hosp-name-error`} className="ft-field-error">
               병원명을 입력하세요.
@@ -385,7 +385,7 @@ export function EntryFieldsSection({
             )}
           </div>
           <div>
-            <label htmlFor={`${idPrefix}-hosp-diag`} className="block text-xs font-semibold text-slate-600">
+            <label htmlFor={`${idPrefix}-hosp-diag`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
               진료 내용 (선택)
             </label>
             <input
@@ -395,7 +395,7 @@ export function EntryFieldsSection({
               value={form.diagnosis}
               data-error={`${idPrefix}-hosp-diag-error`}
               onChange={(e) => onChange({ diagnosis: e.target.value })}
-              className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
+              className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
             />
             <p id={`${idPrefix}-hosp-diag-error`} className="ft-field-error">
               진료 내용을 입력하세요.
@@ -427,7 +427,7 @@ export function EntryFieldsSection({
             if (field.type === 'number' || field.type === 'text') {
               return (
                 <div key={field.key}>
-                  <label htmlFor={inputId} className="block text-xs font-semibold text-slate-600">
+                  <label htmlFor={inputId} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
                     {labelText}
                   </label>
                   <input
@@ -440,7 +440,7 @@ export function EntryFieldsSection({
                     value={strVal}
                     data-error={field.required ? `${inputId}-error` : undefined}
                     onChange={(e) => updateCustomField(field.key, e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
+                    className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
                   />
                   {field.required && (
                     <p id={`${inputId}-error`} className="ft-field-error">
@@ -462,7 +462,7 @@ export function EntryFieldsSection({
               if (field.display_mode === 'dropdown') {
                 return (
                   <div key={field.key}>
-                    <label htmlFor={inputId} className="block text-xs font-semibold text-slate-600">
+                    <label htmlFor={inputId} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
                       {labelText}
                     </label>
                     <select
@@ -471,7 +471,7 @@ export function EntryFieldsSection({
                       disabled={readOnly}
                       value={strVal}
                       onChange={(e) => updateCustomField(field.key, e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm disabled:bg-stone-50"
+                      className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
                     >
                       <option value="">선택하세요</option>
                       {options.map((opt) => (
@@ -522,7 +522,7 @@ export function EntryFieldsSection({
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div>
-          <label htmlFor={`${idPrefix}-started-at`} className="block text-xs font-semibold text-slate-600">
+          <label htmlFor={`${idPrefix}-started-at`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
             시작 시각
           </label>
           <input
@@ -532,13 +532,13 @@ export function EntryFieldsSection({
             disabled={readOnly}
             value={form.startedAt}
             onChange={(e) => onStartedAtChange(e.target.value)}
-            className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-xs disabled:bg-stone-50"
+            className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)] tabular-nums disabled:bg-[var(--ft-bg-subtle)]"
           />
         </div>
         {supportsTimer && (
           <div>
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor={`${idPrefix}-ended-at`} className="block text-xs font-semibold text-slate-600">
+              <label htmlFor={`${idPrefix}-ended-at`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
                 종료 시각 (선택)
               </label>
               {allowClearEndedAt && !readOnly && form.endedAt !== '' && (
@@ -546,7 +546,7 @@ export function EntryFieldsSection({
                   type="button"
                   aria-label="종료 시각 삭제"
                   onClick={() => onChange({ endedAt: '' })}
-                  className="text-xs font-semibold text-rose-600 hover:text-rose-700"
+                  className="text-xs font-semibold text-[var(--ft-danger-text)] hover:opacity-80"
                 >
                   삭제
                 </button>
@@ -558,7 +558,7 @@ export function EntryFieldsSection({
               disabled={readOnly}
               value={form.endedAt}
               onChange={(e) => onChange({ endedAt: e.target.value })}
-              className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-xs disabled:bg-stone-50"
+              className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)] tabular-nums disabled:bg-[var(--ft-bg-subtle)]"
             />
           </div>
         )}
@@ -567,14 +567,14 @@ export function EntryFieldsSection({
       {supportsTimer && !readOnly && hadSavedEndedAt && form.endedAt === '' && (
         <p
           role="status"
-          className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800"
+          className="rounded-xl border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-3 py-2 text-xs font-medium text-[var(--ft-warn-text)]"
         >
           종료 시각을 비우고 저장하면 진행 중 타이머로 전환됩니다.
         </p>
       )}
 
       <div>
-        <label htmlFor={`${idPrefix}-memo`} className="block text-xs font-semibold text-slate-600">
+        <label htmlFor={`${idPrefix}-memo`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
           {code === 'memo' ? '메모 내용' : '메모 (선택)'}
         </label>
         <textarea
@@ -586,7 +586,7 @@ export function EntryFieldsSection({
           data-error={code === 'memo' ? `${idPrefix}-memo-error` : undefined}
           onChange={(e) => onChange({ memo: e.target.value })}
           placeholder="특이사항을 입력하세요"
-          className="ft-textarea-autosize mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
+          className="ft-textarea-autosize mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
         />
         {code === 'memo' && (
           <p id={`${idPrefix}-memo-error`} className="ft-field-error">

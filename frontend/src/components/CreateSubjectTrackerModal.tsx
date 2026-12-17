@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
-import type {
-  MemberDirectoryItem,
-  SubjectWithTrackers,
-  TrackerRole,
-  TrackerSummary,
+import {
+  TRACKER_ROLE_LABEL,
+  TRACKER_ROLES,
+  type MemberDirectoryItem,
+  type SubjectWithTrackers,
+  type TrackerRole,
+  type TrackerSummary,
 } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import { NativeDialog } from './NativeDialog'
@@ -126,7 +128,7 @@ export function CreateSubjectTrackerModal({
       <div className="w-full rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-6 text-[var(--ft-text-primary)] shadow-xl">
         <div className="flex items-center justify-between border-b border-[var(--ft-border)] pb-3">
           <h2 id={titleId} className="text-lg font-semibold text-[var(--ft-text-primary)]">
-            새 Subject / Tracker
+            새 대상자 / 트래커
           </h2>
           <button
             type="button"
@@ -138,7 +140,7 @@ export function CreateSubjectTrackerModal({
         </div>
 
         {error && (
-          <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          <p role="alert" className="mt-3 rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]">
             {error}
           </p>
         )}
@@ -151,36 +153,36 @@ export function CreateSubjectTrackerModal({
                 onClick={() => setSubjectMode('existing')}
                 className={`flex-1 rounded-lg border px-3 py-1.5 text-xs font-medium ${
                   subjectMode === 'existing'
-                    ? 'border-blue-600 bg-blue-50 text-blue-700'
-                    : 'border-slate-300 text-slate-600'
+                    ? 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+                    : 'border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
                 }`}
               >
-                기존 Subject 선택
+                기존 대상자 선택
               </button>
               <button
                 type="button"
                 onClick={() => setSubjectMode('new')}
                 className={`flex-1 rounded-lg border px-3 py-1.5 text-xs font-medium ${
                   subjectMode === 'new'
-                    ? 'border-blue-600 bg-blue-50 text-blue-700'
-                    : 'border-slate-300 text-slate-600'
+                    ? 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+                    : 'border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
                 }`}
               >
-                새 Subject 만들기
+                새 대상자 만들기
               </button>
             </div>
           )}
 
           {subjectMode === 'existing' && ownedSubjects.length > 0 ? (
             <div>
-              <label htmlFor={existingSubjectId} className="block text-xs font-medium text-slate-700">
-                Subject
+              <label htmlFor={existingSubjectId} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
+                대상자
               </label>
               <select
                 id={existingSubjectId}
                 value={selectedSubjectId}
                 onChange={(e) => setSelectedSubjectId(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)]"
               >
                 {ownedSubjects.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -192,8 +194,8 @@ export function CreateSubjectTrackerModal({
           ) : (
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor={newSubjectNameId} className="block text-xs font-medium text-slate-700">
-                  Subject 이름
+                <label htmlFor={newSubjectNameId} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
+                  대상자 이름
                 </label>
                 <input
                   id={newSubjectNameId}
@@ -202,11 +204,11 @@ export function CreateSubjectTrackerModal({
                   placeholder="예: 장현"
                   value={subjectName}
                   onChange={(e) => setSubjectName(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)]"
                 />
               </div>
               <div>
-                <label htmlFor={newSubjectBirthId} className="block text-xs font-medium text-slate-700">
+                <label htmlFor={newSubjectBirthId} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
                   생년월일 (선택)
                 </label>
                 <input
@@ -214,14 +216,14 @@ export function CreateSubjectTrackerModal({
                   type="date"
                   value={birthDate}
                   onChange={(e) => setBirthDate(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)]"
                 />
               </div>
             </div>
           )}
 
           <div>
-            <label htmlFor={newTrackerNameId} className="block text-xs font-medium text-slate-700">
+            <label htmlFor={newTrackerNameId} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
               트래커 이름
             </label>
             <input
@@ -231,23 +233,23 @@ export function CreateSubjectTrackerModal({
               placeholder="예: 장현 육아"
               value={trackerName}
               onChange={(e) => setTrackerName(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)]"
             />
           </div>
 
           {directoryLoaded && (
-            <div className="space-y-2 border-t border-slate-100 pt-3">
-              <p className="text-xs font-medium text-slate-700">가족 구성원 공유 (선택)</p>
+            <div className="space-y-2 border-t border-[var(--ft-border)] pt-3">
+              <p className="text-xs font-medium text-[var(--ft-text-secondary)]">가족 구성원 공유 (선택)</p>
               {otherMembers.length > 0 ? (
                 <div className="space-y-2">
                   {otherMembers.map((m) => (
                     <div
                       key={m.id}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2"
+                      className="flex items-center justify-between gap-3 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-2"
                     >
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-medium text-slate-800">{m.display_name}</p>
-                        <p className="truncate text-[11px] text-slate-500">{m.email}</p>
+                        <p className="truncate text-xs font-medium text-[var(--ft-text-primary)]">{m.display_name}</p>
+                        <p className="truncate ft-text-xs text-[var(--ft-text-muted)]">{m.email}</p>
                       </div>
                       <select
                         aria-label={`${m.display_name} 역할`}
@@ -258,18 +260,20 @@ export function CreateSubjectTrackerModal({
                             [m.id]: e.target.value as TrackerRole | '',
                           }))
                         }
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+                        className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ft-text-primary)]"
                       >
                         <option value="">미공유</option>
-                        <option value="Viewer">Viewer</option>
-                        <option value="Editor">Editor</option>
-                        <option value="Owner">Owner</option>
+                        {TRACKER_ROLES.map((role) => (
+                          <option key={role} value={role}>
+                            {TRACKER_ROLE_LABEL[role]}
+                          </option>
+                        ))}
                       </select>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
+                <p className="rounded-lg bg-[var(--ft-bg-subtle)] px-3 py-2 text-xs text-[var(--ft-text-muted)]">
                   공유할 다른 가족 구성원이 없습니다. 화이트리스트에 추가한 뒤 &apos;트래커 설정&apos;에서 권한을 부여할 수 있습니다.
                 </p>
               )}
@@ -280,14 +284,14 @@ export function CreateSubjectTrackerModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700"
+              className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-3 py-2 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
             >
               취소
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              className="rounded-lg bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
             >
               생성
             </button>

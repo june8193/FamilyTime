@@ -7,6 +7,14 @@ export interface MemberProfile {
 
 export type TrackerRole = 'Owner' | 'Editor' | 'Viewer'
 
+export const TRACKER_ROLES: readonly TrackerRole[] = ['Owner', 'Editor', 'Viewer']
+
+export const TRACKER_ROLE_LABEL: Record<TrackerRole, string> = {
+  Owner: '소유자',
+  Editor: '편집 가능',
+  Viewer: '읽기 전용',
+}
+
 export interface SubjectSummary {
   id: number
   name: string

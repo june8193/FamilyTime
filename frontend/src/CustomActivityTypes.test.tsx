@@ -152,7 +152,13 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
 
     // Reflected immediately in QuickActionBar
     const quickBar = screen.getByTestId('quick-action-bar')
-    expect(within(quickBar).getByRole('button', { name: /체온 측정/ })).toBeInTheDocument()
+    const customQuickBtn = within(quickBar).getByRole('button', { name: /체온 측정/ })
+    expect(customQuickBtn).toBeInTheDocument()
+    const customSvg = customQuickBtn.querySelector('svg')
+    expect(customSvg).not.toBeNull()
+    expect(customSvg).toHaveAttribute('stroke', 'currentColor')
+    expect(customSvg).toHaveAttribute('stroke-width', '1.75')
+    expect(customQuickBtn.textContent).not.toContain('📌')
 
     // Reflected immediately in ElapsedSummaryBanner config modal
     await user.click(screen.getByRole('button', { name: '배너 설정' }))

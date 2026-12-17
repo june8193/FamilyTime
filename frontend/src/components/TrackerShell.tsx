@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useThemePreference } from '../hooks/useThemePreference'
 import { useTrackerEntries } from '../hooks/useTrackerEntries'
-import type {
-  ActivityTypeItem,
-  EntryItem,
-  MemberProfile,
-  SubjectWithTrackers,
-  TrackerDetail,
-  TrackerRole,
+import {
+  TRACKER_ROLE_LABEL,
+  type ActivityTypeItem,
+  type EntryItem,
+  type MemberProfile,
+  type SubjectWithTrackers,
+  type TrackerDetail,
+  type TrackerRole,
 } from '../types/tracker'
 import { formatSubjectAgeLabel } from '../utils/age'
 import { ActiveTimerBanner } from './ActiveTimerBanner'
@@ -36,9 +37,9 @@ interface TrackerShellProps {
 }
 
 const ROLE_BADGE_CLASS: Record<TrackerRole, string> = {
-  Owner: 'bg-blue-50 text-blue-700 border-blue-200',
-  Editor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  Viewer: 'bg-slate-100 text-slate-600 border-slate-200',
+  Owner: 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)] border-[var(--ft-accent)]/30',
+  Editor: 'bg-[var(--ft-timer-bg)] text-[var(--ft-timer-text)] border-[var(--ft-timer-border)]',
+  Viewer: 'bg-[var(--ft-bg-muted)] text-[var(--ft-text-secondary)] border-[var(--ft-border)]',
 }
 
 async function fetchSubjectsList(): Promise<SubjectWithTrackers[]> {
@@ -235,8 +236,8 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
       <div className="flex items-center justify-between border-b border-[var(--ft-border)] pb-3">
         <span className="text-lg font-bold tracking-tight text-[var(--ft-text-primary)]">FamilyTime</span>
         {member.is_system_admin && (
-          <span className="rounded-full bg-amber-100 px-2 py-0.5 ft-text-xs font-medium text-amber-800">
-            System Admin
+          <span className="rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-2 py-0.5 ft-text-xs font-medium text-[var(--ft-warn-text)]">
+            시스템 관리자
           </span>
         )}
       </div>
@@ -247,8 +248,8 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
       </div>
 
       <div className="mt-4 flex items-center justify-between px-1">
-        <span className="ft-text-xs font-bold uppercase tracking-wider text-[var(--ft-text-muted)]">
-          Subject &gt; Tracker
+        <span className="ft-text-xs font-bold tracking-wider text-[var(--ft-text-muted)]">
+          대상자 · 트래커
         </span>
         <button
           type="button"
@@ -259,7 +260,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
         </button>
       </div>
 
-      <nav aria-label="Subject 및 Tracker 목록" className="mt-2 space-y-3">
+      <nav aria-label="대상자 및 트래커 목록" className="mt-2 space-y-3">
         {subjects.length === 0 && !loadingSubjects && (
           <p className="px-2 py-3 text-xs text-[var(--ft-text-muted)]">
             접근 가능한 트래커가 없습니다.
@@ -292,7 +293,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                       <span
                         className={`ml-2 shrink-0 rounded-full border px-2 py-0.5 ft-text-2xs font-semibold ${ROLE_BADGE_CLASS[tracker.my_role]}`}
                       >
-                        {tracker.my_role}
+                        {TRACKER_ROLE_LABEL[tracker.my_role]}
                       </span>
                     </button>
                   </li>
@@ -359,10 +360,10 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
         >
           <div data-testid="tracker-content" data-large-text={largeTextMode ? 'true' : 'false'}>
           {isAdminRoute && !member.is_system_admin && (
-            <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-center">
-              <p className="text-sm font-medium text-rose-700">접근 권한이 없습니다 (403)</p>
-              <p className="mt-1 text-xs text-rose-600">
-                System Admin 권한이 있는 가족 구성원만 접근할 수 있습니다.
+            <div className="rounded-2xl border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] p-4 text-center">
+              <p className="text-sm font-medium text-[var(--ft-danger-text)]">접근 권한이 없습니다 (403)</p>
+              <p className="mt-1 text-xs text-[var(--ft-danger-text)]">
+                시스템 관리자 권한이 있는 가족 구성원만 접근할 수 있습니다.
               </p>
             </div>
           )}
@@ -392,7 +393,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                   )}
                   {activeTracker.my_role === 'Viewer' && (
                     <span className="rounded-full bg-[var(--ft-bg-muted)] px-3 py-1 text-xs font-semibold text-[var(--ft-text-secondary)]">
-                      읽기 전용 (Viewer)
+                      읽기 전용
                     </span>
                   )}
                   {activeTracker.my_role === 'Owner' && (
@@ -463,19 +464,19 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
               <p className="mt-1 text-xs text-[var(--ft-text-muted)]">
                 {loadingSubjects
                   ? '트래커를 불러오는 중...'
-                  : '새 Subject와 Tracker를 만들어 기록을 시작하세요.'}
+                  : '새 대상자와 트래커를 만들어 기록을 시작하세요.'}
               </p>
               {!loadingSubjects && (
                 <>
                   <p className="mt-2 text-xs text-[var(--ft-text-muted)]">
-                    기존 Tracker를 공유받으려면 해당 Tracker의 Owner가 &apos;트래커 설정&apos;에서 권한을 부여해야 합니다.
+                    기존 트래커를 공유받으려면 해당 트래커의 소유자가 &apos;트래커 설정&apos;에서 권한을 부여해야 합니다.
                   </p>
                   <button
                     type="button"
                     onClick={() => setCreateModalOpen(true)}
                     className="mt-4 rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
                   >
-                    새 Subject / Tracker 만들기
+                    새 대상자 / 트래커 만들기
                   </button>
                 </>
               )}

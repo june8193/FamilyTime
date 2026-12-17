@@ -107,7 +107,7 @@ export function BottomSheetDialog({
       lightDismiss={lightDismiss}
       className="ft-bottom-sheet w-full sm:max-w-md"
     >
-      <div className="ft-safe-bottom max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl">
+      <div className="ft-safe-bottom max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-5 text-[var(--ft-text-primary)] shadow-2xl sm:rounded-2xl">
         {children}
       </div>
     </NativeDialog>

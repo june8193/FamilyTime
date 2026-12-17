@@ -82,7 +82,7 @@ export function FieldPresetChips({
             return (
               <span
                 key={preset.id}
-                className="inline-flex items-center gap-1 rounded-full border border-stone-300 bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-slate-700"
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-muted)] px-2.5 py-0.5 text-xs font-medium text-[var(--ft-text-secondary)]"
               >
                 <span>{preset.value}</span>
                 {onDeletePreset && (
@@ -91,7 +91,7 @@ export function FieldPresetChips({
                     disabled={busy}
                     aria-label={`${preset.value} 프리셋 삭제`}
                     onClick={() => void onDeletePreset(preset.id)}
-                    className="ml-0.5 rounded-full px-1 text-[11px] font-bold text-rose-600 hover:bg-rose-100 disabled:opacity-50"
+                    className="ml-0.5 rounded-full px-1 ft-text-xs font-bold text-[var(--ft-danger-text)] hover:bg-[var(--ft-danger-bg)] disabled:opacity-50"
                   >
                     ×
                   </button>
@@ -107,8 +107,8 @@ export function FieldPresetChips({
               onClick={() => onApply(applyPresetValue(currentValue, preset.value, mode))}
               className={`rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${
                 active
-                  ? 'border-blue-500 bg-blue-50 text-blue-700'
-                  : 'border-stone-200 bg-stone-50 text-slate-700 hover:bg-stone-100'
+                  ? 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+                  : 'border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
               }`}
             >
               {preset.value}
@@ -121,7 +121,7 @@ export function FieldPresetChips({
             type="button"
             disabled={busy}
             onClick={() => void submitDraft(trimmedCurrent)}
-            className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+            className="rounded-full border border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ft-timer-text)] hover:opacity-90 disabled:opacity-50"
           >
             + &quot;{trimmedCurrent}&quot; 저장
           </button>
@@ -134,7 +134,7 @@ export function FieldPresetChips({
               setAdding(true)
               setError(null)
             }}
-            className="rounded-full border border-dashed border-stone-300 px-2.5 py-0.5 text-xs font-medium text-slate-500 hover:border-slate-400 hover:text-slate-700"
+            className="rounded-full border border-dashed border-[var(--ft-border-strong)] px-2.5 py-0.5 text-xs font-medium text-[var(--ft-text-muted)] hover:border-[var(--ft-text-secondary)] hover:text-[var(--ft-text-primary)]"
           >
             + 추가
           </button>
@@ -148,7 +148,7 @@ export function FieldPresetChips({
               setAdding(false)
               setError(null)
             }}
-            className="ml-auto text-[11px] font-semibold text-slate-500 hover:text-slate-800"
+            className="ml-auto ft-text-xs font-semibold text-[var(--ft-text-muted)] hover:text-[var(--ft-text-primary)]"
           >
             {isEditing ? '완료' : '편집'}
           </button>
@@ -164,13 +164,13 @@ export function FieldPresetChips({
             onKeyDown={handleDraftKeyDown}
             placeholder="새 프리셋 입력"
             maxLength={120}
-            className="min-w-0 flex-1 rounded-lg border border-stone-300 px-2.5 py-1 text-xs"
+            className="min-w-0 flex-1 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 text-xs text-[var(--ft-text-primary)]"
           />
           <button
             type="button"
             disabled={busy}
             onClick={() => void submitDraft(draftValue)}
-            className="rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            className="rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
           >
             확인
           </button>
@@ -181,14 +181,14 @@ export function FieldPresetChips({
               setDraftValue('')
               setError(null)
             }}
-            className="rounded-lg border border-stone-300 px-2 py-1 text-xs font-medium text-slate-600 hover:bg-stone-50"
+            className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
           >
             취소
           </button>
         </div>
       )}
 
-      {error && <p className="text-[11px] font-medium text-rose-600">{error}</p>}
+      {error && <p className="ft-text-xs font-medium text-[var(--ft-danger-text)]">{error}</p>}
     </div>
   )
 }

@@ -40,18 +40,18 @@ export function TodaySummaryCard({
   return (
     <section
       data-testid="today-summary-card"
-      className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"
+      className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h2 className="text-xs font-bold text-slate-700">오늘 요약</h2>
-          <span className="ft-text-xs font-medium text-slate-500">{todayStr}</span>
+          <h2 className="text-xs font-bold text-[var(--ft-text-secondary)]">오늘 요약</h2>
+          <span className="ft-text-xs font-medium text-[var(--ft-text-muted)] tabular-nums">{todayStr}</span>
         </div>
         {trackerId !== null && onOpenAiCopy && (
           <button
             type="button"
             onClick={onOpenAiCopy}
-            className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 ft-text-xs font-semibold text-blue-700 hover:bg-blue-100"
+            className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-accent-soft)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-accent-text)] hover:opacity-90"
           >
             AI 일과 복사
           </button>
@@ -59,32 +59,32 @@ export function TodaySummaryCard({
       </div>
 
       {trackerId === null || !day ? (
-        <p className="mt-2 text-xs text-slate-400">
+        <p className="mt-2 text-xs text-[var(--ft-text-muted)]">
           {trackerId === null ? '트래커를 선택하면 오늘 요약이 표시됩니다.' : '오늘 요약 불러오는 중...'}
         </p>
       ) : (
         <div className="mt-3 space-y-3">
           <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-xl border border-stone-200 bg-stone-50 p-2.5">
-              <p className="ft-text-xs font-semibold text-slate-500">총 수면</p>
-              <p className="mt-1 text-xs font-bold text-slate-900">
+            <div className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+              <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">총 수면</p>
+              <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
                 {formatMinutesAsDuration(day.total_sleep_minutes)}
               </p>
             </div>
-            <div className="rounded-xl border border-stone-200 bg-stone-50 p-2.5">
-              <p className="ft-text-xs font-semibold text-slate-500">분유 · 식사</p>
-              <p className="mt-1 text-xs font-bold text-slate-900">
+            <div className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+              <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">분유 · 식사</p>
+              <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
                 {day.formula_ml}ml · {day.meal_count}회
               </p>
             </div>
-            <div className="rounded-xl border border-stone-200 bg-stone-50 p-2.5">
-              <p className="ft-text-xs font-semibold text-slate-500">기저귀</p>
-              <p className="mt-1 text-xs font-bold text-slate-900">{day.diaper_total_count}회</p>
+            <div className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+              <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">기저귀</p>
+              <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">{day.diaper_total_count}회</p>
             </div>
           </div>
 
           <div>
-            <p className="mb-1.5 ft-text-xs font-semibold text-slate-600">
+            <p className="mb-1.5 ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
               24시간 일과 블록 미리보기
             </p>
             <RoutineBlockStrip blocks={routineDay?.blocks ?? []} heightClass="h-4" showAxis />

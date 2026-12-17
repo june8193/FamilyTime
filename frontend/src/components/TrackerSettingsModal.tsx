@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
-import type {
-  MemberDirectoryItem,
-  TrackerDetail,
-  TrackerMemberItem,
-  TrackerRole,
+import {
+  TRACKER_ROLE_LABEL,
+  TRACKER_ROLES,
+  type MemberDirectoryItem,
+  type TrackerDetail,
+  type TrackerMemberItem,
+  type TrackerRole,
 } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import { CustomActivityTypesSection } from './CustomActivityTypesSection'
@@ -166,14 +168,14 @@ export function TrackerSettingsModal({
         </div>
 
         {error && (
-          <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          <p role="alert" className="mt-3 rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]">
             {error}
           </p>
         )}
 
         <form ref={trackerFormRef} onSubmit={(e) => void handleSaveTracker(e)} className="mt-4 space-y-3">
           <div>
-            <label htmlFor={`${titleId}-tracker-name`} className="block text-xs font-medium text-slate-700">
+            <label htmlFor={`${titleId}-tracker-name`} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
               트래커 이름
             </label>
             <input
@@ -182,13 +184,13 @@ export function TrackerSettingsModal({
               required
               value={trackerName}
               onChange={(e) => setTrackerName(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)]"
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor={`${titleId}-subject-name`} className="block text-xs font-medium text-slate-700">
-                Subject 이름
+              <label htmlFor={`${titleId}-subject-name`} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
+                대상자 이름
               </label>
               <input
                 id={`${titleId}-subject-name`}
@@ -196,11 +198,11 @@ export function TrackerSettingsModal({
                 required
                 value={subjectName}
                 onChange={(e) => setSubjectName(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)]"
               />
             </div>
             <div>
-              <label htmlFor={`${titleId}-subject-birth`} className="block text-xs font-medium text-slate-700">
+              <label htmlFor={`${titleId}-subject-birth`} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
                 생년월일 (선택)
               </label>
               <input
@@ -208,7 +210,7 @@ export function TrackerSettingsModal({
                 type="date"
                 value={birthDate}
                 onChange={(e) => setBirthDate(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] tabular-nums"
               />
             </div>
           </div>
@@ -216,15 +218,15 @@ export function TrackerSettingsModal({
             <button
               type="submit"
               disabled={saving}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              className="rounded-lg bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
             >
               트래커 저장
             </button>
           </div>
         </form>
 
-        <section className="mt-6 border-t border-slate-200 pt-4">
-          <h3 className="text-sm font-semibold text-slate-900">Tracker Role 관리</h3>
+        <section className="mt-6 border-t border-[var(--ft-border)] pt-4">
+          <h3 className="text-sm font-semibold text-[var(--ft-text-primary)]">트래커 역할 관리</h3>
           <form onSubmit={(e) => void handleAssignMember(e)} className="mt-3 flex flex-wrap gap-2">
             <div className="min-w-[160px] flex-1">
               <label htmlFor={`${titleId}-assign-member`} className="sr-only">
@@ -235,7 +237,7 @@ export function TrackerSettingsModal({
                 aria-label="가족 구성원"
                 value={selectedMemberId}
                 onChange={(e) => setSelectedMemberId(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                className="w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)]"
               >
                 <option value="">구성원 선택</option>
                 {unassignedMembers.map((m) => (
@@ -254,17 +256,19 @@ export function TrackerSettingsModal({
                 aria-label="트래커 역할"
                 value={selectedRole}
                 onChange={(e) => setSelectedRole(e.target.value as TrackerRole)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)]"
               >
-                <option value="Owner">Owner</option>
-                <option value="Editor">Editor</option>
-                <option value="Viewer">Viewer</option>
+                {TRACKER_ROLES.map((role) => (
+                  <option key={role} value={role}>
+                    {TRACKER_ROLE_LABEL[role]}
+                  </option>
+                ))}
               </select>
             </div>
             <button
               type="submit"
               disabled={!selectedMemberId}
-              className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+              className="rounded-lg bg-[var(--ft-accent)] px-3 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
             >
               권한 부여
             </button>
@@ -275,11 +279,11 @@ export function TrackerSettingsModal({
               <li
                 key={m.member_id}
                 data-testid={`tracker-member-row-${m.member_id}`}
-                className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"
+                className="flex items-center justify-between gap-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-2"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-slate-900">{m.display_name}</p>
-                  <p className="truncate ft-text-xs text-slate-500">{m.email}</p>
+                  <p className="truncate text-xs font-semibold text-[var(--ft-text-primary)]">{m.display_name}</p>
+                  <p className="truncate ft-text-xs text-[var(--ft-text-muted)]">{m.email}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <select
@@ -288,16 +292,18 @@ export function TrackerSettingsModal({
                     onChange={(e) =>
                       void handleChangeRole(m.member_id, e.target.value as TrackerRole)
                     }
-                    className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+                    className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1 text-xs text-[var(--ft-text-primary)]"
                   >
-                    <option value="Owner">Owner</option>
-                    <option value="Editor">Editor</option>
-                    <option value="Viewer">Viewer</option>
+                    {TRACKER_ROLES.map((role) => (
+                      <option key={role} value={role}>
+                        {TRACKER_ROLE_LABEL[role]}
+                      </option>
+                    ))}
                   </select>
                   <button
                     type="button"
                     onClick={() => void handleRemoveMember(m.member_id)}
-                    className="rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                    className="rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ft-danger-text)] hover:opacity-90"
                   >
                     제거
                   </button>

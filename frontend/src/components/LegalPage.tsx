@@ -98,28 +98,28 @@ export function LegalPage({ variant }: { variant: LegalPageVariant }) {
   const doc = LEGAL_CONTENT[variant]
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-10 text-slate-900">
-      <article className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-          <span className="text-sm font-semibold tracking-tight text-slate-900">FamilyTime</span>
+    <main className="min-h-screen bg-[var(--ft-bg-canvas)] px-4 py-10 text-[var(--ft-text-primary)]">
+      <article className="mx-auto max-w-2xl rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-6 shadow-sm sm:p-8">
+        <div className="flex items-center justify-between border-b border-[var(--ft-border)] pb-4">
+          <span className="text-sm font-semibold tracking-tight text-[var(--ft-text-primary)]">FamilyTime</span>
           <a
             href="/"
-            className="text-sm font-medium text-slate-600 transition hover:text-slate-900"
+            className="text-sm font-medium text-[var(--ft-text-secondary)] transition hover:text-[var(--ft-text-primary)]"
           >
             ← 앱으로 돌아가기
           </a>
         </div>
 
         <header className="mt-6">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{doc.title}</h1>
-          <p className="mt-1.5 text-xs text-slate-500">시행일: {EFFECTIVE_DATE}</p>
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--ft-text-primary)]">{doc.title}</h1>
+          <p className="mt-1.5 text-xs text-[var(--ft-text-muted)]">시행일: {EFFECTIVE_DATE}</p>
         </header>
 
         <div className="mt-6 space-y-6">
           {doc.sections.map((section) => (
             <section key={section.title}>
-              <h2 className="text-base font-semibold text-slate-900">{section.title}</h2>
-              <div className="mt-2 space-y-2 text-sm leading-relaxed text-slate-600">
+              <h2 className="text-base font-semibold text-[var(--ft-text-primary)]">{section.title}</h2>
+              <div className="mt-2 space-y-2 text-sm leading-relaxed text-[var(--ft-text-secondary)]">
                 {section.paragraphs.map((paragraph) => (
                   <p key={paragraph}>{paragraph}</p>
                 ))}
@@ -128,11 +128,11 @@ export function LegalPage({ variant }: { variant: LegalPageVariant }) {
           ))}
         </div>
 
-        <footer className="mt-8 flex items-center justify-between border-t border-slate-200 pt-4 text-xs text-slate-500">
-          <a href="/" className="transition hover:text-slate-900">
+        <footer className="mt-8 flex items-center justify-between border-t border-[var(--ft-border)] pt-4 text-xs text-[var(--ft-text-muted)]">
+          <a href="/" className="transition hover:text-[var(--ft-text-primary)]">
             FamilyTime 홈
           </a>
-          <a href={doc.siblingHref} className="transition hover:text-slate-900">
+          <a href={doc.siblingHref} className="transition hover:text-[var(--ft-text-primary)]">
             {doc.siblingLabel}
           </a>
         </footer>

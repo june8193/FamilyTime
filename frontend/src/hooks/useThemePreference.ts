@@ -4,8 +4,8 @@ export type ThemePreference = 'system' | 'light' | 'dark'
 export type OsScheme = 'light' | 'dark'
 
 export const COLOR_SCHEME_STORAGE_KEY = 'familytime:color-scheme'
-const THEME_COLOR_LIGHT = '#f8fafc'
-const THEME_COLOR_DARK = '#0f172a'
+const THEME_COLOR_LIGHT = '#FAF8F5'
+const THEME_COLOR_DARK = '#171615'
 
 function readStoredTheme(): ThemePreference {
   try {

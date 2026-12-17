@@ -171,10 +171,15 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     expect(quickBar.className).toContain('overflow-x-auto')
     expect(quickBar.className).toContain('flex-nowrap')
 
-    // Diaper uses custom SVG icon (not pin/clip emoji)
-    const diaperBtn = within(quickBar).getByRole('button', { name: /기저귀/ })
-    expect(diaperBtn.querySelector('svg')).not.toBeNull()
-    expect(diaperBtn.textContent).not.toMatch(/🧷|📎/)
+    // All built-in activities use monochrome 1.75px line SVGs (no emojis)
+    for (const label of ['수면', '모유', '분유', '이유식', '기저귀', '약', '병원', '목욕', '메모']) {
+      const btn = within(quickBar).getByRole('button', { name: new RegExp(label) })
+      const svg = btn.querySelector('svg')
+      expect(svg).not.toBeNull()
+      expect(svg).toHaveAttribute('stroke', 'currentColor')
+      expect(svg).toHaveAttribute('stroke-width', '1.75')
+      expect(btn.textContent).not.toMatch(/🌙|🤱|🍼|🥣|💊|🏥|🛁|📝|📌|🧷|📎/)
+    }
 
     // Large text mode toggle
     const largeTextBtn = screen.getByRole('button', { name: /큰 글씨/ })

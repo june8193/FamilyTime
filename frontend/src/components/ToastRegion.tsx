@@ -29,8 +29,10 @@ function ToastBanner({ message, variant, onDismiss }: ToastBannerProps) {
   const isAlert = variant === 'alert'
   return (
     <div
-      className={`pointer-events-auto flex items-center gap-3 rounded-2xl px-4 py-3 text-xs font-semibold text-white shadow-xl ${
-        isAlert ? 'bg-rose-950' : 'bg-slate-900'
+      className={`pointer-events-auto flex items-center gap-3 rounded-2xl px-4 py-3 text-xs font-semibold shadow-xl ${
+        isAlert
+          ? 'border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] text-[var(--ft-danger-text)]'
+          : 'bg-[var(--ft-text-primary)] text-[var(--ft-bg-canvas)]'
       }`}
     >
       <span>{message}</span>
@@ -39,8 +41,8 @@ function ToastBanner({ message, variant, onDismiss }: ToastBannerProps) {
         onClick={onDismiss}
         className={`rounded-lg border px-2 py-1 text-xs font-medium ${
           isAlert
-            ? 'border-rose-700 text-rose-100 hover:bg-rose-900'
-            : 'border-slate-600 text-slate-200 hover:bg-slate-800'
+            ? 'border-[var(--ft-danger-border)] text-[var(--ft-danger-text)] hover:opacity-80'
+            : 'border-current/25 text-current hover:opacity-80'
         }`}
       >
         닫기
@@ -124,20 +126,20 @@ export function ToastRegion({
           <div
             onFocusCapture={onPauseUndo}
             onBlurCapture={handleUndoBlur}
-            className="pointer-events-auto flex items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-xl"
+            className="pointer-events-auto flex items-center gap-3 rounded-2xl bg-[var(--ft-text-primary)] px-4 py-3 text-xs font-semibold text-[var(--ft-bg-canvas)] shadow-xl"
           >
             <span>{undoToast.name} 기록이 삭제되었습니다.</span>
             <button
               type="button"
               onClick={onUndoDelete}
-              className="rounded-lg bg-amber-400 px-2.5 py-1 text-xs font-bold text-slate-950 hover:bg-amber-300"
+              className="rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 text-xs font-bold text-white hover:opacity-90"
             >
               실행 취소
             </button>
             <button
               type="button"
               onClick={onDismissUndo}
-              className="rounded-lg border border-slate-600 px-2 py-1 text-xs font-medium text-slate-200 hover:bg-slate-800"
+              className="rounded-lg border border-current/25 px-2 py-1 text-xs font-medium text-current hover:opacity-80"
             >
               닫기
             </button>

@@ -3,37 +3,51 @@
 :root {
   color-scheme: light dark;
 
-  /* Raw light / dark palette tokens */
-  --ft-bg-canvas-light: #f6f4f0;
-  --ft-bg-canvas-dark: #0b1120;
-  --ft-bg-surface-light: #ffffff;
-  --ft-bg-surface-dark: #111827;
-  --ft-bg-subtle-light: #f8fafc;
-  --ft-bg-subtle-dark: #1e293b;
-  --ft-bg-muted-light: #f1f5f9;
-  --ft-bg-muted-dark: #334155;
-  --ft-text-primary-light: #0f172a;
-  --ft-text-primary-dark: #f8fafc;
-  --ft-text-secondary-light: #475569;
-  --ft-text-secondary-dark: #cbd5e1;
-  --ft-text-muted-light: #64748b;
-  --ft-text-muted-dark: #94a3b8;
-  --ft-border-light: #e2e8f0;
-  --ft-border-dark: #334155;
-  --ft-border-strong-light: #cbd5e1;
-  --ft-border-strong-dark: #475569;
-  --ft-accent-light: #2563eb;
-  --ft-accent-dark: #60a5fa;
-  --ft-accent-soft-light: #eff6ff;
-  --ft-accent-soft-dark: #1e3a8a;
-  --ft-accent-text-light: #1d4ed8;
-  --ft-accent-text-dark: #bfdbfe;
-  --ft-danger-bg-light: #fff1f2;
-  --ft-danger-bg-dark: #4c0519;
-  --ft-danger-border-light: #fecdd3;
-  --ft-danger-border-dark: #9f1239;
-  --ft-danger-text-light: #be123c;
-  --ft-danger-text-dark: #fda4af;
+  /* Raw light / dark Warm Paper palette tokens */
+  --ft-bg-canvas-light: #FAF8F5;
+  --ft-bg-canvas-dark: #171615;
+  --ft-bg-surface-light: #FFFFFF;
+  --ft-bg-surface-dark: #211F1D;
+  --ft-bg-subtle-light: #F4F0EA;
+  --ft-bg-subtle-dark: #2A2724;
+  --ft-bg-muted-light: #ECE6DD;
+  --ft-bg-muted-dark: #35312D;
+  --ft-text-primary-light: #1F1E1C;
+  --ft-text-primary-dark: #F5F2ED;
+  --ft-text-secondary-light: #5C5852;
+  --ft-text-secondary-dark: #C4BEB5;
+  --ft-text-muted-light: #7A756E;
+  --ft-text-muted-dark: #968F86;
+  --ft-border-light: #E5DFD5;
+  --ft-border-dark: #36322E;
+  --ft-border-strong-light: #D3C9BA;
+  --ft-border-strong-dark: #4B453F;
+  --ft-accent-light: #C25E3E;
+  --ft-accent-dark: #E07A58;
+  --ft-accent-soft-light: #F9ECE7;
+  --ft-accent-soft-dark: #3B241D;
+  --ft-accent-text-light: #9E4327;
+  --ft-accent-text-dark: #F3B39D;
+  --ft-timer-bg-light: #EDF5F1;
+  --ft-timer-bg-dark: #1B2C26;
+  --ft-timer-border-light: #BDD8CC;
+  --ft-timer-border-dark: #2F5246;
+  --ft-timer-text-light: #1E5244;
+  --ft-timer-text-dark: #B8DFD1;
+  --ft-timer-btn-light: #2E6F5E;
+  --ft-timer-btn-dark: #4A9680;
+  --ft-warn-bg-light: #FDF6E7;
+  --ft-warn-bg-dark: #332917;
+  --ft-warn-border-light: #E8CF96;
+  --ft-warn-border-dark: #6B5324;
+  --ft-warn-text-light: #8A5A10;
+  --ft-warn-text-dark: #F2CA7B;
+  --ft-danger-bg-light: #FBECEA;
+  --ft-danger-bg-dark: #3B1F1C;
+  --ft-danger-border-light: #F2B8B2;
+  --ft-danger-border-dark: #6E2924;
+  --ft-danger-text-light: #B9382C;
+  --ft-danger-text-dark: #F07B70;
 
   /* Semantic tokens: light default (fallback when light-dark() is unsupported) */
   --ft-bg-canvas: var(--ft-bg-canvas-light);
@@ -48,6 +62,13 @@
   --ft-accent: var(--ft-accent-light);
   --ft-accent-soft: var(--ft-accent-soft-light);
   --ft-accent-text: var(--ft-accent-text-light);
+  --ft-timer-bg: var(--ft-timer-bg-light);
+  --ft-timer-border: var(--ft-timer-border-light);
+  --ft-timer-text: var(--ft-timer-text-light);
+  --ft-timer-btn: var(--ft-timer-btn-light);
+  --ft-warn-bg: var(--ft-warn-bg-light);
+  --ft-warn-border: var(--ft-warn-border-light);
+  --ft-warn-text: var(--ft-warn-text-light);
   --ft-danger-bg: var(--ft-danger-bg-light);
   --ft-danger-border: var(--ft-danger-border-light);
   --ft-danger-text: var(--ft-danger-text-light);
@@ -55,7 +76,7 @@
   --ft-text-scale: 1;
 
   accent-color: var(--ft-accent);
-  scrollbar-color: #94a3b8 #f1f5f9;
+  scrollbar-color: #968F86 #F4F0EA;
 
   &:has(> head > meta[name="color-scheme"][content="dark"]) {
     color-scheme: dark;
@@ -78,10 +99,17 @@
     --ft-accent: light-dark(var(--ft-accent-light), var(--ft-accent-dark));
     --ft-accent-soft: light-dark(var(--ft-accent-soft-light), var(--ft-accent-soft-dark));
     --ft-accent-text: light-dark(var(--ft-accent-text-light), var(--ft-accent-text-dark));
+    --ft-timer-bg: light-dark(var(--ft-timer-bg-light), var(--ft-timer-bg-dark));
+    --ft-timer-border: light-dark(var(--ft-timer-border-light), var(--ft-timer-border-dark));
+    --ft-timer-text: light-dark(var(--ft-timer-text-light), var(--ft-timer-text-dark));
+    --ft-timer-btn: light-dark(var(--ft-timer-btn-light), var(--ft-timer-btn-dark));
+    --ft-warn-bg: light-dark(var(--ft-warn-bg-light), var(--ft-warn-bg-dark));
+    --ft-warn-border: light-dark(var(--ft-warn-border-light), var(--ft-warn-border-dark));
+    --ft-warn-text: light-dark(var(--ft-warn-text-light), var(--ft-warn-text-dark));
     --ft-danger-bg: light-dark(var(--ft-danger-bg-light), var(--ft-danger-bg-dark));
     --ft-danger-border: light-dark(var(--ft-danger-border-light), var(--ft-danger-border-dark));
     --ft-danger-text: light-dark(var(--ft-danger-text-light), var(--ft-danger-text-dark));
-    scrollbar-color: light-dark(#94a3b8, #475569) light-dark(#f1f5f9, #0f172a);
+    scrollbar-color: light-dark(#968F86, #4B453F) light-dark(#F4F0EA, #171615);
   }
 
   @supports not (color: light-dark(white, black)) {
@@ -98,10 +126,17 @@
       --ft-accent: var(--ft-accent-dark);
       --ft-accent-soft: var(--ft-accent-soft-dark);
       --ft-accent-text: var(--ft-accent-text-dark);
+      --ft-timer-bg: var(--ft-timer-bg-dark);
+      --ft-timer-border: var(--ft-timer-border-dark);
+      --ft-timer-text: var(--ft-timer-text-dark);
+      --ft-timer-btn: var(--ft-timer-btn-dark);
+      --ft-warn-bg: var(--ft-warn-bg-dark);
+      --ft-warn-border: var(--ft-warn-border-dark);
+      --ft-warn-text: var(--ft-warn-text-dark);
       --ft-danger-bg: var(--ft-danger-bg-dark);
       --ft-danger-border: var(--ft-danger-border-dark);
       --ft-danger-text: var(--ft-danger-text-dark);
-      scrollbar-color: #475569 #0f172a;
+      scrollbar-color: #4B453F #171615;
     }
 
     @media (prefers-color-scheme: dark) {
@@ -118,10 +153,17 @@
         --ft-accent: var(--ft-accent-dark);
         --ft-accent-soft: var(--ft-accent-soft-dark);
         --ft-accent-text: var(--ft-accent-text-dark);
+        --ft-timer-bg: var(--ft-timer-bg-dark);
+        --ft-timer-border: var(--ft-timer-border-dark);
+        --ft-timer-text: var(--ft-timer-text-dark);
+        --ft-timer-btn: var(--ft-timer-btn-dark);
+        --ft-warn-bg: var(--ft-warn-bg-dark);
+        --ft-warn-border: var(--ft-warn-border-dark);
+        --ft-warn-text: var(--ft-warn-text-dark);
         --ft-danger-bg: var(--ft-danger-bg-dark);
         --ft-danger-border: var(--ft-danger-border-dark);
         --ft-danger-text: var(--ft-danger-text-dark);
-        scrollbar-color: #475569 #0f172a;
+        scrollbar-color: #4B453F #171615;
       }
     }
   }
@@ -198,7 +240,7 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background-color: rgba(15, 23, 42, 0.45);
+  background-color: rgba(23, 22, 21, 0.5);
 }
 
 dialog[open].ft-modal-dialog {
@@ -345,9 +387,9 @@ dialog[open].ft-modal-dialog.ft-bottom-sheet {
   cursor: pointer;
   user-select: none;
   border-radius: 0.75rem;
-  border: 1px solid #e7e5e4;
-  background-color: #fafaf9;
-  color: #475569;
+  border: 1px solid var(--ft-border);
+  background-color: var(--ft-bg-subtle);
+  color: var(--ft-text-secondary);
   transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
 
@@ -362,21 +404,21 @@ dialog[open].ft-modal-dialog.ft-bottom-sheet {
 }
 
 .ft-radio-chip:has(:checked) {
-  border-color: #2563eb;
-  background-color: #eff6ff;
-  color: #1d4ed8;
+  border-color: var(--ft-accent);
+  background-color: var(--ft-accent-soft);
+  color: var(--ft-accent-text);
 }
 
 .ft-radio-chip[data-tone="pink"]:has(:checked) {
-  border-color: #ec4899;
-  background-color: #fdf2f8;
-  color: #be185d;
+  border-color: var(--ft-accent);
+  background-color: var(--ft-accent-soft);
+  color: var(--ft-accent-text);
 }
 
 .ft-radio-chip[data-tone="teal"]:has(:checked) {
-  border-color: #0d9488;
-  background-color: #f0fdfa;
-  color: #0f766e;
+  border-color: var(--ft-timer-btn);
+  background-color: var(--ft-timer-bg);
+  color: var(--ft-timer-text);
 }
 
 .ft-textarea-autosize {

@@ -4,7 +4,7 @@ import { formatRoutineBlockTimeRange, ROUTINE_BLOCK_META } from '../utils/stats'
 
 export function RoutineHourAxis({ className = '' }: { className?: string }) {
   return (
-    <div className={`flex w-full justify-between ft-text-2xs font-medium text-slate-400 ${className}`}>
+    <div className={`flex w-full justify-between ft-text-2xs font-medium text-[var(--ft-text-muted)] tabular-nums ${className}`}>
       <span>00</span>
       <span>06</span>
       <span>12</span>
@@ -31,7 +31,7 @@ export function RoutineBlockStrip({
   return (
     <div className="w-full">
       <div
-        className={`relative w-full overflow-hidden rounded-md bg-stone-100 ${heightClass}`}
+        className={`relative w-full overflow-hidden rounded-md bg-[var(--ft-bg-muted)] ${heightClass}`}
         role="group"
         aria-label="24시간 일과 블록"
       >
@@ -39,7 +39,7 @@ export function RoutineBlockStrip({
           <div
             key={hour}
             aria-hidden="true"
-            className="absolute top-0 bottom-0 w-px bg-stone-200/80"
+            className="absolute top-0 bottom-0 w-px bg-[var(--ft-border)]"
             style={{ left: `${(hour / 24) * 100}%` }}
           />
         ))}
@@ -61,7 +61,7 @@ export function RoutineBlockStrip({
               onClick={() => setSelectedIdx((prev) => (prev === idx ? null : idx))}
               className={`absolute top-0.5 bottom-0.5 cursor-pointer rounded-sm focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ft-accent)] ${
                 ROUTINE_BLOCK_META[block.kind].colorClass
-              } ${isSelected ? 'ring-2 ring-slate-900/70' : ''}`}
+              } ${isSelected ? 'ring-2 ring-[var(--ft-text-primary)]/70' : ''}`}
               style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
             />
           )
@@ -69,7 +69,7 @@ export function RoutineBlockStrip({
       </div>
       {showAxis && <RoutineHourAxis className="mt-1" />}
       {selectedBlock && (
-        <p aria-live="polite" className="mt-1 ft-text-xs font-medium text-slate-700">
+        <p aria-live="polite" className="mt-1 ft-text-xs font-medium text-[var(--ft-text-secondary)] tabular-nums">
           {selectedBlock.label} · {formatRoutineBlockTimeRange(selectedBlock)}
         </p>
       )}

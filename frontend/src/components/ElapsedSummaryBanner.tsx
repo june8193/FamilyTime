@@ -118,15 +118,15 @@ export function ElapsedSummaryBanner({
   return (
     <section
       data-testid="elapsed-summary-banner"
-      className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"
+      className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm"
     >
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xs font-bold text-slate-500">경과 요약</h2>
+        <h2 className="text-xs font-bold text-[var(--ft-text-muted)]">경과 요약</h2>
         {trackerId !== null && (
           <button
             type="button"
             onClick={handleOpenConfig}
-            className="rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 ft-text-xs font-semibold text-slate-600 hover:bg-stone-100"
+            className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
           >
             배너 설정
           </button>
@@ -137,12 +137,12 @@ export function ElapsedSummaryBanner({
         {cards.map((card) => (
           <div
             key={card.key}
-            className="min-w-[104px] flex-1 rounded-xl border border-stone-200 bg-stone-50 p-3"
+            className="min-w-[104px] flex-1 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3"
           >
-            <p className="whitespace-nowrap text-xs font-semibold text-slate-600">
+            <p className="whitespace-nowrap text-xs font-semibold text-[var(--ft-text-secondary)]">
               {card.label}
             </p>
-            <p className="mt-1 whitespace-nowrap text-sm font-bold text-slate-900">
+            <p className="mt-1 whitespace-nowrap text-sm font-bold text-[var(--ft-text-primary)] tabular-nums">
               {card.value}
             </p>
           </div>

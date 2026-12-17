@@ -81,20 +81,20 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
       lightDismiss
       className="w-full max-w-lg"
     >
-      <div className="max-h-[90dvh] w-full overflow-y-auto rounded-2xl border border-stone-200 bg-white p-5 shadow-xl">
+      <div className="max-h-[90dvh] w-full overflow-y-auto rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-5 text-[var(--ft-text-primary)] shadow-xl">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 id={titleId} className="text-base font-bold text-slate-900">
+            <h2 id={titleId} className="text-base font-bold text-[var(--ft-text-primary)]">
               AI 상담용 일과 복사
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-0.5 text-xs text-[var(--ft-text-muted)]">
               완료된 육아 기록만 구조화된 마크다운으로 정리합니다.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-stone-300 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-stone-100"
+            className="rounded-xl border border-[var(--ft-border-strong)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
           >
             닫기
           </button>
@@ -108,8 +108,8 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
               onClick={() => setPreset(option.value)}
               className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                 preset === option.value
-                  ? 'bg-slate-900 text-white'
-                  : 'border border-stone-200 bg-stone-50 text-slate-700 hover:bg-stone-100'
+                  ? 'border border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+                  : 'border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
               }`}
             >
               {option.label}
@@ -118,36 +118,36 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
         </div>
 
         {preset === 'custom' && (
-          <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
-            <label className="block ft-text-xs font-semibold text-slate-600">
+          <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3">
+            <label className="block ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
               시작일
               <input
                 type="date"
                 aria-label="시작일"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ft-text-primary)] tabular-nums"
               />
             </label>
-            <label className="block ft-text-xs font-semibold text-slate-600">
+            <label className="block ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
               종료일
               <input
                 type="date"
                 aria-label="종료일"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ft-text-primary)] tabular-nums"
               />
             </label>
           </div>
         )}
 
         {!isCustomValid && (
-          <p className="mt-2 text-xs text-rose-600">시작일은 종료일보다 늦을 수 없습니다.</p>
+          <p className="mt-2 text-xs text-[var(--ft-danger-text)]">시작일은 종료일보다 늦을 수 없습니다.</p>
         )}
 
         <div className="mt-3">
-          <p id={previewLabelId} className="mb-1.5 ft-text-xs font-semibold text-slate-600">
+          <p id={previewLabelId} className="mb-1.5 ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
             마크다운 미리보기
           </p>
           <pre
@@ -155,7 +155,7 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
             role="region"
             aria-labelledby={previewLabelId}
             data-testid="ai-copy-preview"
-            className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-stone-200 bg-stone-50 p-3 font-mono text-xs leading-relaxed text-slate-800"
+            className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3 font-mono text-xs leading-relaxed text-[var(--ft-text-primary)]"
           >
             <code>
               {loading ? '일과를 정리하는 중...' : (result?.markdown ?? '일과를 불러오지 못했습니다.')}
@@ -167,9 +167,9 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
           role="status"
           className={`mt-2 min-h-[1rem] text-xs ${
             copyFeedback?.kind === 'error'
-              ? 'text-rose-600'
+              ? 'text-[var(--ft-danger-text)]'
               : copyFeedback?.kind === 'success'
-                ? 'font-medium text-emerald-700'
+                ? 'font-medium text-[var(--ft-timer-text)]'
                 : 'sr-only'
           }`}
         >
@@ -180,7 +180,7 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-stone-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-stone-100"
+            className="rounded-xl border border-[var(--ft-border-strong)] px-3.5 py-2 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
           >
             취소
           </button>
@@ -188,7 +188,7 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
             type="button"
             disabled={loading || !result?.markdown}
             onClick={() => void handleCopy()}
-            className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-50"
+            className="rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
           >
             클립보드 복사
           </button>

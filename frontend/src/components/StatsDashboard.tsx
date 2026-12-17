@@ -31,11 +31,11 @@ function DailyBarRow({
 }) {
   return (
     <li className="flex items-center gap-2 text-xs">
-      <span className="w-10 shrink-0 ft-text-xs font-semibold text-slate-600">{dateLabel}</span>
-      <div aria-hidden="true" className="flex h-4 flex-1 overflow-hidden rounded-md bg-stone-100">
+      <span className="w-10 shrink-0 ft-text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums">{dateLabel}</span>
+      <div aria-hidden="true" className="flex h-4 flex-1 overflow-hidden rounded-md bg-[var(--ft-bg-muted)]">
         {children}
       </div>
-      <span className={`${summaryWidthClass} shrink-0 text-right ft-text-xs font-medium text-slate-700`}>
+      <span className={`${summaryWidthClass} shrink-0 text-right ft-text-xs font-medium text-[var(--ft-text-secondary)] tabular-nums`}>
         {summaryLabel}
       </span>
     </li>
@@ -88,7 +88,7 @@ export function StatsDashboard({ trackerId, refreshTrigger, active = true }: Sta
 
   return (
     <section data-testid="stats-dashboard" className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-4 py-3 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-4 py-3 shadow-sm">
         <div className="flex items-center gap-1.5" role="group" aria-label="조회 기간 프리셋">
           {PRESET_DAYS.map((preset) => (
             <button
@@ -96,10 +96,10 @@ export function StatsDashboard({ trackerId, refreshTrigger, active = true }: Sta
               type="button"
               aria-pressed={days === preset}
               onClick={() => setDays(preset)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+              className={`rounded-xl px-3 py-1.5 text-xs font-semibold tabular-nums transition ${
                 days === preset
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-stone-100 text-slate-700 hover:bg-stone-200'
+                  ? 'bg-[var(--ft-accent)] text-white'
+                  : 'bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
               }`}
             >
               {preset}일
@@ -112,18 +112,18 @@ export function StatsDashboard({ trackerId, refreshTrigger, active = true }: Sta
             type="button"
             aria-label="이전 기간"
             onClick={() => setEndDate((prev) => shiftDateString(prev, -days))}
-            className="rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-stone-100"
+            className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-bold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
           >
             &lt;
           </button>
-          <span className="text-xs font-semibold text-slate-700">
+          <span className="text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums">
             {stats ? `${stats.start_date} ~ ${stats.end_date}` : endDate}
           </span>
           <button
             type="button"
             aria-label="다음 기간"
             onClick={() => setEndDate((prev) => shiftDateString(prev, days))}
-            className="rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-stone-100"
+            className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-bold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
           >
             &gt;
           </button>
@@ -131,7 +131,7 @@ export function StatsDashboard({ trackerId, refreshTrigger, active = true }: Sta
       </div>
 
       {loading && !stats && (
-        <div className="rounded-2xl border border-stone-200 bg-white p-6 text-center text-xs text-slate-500 shadow-sm">
+        <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-6 text-center text-xs text-[var(--ft-text-muted)] shadow-sm">
           통계를 불러오는 중...
         </div>
       )}
@@ -140,41 +140,41 @@ export function StatsDashboard({ trackerId, refreshTrigger, active = true }: Sta
         <>
           {/* 1. 핵심 요약 KPI 카드 */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
-              <p className="ft-text-xs font-semibold text-slate-500">일 평균 총 수면시간</p>
-              <p className="mt-1 text-base font-extrabold text-slate-900">
+            <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3.5 shadow-sm">
+              <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">일 평균 총 수면시간</p>
+              <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
                 {formatMinutesAsDuration(stats.kpi.avg_daily_sleep_minutes)}
               </p>
             </div>
-            <div className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
-              <p className="ft-text-xs font-semibold text-slate-500">평균 밤잠 입면 · 기상</p>
-              <p className="mt-1 text-base font-extrabold text-slate-900">
+            <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3.5 shadow-sm">
+              <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">평균 밤잠 입면 · 기상</p>
+              <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
                 {stats.kpi.avg_night_bedtime && stats.kpi.avg_night_waketime
                   ? `${stats.kpi.avg_night_bedtime} ~ ${stats.kpi.avg_night_waketime}`
                   : '-'}
               </p>
             </div>
-            <div className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
-              <p className="ft-text-xs font-semibold text-slate-500">평균 식사 간격</p>
-              <p className="mt-1 text-base font-extrabold text-slate-900">
+            <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3.5 shadow-sm">
+              <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">평균 식사 간격</p>
+              <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
                 {stats.kpi.avg_meal_interval_minutes !== null
                   ? formatMinutesAsDuration(stats.kpi.avg_meal_interval_minutes)
                   : '-'}
               </p>
             </div>
-            <div className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
-              <p className="ft-text-xs font-semibold text-slate-500">일 평균 분유량</p>
-              <p className="mt-1 text-base font-extrabold text-slate-900">
+            <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3.5 shadow-sm">
+              <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">일 평균 분유량</p>
+              <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
                 {stats.kpi.avg_daily_formula_ml}ml
               </p>
             </div>
           </div>
 
           {/* 2. 24시간 일과 블록 차트 */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+          <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900">24시간 일과 블록</h3>
-              <div className="flex flex-wrap items-center gap-2 ft-text-xs text-slate-600">
+              <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">24시간 일과 블록</h3>
+              <div className="flex flex-wrap items-center gap-2 ft-text-xs text-[var(--ft-text-secondary)]">
                 {ROUTINE_BLOCK_LEGEND.map((item) => (
                   <span key={item.kind} className="inline-flex items-center gap-1">
                     <span className={`h-2.5 w-2.5 rounded-sm ${item.colorClass}`} /> {item.label}
@@ -190,7 +190,7 @@ export function StatsDashboard({ trackerId, refreshTrigger, active = true }: Sta
             <div className="space-y-1.5">
               {routineDaysToDisplay.map((day) => (
                 <div key={day.date} className="flex items-center gap-2">
-                  <span className="w-10 shrink-0 ft-text-xs font-semibold text-slate-600">
+                  <span className="w-10 shrink-0 ft-text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums">
                     {day.label}
                   </span>
                   <RoutineBlockStrip blocks={day.blocks} />
@@ -200,10 +200,10 @@ export function StatsDashboard({ trackerId, refreshTrigger, active = true }: Sta
           </div>
 
           {/* 3. 일별 수면 추이 (낮잠/밤잠 누적 막대) */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+          <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">일별 수면 추이</h3>
-              <span className="ft-text-xs text-slate-500">밤잠 / 낮잠 누적</span>
+              <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">일별 수면 추이</h3>
+              <span className="ft-text-xs text-[var(--ft-text-muted)]">밤잠 / 낮잠 누적</span>
             </div>
             <ul className="space-y-2">
               {stats.daily.map((day) => (
@@ -227,10 +227,10 @@ export function StatsDashboard({ trackerId, refreshTrigger, active = true }: Sta
           </div>
 
           {/* 4. 일별 분유량 · 식사 횟수 추이 */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+          <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">일별 분유량 · 식사 횟수 추이</h3>
-              <span className="ft-text-xs text-slate-500">ml / 통합 식사 횟수</span>
+              <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">일별 분유량 · 식사 횟수 추이</h3>
+              <span className="ft-text-xs text-[var(--ft-text-muted)]">ml / 통합 식사 횟수</span>
             </div>
             <ul className="space-y-2">
               {stats.daily.map((day) => (
@@ -250,10 +250,10 @@ export function StatsDashboard({ trackerId, refreshTrigger, active = true }: Sta
           </div>
 
           {/* 5. 일별 기저귀 추이 */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+          <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">일별 기저귀 추이</h3>
-              <span className="ft-text-xs text-slate-500">소변 / 대변 / 혼합</span>
+              <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">일별 기저귀 추이</h3>
+              <span className="ft-text-xs text-[var(--ft-text-muted)]">소변 / 대변 / 혼합</span>
             </div>
             <ul className="space-y-2">
               {stats.daily.map((day) => (

@@ -168,14 +168,14 @@ export function App() {
             </section>
           )}
 
-          <footer className="mt-6 flex items-center justify-center gap-4 border-t border-slate-100 pt-4 text-xs text-slate-500">
-            <a href="/privacy" className="transition hover:text-slate-800">
+          <footer className="mt-6 flex items-center justify-center gap-4 border-t border-[var(--ft-border)] pt-4 text-xs text-[var(--ft-text-muted)]">
+            <a href="/privacy" className="transition hover:text-[var(--ft-text-primary)]">
               개인정보처리방침
             </a>
-            <span aria-hidden="true" className="text-slate-300">
+            <span aria-hidden="true" className="text-[var(--ft-border-strong)]">
               ·
             </span>
-            <a href="/terms" className="transition hover:text-slate-800">
+            <a href="/terms" className="transition hover:text-[var(--ft-text-primary)]">
               서비스 약관
             </a>
           </footer>

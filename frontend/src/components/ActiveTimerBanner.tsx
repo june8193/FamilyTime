@@ -47,8 +47,8 @@ export function ActiveTimerBanner({
             data-overdue={overdue ? 'true' : 'false'}
             className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 shadow-sm transition ${
               overdue
-                ? 'border-amber-400 bg-amber-50 text-amber-950'
-                : 'border-emerald-300 bg-emerald-50/90 text-emerald-950'
+                ? 'border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] text-[var(--ft-warn-text)]'
+                : 'border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] text-[var(--ft-timer-text)]'
             }`}
           >
             <button
@@ -56,7 +56,7 @@ export function ActiveTimerBanner({
               onClick={() => onSelectTimer(timer)}
               className="flex min-w-0 flex-1 items-center gap-3 text-left"
             >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white shadow-xs">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--ft-bg-surface)] shadow-xs">
                 <ActivityIcon code={timer.activity_type_code} className="h-5 w-5" />
               </span>
               <div className="min-w-0">
@@ -65,18 +65,18 @@ export function ActiveTimerBanner({
                     {timer.activity_type_name}
                   </span>
                   {summary && (
-                    <span className="rounded-full bg-white/80 px-2 py-0.5 ft-text-xs font-semibold text-slate-700">
+                    <span className="rounded-full bg-[var(--ft-bg-surface)]/80 px-2 py-0.5 ft-text-xs font-semibold text-[var(--ft-text-primary)]">
                       {summary}
                     </span>
                   )}
-                  <span className="font-mono text-xs font-bold">{elapsed}</span>
+                  <span className="font-mono text-xs font-bold tabular-nums">{elapsed}</span>
                   {overdue && (
-                    <span className="rounded-full bg-amber-200 px-2 py-0.5 ft-text-xs font-bold text-amber-900">
+                    <span className="rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-bg-surface)]/70 px-2 py-0.5 ft-text-xs font-bold text-[var(--ft-warn-text)]">
                       종료를 잊으셨나요?
                     </span>
                   )}
                 </div>
-                <p className="mt-0.5 text-xs opacity-80">
+                <p className="mt-0.5 text-xs opacity-80 tabular-nums">
                   {formatTimeHHmm(timer.started_at)} 시작
                   {timer.created_by_name ? ` · ${timer.created_by_name}` : ''}
                 </p>
@@ -93,10 +93,10 @@ export function ActiveTimerBanner({
                     void onStopTimer(timer)
                   }
                 }}
-                className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold text-white transition ${
+                className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold text-white transition hover:opacity-90 ${
                   overdue
-                    ? 'bg-amber-600 hover:bg-amber-700'
-                    : 'bg-emerald-600 hover:bg-emerald-700'
+                    ? 'bg-[var(--ft-accent)]'
+                    : 'bg-[var(--ft-timer-btn)]'
                 }`}
               >
                 종료

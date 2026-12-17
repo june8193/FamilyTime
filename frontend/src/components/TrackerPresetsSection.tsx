@@ -142,9 +142,9 @@ export function TrackerPresetsSection({
   }
 
   return (
-    <section className="mt-6 border-t border-slate-200 pt-4">
-      <h3 className="text-sm font-semibold text-slate-900">빠른 입력 프리셋 관리</h3>
-      <p className="mt-0.5 text-[11px] text-slate-500">
+    <section className="mt-6 border-t border-[var(--ft-border)] pt-4">
+      <h3 className="text-sm font-semibold text-[var(--ft-text-primary)]">빠른 입력 프리셋 관리</h3>
+      <p className="mt-0.5 ft-text-xs text-[var(--ft-text-muted)]">
         활동 유형과 입력 필드별로 자주 쓰는 프리셋을 추가·삭제하고 노출 순서를 조정할 수 있습니다.
       </p>
 
@@ -155,9 +155,9 @@ export function TrackerPresetsSection({
             <div
               key={at.id}
               data-testid={`preset-group-${at.id}`}
-              className="rounded-xl border border-slate-200 bg-slate-50 p-3"
+              className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3"
             >
-              <h4 className="text-xs font-semibold text-slate-900">{at.name} 프리셋</h4>
+              <h4 className="text-xs font-semibold text-[var(--ft-text-primary)]">{at.name} 프리셋</h4>
               <div className="mt-2 space-y-2.5">
                 {supportedFields.map((field) => {
                   const key = fieldKeyId(at.id, field.key)
@@ -168,11 +168,11 @@ export function TrackerPresetsSection({
                     <div
                       key={field.key}
                       data-testid={`preset-field-${at.id}-${field.key}`}
-                      className="rounded-lg border border-slate-200 bg-white p-2.5"
+                      className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-2.5"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium text-slate-700">{field.label}</span>
-                        <span className="text-[11px] text-slate-400">{list.length}개</span>
+                        <span className="text-xs font-medium text-[var(--ft-text-secondary)]">{field.label}</span>
+                        <span className="ft-text-xs text-[var(--ft-text-muted)] tabular-nums">{list.length}개</span>
                       </div>
 
                       {list.length > 0 && (
@@ -182,9 +182,9 @@ export function TrackerPresetsSection({
                               key={preset.id}
                               data-testid="preset-manage-item"
                               data-value={preset.value}
-                              className="flex items-center justify-between gap-2 rounded-md border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs"
+                              className="flex items-center justify-between gap-2 rounded-md border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs"
                             >
-                              <span className="min-w-0 truncate font-medium text-slate-800">
+                              <span className="min-w-0 truncate font-medium text-[var(--ft-text-primary)]">
                                 {preset.value}
                               </span>
                               <div className="flex shrink-0 items-center gap-1">
@@ -193,7 +193,7 @@ export function TrackerPresetsSection({
                                   disabled={isBusy || idx === 0}
                                   aria-label={`${preset.value} 위로 이동`}
                                   onClick={() => void handleMove(at.id, field.key, idx, -1)}
-                                  className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                                  className="rounded border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 ft-text-2xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-40"
                                 >
                                   ▲
                                 </button>
@@ -202,7 +202,7 @@ export function TrackerPresetsSection({
                                   disabled={isBusy || idx === list.length - 1}
                                   aria-label={`${preset.value} 아래로 이동`}
                                   onClick={() => void handleMove(at.id, field.key, idx, 1)}
-                                  className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                                  className="rounded border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 ft-text-2xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-40"
                                 >
                                   ▼
                                 </button>
@@ -211,7 +211,7 @@ export function TrackerPresetsSection({
                                   disabled={isBusy}
                                   aria-label={`${preset.value} 프리셋 삭제`}
                                   onClick={() => void handleDelete(preset)}
-                                  className="rounded border border-rose-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-40"
+                                  className="rounded border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-1.5 py-0.5 ft-text-2xs font-semibold text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-40"
                                 >
                                   삭제
                                 </button>
@@ -234,12 +234,12 @@ export function TrackerPresetsSection({
                           onChange={(e) =>
                             setDrafts((prev) => ({ ...prev, [key]: e.target.value }))
                           }
-                          className="min-w-0 flex-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs"
+                          className="min-w-0 flex-1 rounded-md border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 text-xs text-[var(--ft-text-primary)]"
                         />
                         <button
                           type="submit"
                           disabled={isBusy}
-                          className="rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                          className="rounded-md bg-[var(--ft-accent)] px-2.5 py-1 ft-text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
                         >
                           추가
                         </button>

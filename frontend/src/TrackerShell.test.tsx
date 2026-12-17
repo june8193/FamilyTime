@@ -73,7 +73,7 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
 
     expect(await within(sidebar).findByText('장현')).toBeInTheDocument()
     expect(within(sidebar).getByText('장현 육아')).toBeInTheDocument()
-    expect(within(sidebar).getByText('Owner')).toBeInTheDocument()
+    expect(within(sidebar).getByText('소유자')).toBeInTheDocument()
 
     expect(await within(mainColumn).findByRole('heading', { name: '장현 육아' })).toBeInTheDocument()
     expect(within(mainColumn).getByText(/장현 · 생후/)).toBeInTheDocument()
@@ -209,7 +209,7 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     // Switch to Viewer tracker -> Owner settings button is hidden, read-only badge visible
     const sidebar = await screen.findByTestId('desktop-sidebar')
     await user.click(await within(sidebar).findByRole('button', { name: /장현 수면전용/ }))
-    expect(await screen.findByText(/읽기 전용 \(Viewer\)/)).toBeInTheDocument()
+    expect(await within(screen.getByTestId('main-column')).findByText('읽기 전용')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '트래커 설정' })).not.toBeInTheDocument()
 
     // Switch back to Owner tracker -> open settings & role management
@@ -252,7 +252,7 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     await user.click(within(mobileHeader).getByRole('button'))
     const mobileDrawer = await screen.findByTestId('mobile-drawer')
     await user.click(within(mobileDrawer).getByRole('button', { name: /장현 수면전용/ }))
-    expect(await screen.findByText(/읽기 전용 \(Viewer\)/)).toBeInTheDocument()
+    expect(await within(screen.getByTestId('main-column')).findByText('읽기 전용')).toBeInTheDocument()
   })
 
   it('supports 3-state theme toggle in sidebar and drawer, cross-tab storage sync, and aria-current active tracker', async () => {
@@ -265,7 +265,7 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
 
     const themeColorMeta = document.createElement('meta')
     themeColorMeta.setAttribute('name', 'theme-color')
-    themeColorMeta.setAttribute('content', '#f8fafc')
+    themeColorMeta.setAttribute('content', '#FAF8F5')
     document.head.appendChild(themeColorMeta)
 
     let osDark = false
@@ -340,7 +340,7 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
       await user.click(within(sidebar).getByRole('button', { name: '다크' }))
       expect(localStorage.getItem('familytime:color-scheme')).toBe('dark')
       expect(colorMeta).toHaveAttribute('content', 'dark')
-      expect(themeColorMeta).toHaveAttribute('content', '#0f172a')
+      expect(themeColorMeta).toHaveAttribute('content', '#171615')
 
       // OS changes to dark -> stored 'dark' must NOT be deleted, and system label updates
       osDark = true
@@ -361,7 +361,7 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
       await waitFor(() => {
         expect(within(sidebar).getByRole('button', { name: '라이트' })).toHaveAttribute('aria-pressed', 'true')
         expect(colorMeta).toHaveAttribute('content', 'light')
-        expect(themeColorMeta).toHaveAttribute('content', '#f8fafc')
+        expect(themeColorMeta).toHaveAttribute('content', '#FAF8F5')
       })
 
       // Open mobile drawer and revert to 시스템 (다크)
@@ -371,7 +371,7 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
       await user.click(within(mobileDrawer).getByRole('button', { name: '시스템 (다크)' }))
       expect(localStorage.getItem('familytime:color-scheme')).toBeNull()
       expect(colorMeta).toHaveAttribute('content', 'light dark')
-      expect(themeColorMeta).toHaveAttribute('content', '#0f172a')
+      expect(themeColorMeta).toHaveAttribute('content', '#171615')
     } finally {
       window.matchMedia = originalMatchMedia
       colorMeta.remove()
@@ -578,10 +578,10 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     const user = userEvent.setup()
     render(<App />)
 
-    const createBtn = await screen.findByRole('button', { name: '새 Subject / Tracker 만들기' })
+    const createBtn = await screen.findByRole('button', { name: '새 대상자 / 트래커 만들기' })
     await user.click(createBtn)
 
-    const dialog = await screen.findByRole('dialog', { name: '새 Subject / Tracker' })
+    const dialog = await screen.findByRole('dialog', { name: '새 대상자 / 트래커' })
     const momSelect = await within(dialog).findByLabelText('엄마 역할')
     const auntSelect = within(dialog).getByLabelText('고모 역할')
 
@@ -590,7 +590,7 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     expect(auntSelect).toHaveValue('')
 
     await user.selectOptions(momSelect, 'Editor')
-    await user.type(within(dialog).getByLabelText('Subject 이름'), '장현')
+    await user.type(within(dialog).getByLabelText('대상자 이름'), '장현')
     await user.type(within(dialog).getByLabelText('트래커 이름'), '장현 육아')
     await user.click(within(dialog).getByRole('button', { name: '생성' }))
 
@@ -621,8 +621,8 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     const user = userEvent.setup()
     render(<App />)
 
-    await user.click(await screen.findByRole('button', { name: '새 Subject / Tracker 만들기' }))
-    const dialog = await screen.findByRole('dialog', { name: '새 Subject / Tracker' })
+    await user.click(await screen.findByRole('button', { name: '새 대상자 / 트래커 만들기' }))
+    const dialog = await screen.findByRole('dialog', { name: '새 대상자 / 트래커' })
 
     expect(
       await within(dialog).findByText(/화이트리스트.*트래커 설정/),
@@ -644,7 +644,7 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
 
     const mainColumn = await screen.findByTestId('main-column')
     expect(
-      await within(mainColumn).findByText(/Owner.*트래커 설정/),
+      await within(mainColumn).findByText(/소유자.*트래커 설정/),
     ).toBeInTheDocument()
   })
 })
