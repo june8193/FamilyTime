@@ -1,0 +1,264 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { MemberProfile } from '../types/tracker'
+import { AppSettingsView } from './AppSettingsView'
+
+const REGULAR_MEMBER: MemberProfile = {
+  id: 2,
+  email: 'mom@family.org',
+  display_name: '엄마',
+  is_system_admin: false,
+}
+
+const ADMIN_MEMBER: MemberProfile = {
+  id: 1,
+  email: 'dad@family.org',
+  display_name: '아빠',
+  is_system_admin: true,
+}
+
+function renderAppSettings(overrides: Partial<Parameters<typeof AppSettingsView>[0]> = {}) {
+  return render(
+    <AppSettingsView
+      member={REGULAR_MEMBER}
+      themePreference="system"
+      osScheme="light"
+      onChangeTheme={vi.fn()}
+      largeTextMode={false}
+      onToggleLargeText={vi.fn()}
+      onLogout={vi.fn().mockResolvedValue(undefined)}
+      {...overrides}
+    />,
+  )
+}
+
+describe('AppSettingsView', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('renders 2 subtabs for Member and 3 subtabs for System Admin with roving keyboard focus and safe fallback', async () => {
+    const user = userEvent.setup()
+
+    const { unmount } = renderAppSettings({
+      member: REGULAR_MEMBER,
+      initialSubTab: 'family',
+    })
+
+    const view = screen.getByTestId('app-settings-view')
+    const tablist = within(view).getByRole('tablist', { name: '앱 설정 영역' })
+    const memberTabs = within(tablist).getAllByRole('tab')
+    expect(memberTabs).toHaveLength(2)
+    expect(within(tablist).getByRole('tab', { name: '화면 · 계정' })).toHaveAttribute('aria-selected', 'true')
+    expect(within(tablist).queryByRole('tab', { name: '가족 계정' })).not.toBeInTheDocument()
+    expect(within(tablist).getByRole('tab', { name: '앱 정보' })).toHaveAttribute('aria-selected', 'false')
+
+    unmount()
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+
+    renderAppSettings({
+      member: ADMIN_MEMBER,
+      initialSubTab: 'family',
+    })
+
+    const adminTablist = within(screen.getByTestId('app-settings-view')).getByRole('tablist', {
+      name: '앱 설정 영역',
+    })
+    const generalTab = within(adminTablist).getByRole('tab', { name: '화면 · 계정' })
+    const familyTab = within(adminTablist).getByRole('tab', { name: '가족 계정' })
+    const aboutTab = within(adminTablist).getByRole('tab', { name: '앱 정보' })
+
+    expect(familyTab).toHaveAttribute('aria-selected', 'true')
+    expect(familyTab).toHaveAttribute('tabindex', '0')
+    expect(generalTab).toHaveAttribute('tabindex', '-1')
+    expect(aboutTab).toHaveAttribute('tabindex', '-1')
+
+    familyTab.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(aboutTab).toHaveFocus()
+    expect(aboutTab).toHaveAttribute('aria-selected', 'true')
+
+    await user.keyboard('{Home}')
+    expect(generalTab).toHaveFocus()
+    expect(generalTab).toHaveAttribute('aria-selected', 'true')
+
+    await user.keyboard('{End}')
+    expect(aboutTab).toHaveFocus()
+    expect(aboutTab).toHaveAttribute('aria-selected', 'true')
+
+    await user.keyboard('{ArrowLeft}')
+    expect(familyTab).toHaveFocus()
+    expect(familyTab).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('supports theme selection, large-text switch, member identity/role badge, and logout in 화면 · 계정 tab', async () => {
+    const user = userEvent.setup()
+    const onChangeTheme = vi.fn()
+    const onToggleLargeText = vi.fn()
+    const onLogout = vi.fn().mockResolvedValue(undefined)
+
+    const { rerender } = render(
+      <AppSettingsView
+        member={REGULAR_MEMBER}
+        themePreference="system"
+        osScheme="light"
+        onChangeTheme={onChangeTheme}
+        largeTextMode={false}
+        onToggleLargeText={onToggleLargeText}
+        onLogout={onLogout}
+      />,
+    )
+
+    const view = screen.getByTestId('app-settings-view')
+    const themeGroup = within(view).getByRole('group', { name: '화면 테마' })
+    expect(within(themeGroup).getByRole('button', { name: '시스템 (라이트)' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await user.click(within(themeGroup).getByRole('button', { name: '다크' }))
+    expect(onChangeTheme).toHaveBeenCalledWith('dark')
+
+    const largeTextSwitch = within(view).getByRole('switch', { name: '큰 글씨 모드' })
+    expect(largeTextSwitch).toHaveAttribute('aria-checked', 'false')
+    await user.click(largeTextSwitch)
+    expect(onToggleLargeText).toHaveBeenCalledTimes(1)
+
+    rerender(
+      <AppSettingsView
+        member={ADMIN_MEMBER}
+        themePreference="dark"
+        osScheme="light"
+        onChangeTheme={onChangeTheme}
+        largeTextMode={true}
+        onToggleLargeText={onToggleLargeText}
+        onLogout={onLogout}
+      />,
+    )
+    expect(within(view).getByRole('switch', { name: '큰 글씨 모드' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+
+    // Admin badge & identity
+    expect(within(view).getByText('아빠')).toBeInTheDocument()
+    expect(within(view).getByText('dad@family.org')).toBeInTheDocument()
+    expect(within(view).getByText('시스템 관리자')).toBeInTheDocument()
+
+    // Regular member badge & identity
+    rerender(
+      <AppSettingsView
+        member={REGULAR_MEMBER}
+        themePreference="system"
+        osScheme="light"
+        onChangeTheme={onChangeTheme}
+        largeTextMode={false}
+        onToggleLargeText={onToggleLargeText}
+        onLogout={onLogout}
+      />,
+    )
+    expect(within(view).getByText('엄마')).toBeInTheDocument()
+    expect(within(view).getByText('mom@family.org')).toBeInTheDocument()
+    expect(within(view).getByText('가족 구성원')).toBeInTheDocument()
+
+    await user.click(within(view).getByRole('button', { name: '로그아웃' }))
+    expect(onLogout).toHaveBeenCalledTimes(1)
+  })
+
+  it('renders AdminWhitelistPanel inside 가족 계정 tab for System Admin', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/admin/members') {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 1,
+              email: 'dad@family.org',
+              display_name: '아빠',
+              is_active: true,
+              is_system_admin: true,
+              is_initial_admin: true,
+              active_session_count: 1,
+              created_at: '2026-12-01T00:00:00Z',
+              updated_at: '2026-12-01T00:00:00Z',
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({}), { status: 404 })
+    })
+
+    renderAppSettings({ member: ADMIN_MEMBER })
+    const view = screen.getByTestId('app-settings-view')
+    await user.click(within(view).getByRole('tab', { name: '가족 계정' }))
+
+    expect(await within(view).findByText('가족 화이트리스트 관리')).toBeInTheDocument()
+    expect(await within(view).findByText('dad@family.org')).toBeInTheDocument()
+  })
+
+  it('displays version, release date, CHANGELOG accordion with latest expanded by default, and legal links in 앱 정보 tab', async () => {
+    const user = userEvent.setup()
+    renderAppSettings({
+      member: REGULAR_MEMBER,
+      metadata: {
+        version: '1.2.0',
+        releaseDate: '2026-12-17',
+        changelog: [
+          {
+            version: '1.2.0',
+            releaseDate: '2026-12-17',
+            items: [
+              { category: 'Added', text: '앱 설정 통합 뷰 추가' },
+              { category: 'Fixed', text: '타이머 배지 정렬 수정' },
+            ],
+          },
+          {
+            version: '1.1.0',
+            releaseDate: '2026-12-10',
+            items: [{ category: 'Changed', text: '사이드바 레이아웃 개선' }],
+          },
+        ],
+      },
+    })
+
+    const view = screen.getByTestId('app-settings-view')
+    await user.click(within(view).getByRole('tab', { name: '앱 정보' }))
+
+    expect(within(view).getByText('현재 버전').nextElementSibling).toHaveTextContent('v1.2.0')
+    expect(within(view).getByText('릴리즈 날짜').nextElementSibling).toHaveTextContent('2026-12-17')
+
+    const latestToggle = within(view).getByRole('button', { name: /v1\.2\.0/ })
+    const olderToggle = within(view).getByRole('button', { name: /v1\.1\.0/ })
+    expect(latestToggle).toHaveAttribute('aria-expanded', 'true')
+    expect(olderToggle).toHaveAttribute('aria-expanded', 'false')
+
+    // Latest items visible, older items hidden
+    expect(within(view).getByText('Added')).toBeInTheDocument()
+    expect(within(view).getByText('앱 설정 통합 뷰 추가')).toBeInTheDocument()
+    expect(within(view).getByText('Fixed')).toBeInTheDocument()
+    expect(within(view).getByText('타이머 배지 정렬 수정')).toBeInTheDocument()
+    expect(within(view).queryByText('사이드바 레이아웃 개선')).not.toBeInTheDocument()
+
+    // Expand older version and collapse latest
+    await user.click(olderToggle)
+    expect(olderToggle).toHaveAttribute('aria-expanded', 'true')
+    expect(within(view).getByText('Changed')).toBeInTheDocument()
+    expect(within(view).getByText('사이드바 레이아웃 개선')).toBeInTheDocument()
+
+    await user.click(latestToggle)
+    expect(latestToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(within(view).queryByText('앱 설정 통합 뷰 추가')).not.toBeInTheDocument()
+
+    const privacyLink = within(view).getByRole('link', { name: '개인정보처리방침' })
+    const termsLink = within(view).getByRole('link', { name: '서비스 약관' })
+    expect(privacyLink).toHaveAttribute('href', '/privacy')
+    expect(termsLink).toHaveAttribute('href', '/terms')
+  })
+})
