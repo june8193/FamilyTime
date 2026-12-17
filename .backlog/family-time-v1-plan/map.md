@@ -26,6 +26,7 @@ Label: `wayfinder:map`
 - [웹 기술 스택, 단일 포트 서빙 및 실시간 타이머 동기화 결정](./issues/03-web-tech-stack-and-realtime-sync-architecture.md): FastAPI + SQLite(WAL/Alembic) + React(Vite/Tailwind/경량 PWA) 스택, Tailscale Funnel(:8443) 뒤 단일 포트(운영 8100 / 개발 8101·5174) 서빙, 트래커·활동 유형별 최대 1개 진행 중 타이머 제약 및 SSE + 포그라운드 복귀 재동기화 방식을 확정하고 ADR-0002와 GLOSSARY.md에 반영.
 - [Tailscale Funnel(:8443) Google OAuth 화이트리스트 및 세션 정책 결정](./issues/04-google-oauth-whitelist-and-session-policy.md): 서버 사이드 Authorization Code+PKCE 로그인 및 미승인 계정 단순 차단·로그, .env 초기 System Admin 부트스트랩 + 앱 내 관리자 UI DB 화이트리스트 동적 관리, 180일 슬라이딩 DB 서버 세션(HttpOnly 쿠키·즉시 회수), /auth/* Rate Limit·미인증 정보 비노출 및 로컬 전용 Dev 로그인 우회를 확정하고 ADR-0003에 기록.
 - [육아(v1) 세부 기록 항목 스키마 및 데스크톱·모바일 UX 결정](./issues/05-babycare-v1-event-types-and-logging-ux.md): 사전 정의 9종 활동 유형(시간 구간형 수면·모유수유 2종, 시점형 분유·이유식·기저귀·투약·병원·목욕·메모 7종), 커스텀 필드 4종+타이머 토글, 분유·모유·이유식 통합 '마지막 식사' 배너, 프리필 바텀시트 1탭 저장 및 가족 호칭(display_name) 상시 표시를 확정하고, 반응형 레이아웃 최종 검증을 위한 프로토타입 티켓을 파생.
+- [AI 문의용 하루 일과 클립보드 복사 포맷 및 육아 통계 지표 정의](./issues/06-daily-ai-copy-format-and-statistics-spec.md): 프리셋(오늘/24시간/3일/7일)+직접 기간 선택 기반 구조화 마크다운 AI 복사(Subject 생년월일·월령 및 기간 요약 헤더 포함, Active Timer·작성자·질문 템플릿 제외), 자정(00:00) 구간 분할 기준, 밤잠 자동 제안(19:00~05:00), 분유·모유·이유식 통합 식사 간격 및 v1 통계 5종(KPI·24시간 블록·수면·수유·기저귀 차트, 7/14/30일+이동)을 확정.
 
 ## Not yet specified
 
