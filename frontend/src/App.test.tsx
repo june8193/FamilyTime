@@ -27,6 +27,8 @@ describe('FamilyTime auth shell', () => {
     render(<App />)
 
     expect(await screen.findByRole('heading', { name: 'FamilyTime' })).toBeInTheDocument()
+    const main = screen.getByRole('main')
+    expect(main).toHaveClass('min-h-dvh')
     const loginLink = screen.getByRole('link', { name: 'Google로 로그인' })
     expect(loginLink).toHaveAttribute('href', '/auth/google/login')
     expect(screen.queryByText(/Dev 로그인/i)).not.toBeInTheDocument()

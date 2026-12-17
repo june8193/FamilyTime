@@ -181,7 +181,7 @@ export function CustomActivityTypesSection({
   return (
     <section className="mt-6 border-t border-slate-200 pt-4">
       <h3 className="text-sm font-semibold text-slate-900">커스텀 활동 유형 관리</h3>
-      <p className="mt-0.5 text-[11px] text-slate-500">
+      <p className="mt-0.5 ft-text-xs text-slate-500">
         사전 정의 9종 외에 트래커 전용 활동 유형과 동적 입력 필드를 추가할 수 있습니다.
       </p>
 
@@ -217,7 +217,7 @@ export function CustomActivityTypesSection({
             <button
               type="button"
               onClick={() => setFields((prev) => [...prev, emptyDraftField(prev.length)])}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 ft-text-xs font-semibold text-slate-700 hover:bg-slate-100"
             >
               + 필드 추가
             </button>
@@ -229,7 +229,7 @@ export function CustomActivityTypesSection({
                 <div>
                   <label
                     htmlFor={`field-label-${idx}`}
-                    className="block text-[11px] font-medium text-slate-600"
+                    className="block ft-text-xs font-medium text-slate-600"
                   >
                     필드 {idx + 1} 이름
                   </label>
@@ -245,7 +245,7 @@ export function CustomActivityTypesSection({
                 <div>
                   <label
                     htmlFor={`field-type-${idx}`}
-                    className="block text-[11px] font-medium text-slate-600"
+                    className="block ft-text-xs font-medium text-slate-600"
                   >
                     필드 {idx + 1} 타입
                   </label>
@@ -270,7 +270,7 @@ export function CustomActivityTypesSection({
                   <div className="w-28">
                     <label
                       htmlFor={`field-unit-${idx}`}
-                      className="block text-[11px] font-medium text-slate-600"
+                      className="block ft-text-xs font-medium text-slate-600"
                     >
                       필드 {idx + 1} 단위
                     </label>
@@ -290,7 +290,7 @@ export function CustomActivityTypesSection({
                     <div className="min-w-[160px] flex-1">
                       <label
                         htmlFor={`field-options-${idx}`}
-                        className="block text-[11px] font-medium text-slate-600"
+                        className="block ft-text-xs font-medium text-slate-600"
                       >
                         필드 {idx + 1} 선택지 (쉼표 구분)
                       </label>
@@ -307,7 +307,7 @@ export function CustomActivityTypesSection({
                     <div>
                       <label
                         htmlFor={`field-mode-${idx}`}
-                        className="block text-[11px] font-medium text-slate-600"
+                        className="block ft-text-xs font-medium text-slate-600"
                       >
                         필드 {idx + 1} 표시 방식
                       </label>
@@ -328,7 +328,7 @@ export function CustomActivityTypesSection({
                   </>
                 )}
 
-                <label className="mt-3 flex items-center gap-1 text-[11px] font-medium text-slate-700">
+                <label className="mt-3 flex items-center gap-1 ft-text-xs font-medium text-slate-700">
                   <input
                     type="checkbox"
                     checked={field.required}
@@ -340,7 +340,7 @@ export function CustomActivityTypesSection({
                 <button
                   type="button"
                   onClick={() => setFields((prev) => prev.filter((_, i) => i !== idx))}
-                  className="ml-auto mt-3 rounded px-2 py-0.5 text-[11px] font-medium text-rose-600 hover:bg-rose-50"
+                  className="ml-auto mt-3 rounded px-2 py-0.5 ft-text-xs font-medium text-rose-600 hover:bg-rose-50"
                 >
                   삭제
                 </button>
@@ -382,11 +382,11 @@ export function CustomActivityTypesSection({
                   <span className={`font-semibold ${active ? 'text-slate-900' : 'text-slate-400 line-through'}`}>
                     {activityType.name}
                   </span>
-                  <span className="ml-2 text-[11px] text-slate-500">
+                  <span className="ml-2 ft-text-xs text-slate-500">
                     {activityType.supports_timer ? '타이머' : '시점'} · 필드 {activityType.field_schema?.length ?? 0}개
                   </span>
                   {!active && (
-                    <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
+                    <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 ft-text-2xs text-slate-500">
                       비활성
                     </span>
                   )}
@@ -395,14 +395,14 @@ export function CustomActivityTypesSection({
                   <button
                     type="button"
                     onClick={() => startEdit(activityType)}
-                    className="rounded border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                    className="rounded border border-slate-300 px-2 py-1 ft-text-xs font-medium text-slate-700 hover:bg-slate-50"
                   >
                     수정
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleToggleActive(activityType)}
-                    className="rounded border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                    className="rounded border border-slate-300 px-2 py-1 ft-text-xs font-medium text-slate-700 hover:bg-slate-50"
                   >
                     {active ? '비활성화' : '활성화'}
                   </button>

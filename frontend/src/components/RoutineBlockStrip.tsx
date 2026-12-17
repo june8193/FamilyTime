@@ -3,7 +3,7 @@ import { ROUTINE_BLOCK_META } from '../utils/stats'
 
 export function RoutineHourAxis({ className = '' }: { className?: string }) {
   return (
-    <div className={`flex w-full justify-between text-[10px] font-medium text-slate-400 ${className}`}>
+    <div className={`flex w-full justify-between ft-text-2xs font-medium text-slate-400 ${className}`}>
       <span>00</span>
       <span>06</span>
       <span>12</span>

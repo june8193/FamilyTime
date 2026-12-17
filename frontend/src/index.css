@@ -1,1 +1,191 @@
 @import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+
+  /* Raw light / dark palette tokens */
+  --ft-bg-canvas-light: #f6f4f0;
+  --ft-bg-canvas-dark: #0b1120;
+  --ft-bg-surface-light: #ffffff;
+  --ft-bg-surface-dark: #111827;
+  --ft-bg-subtle-light: #f8fafc;
+  --ft-bg-subtle-dark: #1e293b;
+  --ft-bg-muted-light: #f1f5f9;
+  --ft-bg-muted-dark: #334155;
+  --ft-text-primary-light: #0f172a;
+  --ft-text-primary-dark: #f8fafc;
+  --ft-text-secondary-light: #475569;
+  --ft-text-secondary-dark: #cbd5e1;
+  --ft-text-muted-light: #64748b;
+  --ft-text-muted-dark: #94a3b8;
+  --ft-border-light: #e2e8f0;
+  --ft-border-dark: #334155;
+  --ft-border-strong-light: #cbd5e1;
+  --ft-border-strong-dark: #475569;
+  --ft-accent-light: #2563eb;
+  --ft-accent-dark: #60a5fa;
+  --ft-accent-soft-light: #eff6ff;
+  --ft-accent-soft-dark: #1e3a8a;
+  --ft-accent-text-light: #1d4ed8;
+  --ft-accent-text-dark: #bfdbfe;
+  --ft-danger-bg-light: #fff1f2;
+  --ft-danger-bg-dark: #4c0519;
+  --ft-danger-border-light: #fecdd3;
+  --ft-danger-border-dark: #9f1239;
+  --ft-danger-text-light: #be123c;
+  --ft-danger-text-dark: #fda4af;
+
+  /* Semantic tokens: light default (fallback when light-dark() is unsupported) */
+  --ft-bg-canvas: var(--ft-bg-canvas-light);
+  --ft-bg-surface: var(--ft-bg-surface-light);
+  --ft-bg-subtle: var(--ft-bg-subtle-light);
+  --ft-bg-muted: var(--ft-bg-muted-light);
+  --ft-text-primary: var(--ft-text-primary-light);
+  --ft-text-secondary: var(--ft-text-secondary-light);
+  --ft-text-muted: var(--ft-text-muted-light);
+  --ft-border: var(--ft-border-light);
+  --ft-border-strong: var(--ft-border-strong-light);
+  --ft-accent: var(--ft-accent-light);
+  --ft-accent-soft: var(--ft-accent-soft-light);
+  --ft-accent-text: var(--ft-accent-text-light);
+  --ft-danger-bg: var(--ft-danger-bg-light);
+  --ft-danger-border: var(--ft-danger-border-light);
+  --ft-danger-text: var(--ft-danger-text-light);
+
+  --ft-text-scale: 1;
+
+  accent-color: var(--ft-accent);
+  scrollbar-color: #94a3b8 #f1f5f9;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --ft-bg-canvas: light-dark(var(--ft-bg-canvas-light), var(--ft-bg-canvas-dark));
+    --ft-bg-surface: light-dark(var(--ft-bg-surface-light), var(--ft-bg-surface-dark));
+    --ft-bg-subtle: light-dark(var(--ft-bg-subtle-light), var(--ft-bg-subtle-dark));
+    --ft-bg-muted: light-dark(var(--ft-bg-muted-light), var(--ft-bg-muted-dark));
+    --ft-text-primary: light-dark(var(--ft-text-primary-light), var(--ft-text-primary-dark));
+    --ft-text-secondary: light-dark(var(--ft-text-secondary-light), var(--ft-text-secondary-dark));
+    --ft-text-muted: light-dark(var(--ft-text-muted-light), var(--ft-text-muted-dark));
+    --ft-border: light-dark(var(--ft-border-light), var(--ft-border-dark));
+    --ft-border-strong: light-dark(var(--ft-border-strong-light), var(--ft-border-strong-dark));
+    --ft-accent: light-dark(var(--ft-accent-light), var(--ft-accent-dark));
+    --ft-accent-soft: light-dark(var(--ft-accent-soft-light), var(--ft-accent-soft-dark));
+    --ft-accent-text: light-dark(var(--ft-accent-text-light), var(--ft-accent-text-dark));
+    --ft-danger-bg: light-dark(var(--ft-danger-bg-light), var(--ft-danger-bg-dark));
+    --ft-danger-border: light-dark(var(--ft-danger-border-light), var(--ft-danger-border-dark));
+    --ft-danger-text: light-dark(var(--ft-danger-text-light), var(--ft-danger-text-dark));
+    scrollbar-color: light-dark(#94a3b8, #475569) light-dark(#f1f5f9, #0f172a);
+  }
+
+  @supports not (color: light-dark(white, black)) {
+    &:has(> head > meta[name="color-scheme"][content="dark"]) {
+      --ft-bg-canvas: var(--ft-bg-canvas-dark);
+      --ft-bg-surface: var(--ft-bg-surface-dark);
+      --ft-bg-subtle: var(--ft-bg-subtle-dark);
+      --ft-bg-muted: var(--ft-bg-muted-dark);
+      --ft-text-primary: var(--ft-text-primary-dark);
+      --ft-text-secondary: var(--ft-text-secondary-dark);
+      --ft-text-muted: var(--ft-text-muted-dark);
+      --ft-border: var(--ft-border-dark);
+      --ft-border-strong: var(--ft-border-strong-dark);
+      --ft-accent: var(--ft-accent-dark);
+      --ft-accent-soft: var(--ft-accent-soft-dark);
+      --ft-accent-text: var(--ft-accent-text-dark);
+      --ft-danger-bg: var(--ft-danger-bg-dark);
+      --ft-danger-border: var(--ft-danger-border-dark);
+      --ft-danger-text: var(--ft-danger-text-dark);
+      scrollbar-color: #475569 #0f172a;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      &:not(:has(> head > meta[name="color-scheme"][content="light"])) {
+        --ft-bg-canvas: var(--ft-bg-canvas-dark);
+        --ft-bg-surface: var(--ft-bg-surface-dark);
+        --ft-bg-subtle: var(--ft-bg-subtle-dark);
+        --ft-bg-muted: var(--ft-bg-muted-dark);
+        --ft-text-primary: var(--ft-text-primary-dark);
+        --ft-text-secondary: var(--ft-text-secondary-dark);
+        --ft-text-muted: var(--ft-text-muted-dark);
+        --ft-border: var(--ft-border-dark);
+        --ft-border-strong: var(--ft-border-strong-dark);
+        --ft-accent: var(--ft-accent-dark);
+        --ft-accent-soft: var(--ft-accent-soft-dark);
+        --ft-accent-text: var(--ft-accent-text-dark);
+        --ft-danger-bg: var(--ft-danger-bg-dark);
+        --ft-danger-border: var(--ft-danger-border-dark);
+        --ft-danger-text: var(--ft-danger-text-dark);
+        scrollbar-color: #475569 #0f172a;
+      }
+    }
+  }
+}
+
+body {
+  background-color: var(--ft-bg-canvas);
+  color: var(--ft-text-primary);
+  line-height: 1.5;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+input,
+select,
+textarea {
+  font-size: max(1rem, 1em);
+  color: var(--ft-text-primary);
+  background-color: var(--ft-bg-surface);
+  border-color: var(--ft-border-strong);
+}
+
+button,
+a[href],
+[role="tab"],
+[role="button"],
+input:not([type="hidden"]),
+select {
+  min-height: 24px;
+  min-width: 24px;
+}
+
+[data-large-text="true"] {
+  --ft-text-scale: 1.15;
+}
+
+.ft-text-2xs {
+  font-size: calc(0.625rem * var(--ft-text-scale));
+}
+
+.ft-text-xs {
+  font-size: calc(0.6875rem * var(--ft-text-scale));
+}
+
+.ft-safe-bottom {
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+
+.ft-toast-bottom {
+  bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (pointer: coarse) {
+  button,
+  a[href],
+  [role="tab"],
+  [role="button"],
+  input:not([type="hidden"]),
+  select {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

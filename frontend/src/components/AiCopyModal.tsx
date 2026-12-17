@@ -109,7 +109,7 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
 
         {preset === 'custom' && (
           <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
-            <label className="block text-[11px] font-semibold text-slate-600">
+            <label className="block ft-text-xs font-semibold text-slate-600">
               시작일
               <input
                 type="date"
@@ -119,7 +119,7 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
                 className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
               />
             </label>
-            <label className="block text-[11px] font-semibold text-slate-600">
+            <label className="block ft-text-xs font-semibold text-slate-600">
               종료일
               <input
                 type="date"
@@ -137,7 +137,7 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
         )}
 
         <div className="mt-3">
-          <p className="mb-1.5 text-[11px] font-semibold text-slate-600">마크다운 미리보기</p>
+          <p className="mb-1.5 ft-text-xs font-semibold text-slate-600">마크다운 미리보기</p>
           <pre
             data-testid="ai-copy-preview"
             className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-stone-200 bg-stone-50 p-3 font-mono text-xs leading-relaxed text-slate-800"

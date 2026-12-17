@@ -30,9 +30,9 @@ function DailyBarRow({
 }) {
   return (
     <div className="flex items-center gap-2 text-xs">
-      <span className="w-10 shrink-0 text-[11px] font-semibold text-slate-600">{dateLabel}</span>
+      <span className="w-10 shrink-0 ft-text-xs font-semibold text-slate-600">{dateLabel}</span>
       <div className="flex h-4 flex-1 overflow-hidden rounded-md bg-stone-100">{children}</div>
-      <span className={`${summaryWidthClass} shrink-0 text-right text-[11px] font-medium text-slate-700`}>
+      <span className={`${summaryWidthClass} shrink-0 text-right ft-text-xs font-medium text-slate-700`}>
         {summaryLabel}
       </span>
     </div>
@@ -137,13 +137,13 @@ export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProp
           {/* 1. 핵심 요약 KPI 카드 */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
-              <p className="text-[11px] font-semibold text-slate-500">일 평균 총 수면시간</p>
+              <p className="ft-text-xs font-semibold text-slate-500">일 평균 총 수면시간</p>
               <p className="mt-1 text-base font-extrabold text-slate-900">
                 {formatMinutesAsDuration(stats.kpi.avg_daily_sleep_minutes)}
               </p>
             </div>
             <div className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
-              <p className="text-[11px] font-semibold text-slate-500">평균 밤잠 입면 · 기상</p>
+              <p className="ft-text-xs font-semibold text-slate-500">평균 밤잠 입면 · 기상</p>
               <p className="mt-1 text-base font-extrabold text-slate-900">
                 {stats.kpi.avg_night_bedtime && stats.kpi.avg_night_waketime
                   ? `${stats.kpi.avg_night_bedtime} ~ ${stats.kpi.avg_night_waketime}`
@@ -151,7 +151,7 @@ export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProp
               </p>
             </div>
             <div className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
-              <p className="text-[11px] font-semibold text-slate-500">평균 식사 간격</p>
+              <p className="ft-text-xs font-semibold text-slate-500">평균 식사 간격</p>
               <p className="mt-1 text-base font-extrabold text-slate-900">
                 {stats.kpi.avg_meal_interval_minutes !== null
                   ? formatMinutesAsDuration(stats.kpi.avg_meal_interval_minutes)
@@ -159,7 +159,7 @@ export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProp
               </p>
             </div>
             <div className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
-              <p className="text-[11px] font-semibold text-slate-500">일 평균 분유량</p>
+              <p className="ft-text-xs font-semibold text-slate-500">일 평균 분유량</p>
               <p className="mt-1 text-base font-extrabold text-slate-900">
                 {stats.kpi.avg_daily_formula_ml}ml
               </p>
@@ -170,7 +170,7 @@ export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProp
           <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-900">24시간 일과 블록</h3>
-              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
+              <div className="flex flex-wrap items-center gap-2 ft-text-xs text-slate-600">
                 {ROUTINE_BLOCK_LEGEND.map((item) => (
                   <span key={item.kind} className="inline-flex items-center gap-1">
                     <span className={`h-2.5 w-2.5 rounded-sm ${item.colorClass}`} /> {item.label}
@@ -186,7 +186,7 @@ export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProp
             <div className="space-y-1.5">
               {routineDaysToDisplay.map((day) => (
                 <div key={day.date} className="flex items-center gap-2">
-                  <span className="w-10 shrink-0 text-[11px] font-semibold text-slate-600">
+                  <span className="w-10 shrink-0 ft-text-xs font-semibold text-slate-600">
                     {day.label}
                   </span>
                   <RoutineBlockStrip blocks={day.blocks} />
@@ -199,7 +199,7 @@ export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProp
           <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">일별 수면 추이</h3>
-              <span className="text-[11px] text-slate-500">밤잠 / 낮잠 누적</span>
+              <span className="ft-text-xs text-slate-500">밤잠 / 낮잠 누적</span>
             </div>
             <div className="space-y-2">
               {stats.daily.map((day) => (
@@ -228,7 +228,7 @@ export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProp
           <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">일별 분유량 · 식사 횟수 추이</h3>
-              <span className="text-[11px] text-slate-500">ml / 통합 식사 횟수</span>
+              <span className="ft-text-xs text-slate-500">ml / 통합 식사 횟수</span>
             </div>
             <div className="space-y-2">
               {stats.daily.map((day) => (
@@ -251,7 +251,7 @@ export function StatsDashboard({ trackerId, refreshTrigger }: StatsDashboardProp
           <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">일별 기저귀 추이</h3>
-              <span className="text-[11px] text-slate-500">소변 / 대변 / 혼합</span>
+              <span className="ft-text-xs text-slate-500">소변 / 대변 / 혼합</span>
             </div>
             <div className="space-y-2">
               {stats.daily.map((day) => (

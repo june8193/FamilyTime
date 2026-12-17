@@ -133,7 +133,7 @@ export function ActiveTimerSheet({
         role="dialog"
         aria-modal="true"
         aria-label={`${timer.activity_type_name} 타이머 보정`}
-        className="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl"
+        className="ft-safe-bottom w-full max-w-md rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl"
       >
         <div className="flex items-center justify-between border-b border-stone-200 pb-3">
           <div className="flex items-center gap-2">

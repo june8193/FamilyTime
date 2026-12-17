@@ -109,7 +109,7 @@ export function EntryTimeline({
                         </div>
 
                         {entry.created_by_name && (
-                          <span className="shrink-0 rounded-full border border-stone-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                          <span className="shrink-0 rounded-full border border-stone-200 bg-white px-2.5 py-0.5 ft-text-xs font-semibold text-slate-600">
                             {entry.created_by_name}
                           </span>
                         )}

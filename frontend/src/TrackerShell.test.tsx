@@ -249,4 +249,129 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     await user.click(within(mobileDrawer).getByRole('button', { name: /장현 수면전용/ }))
     expect(await screen.findByText(/읽기 전용 \(Viewer\)/)).toBeInTheDocument()
   })
+
+  it('supports 3-state theme toggle in sidebar and drawer, cross-tab storage sync, and aria-current active tracker', async () => {
+    localStorage.removeItem('familytime:color-scheme')
+
+    const colorMeta = document.createElement('meta')
+    colorMeta.setAttribute('name', 'color-scheme')
+    colorMeta.setAttribute('content', 'light dark')
+    document.head.appendChild(colorMeta)
+
+    const themeColorMeta = document.createElement('meta')
+    themeColorMeta.setAttribute('name', 'theme-color')
+    themeColorMeta.setAttribute('content', '#f8fafc')
+    document.head.appendChild(themeColorMeta)
+
+    let osDark = false
+    const listeners = new Set<(e: MediaQueryListEvent) => void>()
+    const originalMatchMedia = window.matchMedia
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(prefers-color-scheme: dark)' ? osDark : false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: (_event: string, cb: (e: MediaQueryListEvent) => void) => {
+        listeners.add(cb)
+      },
+      removeEventListener: (_event: string, cb: (e: MediaQueryListEvent) => void) => {
+        listeners.delete(cb)
+      },
+      dispatchEvent: vi.fn(),
+    }))
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/api/me') {
+        return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
+      }
+      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+      if (url === '/api/subjects') {
+        return jsonResponse([
+          {
+            id: 10,
+            name: '장현',
+            birth_date: '2026-06-15',
+            trackers: [
+              { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
+              { id: 101, subject_id: 10, category: 'babycare', name: '장현 수면', my_role: 'Viewer' },
+            ],
+          },
+        ])
+      }
+      if (url === '/api/trackers/100') {
+        return jsonResponse({
+          id: 100,
+          subject_id: 10,
+          category: 'babycare',
+          name: '장현 육아',
+          my_role: 'Owner',
+          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+          created_at: '2026-06-15T00:00:00Z',
+          updated_at: '2026-06-15T00:00:00Z',
+          activity_types: [],
+        })
+      }
+      return jsonResponse({}, 404)
+    })
+
+    const user = userEvent.setup()
+    try {
+      render(<App />)
+
+      const sidebar = await screen.findByTestId('desktop-sidebar')
+      const activeBtn = await within(sidebar).findByRole('button', { name: /장현 육아/ })
+      const inactiveBtn = within(sidebar).getByRole('button', { name: /장현 수면/ })
+      expect(activeBtn).toHaveAttribute('aria-current', 'true')
+      expect(activeBtn.className).toContain('border-l-4')
+      expect(inactiveBtn).not.toHaveAttribute('aria-current')
+
+      // System default shows current OS scheme (라이트)
+      const systemBtn = within(sidebar).getByRole('button', { name: '시스템 (라이트)' })
+      expect(systemBtn).toHaveAttribute('aria-pressed', 'true')
+
+      // Switch to 다크
+      await user.click(within(sidebar).getByRole('button', { name: '다크' }))
+      expect(localStorage.getItem('familytime:color-scheme')).toBe('dark')
+      expect(colorMeta).toHaveAttribute('content', 'dark')
+      expect(themeColorMeta).toHaveAttribute('content', '#0f172a')
+
+      // OS changes to dark -> stored 'dark' must NOT be deleted, and system label updates
+      osDark = true
+      for (const cb of listeners) {
+        cb({ matches: true } as MediaQueryListEvent)
+      }
+      expect(await within(sidebar).findByRole('button', { name: '시스템 (다크)' })).toBeInTheDocument()
+      expect(localStorage.getItem('familytime:color-scheme')).toBe('dark')
+
+      // Cross-tab storage event syncs to 'light'
+      localStorage.setItem('familytime:color-scheme', 'light')
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'familytime:color-scheme',
+          newValue: 'light',
+        }),
+      )
+      await waitFor(() => {
+        expect(within(sidebar).getByRole('button', { name: '라이트' })).toHaveAttribute('aria-pressed', 'true')
+        expect(colorMeta).toHaveAttribute('content', 'light')
+        expect(themeColorMeta).toHaveAttribute('content', '#f8fafc')
+      })
+
+      // Open mobile drawer and revert to 시스템 (다크)
+      const mobileHeader = screen.getByTestId('mobile-header')
+      await user.click(within(mobileHeader).getByRole('button'))
+      const mobileDrawer = await screen.findByTestId('mobile-drawer')
+      await user.click(within(mobileDrawer).getByRole('button', { name: '시스템 (다크)' }))
+      expect(localStorage.getItem('familytime:color-scheme')).toBeNull()
+      expect(colorMeta).toHaveAttribute('content', 'light dark')
+      expect(themeColorMeta).toHaveAttribute('content', '#0f172a')
+    } finally {
+      window.matchMedia = originalMatchMedia
+      colorMeta.remove()
+      themeColorMeta.remove()
+      localStorage.removeItem('familytime:color-scheme')
+    }
+  })
 })

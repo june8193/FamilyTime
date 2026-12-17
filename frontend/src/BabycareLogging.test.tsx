@@ -126,7 +126,11 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     // Large text mode toggle
     const largeTextBtn = screen.getByRole('button', { name: /큰 글씨/ })
     await user.click(largeTextBtn)
-    expect(screen.getByTestId('tracker-content')).toHaveAttribute('data-large-text', 'true')
+    const trackerContent = screen.getByTestId('tracker-content')
+    expect(trackerContent).toHaveAttribute('data-large-text', 'true')
+    expect(document.querySelector('[class*="min-h-dvh"]')).not.toBeNull()
+    expect(document.querySelector('[class*="text-[10px]"]')).toBeNull()
+    expect(document.querySelector('[class*="text-[11px]"]')).toBeNull()
 
     // Reorder quick actions: move 분유 up and save
     await user.click(screen.getByRole('button', { name: /순서 변경/ }))

@@ -135,7 +135,7 @@ export function EntryFieldsSection({
           <div className="mb-1.5 flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-600">수유 방향</span>
             {prefill?.breastfeeding_last_side && recommendedSide && (
-              <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
+              <span className="rounded-full bg-amber-50 px-2.5 py-0.5 ft-text-xs font-semibold text-amber-700">
                 직전: {prefill.breastfeeding_last_side} → 반대편({recommendedSide}) 추천
               </span>
             )}

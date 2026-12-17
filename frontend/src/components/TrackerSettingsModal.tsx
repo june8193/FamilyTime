@@ -270,7 +270,7 @@ export function TrackerSettingsModal({
               >
                 <div className="min-w-0">
                   <p className="truncate text-xs font-semibold text-slate-900">{m.display_name}</p>
-                  <p className="truncate text-[11px] text-slate-500">{m.email}</p>
+                  <p className="truncate ft-text-xs text-slate-500">{m.email}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <select

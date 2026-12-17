@@ -22,3 +22,12 @@ Default canonical labels (`needs-triage`, `needs-info`, `ready-for-agent`, `read
 ### Domain docs
 
 Single-context layout (`GLOSSARY.md` + `docs/adr/` at repo root). See `docs/agents/domain.md`.
+
+## 브라우저 지원 및 폴백 정책
+
+- **지원 대상**: iOS Safari Standalone PWA, Android Chrome, 주요 데스크톱 브라우저(Chrome, Edge, Firefox, Safari)를 지원합니다.
+- **Baseline Widely Available**: 모든 주요 브라우저에서 널리 지원되는 표준 웹 플랫폼 API는 별도 폴백이나 폴리필 없이 직접 사용합니다.
+- **Newly Available / Limited Availability**: 최신 또는 제한적 지원 기능은 다음 원칙에 따라 폴백·폴리필을 적용합니다.
+  - **CSS 기능**: `@supports` / `@supports not` 기반의 점진적 향상(Progressive Enhancement) 또는 안전한 기본값 선언을 제공합니다.
+  - **JS / DOM API**: 경량 기능 감지(`'closedBy' in HTMLDialogElement.prototype`, `Object.hasOwn(HTMLElement.prototype, 'popover')` 등)로 네이티브 경로를 우선 사용하고, 미지원 환경에만 최소한의 폴백 또는 조건부 동적 폴리필(`import(...)`)을 로드합니다.
+

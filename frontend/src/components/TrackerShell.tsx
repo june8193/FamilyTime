@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useThemePreference } from '../hooks/useThemePreference'
 import { useTrackerEntries } from '../hooks/useTrackerEntries'
 import type {
   ActivityTypeItem,
@@ -22,6 +23,7 @@ import { QuickActionBar } from './QuickActionBar'
 import { QuickOrderModal } from './QuickOrderModal'
 import { StatsDashboard } from './StatsDashboard'
 import { TodaySummaryCard } from './TodaySummaryCard'
+import { ThemeToggle } from './ThemeToggle'
 import { TrackerSettingsModal } from './TrackerSettingsModal'
 
 interface TrackerShellProps {
@@ -107,6 +109,8 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
       return false
     }
   })
+  const { preference: themePreference, osScheme, setPreference: setThemePreference } =
+    useThemePreference()
 
   const syncSubjects = useCallback(async (preferredTrackerId?: number) => {
     const data = await fetchSubjectsList()
@@ -218,28 +222,28 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
 
   const sidebarContent = (
     <>
-      <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-        <span className="text-lg font-bold tracking-tight text-slate-900">FamilyTime</span>
+      <div className="flex items-center justify-between border-b border-[var(--ft-border)] pb-3">
+        <span className="text-lg font-bold tracking-tight text-[var(--ft-text-primary)]">FamilyTime</span>
         {member.is_system_admin && (
-          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 ft-text-xs font-medium text-amber-800">
             System Admin
           </span>
         )}
       </div>
 
-      <div className="mt-3 rounded-xl bg-slate-50 px-3 py-2.5">
-        <p className="text-sm font-semibold text-slate-900">{member.display_name}</p>
-        <p className="truncate text-xs text-slate-500">{member.email}</p>
+      <div className="mt-3 rounded-xl bg-[var(--ft-bg-subtle)] px-3 py-2.5">
+        <p className="text-sm font-semibold text-[var(--ft-text-primary)]">{member.display_name}</p>
+        <p className="truncate text-xs text-[var(--ft-text-muted)]">{member.email}</p>
       </div>
 
       <div className="mt-4 flex items-center justify-between px-1">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+        <span className="ft-text-xs font-bold uppercase tracking-wider text-[var(--ft-text-muted)]">
           Subject &gt; Tracker
         </span>
         <button
           type="button"
           onClick={() => setCreateModalOpen(true)}
-          className="rounded-lg bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
+          className="rounded-lg bg-[var(--ft-accent-soft)] px-2 py-1 ft-text-xs font-semibold text-[var(--ft-accent-text)] hover:opacity-90"
         >
           + 새 트래커
         </button>
@@ -247,13 +251,13 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
 
       <nav aria-label="Subject 및 Tracker 목록" className="mt-2 space-y-3">
         {subjects.length === 0 && !loadingSubjects && (
-          <p className="px-2 py-3 text-xs text-slate-500">
+          <p className="px-2 py-3 text-xs text-[var(--ft-text-muted)]">
             접근 가능한 트래커가 없습니다.
           </p>
         )}
         {subjects.map((subject) => (
           <div key={subject.id}>
-            <p className="px-2 text-xs font-bold text-slate-700">{subject.name}</p>
+            <p className="px-2 text-xs font-bold text-[var(--ft-text-secondary)]">{subject.name}</p>
             <ul className="mt-1 space-y-1">
               {subject.trackers.map((tracker) => {
                 const isActive = tracker.id === selectedTrackerId
@@ -261,16 +265,22 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                   <li key={tracker.id}>
                     <button
                       type="button"
+                      aria-current={isActive ? 'true' : undefined}
                       onClick={() => handleSelectTracker(tracker.id)}
-                      className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition ${
+                      className={`flex w-full items-center justify-between rounded-xl border-l-4 px-2.5 py-2 text-left text-xs font-semibold transition ${
                         isActive
-                          ? 'bg-blue-50 text-blue-700'
-                          : 'text-slate-600 hover:bg-slate-100'
+                          ? 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+                          : 'border-transparent text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
                       }`}
                     >
-                      <span className="truncate">{tracker.name}</span>
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        {isActive && (
+                          <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />
+                        )}
+                        <span className="truncate">{tracker.name}</span>
+                      </span>
                       <span
-                        className={`ml-2 shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${ROLE_BADGE_CLASS[tracker.my_role]}`}
+                        className={`ml-2 shrink-0 rounded-full border px-2 py-0.5 ft-text-2xs font-semibold ${ROLE_BADGE_CLASS[tracker.my_role]}`}
                       >
                         {tracker.my_role}
                       </span>
@@ -283,11 +293,13 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
         ))}
       </nav>
 
-      <div className="mt-6 border-t border-slate-200 pt-3">
+      <ThemeToggle preference={themePreference} osScheme={osScheme} onChange={setThemePreference} />
+
+      <div className="mt-4 border-t border-[var(--ft-border)] pt-3">
         <button
           type="button"
           onClick={() => void onLogout()}
-          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+          className="w-full rounded-xl border border-[var(--ft-border-strong)] px-3 py-2 text-xs font-medium text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-subtle)]"
         >
           로그아웃
         </button>
@@ -296,27 +308,27 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   )
 
   return (
-    <div className="min-h-screen bg-[#f6f4f0] text-slate-900">
+    <div className="min-h-dvh bg-[var(--ft-bg-canvas)] text-[var(--ft-text-primary)] ft-safe-bottom">
       {/* Mobile single-column header (< lg) */}
       <header
         data-testid="mobile-header"
-        className="sticky top-0 z-30 flex items-center justify-between border-b border-stone-200 bg-white px-4 py-3 lg:hidden"
+        className="sticky top-0 z-30 flex items-center justify-between border-b border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-4 py-3 lg:hidden"
       >
         <button
           type="button"
           onClick={() => setMobileMenuOpen((prev) => !prev)}
           aria-expanded={mobileMenuOpen}
-          className="rounded-xl border border-stone-300 bg-stone-50 px-3 py-2 text-xs font-semibold text-slate-800"
+          className="rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-3 py-2 text-xs font-semibold text-[var(--ft-text-primary)]"
         >
           {activeTracker ? `${activeTracker.subject.name} · ${activeTracker.name}` : '트래커 선택'}
         </button>
-        <span className="text-xs font-bold tracking-tight text-slate-700">FamilyTime</span>
+        <span className="text-xs font-bold tracking-tight text-[var(--ft-text-secondary)]">FamilyTime</span>
       </header>
 
       {mobileMenuOpen && (
         <div
           data-testid="mobile-drawer"
-          className="border-b border-stone-200 bg-white p-4 shadow-md lg:hidden"
+          className="border-b border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-md lg:hidden"
         >
           {sidebarContent}
         </div>
@@ -326,7 +338,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
       <div className="mx-auto max-w-[1280px] px-4 py-4 lg:grid lg:grid-cols-[240px_minmax(0,1.35fr)_minmax(320px,0.95fr)] lg:items-start lg:gap-5 lg:py-6">
         <aside
           data-testid="desktop-sidebar"
-          className="hidden rounded-2xl border border-stone-200 bg-white p-4 shadow-sm lg:sticky lg:top-6 lg:block"
+          className="hidden rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm lg:sticky lg:top-6 lg:block"
         >
           {sidebarContent}
         </aside>
@@ -347,12 +359,12 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
 
           {activeTracker ? (
             <>
-              <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-5 py-4 shadow-sm">
+              <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-5 py-4 shadow-sm">
                 <div>
-                  <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
+                  <h1 className="text-xl font-extrabold tracking-tight text-[var(--ft-text-primary)]">
                     {activeTracker.name}
                   </h1>
-                  <p className="mt-0.5 text-xs text-slate-500">
+                  <p className="mt-0.5 text-xs text-[var(--ft-text-muted)]">
                     {activeTracker.subject.name}
                     {ageLabel ? ` · ${ageLabel}` : ''}
                   </p>
@@ -363,13 +375,13 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                       type="button"
                       data-testid="mobile-ai-copy-trigger"
                       onClick={() => setAiCopyModalOpen(true)}
-                      className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 lg:hidden"
+                      className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-accent-soft)] px-3 py-2 text-xs font-semibold text-[var(--ft-accent-text)] hover:opacity-90 lg:hidden"
                     >
                       AI 일과 복사
                     </button>
                   )}
                   {activeTracker.my_role === 'Viewer' && (
-                    <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+                    <span className="rounded-full bg-[var(--ft-bg-muted)] px-3 py-1 text-xs font-semibold text-[var(--ft-text-secondary)]">
                       읽기 전용 (Viewer)
                     </span>
                   )}
@@ -377,7 +389,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                     <button
                       type="button"
                       onClick={() => setSettingsModalOpen(true)}
-                      className="rounded-xl border border-stone-300 bg-stone-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-stone-100"
+                      className="rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-3 py-2 text-xs font-semibold text-[var(--ft-text-primary)] hover:bg-[var(--ft-bg-muted)]"
                     >
                       트래커 설정
                     </button>
@@ -389,7 +401,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                 <div
                   role="tablist"
                   aria-label="트래커 보기 전환"
-                  className="flex gap-1.5 rounded-2xl border border-stone-200 bg-white p-1.5 shadow-sm"
+                  className="flex gap-1.5 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-1.5 shadow-sm"
                 >
                   <button
                     type="button"
@@ -398,8 +410,8 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                     onClick={() => setActiveTab('timeline')}
                     className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold transition ${
                       effectiveTab === 'timeline'
-                        ? 'bg-slate-900 text-white'
-                        : 'text-slate-600 hover:bg-stone-100'
+                        ? 'bg-[var(--ft-accent)] text-white'
+                        : 'text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
                     }`}
                   >
                     타임라인
@@ -411,8 +423,8 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                     onClick={() => setActiveTab('stats')}
                     className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold transition ${
                       effectiveTab === 'stats'
-                        ? 'bg-slate-900 text-white'
-                        : 'text-slate-600 hover:bg-stone-100'
+                        ? 'bg-[var(--ft-accent)] text-white'
+                        : 'text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
                     }`}
                   >
                     통계
@@ -455,9 +467,9 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
               )}
             </>
           ) : (
-            <section className="rounded-2xl border border-stone-200 bg-white p-6 text-center shadow-sm">
-              <h1 className="text-lg font-bold text-slate-900">FamilyTime 트래커</h1>
-              <p className="mt-1 text-xs text-slate-500">
+            <section className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-6 text-center shadow-sm">
+              <h1 className="text-lg font-bold text-[var(--ft-text-primary)]">FamilyTime 트래커</h1>
+              <p className="mt-1 text-xs text-[var(--ft-text-muted)]">
                 {loadingSubjects
                   ? '트래커를 불러오는 중...'
                   : '새 Subject와 Tracker를 만들어 기록을 시작하세요.'}
@@ -466,7 +478,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                 <button
                   type="button"
                   onClick={() => setCreateModalOpen(true)}
-                  className="mt-4 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                  className="mt-4 rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
                 >
                   새 Subject / Tracker 만들기
                 </button>
@@ -475,7 +487,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
           )}
 
           {member.is_system_admin && (
-            <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+            <section className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-5 shadow-sm">
               <AdminWhitelistPanel />
             </section>
           )}
@@ -591,7 +603,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
       {undoToast && (
         <div
           role="status"
-          className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-xl"
+          className="fixed ft-toast-bottom left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-xl"
         >
           <span>{undoToast.name} 기록이 삭제되었습니다.</span>
           <button

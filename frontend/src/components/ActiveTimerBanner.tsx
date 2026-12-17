@@ -73,13 +73,13 @@ export function ActiveTimerBanner({
                     {timer.activity_type_name}
                   </span>
                   {summary && (
-                    <span className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                    <span className="rounded-full bg-white/80 px-2 py-0.5 ft-text-xs font-semibold text-slate-700">
                       {summary}
                     </span>
                   )}
                   <span className="font-mono text-xs font-bold">{elapsed}</span>
                   {overdue && (
-                    <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                    <span className="rounded-full bg-amber-200 px-2 py-0.5 ft-text-xs font-bold text-amber-900">
                       종료를 잊으셨나요?
                     </span>
                   )}

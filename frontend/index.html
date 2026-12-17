@@ -2,8 +2,28 @@
 <html lang="ko">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0f172a" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f8fafc" />
+    <script>
+      try {
+        var saved = localStorage.getItem('familytime:color-scheme');
+        var scheme = saved === 'light' || saved === 'dark' ? saved : 'light dark';
+        var colorMeta = document.querySelector('meta[name="color-scheme"]');
+        if (colorMeta) colorMeta.content = scheme;
+        var themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) {
+          var isDark =
+            scheme === 'dark' ||
+            (scheme === 'light dark' &&
+              typeof window.matchMedia === 'function' &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          themeMeta.content = isDark ? '#0f172a' : '#f8fafc';
+        }
+      } catch {}
+    </script>
+    <meta name="text-scale" content="scale" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="manifest" href="/manifest.webmanifest" />

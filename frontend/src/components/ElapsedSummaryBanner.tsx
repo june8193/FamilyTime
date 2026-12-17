@@ -130,7 +130,7 @@ export function ElapsedSummaryBanner({
           <button
             type="button"
             onClick={handleOpenConfig}
-            className="rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-stone-100"
+            className="rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 ft-text-xs font-semibold text-slate-600 hover:bg-stone-100"
           >
             배너 설정
           </button>

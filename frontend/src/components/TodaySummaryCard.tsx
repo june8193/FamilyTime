@@ -45,13 +45,13 @@ export function TodaySummaryCard({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h2 className="text-xs font-bold text-slate-700">오늘 요약</h2>
-          <span className="text-[11px] font-medium text-slate-500">{todayStr}</span>
+          <span className="ft-text-xs font-medium text-slate-500">{todayStr}</span>
         </div>
         {trackerId !== null && onOpenAiCopy && (
           <button
             type="button"
             onClick={onOpenAiCopy}
-            className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
+            className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 ft-text-xs font-semibold text-blue-700 hover:bg-blue-100"
           >
             AI 일과 복사
           </button>
@@ -66,25 +66,25 @@ export function TodaySummaryCard({
         <div className="mt-3 space-y-3">
           <div className="grid grid-cols-3 gap-2">
             <div className="rounded-xl border border-stone-200 bg-stone-50 p-2.5">
-              <p className="text-[11px] font-semibold text-slate-500">총 수면</p>
+              <p className="ft-text-xs font-semibold text-slate-500">총 수면</p>
               <p className="mt-1 text-xs font-bold text-slate-900">
                 {formatMinutesAsDuration(day.total_sleep_minutes)}
               </p>
             </div>
             <div className="rounded-xl border border-stone-200 bg-stone-50 p-2.5">
-              <p className="text-[11px] font-semibold text-slate-500">분유 · 식사</p>
+              <p className="ft-text-xs font-semibold text-slate-500">분유 · 식사</p>
               <p className="mt-1 text-xs font-bold text-slate-900">
                 {day.formula_ml}ml · {day.meal_count}회
               </p>
             </div>
             <div className="rounded-xl border border-stone-200 bg-stone-50 p-2.5">
-              <p className="text-[11px] font-semibold text-slate-500">기저귀</p>
+              <p className="ft-text-xs font-semibold text-slate-500">기저귀</p>
               <p className="mt-1 text-xs font-bold text-slate-900">{day.diaper_total_count}회</p>
             </div>
           </div>
 
           <div>
-            <p className="mb-1.5 text-[11px] font-semibold text-slate-600">
+            <p className="mb-1.5 ft-text-xs font-semibold text-slate-600">
               24시간 일과 블록 미리보기
             </p>
             <RoutineBlockStrip blocks={routineDay?.blocks ?? []} heightClass="h-4" showAxis />
