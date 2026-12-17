@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Alembic 마이그레이션으로 `subjects`, `trackers`, `tracker_memberships`, `activity_types` 테이블이 생성되고, 육아 `Category`의 사전 정의 9종 `Activity Type`이 제공된다.
 - [ ] 권한이 부여되지 않은 `Tracker`는 목록 API에서 완전히 제외되고 직접 접근 시 차단(`403`/`404`)되며, 접근 가능한 `Tracker`가 1개 이상 속한 `Subject`만 노출된다.
