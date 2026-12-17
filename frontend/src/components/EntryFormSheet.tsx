@@ -1,0 +1,153 @@
+import { useState, type FormEvent } from 'react'
+import type { ActivityTypeItem, EntryPrefillHints } from '../types/tracker'
+import {
+  getOppositeBreastfeedingSide,
+  saveEntryRequest,
+  suggestSleepType,
+  toLocalDateTimeInputValue,
+  type EntryFormState,
+} from '../utils/babycare'
+import { ActivityIcon } from './ActivityIcon'
+import { EntryFieldsSection } from './EntryFieldsSection'
+
+interface EntryFormSheetProps {
+  trackerId: number
+  activityType: ActivityTypeItem
+  prefill: EntryPrefillHints
+  onClose: () => void
+  onSaved: () => Promise<void>
+}
+
+export function EntryFormSheet({
+  trackerId,
+  activityType,
+  prefill,
+  onClose,
+  onSaved,
+}: EntryFormSheetProps) {
+  const [form, setForm] = useState<EntryFormState>(() => {
+    const now = new Date()
+    return {
+      startedAt: toLocalDateTimeInputValue(now),
+      endedAt: '',
+      memo: '',
+      sleepType: suggestSleepType(now),
+      sleepManuallySet: false,
+      side: getOppositeBreastfeedingSide(prefill.breastfeeding_last_side),
+      amountMl: prefill.formula_last_amount_ml ? String(prefill.formula_last_amount_ml) : '160',
+      menu: '',
+      amountG: '',
+      diaperType: '소변',
+      medicineName: '',
+      dosage: '',
+      hospitalName: '',
+      diagnosis: '',
+      temperatureC: '',
+    }
+  })
+
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+
+  const patchForm = (patch: Partial<EntryFormState>) => {
+    setForm((prev) => ({ ...prev, ...patch }))
+  }
+
+  const handleStartedAtChange = (nextVal: string) => {
+    setForm((prev) => {
+      let nextSleepType = prev.sleepType
+      if (activityType.code === 'sleep' && !prev.sleepManuallySet && nextVal) {
+        const parsed = new Date(nextVal)
+        if (!Number.isNaN(parsed.getTime())) {
+          nextSleepType = suggestSleepType(parsed)
+        }
+      }
+      return { ...prev, startedAt: nextVal, sleepType: nextSleepType }
+    })
+  }
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setSubmitting(true)
+    try {
+      const errMsg = await saveEntryRequest({
+        url: `/api/trackers/${trackerId}/entries`,
+        method: 'POST',
+        activityTypeId: activityType.id,
+        activityTypeCode: activityType.code,
+        form,
+        fallbackError: '기록 저장에 실패했습니다.',
+      })
+      if (errMsg) {
+        setError(errMsg)
+        return
+      }
+      await onSaved()
+      onClose()
+    } catch {
+      setError('네트워크 오류가 발생했습니다.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${activityType.name} 기록`}
+        className="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-stone-200 pb-3">
+          <div className="flex items-center gap-2">
+            <ActivityIcon code={activityType.code} className="h-5 w-5" />
+            <h2 className="text-base font-bold text-slate-900">{activityType.name} 기록</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-stone-100"
+          >
+            닫기
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-4">
+          <EntryFieldsSection
+            code={activityType.code}
+            supportsTimer={activityType.supports_timer}
+            form={form}
+            prefill={prefill}
+            onChange={patchForm}
+            onStartedAtChange={handleStartedAtChange}
+          />
+
+          {error && (
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+              {error}
+            </p>
+          )}
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-stone-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-stone-50"
+            >
+              취소
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              저장
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}

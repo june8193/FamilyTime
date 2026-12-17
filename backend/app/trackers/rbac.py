@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.models import Member, Tracker, TrackerMembership, TrackerRole
 
 OWNER_TRACKER_ROLES = frozenset({TrackerRole.OWNER})
+EDITOR_TRACKER_ROLES = frozenset({TrackerRole.OWNER, TrackerRole.EDITOR})
 
 
 @dataclass(frozen=True)

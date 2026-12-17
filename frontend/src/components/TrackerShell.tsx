@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useTrackerEntries } from '../hooks/useTrackerEntries'
 import type {
+  ActivityTypeItem,
+  EntryItem,
   MemberProfile,
   SubjectWithTrackers,
   TrackerDetail,
@@ -8,6 +11,11 @@ import type {
 import { formatSubjectAgeLabel } from '../utils/age'
 import { AdminWhitelistPanel } from './AdminWhitelistPanel'
 import { CreateSubjectTrackerModal } from './CreateSubjectTrackerModal'
+import { EntryDetailModal } from './EntryDetailModal'
+import { EntryFormSheet } from './EntryFormSheet'
+import { EntryTimeline } from './EntryTimeline'
+import { QuickActionBar } from './QuickActionBar'
+import { QuickOrderModal } from './QuickOrderModal'
 import { TrackerSettingsModal } from './TrackerSettingsModal'
 
 interface TrackerShellProps {
@@ -42,6 +50,23 @@ async function fetchTrackerDetailById(trackerId: number): Promise<TrackerDetail 
   }
 }
 
+const LARGE_TEXT_STORAGE_KEY = 'familytime:large-text'
+
+function getQuickOrderStorageKey(trackerId: number): string {
+  return `familytime:quick-order:${trackerId}`
+}
+
+function readSavedQuickOrder(trackerId: number): string[] {
+  try {
+    const raw = localStorage.getItem(getQuickOrderStorageKey(trackerId))
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : []
+  } catch {
+    return []
+  }
+}
+
 export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellProps) {
   const [subjects, setSubjects] = useState<SubjectWithTrackers[]>([])
   const [selectedTrackerId, setSelectedTrackerId] = useState<number | null>(null)
@@ -50,6 +75,25 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [createModalOpen, setCreateModalOpen] = useState(false)
   const [settingsModalOpen, setSettingsModalOpen] = useState(false)
+  const {
+    entries,
+    prefill,
+    undoToast,
+    refreshTrackerData,
+    handleSoftDeleted,
+    handleUndoDelete,
+  } = useTrackerEntries(selectedTrackerId)
+  const [activeSheetType, setActiveSheetType] = useState<ActivityTypeItem | null>(null)
+  const [selectedEntry, setSelectedEntry] = useState<EntryItem | null>(null)
+  const [reorderModalOpen, setReorderModalOpen] = useState(false)
+  const [quickOrderCodes, setQuickOrderCodes] = useState<string[]>([])
+  const [largeTextMode, setLargeTextMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(LARGE_TEXT_STORAGE_KEY) === 'true'
+    } catch {
+      return false
+    }
+  })
 
   const syncSubjects = useCallback(async (preferredTrackerId?: number) => {
     const data = await fetchSubjectsList()
@@ -87,9 +131,11 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
     if (selectedTrackerId === null) return
     let cancelled = false
     async function initDetail() {
-      const detail = await fetchTrackerDetailById(selectedTrackerId as number)
+      const tid = selectedTrackerId as number
+      const detail = await fetchTrackerDetailById(tid)
       if (!cancelled) {
         setActiveTracker(detail)
+        setQuickOrderCodes(readSavedQuickOrder(tid))
       }
     }
     void initDetail()
@@ -97,6 +143,41 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
       cancelled = true
     }
   }, [selectedTrackerId])
+
+  const orderedActivityTypes = useMemo(() => {
+    if (!activeTracker) return []
+    if (quickOrderCodes.length === 0) return activeTracker.activity_types
+    const rank = new Map(quickOrderCodes.map((code, idx) => [code, idx]))
+    return [...activeTracker.activity_types].sort((a, b) => {
+      const ra = rank.get(a.code) ?? Number.MAX_SAFE_INTEGER
+      const rb = rank.get(b.code) ?? Number.MAX_SAFE_INTEGER
+      if (ra !== rb) return ra - rb
+      return a.display_order - b.display_order
+    })
+  }, [activeTracker, quickOrderCodes])
+
+  const toggleLargeText = () => {
+    setLargeTextMode((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem(LARGE_TEXT_STORAGE_KEY, String(next))
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
+  }
+
+  const handleSaveQuickOrder = (codes: string[]) => {
+    setQuickOrderCodes(codes)
+    if (selectedTrackerId !== null) {
+      try {
+        localStorage.setItem(getQuickOrderStorageKey(selectedTrackerId), JSON.stringify(codes))
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }
 
   const handleSelectTracker = (trackerId: number) => {
     setSelectedTrackerId(trackerId)
@@ -227,7 +308,11 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
           {sidebarContent}
         </aside>
 
-        <main data-testid="main-column" className="min-w-0 space-y-4">
+        <main
+          data-testid="main-column"
+          className={`min-w-0 space-y-4 ${largeTextMode ? 'text-base' : ''}`}
+        >
+          <div data-testid="tracker-content" data-large-text={largeTextMode ? 'true' : 'false'}>
           {isAdminRoute && !member.is_system_admin && (
             <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-center">
               <p className="text-sm font-medium text-rose-700">접근 권한이 없습니다 (403)</p>
@@ -267,21 +352,20 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                 </div>
               </section>
 
-              <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  활동 유형 ({activeTracker.activity_types.length}종)
-                </h2>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {activeTracker.activity_types.map((at) => (
-                    <span
-                      key={at.id}
-                      className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
-                    >
-                      {at.name}
-                    </span>
-                  ))}
-                </div>
-              </section>
+              <QuickActionBar
+                activityTypes={orderedActivityTypes}
+                myRole={activeTracker.my_role}
+                largeTextMode={largeTextMode}
+                onToggleLargeText={toggleLargeText}
+                onOpenReorder={() => setReorderModalOpen(true)}
+                onSelectActivityType={setActiveSheetType}
+              />
+
+              <EntryTimeline
+                entries={entries}
+                largeTextMode={largeTextMode}
+                onSelectEntry={setSelectedEntry}
+              />
             </>
           ) : (
             <section className="rounded-2xl border border-stone-200 bg-white p-6 text-center shadow-sm">
@@ -308,6 +392,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
               <AdminWhitelistPanel />
             </section>
           )}
+          </div>
         </main>
 
         <aside data-testid="aux-column" className="mt-4 min-w-0 space-y-4 lg:mt-0">
@@ -354,6 +439,55 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
           onClose={() => setSettingsModalOpen(false)}
           onUpdated={handleRefreshAfterUpdate}
         />
+      )}
+
+      {reorderModalOpen && activeTracker && (
+        <QuickOrderModal
+          activityTypes={orderedActivityTypes}
+          onSave={handleSaveQuickOrder}
+          onClose={() => setReorderModalOpen(false)}
+        />
+      )}
+
+      {activeSheetType && activeTracker && (
+        <EntryFormSheet
+          trackerId={activeTracker.id}
+          activityType={activeSheetType}
+          prefill={prefill}
+          onClose={() => setActiveSheetType(null)}
+          onSaved={refreshTrackerData}
+        />
+      )}
+
+      {selectedEntry && activeTracker && (
+        <EntryDetailModal
+          trackerId={activeTracker.id}
+          entry={selectedEntry}
+          canEdit={activeTracker.my_role !== 'Viewer'}
+          supportsTimer={
+            activeTracker.activity_types.find((a) => a.id === selectedEntry.activity_type_id)
+              ?.supports_timer ?? false
+          }
+          onClose={() => setSelectedEntry(null)}
+          onUpdated={refreshTrackerData}
+          onSoftDeleted={handleSoftDeleted}
+        />
+      )}
+
+      {undoToast && (
+        <div
+          role="status"
+          className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-xl"
+        >
+          <span>{undoToast.name} 기록이 삭제되었습니다.</span>
+          <button
+            type="button"
+            onClick={() => void handleUndoDelete()}
+            className="rounded-lg bg-amber-400 px-2.5 py-1 text-xs font-bold text-slate-950 hover:bg-amber-300"
+          >
+            실행 취소
+          </button>
+        </div>
       )}
     </div>
   )

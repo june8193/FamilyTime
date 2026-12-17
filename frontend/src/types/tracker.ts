@@ -64,3 +64,33 @@ export interface MemberDirectoryItem {
   email: string
   display_name: string
 }
+
+export interface EntryItem {
+  id: number
+  tracker_id: number
+  activity_type_id: number
+  activity_type_code: string
+  activity_type_name: string
+  started_at: string
+  ended_at: string | null
+  memo: string | null
+  details: Record<string, unknown>
+  created_by: number | null
+  created_by_name: string | null
+  updated_by: number | null
+  updated_by_name: string | null
+  deleted_at: string | null
+  deleted_by: number | null
+  deleted_by_name: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type SleepType = '낮잠' | '밤잠'
+export type BreastfeedingSide = '좌' | '우'
+export type DiaperType = '소변' | '대변' | '혼합'
+
+export interface EntryPrefillHints {
+  breastfeeding_last_side: BreastfeedingSide | null
+  formula_last_amount_ml: number | null
+}

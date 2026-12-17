@@ -11,6 +11,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     UniqueConstraint,
     text,
 )
@@ -198,3 +199,53 @@ class ActivityType(Base):
     )
 
     tracker: Mapped[Tracker | None] = relationship(back_populates="activity_types")
+
+
+class Entry(Base):
+    """Single Entry (기록) belonging to a Tracker."""
+
+    __tablename__ = "entries"
+    __table_args__ = (
+        Index(
+            "uq_entries_active_timer_per_tracker_type",
+            "tracker_id",
+            "activity_type_id",
+            unique=True,
+            sqlite_where=text("ended_at IS NULL AND deleted_at IS NULL"),
+        ),
+        Index(
+            "ix_entries_tracker_deleted_started",
+            "tracker_id",
+            "deleted_at",
+            "started_at",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tracker_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("trackers.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    activity_type_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("activity_types.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    memo: Mapped[str | None] = mapped_column(Text, nullable=True)
+    details: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    created_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("members.id", ondelete="SET NULL"), nullable=True
+    )
+    updated_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("members.id", ondelete="SET NULL"), nullable=True
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("members.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    tracker: Mapped[Tracker] = relationship()
+    activity_type: Mapped[ActivityType] = relationship()

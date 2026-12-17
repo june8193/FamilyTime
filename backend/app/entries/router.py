@@ -1,0 +1,299 @@
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.auth.sessions import get_current_member
+from app.db import get_db
+from app.entries.schemas import (
+    EntryCreateRequest,
+    EntryPrefillResponse,
+    EntryResponse,
+    EntryUpdateRequest,
+    validate_builtin_entry_payload,
+)
+from app.models import ActivityType, Entry, Member, Tracker, ensure_utc, utcnow
+from app.trackers.rbac import EDITOR_TRACKER_ROLES, get_tracker_access
+
+entries_router = APIRouter(prefix="/api/trackers/{tracker_id}/entries", tags=["entries"])
+
+
+def _resolve_activity_type(db: Session, tracker: Tracker, activity_type_id: int) -> ActivityType:
+    activity_type = db.scalar(
+        select(ActivityType).where(
+            ActivityType.id == activity_type_id,
+            or_(
+                (ActivityType.tracker_id.is_(None)) & (ActivityType.category == tracker.category),
+                ActivityType.tracker_id == tracker.id,
+            ),
+        )
+    )
+    if activity_type is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Activity Type does not belong to this Tracker",
+        )
+    return activity_type
+
+
+def _validate_time_range(started_at: datetime, ended_at: datetime | None) -> tuple[datetime, datetime | None]:
+    norm_start = ensure_utc(started_at)
+    norm_end = ensure_utc(ended_at) if ended_at is not None else None
+    if norm_end is not None and norm_end < norm_start:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="ended_at must be greater than or equal to started_at",
+        )
+    return norm_start, norm_end
+
+
+def _load_member_names(db: Session, entries: list[Entry]) -> dict[int, str]:
+    member_ids: set[int] = set()
+    for entry in entries:
+        for member_id in (entry.created_by, entry.updated_by, entry.deleted_by):
+            if member_id is not None:
+                member_ids.add(member_id)
+    if not member_ids:
+        return {}
+    rows = db.execute(select(Member.id, Member.display_name).where(Member.id.in_(member_ids))).all()
+    return {mid: name for mid, name in rows}
+
+
+def _validate_entry_payload(
+    code: str, details: dict, memo: str | None
+) -> tuple[dict, str | None]:
+    try:
+        return validate_builtin_entry_payload(code, details, memo)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+
+def _serialize_entry(db: Session, entry: Entry, activity_type: ActivityType) -> EntryResponse:
+    names = _load_member_names(db, [entry])
+    return _to_entry_response(entry, activity_type, names)
+
+
+def _to_entry_response(
+    entry: Entry, activity_type: ActivityType, member_names: dict[int, str]
+) -> EntryResponse:
+    return EntryResponse(
+        id=entry.id,
+        tracker_id=entry.tracker_id,
+        activity_type_id=entry.activity_type_id,
+        activity_type_code=activity_type.code,
+        activity_type_name=activity_type.name,
+        started_at=ensure_utc(entry.started_at),
+        ended_at=ensure_utc(entry.ended_at) if entry.ended_at is not None else None,
+        memo=entry.memo,
+        details=entry.details,
+        created_by=entry.created_by,
+        created_by_name=member_names.get(entry.created_by) if entry.created_by is not None else None,
+        updated_by=entry.updated_by,
+        updated_by_name=member_names.get(entry.updated_by) if entry.updated_by is not None else None,
+        deleted_at=ensure_utc(entry.deleted_at) if entry.deleted_at is not None else None,
+        deleted_by=entry.deleted_by,
+        deleted_by_name=member_names.get(entry.deleted_by) if entry.deleted_by is not None else None,
+        created_at=ensure_utc(entry.created_at),
+        updated_at=ensure_utc(entry.updated_at),
+    )
+
+
+@entries_router.post("", response_model=EntryResponse, status_code=status.HTTP_201_CREATED)
+def create_entry(
+    tracker_id: int,
+    payload: EntryCreateRequest,
+    current_member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+) -> EntryResponse:
+    """Create a new Entry in a Tracker (Editor or Owner only)."""
+    access = get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
+    activity_type = _resolve_activity_type(db, access.tracker, payload.activity_type_id)
+    started_at, ended_at = _validate_time_range(payload.started_at, payload.ended_at)
+
+    validated_details, normalized_memo = _validate_entry_payload(
+        activity_type.code, payload.details, payload.memo
+    )
+
+    entry = Entry(
+        tracker_id=access.tracker.id,
+        activity_type_id=activity_type.id,
+        started_at=started_at,
+        ended_at=ended_at,
+        memo=normalized_memo,
+        details=validated_details,
+        created_by=current_member.id,
+        updated_by=current_member.id,
+    )
+    db.add(entry)
+    db.commit()
+    db.refresh(entry)
+
+    return _serialize_entry(db, entry, activity_type)
+
+
+def _get_entry_with_type(
+    db: Session, tracker_id: int, entry_id: int, *, include_deleted: bool = False
+) -> tuple[Entry, ActivityType]:
+    stmt = (
+        select(Entry, ActivityType)
+        .join(ActivityType, ActivityType.id == Entry.activity_type_id)
+        .where(Entry.id == entry_id, Entry.tracker_id == tracker_id)
+    )
+    if not include_deleted:
+        stmt = stmt.where(Entry.deleted_at.is_(None))
+    row = db.execute(stmt).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Entry not found")
+    return row[0], row[1]
+
+
+@entries_router.get("", response_model=list[EntryResponse])
+def list_entries(
+    tracker_id: int,
+    current_member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[EntryResponse]:
+    """List non-deleted Entries for an accessible Tracker ordered chronologically (newest first)."""
+    get_tracker_access(db, tracker_id, current_member)
+    rows = db.execute(
+        select(Entry, ActivityType)
+        .join(ActivityType, ActivityType.id == Entry.activity_type_id)
+        .where(Entry.tracker_id == tracker_id, Entry.deleted_at.is_(None))
+        .order_by(Entry.started_at.desc(), Entry.id.desc())
+    ).all()
+    entries = [entry for entry, _ in rows]
+    names = _load_member_names(db, entries)
+    return [_to_entry_response(entry, activity_type, names) for entry, activity_type in rows]
+
+
+@entries_router.get("/prefill", response_model=EntryPrefillResponse)
+def get_entry_prefill(
+    tracker_id: int,
+    current_member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+) -> EntryPrefillResponse:
+    """Return prefill hints from the latest breastfeeding and formula Entries."""
+    get_tracker_access(db, tracker_id, current_member)
+
+    def _latest_details(code: str) -> dict | None:
+        return db.scalar(
+            select(Entry.details)
+            .join(ActivityType, ActivityType.id == Entry.activity_type_id)
+            .where(
+                Entry.tracker_id == tracker_id,
+                Entry.deleted_at.is_(None),
+                ActivityType.code == code,
+            )
+            .order_by(Entry.started_at.desc(), Entry.id.desc())
+            .limit(1)
+        )
+
+    bf_details = _latest_details("breastfeeding")
+    formula_details = _latest_details("formula")
+
+    last_side = bf_details.get("side") if isinstance(bf_details, dict) else None
+    last_ml = formula_details.get("amount_ml") if isinstance(formula_details, dict) else None
+    return EntryPrefillResponse(
+        breastfeeding_last_side=last_side if last_side in ("좌", "우") else None,
+        formula_last_amount_ml=last_ml if isinstance(last_ml, int) else None,
+    )
+
+
+@entries_router.patch("/{entry_id}", response_model=EntryResponse)
+def update_entry(
+    tracker_id: int,
+    entry_id: int,
+    payload: EntryUpdateRequest,
+    current_member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+) -> EntryResponse:
+    """Update an Entry's timestamps, details, or memo using LWW (Editor or Owner only)."""
+    get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
+    entry, activity_type = _get_entry_with_type(db, tracker_id, entry_id)
+
+    next_started = (
+        payload.started_at if "started_at" in payload.model_fields_set and payload.started_at is not None else entry.started_at
+    )
+    next_ended = (
+        payload.ended_at if "ended_at" in payload.model_fields_set else entry.ended_at
+    )
+    started_at, ended_at = _validate_time_range(next_started, next_ended)
+
+    next_details = payload.details if "details" in payload.model_fields_set and payload.details is not None else entry.details
+    next_memo = payload.memo if "memo" in payload.model_fields_set else entry.memo
+
+    validated_details, normalized_memo = _validate_entry_payload(
+        activity_type.code, next_details, next_memo
+    )
+
+    entry.started_at = started_at
+    entry.ended_at = ended_at
+    entry.details = validated_details
+    entry.memo = normalized_memo
+    entry.updated_by = current_member.id
+    entry.updated_at = utcnow()
+    db.commit()
+    db.refresh(entry)
+
+    return _serialize_entry(db, entry, activity_type)
+
+
+@entries_router.delete("/{entry_id}", response_model=EntryResponse)
+def delete_entry(
+    tracker_id: int,
+    entry_id: int,
+    current_member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+) -> EntryResponse:
+    """Soft-delete an Entry by recording deleted_at and deleted_by (Editor or Owner only)."""
+    get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
+    entry, activity_type = _get_entry_with_type(db, tracker_id, entry_id)
+
+    now = utcnow()
+    entry.deleted_at = now
+    entry.deleted_by = current_member.id
+    entry.updated_by = current_member.id
+    entry.updated_at = now
+    db.commit()
+    db.refresh(entry)
+
+    return _serialize_entry(db, entry, activity_type)
+
+
+@entries_router.post("/{entry_id}/restore", response_model=EntryResponse)
+def restore_entry(
+    tracker_id: int,
+    entry_id: int,
+    current_member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+) -> EntryResponse:
+    """Restore a soft-deleted Entry (Editor or Owner only)."""
+    get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
+    entry, activity_type = _get_entry_with_type(db, tracker_id, entry_id, include_deleted=True)
+    if entry.deleted_at is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Entry is not deleted",
+        )
+
+    entry.deleted_at = None
+    entry.deleted_by = None
+    entry.updated_by = current_member.id
+    entry.updated_at = utcnow()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot restore active timer while another timer is already running",
+        ) from exc
+    db.refresh(entry)
+
+    return _serialize_entry(db, entry, activity_type)

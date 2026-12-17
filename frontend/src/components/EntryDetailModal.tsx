@@ -1,0 +1,219 @@
+import { useState, type FormEvent } from 'react'
+import type { EntryItem } from '../types/tracker'
+import { readErrorDetail } from '../utils/api'
+import {
+  saveEntryRequest,
+  toLocalDateTimeInputValue,
+  type EntryFormState,
+} from '../utils/babycare'
+import { ActivityIcon } from './ActivityIcon'
+import { EntryFieldsSection } from './EntryFieldsSection'
+
+interface EntryDetailModalProps {
+  trackerId: number
+  entry: EntryItem
+  canEdit: boolean
+  supportsTimer: boolean
+  onClose: () => void
+  onUpdated: () => Promise<void>
+  onSoftDeleted: (deletedEntry: EntryItem) => Promise<void>
+}
+
+function entryToFormState(entry: EntryItem): EntryFormState {
+  const d = entry.details
+  return {
+    startedAt: toLocalDateTimeInputValue(entry.started_at),
+    endedAt: entry.ended_at ? toLocalDateTimeInputValue(entry.ended_at) : '',
+    memo: entry.memo ?? '',
+    sleepType: d.sleep_type === '밤잠' ? '밤잠' : '낮잠',
+    sleepManuallySet: true,
+    side: d.side === '우' ? '우' : '좌',
+    amountMl: typeof d.amount_ml === 'number' ? String(d.amount_ml) : '160',
+    menu: typeof d.menu === 'string' ? d.menu : '',
+    amountG: typeof d.amount_g === 'number' ? String(d.amount_g) : '',
+    diaperType:
+      d.diaper_type === '대변' || d.diaper_type === '혼합' ? d.diaper_type : '소변',
+    medicineName: typeof d.medicine_name === 'string' ? d.medicine_name : '',
+    dosage: typeof d.dosage === 'string' ? d.dosage : '',
+    hospitalName: typeof d.hospital_name === 'string' ? d.hospital_name : '',
+    diagnosis: typeof d.diagnosis === 'string' ? d.diagnosis : '',
+    temperatureC: typeof d.temperature_c === 'number' ? String(d.temperature_c) : '',
+  }
+}
+
+export function EntryDetailModal({
+  trackerId,
+  entry,
+  canEdit,
+  supportsTimer,
+  onClose,
+  onUpdated,
+  onSoftDeleted,
+}: EntryDetailModalProps) {
+  const [form, setForm] = useState<EntryFormState>(() => entryToFormState(entry))
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+
+  const handleSave = async (e: FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setSubmitting(true)
+    try {
+      const errMsg = await saveEntryRequest({
+        url: `/api/trackers/${trackerId}/entries/${entry.id}`,
+        method: 'PATCH',
+        activityTypeCode: entry.activity_type_code,
+        form,
+        fallbackError: '기록 수정에 실패했습니다.',
+      })
+      if (errMsg) {
+        setError(errMsg)
+        return
+      }
+      await onUpdated()
+      onClose()
+    } catch {
+      setError('네트워크 오류가 발생했습니다.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleConfirmDelete = async () => {
+    setError(null)
+    setSubmitting(true)
+    try {
+      const res = await fetch(`/api/trackers/${trackerId}/entries/${entry.id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      })
+      if (!res.ok) {
+        setError(await readErrorDetail(res, '기록 삭제에 실패했습니다.'))
+        setConfirmDeleteOpen(false)
+        return
+      }
+      await onSoftDeleted(entry)
+      onClose()
+    } catch {
+      setError('네트워크 오류가 발생했습니다.')
+      setConfirmDeleteOpen(false)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="기록 상세"
+        className="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-stone-200 pb-3">
+          <div className="flex items-center gap-2">
+            <ActivityIcon code={entry.activity_type_code} className="h-5 w-5" />
+            <h2 className="text-base font-bold text-slate-900">{entry.activity_type_name} 상세</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-stone-100"
+          >
+            닫기
+          </button>
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-2 rounded-xl bg-stone-50 px-3 py-2 text-xs text-slate-600">
+          <span>작성: {entry.created_by_name ?? '알 수 없음'}</span>
+          <span>·</span>
+          <span>수정: {entry.updated_by_name ?? '알 수 없음'}</span>
+        </div>
+
+        <form onSubmit={(e) => void handleSave(e)} className="mt-4 space-y-4">
+          <EntryFieldsSection
+            code={entry.activity_type_code}
+            supportsTimer={supportsTimer}
+            form={form}
+            readOnly={!canEdit}
+            onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
+            onStartedAtChange={(val) => setForm((prev) => ({ ...prev, startedAt: val }))}
+          />
+
+          {error && (
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+              {error}
+            </p>
+          )}
+
+          <div className="flex items-center justify-between pt-1">
+            {canEdit ? (
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteOpen(true)}
+                className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100"
+              >
+                삭제
+              </button>
+            ) : (
+              <span />
+            )}
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl border border-stone-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-stone-50"
+              >
+                닫기
+              </button>
+              {canEdit && (
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="rounded-xl bg-blue-600 px-5 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  저장
+                </button>
+              )}
+            </div>
+          </div>
+        </form>
+      </div>
+
+      {confirmDeleteOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="삭제 확인"
+            className="w-full max-w-xs rounded-2xl bg-white p-5 shadow-2xl"
+          >
+            <h3 className="text-sm font-bold text-slate-900">기록을 삭제할까요?</h3>
+            <p className="mt-1.5 text-xs text-slate-600">
+              삭제 후 5초 동안 실행 취소로 복구할 수 있습니다.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteOpen(false)}
+                className="rounded-xl border border-stone-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-stone-50"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleConfirmDelete()}
+                className="rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                삭제 확인
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
