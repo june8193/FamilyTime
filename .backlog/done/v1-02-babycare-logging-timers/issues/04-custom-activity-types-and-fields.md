@@ -6,7 +6,7 @@
 
 **Blocked by:** 03-active-timers-sse-and-elapsed-banner
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `Owner`만 커스텀 `Activity Type`을 생성·수정·비활성화할 수 있으며(`Editor`/`Viewer`는 `403`), 사전 정의(`built-in`) `Activity Type`의 구조 수정·삭제는 차단된다.
 - [ ] 커스텀 `Activity Type`은 `숫자(+단위)`, `텍스트`, `단일 선택`, `불리언` 4종 필드 타입과 `타이머 지원 여부` 토글을 지원하며, `entries.details` 저장 시 `field_schema`에 따라 서버에서 동적으로 타입·필수 여부를 검증한다.
