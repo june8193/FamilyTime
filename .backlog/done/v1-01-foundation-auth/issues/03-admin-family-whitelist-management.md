@@ -6,7 +6,7 @@
 
 **Blocked by:** 02-oauth-pkce-sessions-and-dev-bypass
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `System Admin`이 아닌 `Member`가 화이트리스트 관리 API 또는 관리자 화면에 접근하면 `403`으로 차단된다.
 - [ ] `System Admin`은 새 가족 `Member`(이메일, `display_name`, `System Admin` 여부)를 추가하고 기존 `Member`의 `display_name`, 활성 상태, 관리자 권한을 서버 재시작 없이 동적으로 수정할 수 있다.
