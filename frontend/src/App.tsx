@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
+import { LegalPage, type LegalPageVariant } from './components/LegalPage'
 import { TrackerShell } from './components/TrackerShell'
 import type { MemberProfile } from './types/tracker'
+
+function getLegalRoute(pathname: string): LegalPageVariant | null {
+  const normalized = pathname.replace(/\/+$/, '')
+  if (normalized === '/privacy') return 'privacy'
+  if (normalized === '/terms') return 'terms'
+  return null
+}
 
 interface DevPersona {
   key: string
@@ -37,6 +45,7 @@ async function fetchAuthState(): Promise<AuthState> {
 }
 
 export function App() {
+  const legalRoute = getLegalRoute(window.location.pathname)
   const [auth, setAuth] = useState<AuthState>({ status: 'loading' })
   const [devPersonas, setDevPersonas] = useState<DevPersona[]>([])
   const [busyPersona, setBusyPersona] = useState<string | null>(null)
@@ -46,6 +55,7 @@ export function App() {
   }, [])
 
   useEffect(() => {
+    if (legalRoute !== null) return
     let cancelled = false
 
     async function init() {
@@ -68,7 +78,7 @@ export function App() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [legalRoute])
 
   const handleDevLogin = async (personaKey: string) => {
     setBusyPersona(personaKey)
@@ -90,6 +100,10 @@ export function App() {
   const handleLogout = async () => {
     await fetch('/auth/logout', { method: 'POST', credentials: 'include' })
     setAuth({ status: 'unauthenticated' })
+  }
+
+  if (legalRoute !== null) {
+    return <LegalPage variant={legalRoute} />
   }
 
   if (auth.status === 'loading') {
@@ -153,6 +167,18 @@ export function App() {
               </div>
             </section>
           )}
+
+          <footer className="mt-6 flex items-center justify-center gap-4 border-t border-slate-100 pt-4 text-xs text-slate-500">
+            <a href="/privacy" className="transition hover:text-slate-800">
+              개인정보처리방침
+            </a>
+            <span aria-hidden="true" className="text-slate-300">
+              ·
+            </span>
+            <a href="/terms" className="transition hover:text-slate-800">
+              서비스 약관
+            </a>
+          </footer>
         </div>
       </main>
     )
