@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-subjects-trackers-rbac-and-shell
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `entries` 테이블과 9종 사전 정의 육아 `Activity Type`(수면, 모유수유, 분유, 이유식, 기저귀, 투약, 병원, 목욕, 메모)의 `details` JSON 서버 검증이 동작하며, 잘못된 페이로드는 `422`로 거부된다.
 - [ ] 수면 생성 시 시작 시각이 `19:00~05:00`이면 `밤잠`, 그 외에는 `낮잠`으로 자동 제안되고 수동 1탭 전환이 가능하며, 모유수유는 직전 방향(좌/우)을 기억해 반대편을 안내하고, 분유는 직전 수유량(`ml`)을 자동 프리필한다.
