@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useFieldPresets } from '../hooks/useFieldPresets'
 import type { CustomFieldDefinition, EntryItem } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import {
@@ -61,6 +62,11 @@ export function EntryDetailModal({
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+  const fieldPresets = useFieldPresets(
+    trackerId,
+    entry.activity_type_id,
+    canEdit,
+  )
 
   const activityType = { code: entry.activity_type_code, field_schema: fieldSchema ?? null }
 
@@ -146,6 +152,7 @@ export function EntryDetailModal({
             supportsTimer={supportsTimer}
             form={form}
             readOnly={!canEdit}
+            presets={fieldPresets}
             onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
             onStartedAtChange={(val) => setForm((prev) => ({ ...prev, startedAt: val }))}
           />

@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+import type { FieldPresetsController } from '../hooks/useFieldPresets'
 import type {
   BreastfeedingSide,
   DiaperType,
@@ -9,6 +11,8 @@ import {
   type ActivityTypeDescriptor,
   type EntryFormState,
 } from '../utils/babycare'
+import type { PresetApplyMode } from '../utils/presets'
+import { FieldPresetChips } from './FieldPresetChips'
 
 interface EntryFieldsSectionProps {
   activityType: ActivityTypeDescriptor
@@ -16,6 +20,7 @@ interface EntryFieldsSectionProps {
   form: EntryFormState
   prefill?: EntryPrefillHints
   readOnly?: boolean
+  presets?: FieldPresetsController
   onChange: (patch: Partial<EntryFormState>) => void
   onStartedAtChange: (val: string) => void
 }
@@ -52,11 +57,13 @@ function TemperatureField({
   id,
   value,
   readOnly,
+  presetChips,
   onChange,
 }: {
   id: string
   value: string
   readOnly: boolean
+  presetChips?: ReactNode
   onChange: (val: string) => void
 }) {
   return (
@@ -75,6 +82,7 @@ function TemperatureField({
         onChange={(e) => onChange(e.target.value)}
         className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
       />
+      {presetChips}
     </div>
   )
 }
@@ -85,6 +93,7 @@ export function EntryFieldsSection({
   form,
   prefill,
   readOnly = false,
+  presets,
   onChange,
   onStartedAtChange,
 }: EntryFieldsSectionProps) {
@@ -101,6 +110,24 @@ export function EntryFieldsSection({
       },
     })
   }
+
+  const renderPresetChips = (
+    fieldKey: string,
+    mode: PresetApplyMode,
+    currentValue: string,
+    onApply: (nextValue: string) => void,
+  ) => (
+    <FieldPresetChips
+      fieldKey={fieldKey}
+      mode={mode}
+      currentValue={currentValue}
+      presets={presets?.presetsByField[fieldKey] ?? []}
+      readOnly={readOnly}
+      onApply={onApply}
+      onAddPreset={presets?.addPreset}
+      onDeletePreset={presets?.removePreset}
+    />
+  )
 
   return (
     <>
@@ -177,6 +204,9 @@ export function EntryFieldsSection({
             onChange={(e) => onChange({ amountMl: e.target.value })}
             className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm font-semibold text-slate-900 disabled:bg-stone-50"
           />
+          {renderPresetChips('amount_ml', 'replace', form.amountMl, (amountMl) =>
+            onChange({ amountMl }),
+          )}
         </div>
       )}
 
@@ -196,6 +226,7 @@ export function EntryFieldsSection({
               placeholder="예: 소고기 미음"
               className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
             />
+            {renderPresetChips('menu', 'append', form.menu, (menu) => onChange({ menu }))}
           </div>
           <div>
             <label htmlFor="baby-food-g" className="block text-xs font-semibold text-slate-600">
@@ -211,6 +242,9 @@ export function EntryFieldsSection({
               onChange={(e) => onChange({ amountG: e.target.value })}
               className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
             />
+            {renderPresetChips('amount_g', 'replace', form.amountG, (amountG) =>
+              onChange({ amountG }),
+            )}
           </div>
         </div>
       )}
@@ -255,6 +289,9 @@ export function EntryFieldsSection({
                 onChange={(e) => onChange({ medicineName: e.target.value })}
                 className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
               />
+              {renderPresetChips('medicine_name', 'replace', form.medicineName, (medicineName) =>
+                onChange({ medicineName }),
+              )}
             </div>
             <div>
               <label htmlFor="med-dosage" className="block text-xs font-semibold text-slate-600">
@@ -270,12 +307,18 @@ export function EntryFieldsSection({
                 placeholder="예: 5ml"
                 className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
               />
+              {renderPresetChips('dosage', 'replace', form.dosage, (dosage) =>
+                onChange({ dosage }),
+              )}
             </div>
           </div>
           <TemperatureField
             id="med-temp"
             value={form.temperatureC}
             readOnly={readOnly}
+            presetChips={renderPresetChips('temperature_c', 'replace', form.temperatureC, (temperatureC) =>
+              onChange({ temperatureC }),
+            )}
             onChange={(temperatureC) => onChange({ temperatureC })}
           />
         </div>
@@ -296,6 +339,9 @@ export function EntryFieldsSection({
               onChange={(e) => onChange({ hospitalName: e.target.value })}
               className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
             />
+            {renderPresetChips('hospital_name', 'replace', form.hospitalName, (hospitalName) =>
+              onChange({ hospitalName }),
+            )}
           </div>
           <div>
             <label htmlFor="hosp-diag" className="block text-xs font-semibold text-slate-600">
@@ -310,11 +356,17 @@ export function EntryFieldsSection({
               onChange={(e) => onChange({ diagnosis: e.target.value })}
               className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
             />
+            {renderPresetChips('diagnosis', 'append', form.diagnosis, (diagnosis) =>
+              onChange({ diagnosis }),
+            )}
           </div>
           <TemperatureField
             id="hosp-temp"
             value={form.temperatureC}
             readOnly={readOnly}
+            presetChips={renderPresetChips('temperature_c', 'replace', form.temperatureC, (temperatureC) =>
+              onChange({ temperatureC }),
+            )}
             onChange={(temperatureC) => onChange({ temperatureC })}
           />
         </div>
@@ -344,6 +396,12 @@ export function EntryFieldsSection({
                     onChange={(e) => updateCustomField(field.key, e.target.value)}
                     className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
                   />
+                  {renderPresetChips(
+                    field.key,
+                    field.type === 'text' ? 'append' : 'replace',
+                    strVal,
+                    (val) => updateCustomField(field.key, val),
+                  )}
                 </div>
               )
             }
@@ -462,6 +520,7 @@ export function EntryFieldsSection({
           placeholder="특이사항을 입력하세요"
           className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:bg-stone-50"
         />
+        {renderPresetChips('memo', 'append', form.memo, (memo) => onChange({ memo }))}
       </div>
     </>
   )

@@ -107,3 +107,15 @@ export interface EntryPrefillHints {
   breastfeeding_last_side: BreastfeedingSide | null
   formula_last_amount_ml: number | null
 }
+
+export interface EntryFieldPresetItem {
+  id: number
+  tracker_id: number
+  activity_type_id: number
+  field_key: string
+  value: string
+  display_order: number
+  created_by: number | null
+  created_at: string
+  updated_at: string
+}

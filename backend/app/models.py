@@ -252,3 +252,39 @@ class Entry(Base):
 
     tracker: Mapped[Tracker] = relationship()
     activity_type: Mapped[ActivityType] = relationship()
+
+
+class EntryFieldPreset(Base):
+    """Shared field-level quick-entry preset scoped to Tracker x ActivityType x field_key."""
+
+    __tablename__ = "entry_field_presets"
+    __table_args__ = (
+        UniqueConstraint(
+            "tracker_id",
+            "activity_type_id",
+            "field_key",
+            "value",
+            name="uq_entry_field_presets_tracker_type_field_value",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tracker_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("trackers.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    activity_type_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("activity_types.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    field_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    value: Mapped[str] = mapped_column(String(120), nullable=False)
+    display_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("members.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    tracker: Mapped[Tracker] = relationship()
+    activity_type: Mapped[ActivityType] = relationship()

@@ -22,6 +22,7 @@ from app.entries import entries_router, events_router, timers_router
 from app.entries.sse import init_sse_broker
 from app.migrations import run_startup_migrations_with_backup
 from app.models import Member
+from app.presets import presets_router
 from app.stats import stats_router
 from app.trackers import trackers_router
 
@@ -149,6 +150,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(entries_router)
     app.include_router(timers_router)
     app.include_router(events_router)
+    app.include_router(presets_router)
     app.include_router(stats_router)
     if resolved_settings.app_env == "development" and resolved_settings.dev_auth_bypass:
         app.include_router(dev_auth_router)
