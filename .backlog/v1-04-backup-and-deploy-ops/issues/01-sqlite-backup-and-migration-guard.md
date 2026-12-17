@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `APP_ENV`에 따라 운영 DB(`data/familytime.db` 또는 `.env` 지정 경로), 개발 DB(`data/familytime_dev.db`), 테스트 DB(`:memory:`) 경로가 명확히 분리된다.
 - [ ] 앱 기동 시 미적용 Alembic 마이그레이션이 감지되면 `sqlite3` 온라인 `.backup()` API로 타임스탬프 백업을 먼저 생성한 뒤 `upgrade head`가 적용된다(미적용 마이그레이션이 없으면 불필요한 마이그레이션 전 백업을 생략한다).
