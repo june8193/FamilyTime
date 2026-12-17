@@ -1,0 +1,96 @@
+import secrets
+from datetime import timedelta
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, Request, Response, status
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import Settings, get_settings_from_app
+from app.db import get_db
+from app.models import AuthSession, Member, ensure_utc, utcnow
+
+
+class MemberResponse(BaseModel):
+    """Public profile of an authenticated Member."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    email: str
+    display_name: str
+    is_system_admin: bool
+
+
+def create_db_session(db: Session, member: Member, ttl_days: int) -> AuthSession:
+    """Create and persist a new opaque sliding session for a Member."""
+    now = utcnow()
+    auth_session = AuthSession(
+        id=secrets.token_urlsafe(32),
+        member_id=member.id,
+        created_at=now,
+        last_seen_at=now,
+        expires_at=now + timedelta(days=ttl_days),
+    )
+    db.add(auth_session)
+    db.commit()
+    db.refresh(auth_session)
+    return auth_session
+
+
+def set_session_cookie(response: Response, session_id: str, settings: Settings) -> None:
+    """Attach the HttpOnly; Secure; SameSite=Lax sliding session cookie."""
+    response.set_cookie(
+        key=settings.session_cookie_name,
+        value=session_id,
+        max_age=settings.session_ttl_days * 86400,
+        httponly=True,
+        secure=settings.session_cookie_secure,
+        samesite="lax",
+        path="/",
+    )
+
+
+def clear_session_cookie(response: Response, settings: Settings) -> None:
+    """Expire the session cookie on the client."""
+    response.delete_cookie(
+        key=settings.session_cookie_name,
+        httponly=True,
+        secure=settings.session_cookie_secure,
+        samesite="lax",
+        path="/",
+    )
+
+
+def get_current_member(
+    request: Request,
+    response: Response,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings_from_app)],
+) -> Member:
+    """Authenticate the current Member via DB session cookie with sliding expiration."""
+    session_id = request.cookies.get(settings.session_cookie_name)
+    if not session_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+
+    auth_session = db.scalar(select(AuthSession).where(AuthSession.id == session_id))
+    if auth_session is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+
+    now = utcnow()
+    if ensure_utc(auth_session.expires_at) <= now:
+        db.delete(auth_session)
+        db.commit()
+        clear_session_cookie(response, settings)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
+
+    member = auth_session.member
+    if member is None or not member.is_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Member is inactive")
+
+    auth_session.last_seen_at = now
+    auth_session.expires_at = now + timedelta(days=settings.session_ttl_days)
+    db.commit()
+    set_session_cookie(response, auth_session.id, settings)
+    return member

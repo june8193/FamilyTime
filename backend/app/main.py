@@ -1,15 +1,43 @@
+import secrets
 from collections.abc import Generator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException
-from fastapi.responses import FileResponse
-from sqlalchemy import text
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
+from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth.dev_router import dev_auth_router
+from app.auth.rate_limit import IpRateLimiter, extract_client_ip
+from app.auth.router import auth_router
 from app.config import Settings
 from app.db import create_db_engine, get_db
+from app.models import Member
+
+
+def bootstrap_initial_admins(db: Session, emails: list[str]) -> None:
+    """Ensure INITIAL_ADMIN_EMAILS exist as active, protected System Admins."""
+    if not emails:
+        return
+    for email in emails:
+        existing = db.scalar(select(Member).where(Member.email == email))
+        if existing is None:
+            db.add(
+                Member(
+                    email=email,
+                    display_name=email.split("@", 1)[0],
+                    is_active=True,
+                    is_system_admin=True,
+                    is_initial_admin=True,
+                )
+            )
+        else:
+            existing.is_active = True
+            existing.is_system_admin = True
+            existing.is_initial_admin = True
+    db.commit()
 
 
 def _register_spa_routes(app: FastAPI, dist_dir: Path) -> None:
@@ -40,10 +68,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        if inspect(engine).has_table("members"):
+            with session_factory() as db:
+                bootstrap_initial_admins(db, resolved_settings.parsed_initial_admin_emails())
         yield
         engine.dispose()
 
     app = FastAPI(title="FamilyTime", lifespan=lifespan)
+    app.state.settings = resolved_settings
+    app.state.oauth_state_secret = (
+        resolved_settings.oauth_state_secret or secrets.token_urlsafe(32)
+    )
+    rate_limiter = IpRateLimiter(
+        max_requests=resolved_settings.auth_rate_limit_max_requests,
+        window_seconds=resolved_settings.auth_rate_limit_window_seconds,
+    )
+
+    @app.middleware("http")
+    async def auth_rate_limit_middleware(request: Request, call_next):
+        if request.url.path.startswith("/auth/"):
+            client_ip = extract_client_ip(request)
+            if not rate_limiter.allow(client_ip):
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Too many authentication requests"},
+                    headers={"Retry-After": str(resolved_settings.auth_rate_limit_window_seconds)},
+                )
+        return await call_next(request)
 
     def _get_db_session() -> Generator[Session, None, None]:
         db = session_factory()
@@ -58,6 +109,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health_check(db: Annotated[Session, Depends(get_db)]) -> dict[str, str]:
         db.execute(text("SELECT 1"))
         return {"status": "ok", "database": "ok"}
+
+    app.include_router(auth_router)
+    if resolved_settings.app_env == "development" and resolved_settings.dev_auth_bypass:
+        app.include_router(dev_auth_router)
 
     _register_spa_routes(app, resolved_settings.frontend_dist_dir)
 
