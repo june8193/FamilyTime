@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [1.1.0] - 2026-12-17
+
+### Added
+- **빠른 입력 프리셋(인라인 칩 · 트래커 설정 일괄 관리)** ([상세 스펙](.backlog/done/quick-entry-presets/spec.md))
+  - `entry_field_presets` 마이그레이션(`0006`) 및 프리셋 CRUD·정렬 순서 변경 API 추가
+  - 기록 작성·상세·활성 타이머 시트에 Variant A 인라인 프리셋 칩 적용 및 트래커 설정 모달 내 일괄 관리 UI 추가
+- **트래커 생성 시 초기 가족 역할 할당 및 공유 안내** ([상세 스펙](.backlog/done/tracker-initial-role-assignment/spec.md))
+  - 트래커 생성 모달에서 가족 디렉토리 기반 초기 역할(`Owner`/`Editor`/`Viewer`) 지정 및 빈 트래커 화면 공유 안내 문구 추가
+- **테마 토큰 · 네이티브 오버레이(Dialog / Popover / Drawer)** ([상세 스펙](.backlog/done/v1-05-theme-and-native-overlays/spec.md))
+  - `color-scheme` 기반 시맨틱 토큰, 3상태(시스템/라이트/다크) 테마 토글 및 크로스탭 동기화 구현
+  - 바텀시트·모달·중첩 확인창·모바일 드로어를 네이티브 `<dialog>`(`NativeDialog`, `BottomSheetDialog`)로 전환하고 Popover 기반 토스트 영역 도입
+- **접근성 폼 · 상태 유지 탭 · 터치/키보드 친화 차트** ([상세 스펙](.backlog/done/v1-06-accessible-forms-tabs-and-charts/spec.md))
+  - 네이티브 라디오 칩, `useId`, `field-sizing` 자동 확장 메모, IME 입력 가드, `:user-invalid`/`aria-invalid` 동기화 및 퀵바 스크롤 페이드 구현
+  - 키보드 로빙 포커스·`hidden="until-found"` 상태 유지 탭 및 터치/키보드 접근성 통계 차트 개선
+- **IANA 타임존 DST · `Temporal` / `Intl` · 렌더링 성능 최적화** ([상세 스펙](.backlog/done/v1-07-timezone-temporal-and-perf/spec.md))
+  - 통계/AI 복사 API의 IANA `time_zone` DST 대응 및 프론트엔드 `Temporal.PlainDate`, `Intl` 포맷팅, ES2023 비파괴 배열 메서드 적용
+  - 비활성 탭에서 백그라운드 타이머 인터벌 일시 정지 및 오프스크린 타임라인 그룹 `content-visibility` 지연 렌더링 적용
+- **기록 편집 시 종료 시각 삭제로 진행 중 타이머 전환**: 완료된 타이머 활동 기록에서 종료 시각을 비워 진행 중 타이머로 복귀 및 충돌(`409`) 안내 지원
+- **법적 고지 페이지 및 프로젝트 문서**: 개인정보처리방침(`/privacy`), 서비스 약관(`/terms`) 페이지 및 서버 실행 가이드(`README.md`) 추가
+
+### Changed
+- **분유·이유식·투약·병원 필수 입력 완화**: 수유량(`amount_ml`), 메뉴(`menu`), 약명(`medicine_name`), 용량(`dosage`), 병원명(`hospital_name`), 진료 내용(`diagnosis`)을 선택 입력으로 변경하고 부분 입력 요약 표시 및 프리필 조회 로직 개선
+
+### Fixed
+- **CI 배포 워크플로우 수정**: GitHub Actions 배포 워크플로우의 `working-directory`, `pnpm` 플래그 및 `release-age` 환경변수 전달 수정
+
 ## [1.0.0] - 2026-12-17
 
 ### Added
