@@ -13,6 +13,10 @@ __pycache__/
 *.db-wal
 *.db-shm
 
+# Runtime logs & backups
+data/logs/
+data/backups/
+
 # Environment
 .env
 

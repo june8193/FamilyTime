@@ -1,0 +1,63 @@
+name: Deploy to Production
+
+on:
+  push:
+    branches:
+      - master
+
+concurrency:
+  group: family-time-production-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Test, Build & Reload Production Server
+    runs-on:
+      - self-hosted
+      - family-time-gh-runner
+
+    steps:
+      - name: Sync Latest Master & Install Dependencies
+        env:
+          CI: "true"
+        run: |
+          set -euo pipefail
+          EXTRA_PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:$HOME/.local/bin:$HOME/.cargo/bin"
+          export PATH="$EXTRA_PATH:$PATH"
+          printf '%s\n' /opt/homebrew/bin /opt/homebrew/sbin /usr/local/bin "$HOME/.local/bin" "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          git fetch origin master
+          git reset --hard origin/master
+          mkdir -p data/logs
+          (cd backend && uv sync)
+          (cd frontend && pnpm install --frozen-lockfile --config.confirmModulesPurge=false --config.minimum-release-age=0)
+
+      - name: Build Frontend & Run Full-Stack Test Gate
+        env:
+          CI: "true"
+        run: |
+          set -euo pipefail
+          (cd frontend && pnpm build)
+          (cd frontend && pnpm test)
+          (cd backend && uv run pytest)
+
+      - name: Reload PM2 & Verify Health / Tailscale Funnel
+        env:
+          CI: "true"
+        run: |
+          set -euo pipefail
+          pm2 startOrReload ecosystem.config.js --only family-time-prod
+
+          healthy=0
+          for i in $(seq 1 15); do
+            if curl -fsS http://127.0.0.1:8100/api/health; then
+              healthy=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$healthy" -ne 1 ]; then
+            echo "Health check failed on http://127.0.0.1:8100/api/health"
+            exit 1
+          fi
+
+          tailscale funnel status
