@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -8,8 +8,9 @@ from sqlalchemy.orm import Session
 from app.auth.sessions import get_current_member
 from app.db import get_db
 from app.models import ActivityType, Entry, Member
+from app.stats.ai_copy import build_ai_copy_markdown, resolve_ai_copy_window
 from app.stats.engine import compute_tracker_stats, make_tz, utc_window_for_local_dates
-from app.stats.schemas import TrackerStatsResponse
+from app.stats.schemas import AiCopyPreset, AiCopyResponse, TrackerStatsResponse
 from app.trackers.rbac import get_tracker_access
 
 stats_router = APIRouter(prefix="/api/trackers/{tracker_id}/stats", tags=["stats"])
@@ -66,4 +67,58 @@ def get_tracker_stats(
         start_date=resolved_start,
         end_date=resolved_end,
         tz_offset_minutes=tz_offset_minutes,
+    )
+
+
+@stats_router.get("/ai-copy", response_model=AiCopyResponse)
+def get_tracker_ai_copy(
+    tracker_id: int,
+    current_member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+    preset: AiCopyPreset = "last_24h",
+    start_date: date | None = None,
+    end_date: date | None = None,
+    tz_offset_minutes: Annotated[int, Query(ge=-720, le=840)] = 540,
+    now_iso: datetime | None = None,
+) -> AiCopyResponse:
+    """Return structured Markdown for AI consultation over the selected preset or date range."""
+    access = get_tracker_access(db, tracker_id, current_member)
+    tracker = access.tracker
+    window = resolve_ai_copy_window(
+        preset=preset,
+        start_date=start_date,
+        end_date=end_date,
+        tz_offset_minutes=tz_offset_minutes,
+        now_iso=now_iso,
+    )
+
+    win_start_utc = window.start_local.astimezone(UTC)
+    win_end_utc = window.end_local.astimezone(UTC)
+
+    rows = db.execute(
+        select(Entry, ActivityType)
+        .join(ActivityType, ActivityType.id == Entry.activity_type_id)
+        .where(
+            Entry.tracker_id == tracker_id,
+            Entry.deleted_at.is_(None),
+            Entry.ended_at.is_not(None),
+            Entry.ended_at >= win_start_utc,
+            Entry.started_at <= win_end_utc,
+        )
+        .order_by(Entry.started_at.asc(), Entry.id.asc())
+    ).all()
+
+    markdown = build_ai_copy_markdown(
+        tracker_name=tracker.name,
+        birth_date=tracker.subject.birth_date,
+        rows=[(entry, at) for entry, at in rows],
+        window=window,
+    )
+
+    return AiCopyResponse(
+        tracker_id=tracker_id,
+        preset=preset,
+        start_at=window.start_label,
+        end_at=window.end_label,
+        markdown=markdown,
     )

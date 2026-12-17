@@ -60,3 +60,13 @@ export interface TrackerStatsResponse {
   daily: DailyStatsItem[]
   routine_days: RoutineDayItem[]
 }
+
+export type AiCopyPreset = 'today' | 'last_24h' | 'last_3d' | 'last_7d' | 'custom'
+
+export interface AiCopyResponse {
+  tracker_id: number
+  preset: AiCopyPreset
+  start_at: string
+  end_at: string
+  markdown: string
+}

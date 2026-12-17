@@ -76,3 +76,16 @@ class TrackerStatsResponse(BaseModel):
     kpi: StatsKpiSummary
     daily: list[DailyStatsItem]
     routine_days: list[RoutineDayItem]
+
+
+AiCopyPreset = Literal["today", "last_24h", "last_3d", "last_7d", "custom"]
+
+
+class AiCopyResponse(BaseModel):
+    """Structured Markdown summary for external AI consultation."""
+
+    tracker_id: int
+    preset: AiCopyPreset
+    start_at: str
+    end_at: str
+    markdown: str

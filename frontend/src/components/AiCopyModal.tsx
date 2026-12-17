@@ -1,0 +1,171 @@
+import { useEffect, useState } from 'react'
+import type { AiCopyPreset, AiCopyResponse } from '../types/stats'
+import { fetchTrackerAiCopy, getLocalDateString, shiftDateString } from '../utils/stats'
+
+interface AiCopyModalProps {
+  trackerId: number
+  onClose: () => void
+  onCopied: () => void
+}
+
+const PRESET_OPTIONS: Array<{ value: AiCopyPreset; label: string }> = [
+  { value: 'today', label: '오늘' },
+  { value: 'last_24h', label: '최근 24시간' },
+  { value: 'last_3d', label: '최근 3일' },
+  { value: 'last_7d', label: '최근 7일' },
+  { value: 'custom', label: '직접 선택' },
+]
+
+export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) {
+  const todayStr = getLocalDateString()
+  const [preset, setPreset] = useState<AiCopyPreset>('last_24h')
+  const [startDate, setStartDate] = useState<string>(() => shiftDateString(todayStr, -1))
+  const [endDate, setEndDate] = useState<string>(todayStr)
+  const [result, setResult] = useState<AiCopyResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [copyError, setCopyError] = useState<string | null>(null)
+
+  const isCustomValid = preset !== 'custom' || (Boolean(startDate) && Boolean(endDate) && startDate <= endDate)
+
+  useEffect(() => {
+    if (!isCustomValid) return
+    let cancelled = false
+    async function load() {
+      setLoading(true)
+      const data = await fetchTrackerAiCopy(trackerId, {
+        preset,
+        startDate: preset === 'custom' ? startDate : undefined,
+        endDate: preset === 'custom' ? endDate : undefined,
+      })
+      if (!cancelled) {
+        setResult(data)
+        setLoading(false)
+      }
+    }
+    void load()
+    return () => {
+      cancelled = true
+    }
+  }, [trackerId, preset, startDate, endDate, isCustomValid])
+
+  const handleCopy = async () => {
+    if (!result?.markdown) return
+    setCopyError(null)
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(result.markdown)
+      } else {
+        throw new Error('Clipboard unavailable')
+      }
+      onCopied()
+    } catch {
+      setCopyError('클립보드 복사에 실패했습니다. 아래 텍스트를 직접 선택해 복사해주세요.')
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+      role="presentation"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="AI 상담용 일과 복사"
+        className="w-full max-w-lg rounded-2xl border border-stone-200 bg-white p-5 shadow-xl"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">AI 상담용 일과 복사</h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              완료된 육아 기록만 구조화된 마크다운으로 정리합니다.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-stone-300 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-stone-100"
+          >
+            닫기
+          </button>
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-1.5">
+          {PRESET_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              onClick={() => setPreset(option.value)}
+              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                preset === option.value
+                  ? 'bg-slate-900 text-white'
+                  : 'border border-stone-200 bg-stone-50 text-slate-700 hover:bg-stone-100'
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+
+        {preset === 'custom' && (
+          <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
+            <label className="block text-[11px] font-semibold text-slate-600">
+              시작일
+              <input
+                type="date"
+                aria-label="시작일"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+              />
+            </label>
+            <label className="block text-[11px] font-semibold text-slate-600">
+              종료일
+              <input
+                type="date"
+                aria-label="종료일"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+              />
+            </label>
+          </div>
+        )}
+
+        {!isCustomValid && (
+          <p className="mt-2 text-xs text-rose-600">시작일은 종료일보다 늦을 수 없습니다.</p>
+        )}
+
+        <div className="mt-3">
+          <p className="mb-1.5 text-[11px] font-semibold text-slate-600">마크다운 미리보기</p>
+          <pre
+            data-testid="ai-copy-preview"
+            className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-stone-200 bg-stone-50 p-3 font-mono text-xs leading-relaxed text-slate-800"
+          >
+            {loading ? '일과를 정리하는 중...' : (result?.markdown ?? '일과를 불러오지 못했습니다.')}
+          </pre>
+        </div>
+
+        {copyError && <p className="mt-2 text-xs text-rose-600">{copyError}</p>}
+
+        <div className="mt-4 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-stone-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-stone-100"
+          >
+            취소
+          </button>
+          <button
+            type="button"
+            disabled={loading || !result?.markdown}
+            onClick={() => void handleCopy()}
+            className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-50"
+          >
+            클립보드 복사
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

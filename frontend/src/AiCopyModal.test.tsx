@@ -1,0 +1,190 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from './App'
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+const BABY_ACTIVITY_TYPES = [
+  { id: 1, tracker_id: null, category: 'babycare', code: 'sleep', name: '수면', source_type: 'built-in', supports_timer: true, display_order: 1, field_schema: null },
+  { id: 3, tracker_id: null, category: 'babycare', code: 'formula', name: '분유', source_type: 'built-in', supports_timer: false, display_order: 3, field_schema: null },
+]
+
+function mockFetchForAiCopy(aiCopyRequests: string[]) {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = String(input)
+    if (url === '/api/me') {
+      return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
+    }
+    if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+    if (url === '/api/subjects') {
+      return jsonResponse([
+        {
+          id: 10,
+          name: '장현',
+          birth_date: '2026-08-19',
+          trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Editor' }],
+        },
+      ])
+    }
+    if (url === '/api/trackers/100') {
+      return jsonResponse({
+        id: 100,
+        subject_id: 10,
+        category: 'babycare',
+        name: '장현 육아',
+        my_role: 'Editor',
+        subject: { id: 10, name: '장현', birth_date: '2026-08-19' },
+        created_at: '2026-08-19T00:00:00Z',
+        updated_at: '2026-08-19T00:00:00Z',
+        activity_types: BABY_ACTIVITY_TYPES,
+      })
+    }
+    if (url === '/api/trackers/100/entries' || url === '/api/trackers/100/timers') {
+      return jsonResponse([])
+    }
+    if (url === '/api/trackers/100/entries/prefill') {
+      return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
+    }
+    if (url.startsWith('/api/trackers/100/stats/ai-copy')) {
+      aiCopyRequests.push(url)
+      const parsed = new URL(url, 'http://localhost')
+      const preset = parsed.searchParams.get('preset') ?? 'last_24h'
+      const startDate = parsed.searchParams.get('start_date')
+      const endDate = parsed.searchParams.get('end_date')
+      const periodLine =
+        preset === 'custom' && startDate && endDate
+          ? `기간: ${startDate} 00:00 ~ ${endDate} 23:59`
+          : `기간: ${preset} 범위`
+      return jsonResponse({
+        tracker_id: 100,
+        preset,
+        start_at: '2026-12-16 11:00',
+        end_at: '2026-12-17 11:00',
+        markdown: `# 장현 육아 일과 (생후 120일 / 3개월)\n${periodLine}\n\n## 요약\n- 총 분유량: 160ml (1회)\n\n## 2026-12-16\n- 16:00 분유 160ml — 잘 먹음`,
+      })
+    }
+    if (url.startsWith('/api/trackers/100/stats')) {
+      return jsonResponse({
+        tracker_id: 100,
+        start_date: '2026-12-17',
+        end_date: '2026-12-17',
+        days: 1,
+        kpi: {
+          avg_daily_sleep_minutes: 720,
+          avg_night_sleep_minutes: 540,
+          avg_nap_sleep_minutes: 180,
+          avg_night_bedtime: '21:30',
+          avg_night_waketime: '06:30',
+          avg_meal_interval_minutes: 180,
+          avg_daily_formula_ml: 760,
+          total_formula_ml: 760,
+          total_meal_count: 5,
+          total_diaper_count: 6,
+        },
+        daily: [
+          {
+            date: '2026-12-17',
+            label: '12/17',
+            night_sleep_minutes: 540,
+            nap_sleep_minutes: 180,
+            total_sleep_minutes: 720,
+            formula_ml: 760,
+            formula_count: 5,
+            breastfeeding_count: 0,
+            breastfeeding_minutes: 0,
+            baby_food_count: 0,
+            meal_count: 5,
+            diaper_pee_count: 4,
+            diaper_poop_count: 1,
+            diaper_mixed_count: 1,
+            diaper_total_count: 6,
+          },
+        ],
+        routine_days: [{ date: '2026-12-17', label: '12/17', blocks: [] }],
+      })
+    }
+    return jsonResponse({ detail: `Unhandled ${url}` }, 404)
+  })
+}
+
+describe('AI 상담용 하루 일과 구조화 마크다운 클립보드 복사 UI', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('opens from desktop right summary and mobile header, switches presets/custom range, and copies markdown to clipboard with toast', async () => {
+    const aiCopyRequests: string[] = []
+    mockFetchForAiCopy(aiCopyRequests)
+
+    const user = userEvent.setup()
+    const writeTextMock = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    render(<App />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('today-summary-card')).toBeInTheDocument()
+    })
+
+    // Mobile quick-entry trigger exists in main header area
+    expect(screen.getByTestId('mobile-ai-copy-trigger')).toBeInTheDocument()
+
+    // Open from desktop right summary card
+    const rightCard = screen.getByTestId('today-summary-card')
+    await user.click(within(rightCard).getByRole('button', { name: 'AI 일과 복사' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'AI 상담용 일과 복사' })
+    await waitFor(() => {
+      expect(within(dialog).getByTestId('ai-copy-preview')).toHaveTextContent(
+        '# 장현 육아 일과 (생후 120일 / 3개월)',
+      )
+    })
+    expect(aiCopyRequests.some((u) => u.includes('preset=last_24h'))).toBe(true)
+
+    // Switch to '오늘' preset
+    await user.click(within(dialog).getByRole('button', { name: '오늘' }))
+    await waitFor(() => {
+      expect(aiCopyRequests.some((u) => u.includes('preset=today'))).toBe(true)
+    })
+    expect(within(dialog).getByTestId('ai-copy-preview')).toHaveTextContent('기간: today 범위')
+
+    // Switch to '직접 선택' and enter custom range
+    await user.click(within(dialog).getByRole('button', { name: '직접 선택' }))
+    const startInput = within(dialog).getByLabelText('시작일')
+    const endInput = within(dialog).getByLabelText('종료일')
+    await user.clear(startInput)
+    await user.type(startInput, '2026-12-10')
+    await user.clear(endInput)
+    await user.type(endInput, '2026-12-12')
+
+    await waitFor(() => {
+      expect(
+        aiCopyRequests.some(
+          (u) =>
+            u.includes('preset=custom') &&
+            u.includes('start_date=2026-12-10') &&
+            u.includes('end_date=2026-12-12'),
+        ),
+      ).toBe(true)
+    })
+    expect(within(dialog).getByTestId('ai-copy-preview')).toHaveTextContent(
+      '기간: 2026-12-10 00:00 ~ 2026-12-12 23:59',
+    )
+
+    // Copy to clipboard and verify toast feedback
+    await user.click(within(dialog).getByRole('button', { name: '클립보드 복사' }))
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenCalledTimes(1)
+    })
+    expect(writeTextMock.mock.calls[0]?.[0]).toContain('# 장현 육아 일과 (생후 120일 / 3개월)')
+    expect(screen.getByRole('alert')).toHaveTextContent('클립보드에 복사되었습니다.')
+  })
+})

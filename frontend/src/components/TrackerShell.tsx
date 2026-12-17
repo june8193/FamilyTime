@@ -12,6 +12,7 @@ import { formatSubjectAgeLabel } from '../utils/age'
 import { ActiveTimerBanner } from './ActiveTimerBanner'
 import { ActiveTimerSheet } from './ActiveTimerSheet'
 import { AdminWhitelistPanel } from './AdminWhitelistPanel'
+import { AiCopyModal } from './AiCopyModal'
 import { CreateSubjectTrackerModal } from './CreateSubjectTrackerModal'
 import { ElapsedSummaryBanner } from './ElapsedSummaryBanner'
 import { EntryDetailModal } from './EntryDetailModal'
@@ -96,6 +97,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   const [selectedEntry, setSelectedEntry] = useState<EntryItem | null>(null)
   const [selectedActiveTimer, setSelectedActiveTimer] = useState<EntryItem | null>(null)
   const [reorderModalOpen, setReorderModalOpen] = useState(false)
+  const [aiCopyModalOpen, setAiCopyModalOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<'timeline' | 'stats'>('timeline')
   const [quickOrderCodes, setQuickOrderCodes] = useState<string[]>([])
   const [largeTextMode, setLargeTextMode] = useState<boolean>(() => {
@@ -356,6 +358,16 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
+                  {isBabycareTracker && (
+                    <button
+                      type="button"
+                      data-testid="mobile-ai-copy-trigger"
+                      onClick={() => setAiCopyModalOpen(true)}
+                      className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 lg:hidden"
+                    >
+                      AI 일과 복사
+                    </button>
+                  )}
                   {activeTracker.my_role === 'Viewer' && (
                     <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
                       읽기 전용 (Viewer)
@@ -482,6 +494,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
             <TodaySummaryCard
               trackerId={selectedTrackerId}
               refreshTrigger={statsRefreshKey}
+              onOpenAiCopy={() => setAiCopyModalOpen(true)}
             />
           )}
         </aside>
@@ -510,6 +523,14 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
           activityTypes={orderedActivityTypes}
           onSave={handleSaveQuickOrder}
           onClose={() => setReorderModalOpen(false)}
+        />
+      )}
+
+      {aiCopyModalOpen && activeTracker && (
+        <AiCopyModal
+          trackerId={activeTracker.id}
+          onClose={() => setAiCopyModalOpen(false)}
+          onCopied={() => showStatusToast('클립보드에 복사되었습니다.')}
         />
       )}
 

@@ -6,9 +6,14 @@ import { RoutineBlockStrip } from './RoutineBlockStrip'
 interface TodaySummaryCardProps {
   trackerId: number | null
   refreshTrigger: string
+  onOpenAiCopy?: () => void
 }
 
-export function TodaySummaryCard({ trackerId, refreshTrigger }: TodaySummaryCardProps) {
+export function TodaySummaryCard({
+  trackerId,
+  refreshTrigger,
+  onOpenAiCopy,
+}: TodaySummaryCardProps) {
   const [todayStats, setTodayStats] = useState<TrackerStatsResponse | null>(null)
   const todayStr = getLocalDateString()
 
@@ -38,8 +43,19 @@ export function TodaySummaryCard({ trackerId, refreshTrigger }: TodaySummaryCard
       className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"
     >
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xs font-bold text-slate-700">오늘 요약</h2>
-        <span className="text-[11px] font-medium text-slate-500">{todayStr}</span>
+        <div className="flex items-center gap-2">
+          <h2 className="text-xs font-bold text-slate-700">오늘 요약</h2>
+          <span className="text-[11px] font-medium text-slate-500">{todayStr}</span>
+        </div>
+        {trackerId !== null && onOpenAiCopy && (
+          <button
+            type="button"
+            onClick={onOpenAiCopy}
+            className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
+          >
+            AI 일과 복사
+          </button>
+        )}
       </div>
 
       {trackerId === null || !day ? (

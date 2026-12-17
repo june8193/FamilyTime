@@ -1,4 +1,4 @@
-import type { RoutineBlockKind, TrackerStatsResponse } from '../types/stats'
+import type { AiCopyPreset, AiCopyResponse, RoutineBlockKind, TrackerStatsResponse } from '../types/stats'
 
 export const ROUTINE_BLOCK_META: Record<
   RoutineBlockKind,
@@ -62,6 +62,35 @@ export async function fetchTrackerStats(
     })
     if (!res.ok) return null
     return (await res.json()) as TrackerStatsResponse
+  } catch {
+    return null
+  }
+}
+
+export async function fetchTrackerAiCopy(
+  trackerId: number,
+  params: {
+    preset: AiCopyPreset
+    startDate?: string
+    endDate?: string
+    tzOffsetMinutes?: number
+  },
+): Promise<AiCopyResponse | null> {
+  const tz = params.tzOffsetMinutes ?? getLocalTzOffsetMinutes()
+  const query = new URLSearchParams({
+    preset: params.preset,
+    tz_offset_minutes: String(tz),
+  })
+  if (params.preset === 'custom' && params.startDate && params.endDate) {
+    query.set('start_date', params.startDate)
+    query.set('end_date', params.endDate)
+  }
+  try {
+    const res = await fetch(`/api/trackers/${trackerId}/stats/ai-copy?${query.toString()}`, {
+      credentials: 'include',
+    })
+    if (!res.ok) return null
+    return (await res.json()) as AiCopyResponse
   } catch {
     return null
   }
