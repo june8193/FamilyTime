@@ -94,3 +94,15 @@ def get_current_member(
     db.commit()
     set_session_cookie(response, auth_session.id, settings)
     return member
+
+
+def require_system_admin(
+    member: Annotated[Member, Depends(get_current_member)],
+) -> Member:
+    """Require an active Member with System Admin privileges."""
+    if not member.is_system_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="System Admin privileges required",
+        )
+    return member

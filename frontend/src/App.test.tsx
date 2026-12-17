@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import type { AdminMember } from './components/AdminWhitelistPanel'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -109,6 +110,165 @@ describe('FamilyTime auth shell', () => {
     await user.click(screen.getByRole('button', { name: '로그아웃' }))
     await waitFor(() => {
       expect(screen.getByRole('link', { name: 'Google로 로그인' })).toBeInTheDocument()
+    })
+  })
+
+  it('blocks non-admin Member from /admin with 403 and hides whitelist management', async () => {
+    window.history.pushState({}, '', '/admin')
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/api/me') {
+        return jsonResponse({
+          id: 2,
+          email: 'aunt@family.org',
+          display_name: '고모',
+          is_system_admin: false,
+        })
+      }
+      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+      return jsonResponse({}, 404)
+    })
+
+    render(<App />)
+
+    expect(await screen.findByText('고모')).toBeInTheDocument()
+    expect(screen.getByText(/접근 권한이 없습니다.*403/)).toBeInTheDocument()
+    expect(screen.queryByText('가족 화이트리스트 관리')).not.toBeInTheDocument()
+    window.history.pushState({}, '', '/')
+  })
+
+  it('supports System Admin whitelist CRUD, session revocation, and initial admin protection', async () => {
+    let members: AdminMember[] = [
+      {
+        id: 1,
+        email: 'root@family.org',
+        display_name: '초기 관리자',
+        is_active: true,
+        is_system_admin: true,
+        is_initial_admin: true,
+        active_session_count: 1,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+      {
+        id: 2,
+        email: 'aunt@family.org',
+        display_name: '고모',
+        is_active: true,
+        is_system_admin: false,
+        is_initial_admin: false,
+        active_session_count: 2,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+    ]
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url === '/api/me') {
+        return jsonResponse({
+          id: 1,
+          email: 'root@family.org',
+          display_name: '초기 관리자',
+          is_system_admin: true,
+        })
+      }
+      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+      if (url === '/api/admin/members' && method === 'GET') {
+        return jsonResponse(members)
+      }
+      if (url === '/api/admin/members' && method === 'POST') {
+        const body = JSON.parse(String(init?.body)) as {
+          email: string
+          display_name: string
+          is_system_admin: boolean
+        }
+        const created: AdminMember = {
+          id: 3,
+          email: body.email.trim().toLowerCase(),
+          display_name: body.display_name.trim(),
+          is_active: true,
+          is_system_admin: body.is_system_admin,
+          is_initial_admin: false,
+          active_session_count: 0,
+          created_at: '2026-01-02T00:00:00Z',
+          updated_at: '2026-01-02T00:00:00Z',
+        }
+        members = [...members, created]
+        return jsonResponse(created, 201)
+      }
+      const patchMatch = url.match(/^\/api\/admin\/members\/(\d+)$/)
+      if (patchMatch && method === 'PATCH') {
+        const id = Number(patchMatch[1])
+        const body = JSON.parse(String(init?.body)) as Partial<AdminMember>
+        members = members.map((m) => (m.id === id ? { ...m, ...body } : m))
+        const updated = members.find((m) => m.id === id)
+        return jsonResponse(updated)
+      }
+      const revokeMatch = url.match(/^\/api\/admin\/members\/(\d+)\/revoke-sessions$/)
+      if (revokeMatch && method === 'POST') {
+        const id = Number(revokeMatch[1])
+        const target = members.find((m) => m.id === id)
+        const revokedCount = target?.active_session_count ?? 0
+        members = members.map((m) => (m.id === id ? { ...m, active_session_count: 0 } : m))
+        return jsonResponse({ status: 'ok', revoked_count: revokedCount })
+      }
+      if (patchMatch && method === 'DELETE') {
+        const id = Number(patchMatch[1])
+        members = members.filter((m) => m.id !== id)
+        return new Response(null, { status: 204 })
+      }
+      return jsonResponse({}, 404)
+    })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    expect(await screen.findByText('가족 화이트리스트 관리')).toBeInTheDocument()
+    expect(await screen.findByText('초기 관리자 (보호됨)')).toBeInTheDocument()
+    expect(screen.getByText('aunt@family.org')).toBeInTheDocument()
+
+    // Initial admin buttons are protected (disabled)
+    const rootRow = screen.getByTestId('member-row-1')
+    expect(rootRow.querySelector('button[data-action="toggle-active"]')).toBeDisabled()
+    expect(rootRow.querySelector('button[data-action="toggle-admin"]')).toBeDisabled()
+    expect(rootRow.querySelector('button[data-action="delete-member"]')).toBeDisabled()
+
+    // Add a new Member
+    await user.type(screen.getByLabelText('이메일'), 'grandma@family.org')
+    await user.type(screen.getByLabelText('호칭'), '할머니')
+    await user.click(screen.getByRole('button', { name: '구성원 추가' }))
+
+    expect(await screen.findByText('grandma@family.org')).toBeInTheDocument()
+    expect(screen.getByText('할머니')).toBeInTheDocument()
+
+    // Edit display_name of aunt
+    const auntRow = screen.getByTestId('member-row-2')
+    await user.click(auntRow.querySelector('button[data-action="edit-name"]')!)
+    const nameInput = screen.getByLabelText('새 호칭')
+    await user.clear(nameInput)
+    await user.type(nameInput, '큰고모')
+    await user.click(screen.getByRole('button', { name: '저장' }))
+    expect(await screen.findByText('큰고모')).toBeInTheDocument()
+
+    // Toggle active status and admin privilege on aunt
+    await user.click(screen.getByTestId('member-row-2').querySelector('button[data-action="toggle-active"]')!)
+    expect(await screen.findByText('비활성')).toBeInTheDocument()
+
+    await user.click(screen.getByTestId('member-row-2').querySelector('button[data-action="toggle-admin"]')!)
+    expect(await screen.findByTestId('member-row-2')).toHaveTextContent('관리자 해제')
+
+    // Revoke sessions for aunt
+    await user.click(screen.getByTestId('member-row-2').querySelector('button[data-action="revoke-sessions"]')!)
+    await waitFor(() => {
+      expect(screen.getByTestId('member-row-2')).toHaveTextContent('활성 세션: 0')
+    })
+
+    // Delete grandma
+    await user.click(screen.getByTestId('member-row-3').querySelector('button[data-action="delete-member"]')!)
+    await waitFor(() => {
+      expect(screen.queryByText('grandma@family.org')).not.toBeInTheDocument()
     })
   })
 })
