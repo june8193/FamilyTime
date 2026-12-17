@@ -22,12 +22,11 @@ export function QuickOrderModal({ activityTypes, onSave, onClose }: QuickOrderMo
   const moveItem = (index: number, delta: -1 | 1) => {
     const nextIndex = index + delta
     if (nextIndex < 0 || nextIndex >= items.length) return
-    const copy = [...items]
-    const [removed] = copy.splice(index, 1)
-    copy.splice(nextIndex, 0, removed)
+    const moved = items[index]
+    const nextItems = items.toSpliced(index, 1).toSpliced(nextIndex, 0, moved)
 
     const applyOrder = () => {
-      setItems(copy)
+      setItems(nextItems)
     }
 
     const prefersReducedMotion =
@@ -50,7 +49,7 @@ export function QuickOrderModal({ activityTypes, onSave, onClose }: QuickOrderMo
       applyOrder()
     }
 
-    setStatusMessage(`${removed.name} 항목을 ${nextIndex + 1}번째로 이동했습니다.`)
+    setStatusMessage(`${moved.name} 항목을 ${nextIndex + 1}번째로 이동했습니다.`)
   }
 
   return (

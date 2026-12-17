@@ -277,6 +277,14 @@ describe('Statistics tab 5-chart dashboard and desktop right summary', () => {
     expect(within(dashboard).getByText('2026-11-20 ~ 2026-12-03')).toBeInTheDocument()
     expect(within(dashboard).getByRole('button', { name: '14일' })).toHaveAttribute('aria-pressed', 'true')
     expect(statsRequests.length).toBe(requestsBeforeSwitch)
+    const expectedTz = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (expectedTz) {
+      expect(
+        statsRequests.every(
+          (u) => new URL(u, 'http://localhost').searchParams.get('time_zone') === expectedTz,
+        ),
+      ).toBe(true)
+    }
   })
 
   it('exposes sleep/diaper breakdowns and interactive 24h routine blocks without title-only reliance', async () => {

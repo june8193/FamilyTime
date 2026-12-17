@@ -289,3 +289,77 @@ def test_circular_night_sleep_average_unified_meal_interval_and_diapers(
     _login_as(client, db_session, outsider)
     outsider_res = client.get(f"/api/trackers/{tracker_id}/stats")
     assert outsider_res.status_code == 404
+
+
+def test_iana_time_zone_dst_spring_forward_and_fall_back_and_invalid_zone(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, _viewer, _outsider = _setup_tracker_with_roles(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    # America/New_York spring forward on 2026-03-08 (23h day):
+    # 2026-03-07 22:00 EST (-05:00) ~ 2026-03-08 06:00 EDT (-04:00)
+    # 2026-03-07: 120m; 2026-03-08: 300m (5h elapsed, even though 00:00..06:00 wall clock)
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["sleep"],
+                "started_at": "2026-03-07T22:00:00-05:00",
+                "ended_at": "2026-03-08T06:00:00-04:00",
+                "details": {"sleep_type": "밤잠"},
+            },
+        ).status_code
+        == 201
+    )
+
+    # America/New_York fall back on 2026-11-01 (25h day):
+    # 2026-10-31 22:00 EDT (-04:00) ~ 2026-11-01 06:00 EST (-05:00)
+    # 2026-10-31: 120m; 2026-11-01: 420m (7h elapsed)
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["sleep"],
+                "started_at": "2026-10-31T22:00:00-04:00",
+                "ended_at": "2026-11-01T06:00:00-05:00",
+                "details": {"sleep_type": "밤잠"},
+            },
+        ).status_code
+        == 201
+    )
+
+    spring_res = client.get(
+        f"/api/trackers/{tracker_id}/stats",
+        params={
+            "days": 3,
+            "end_date": "2026-03-09",
+            "time_zone": "America/New_York",
+            "tz_offset_minutes": 540,
+        },
+    )
+    assert spring_res.status_code == 200
+    spring_by_date = {d["date"]: d for d in spring_res.json()["daily"]}
+    assert spring_by_date["2026-03-07"]["night_sleep_minutes"] == 120
+    assert spring_by_date["2026-03-08"]["night_sleep_minutes"] == 300
+
+    fall_res = client.get(
+        f"/api/trackers/{tracker_id}/stats",
+        params={
+            "days": 3,
+            "end_date": "2026-11-02",
+            "time_zone": "America/New_York",
+        },
+    )
+    assert fall_res.status_code == 200
+    fall_by_date = {d["date"]: d for d in fall_res.json()["daily"]}
+    assert fall_by_date["2026-10-31"]["night_sleep_minutes"] == 120
+    assert fall_by_date["2026-11-01"]["night_sleep_minutes"] == 420
+
+    invalid_res = client.get(
+        f"/api/trackers/{tracker_id}/stats",
+        params={"time_zone": "Mars/Olympus_Mons"},
+    )
+    assert invalid_res.status_code == 422

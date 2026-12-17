@@ -177,12 +177,15 @@ describe('AI 상담용 하루 일과 구조화 마크다운 클립보드 복사 
     await user.type(endInput, '2026-12-12')
 
     await waitFor(() => {
+      const expectedTz = Intl.DateTimeFormat().resolvedOptions().timeZone
       expect(
         aiCopyRequests.some(
           (u) =>
             u.includes('preset=custom') &&
             u.includes('start_date=2026-12-10') &&
-            u.includes('end_date=2026-12-12'),
+            u.includes('end_date=2026-12-12') &&
+            (!expectedTz ||
+              new URL(u, 'http://localhost').searchParams.get('time_zone') === expectedTz),
         ),
       ).toBe(true)
     })

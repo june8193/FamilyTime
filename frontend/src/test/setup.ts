@@ -1,6 +1,9 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach } from 'vitest'
+import { ensureTemporal } from '../utils/temporal'
+
+await ensureTemporal()
 
 const openModalDialogs = new Set<HTMLDialogElement>()
 

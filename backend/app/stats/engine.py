@@ -1,6 +1,9 @@
 import math
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta, timezone, tzinfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from fastapi import HTTPException, status
 
 from app.models import ActivityType, Entry, ensure_utc
 from app.stats.schemas import (
@@ -21,9 +24,27 @@ DIAPER_FIELD_BY_TYPE: dict[str, str] = {
 }
 
 
-def make_tz(tz_offset_minutes: int) -> timezone:
-    """Create a fixed-offset timezone from minutes east of UTC."""
+def make_tz(tz_offset_minutes: int, time_zone: str | None = None) -> tzinfo:
+    """Resolve an IANA ZoneInfo when time_zone is given, or fall back to fixed-offset timezone."""
+    if time_zone is not None:
+        if not time_zone.strip():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Invalid time_zone: empty string",
+            )
+        try:
+            return ZoneInfo(time_zone)
+        except (ZoneInfoNotFoundError, KeyError, ValueError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Invalid time_zone: {time_zone}",
+            ) from exc
     return timezone(timedelta(minutes=tz_offset_minutes))
+
+
+def elapsed_minutes(start: datetime, end: datetime) -> int:
+    """Return non-negative rounded elapsed minutes between two aware datetimes using UTC instants."""
+    return max(0, round((end.astimezone(UTC) - start.astimezone(UTC)).total_seconds() / 60.0))
 
 
 def _minute_of_day(dt: datetime) -> int:
@@ -61,26 +82,38 @@ def circular_mean_hhmm(datetimes: list[datetime]) -> str | None:
 
 def split_interval_by_midnight(
     start_local: datetime, end_local: datetime
-) -> list[tuple[date, int, int]]:
-    """Split a local [start, end) interval across calendar days at 00:00 boundaries."""
-    if end_local <= start_local:
+) -> list[tuple[date, int, int, int]]:
+    """Split a local [start, end) interval across calendar days at 00:00 boundaries.
+
+    Returns (date, start_minute, end_minute, duration_minutes) using UTC instants for
+    comparisons and elapsed duration so 23h/25h DST transitions are measured accurately.
+    """
+    start_utc = start_local.astimezone(UTC)
+    end_utc = end_local.astimezone(UTC)
+    if end_utc <= start_utc:
         return []
 
-    segments: list[tuple[date, int, int]] = []
+    segments: list[tuple[date, int, int, int]] = []
     tz = start_local.tzinfo
     current_date = start_local.date()
     final_date = end_local.date()
 
     while current_date <= final_date:
         day_start = datetime.combine(current_date, time.min, tzinfo=tz)
-        day_end = day_start + timedelta(days=1)
-        seg_start = max(start_local, day_start)
-        seg_end = min(end_local, day_end)
-        if seg_end > seg_start:
-            start_min = _minute_of_day(seg_start)
-            end_min = 1440 if seg_end == day_end else _minute_of_day(seg_end)
-            if end_min > start_min:
-                segments.append((current_date, start_min, end_min))
+        day_end = datetime.combine(current_date + timedelta(days=1), time.min, tzinfo=tz)
+        day_start_utc = day_start.astimezone(UTC)
+        day_end_utc = day_end.astimezone(UTC)
+
+        seg_start_utc = max(start_utc, day_start_utc)
+        seg_end_utc = min(end_utc, day_end_utc)
+        if seg_end_utc > seg_start_utc:
+            seg_start_local = seg_start_utc.astimezone(tz)
+            seg_end_local = seg_end_utc.astimezone(tz)
+            start_min = _minute_of_day(seg_start_local)
+            end_min = 1440 if seg_end_utc == day_end_utc else _minute_of_day(seg_end_local)
+            duration_min = elapsed_minutes(seg_start_utc, seg_end_utc)
+            if duration_min > 0:
+                segments.append((current_date, start_min, max(start_min, end_min), duration_min))
         current_date += timedelta(days=1)
 
     return segments
@@ -136,11 +169,12 @@ def _record_sleep(
 
     kind: RoutineBlockKind = "night_sleep" if is_night else "nap_sleep"
     label = "밤잠" if is_night else "낮잠"
-    for seg_date, start_min, end_min in split_interval_by_midnight(start_local, end_local):
+    for seg_date, start_min, end_min, duration in split_interval_by_midnight(
+        start_local, end_local
+    ):
         acc = state.day_map.get(seg_date)
         if acc is None:
             continue
-        duration = end_min - start_min
         if is_night:
             acc.night_sleep_minutes += duration
         else:
@@ -202,8 +236,8 @@ def _record_breastfeeding(
     acc: _DayAccumulator, _details: dict, start_local: datetime, end_local: datetime
 ) -> None:
     acc.breastfeeding_count += 1
-    if end_local > start_local:
-        acc.breastfeeding_minutes += round((end_local - start_local).total_seconds() / 60.0)
+    if end_local.astimezone(UTC) > start_local.astimezone(UTC):
+        acc.breastfeeding_minutes += elapsed_minutes(start_local, end_local)
     _record_point_or_duration_block(acc, "breastfeeding", "모유수유", start_local, end_local)
 
 
@@ -239,10 +273,9 @@ def compute_tracker_stats(
     rows: list[tuple[Entry, ActivityType]],
     start_date: date,
     end_date: date,
-    tz_offset_minutes: int = 540,
+    tz: tzinfo,
 ) -> TrackerStatsResponse:
     """Aggregate completed, non-deleted Entries into babycare KPIs, daily trends, and 24h blocks."""
-    tz = make_tz(tz_offset_minutes)
     state = _AggregationState(
         start_date=start_date,
         end_date=end_date,
@@ -328,10 +361,10 @@ def compute_tracker_stats(
 
     avg_meal_interval: int | None = None
     if len(state.meal_starts) >= 2:
-        state.meal_starts.sort()
+        meal_starts_utc = sorted(dt.astimezone(UTC) for dt in state.meal_starts)
         intervals = [
-            (state.meal_starts[i] - state.meal_starts[i - 1]).total_seconds() / 60.0
-            for i in range(1, len(state.meal_starts))
+            (meal_starts_utc[i] - meal_starts_utc[i - 1]).total_seconds() / 60.0
+            for i in range(1, len(meal_starts_utc))
         ]
         avg_meal_interval = round(sum(intervals) / len(intervals))
 
@@ -360,10 +393,11 @@ def compute_tracker_stats(
 
 
 def utc_window_for_local_dates(
-    start_date: date, end_date: date, tz_offset_minutes: int
+    start_date: date,
+    end_date: date,
+    tz: tzinfo,
 ) -> tuple[datetime, datetime]:
     """Return [start_utc, end_utc) covering local calendar dates [start_date, end_date]."""
-    tz = make_tz(tz_offset_minutes)
     local_start = datetime.combine(start_date, time.min, tzinfo=tz)
     local_end = datetime.combine(end_date + timedelta(days=1), time.min, tzinfo=tz)
     return local_start.astimezone(UTC), local_end.astimezone(UTC)

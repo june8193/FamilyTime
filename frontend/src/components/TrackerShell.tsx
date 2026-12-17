@@ -175,7 +175,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
     if (!activeTracker) return []
     if (quickOrderCodes.length === 0) return activeTracker.activity_types
     const rank = new Map(quickOrderCodes.map((code, idx) => [code, idx]))
-    return [...activeTracker.activity_types].sort((a, b) => {
+    return activeTracker.activity_types.toSorted((a, b) => {
       const ra = rank.get(a.code) ?? Number.MAX_SAFE_INTEGER
       const rb = rank.get(b.code) ?? Number.MAX_SAFE_INTEGER
       if (ra !== rb) return ra - rb

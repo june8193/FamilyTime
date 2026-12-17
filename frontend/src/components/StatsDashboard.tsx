@@ -83,7 +83,7 @@ export function StatsDashboard({ trackerId, refreshTrigger, active = true }: Sta
 
   const routineDaysToDisplay = useMemo(() => {
     if (!stats) return []
-    return stats.routine_days.slice(-14).reverse()
+    return stats.routine_days.slice(-14).toReversed()
   }, [stats])
 
   return (

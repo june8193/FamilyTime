@@ -18,10 +18,26 @@ export const ROUTINE_BLOCK_LEGEND = (
   >
 ).map(([kind, meta]) => ({ kind, ...meta }))
 
+const durationFormatterKo =
+  typeof Intl !== 'undefined' && typeof Intl.DurationFormat === 'function'
+    ? new Intl.DurationFormat('ko-KR', { style: 'long' })
+    : null
+
+const zeroDurationFormatterKo =
+  typeof Intl !== 'undefined' && typeof Intl.DurationFormat === 'function'
+    ? new Intl.DurationFormat('ko-KR', { style: 'long', minutesDisplay: 'always' })
+    : null
+
 export function formatMinutesAsDuration(minutes: number): string {
   const safe = Math.max(0, Math.round(minutes))
   const hours = Math.floor(safe / 60)
   const mins = safe % 60
+  if (durationFormatterKo && zeroDurationFormatterKo) {
+    if (safe === 0) {
+      return zeroDurationFormatterKo.format({ minutes: 0 })
+    }
+    return durationFormatterKo.format({ hours, minutes: mins })
+  }
   if (hours > 0 && mins > 0) return `${hours}시간 ${mins}분`
   if (hours > 0) return `${hours}시간`
   return `${mins}분`
@@ -44,14 +60,27 @@ export function formatRoutineBlockTimeRange(
   return `${start} ~ ${formatMinuteOfDay(block.end_minute)}`
 }
 
-export function getLocalDateString(date: Date = new Date()): string {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
+export function getLocalDateString(date?: Date): string {
+  if (typeof Temporal !== 'undefined') {
+    if (date === undefined) {
+      return Temporal.Now.plainDateISO().toString()
+    }
+    return Temporal.Instant.fromEpochMilliseconds(date.getTime())
+      .toZonedDateTimeISO(Temporal.Now.timeZoneId())
+      .toPlainDate()
+      .toString()
+  }
+  const target = date ?? new Date()
+  const y = target.getFullYear()
+  const m = String(target.getMonth() + 1).padStart(2, '0')
+  const d = String(target.getDate()).padStart(2, '0')
   return `${y}-${m}-${d}`
 }
 
 export function shiftDateString(dateStr: string, deltaDays: number): string {
+  if (typeof Temporal !== 'undefined') {
+    return Temporal.PlainDate.from(dateStr).add({ days: deltaDays }).toString()
+  }
   const [y, m, d] = dateStr.split('-').map(Number)
   const dt = new Date(y, (m ?? 1) - 1, d ?? 1)
   dt.setDate(dt.getDate() + deltaDays)
@@ -63,16 +92,39 @@ export function getLocalTzOffsetMinutes(): number {
   return Number.isFinite(offset) ? offset : 540
 }
 
+export function getLocalTimeZone(): string | null {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+    return tz && tz.trim() ? tz : null
+  } catch {
+    return null
+  }
+}
+
+function buildStatsQuery(
+  base: Record<string, string>,
+  params: { tzOffsetMinutes?: number; timeZone?: string | null },
+): URLSearchParams {
+  const tzOffset = params.tzOffsetMinutes ?? getLocalTzOffsetMinutes()
+  const timeZone = params.timeZone !== undefined ? params.timeZone : getLocalTimeZone()
+  const query = new URLSearchParams({
+    ...base,
+    tz_offset_minutes: String(tzOffset),
+  })
+  if (timeZone) {
+    query.set('time_zone', timeZone)
+  }
+  return query
+}
+
 export async function fetchTrackerStats(
   trackerId: number,
-  params: { days: number; endDate: string; tzOffsetMinutes?: number },
+  params: { days: number; endDate: string; tzOffsetMinutes?: number; timeZone?: string | null },
 ): Promise<TrackerStatsResponse | null> {
-  const tz = params.tzOffsetMinutes ?? getLocalTzOffsetMinutes()
-  const query = new URLSearchParams({
-    days: String(params.days),
-    end_date: params.endDate,
-    tz_offset_minutes: String(tz),
-  })
+  const query = buildStatsQuery(
+    { days: String(params.days), end_date: params.endDate },
+    params,
+  )
   try {
     const res = await fetch(`/api/trackers/${trackerId}/stats?${query.toString()}`, {
       credentials: 'include',
@@ -91,13 +143,10 @@ export async function fetchTrackerAiCopy(
     startDate?: string
     endDate?: string
     tzOffsetMinutes?: number
+    timeZone?: string | null
   },
 ): Promise<AiCopyResponse | null> {
-  const tz = params.tzOffsetMinutes ?? getLocalTzOffsetMinutes()
-  const query = new URLSearchParams({
-    preset: params.preset,
-    tz_offset_minutes: String(tz),
-  })
+  const query = buildStatsQuery({ preset: params.preset }, params)
   if (params.preset === 'custom' && params.startDate && params.endDate) {
     query.set('start_date', params.startDate)
     query.set('end_date', params.endDate)

@@ -1,7 +1,7 @@
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 
 from fastapi import HTTPException, status
 
@@ -9,7 +9,7 @@ from app.models import ActivityType, Entry, ensure_utc
 from app.stats.engine import (
     DIAPER_FIELD_BY_TYPE,
     NIGHT_SLEEP_VALUES,
-    make_tz,
+    elapsed_minutes,
     split_interval_by_midnight,
 )
 from app.stats.schemas import AiCopyPreset
@@ -69,11 +69,10 @@ def resolve_ai_copy_window(
     preset: AiCopyPreset,
     start_date: date | None,
     end_date: date | None,
-    tz_offset_minutes: int,
+    tz: tzinfo,
     now_iso: datetime | None = None,
 ) -> AiCopyWindow:
     """Resolve local [start, end) window and display strings for the requested AI copy preset."""
-    tz = make_tz(tz_offset_minutes)
     now_local = ensure_utc(now_iso or datetime.now(UTC)).astimezone(tz)
 
     if preset == "custom":
@@ -104,7 +103,7 @@ def resolve_ai_copy_window(
     if preset == "today":
         win_start = datetime.combine(now_local.date(), time.min, tzinfo=tz)
     elif preset == "last_24h":
-        win_start = now_local - timedelta(hours=24)
+        win_start = (now_local.astimezone(UTC) - timedelta(hours=24)).astimezone(tz)
     elif preset == "last_3d":
         win_start = datetime.combine(now_local.date() - timedelta(days=2), time.min, tzinfo=tz)
     else:  # last_7d
@@ -141,7 +140,7 @@ def _handle_breastfeeding(
     acc: _AiCopyAccumulator, details: dict, start_local: datetime, end_local: datetime
 ) -> str:
     acc.breastfeeding_count += 1
-    duration_min = max(0, round((end_local - start_local).total_seconds() / 60.0))
+    duration_min = elapsed_minutes(start_local, end_local)
     acc.breastfeeding_minutes += duration_min
     side = details.get("side")
     meta = [str(side)] if side else []
@@ -193,7 +192,7 @@ def _format_generic_bullet(
     name: str, details: dict, start_local: datetime, end_local: datetime
 ) -> str:
     start_str = start_local.strftime("%H:%M")
-    duration_min = max(0, round((end_local - start_local).total_seconds() / 60.0))
+    duration_min = elapsed_minutes(start_local, end_local)
     detail_text = _format_custom_details(details)
     if duration_min > 0:
         meta = [format_duration_ko(duration_min)]
@@ -212,29 +211,32 @@ def build_ai_copy_markdown(
 ) -> str:
     """Build structured Markdown for AI consultation, excluding Active Timers and Member names."""
     tz = window.start_local.tzinfo
+    win_start_utc = window.start_local.astimezone(UTC)
+    win_end_utc = window.end_local.astimezone(UTC)
     acc = _AiCopyAccumulator()
 
     for entry, activity_type in rows:
         if entry.deleted_at is not None or entry.ended_at is None:
             continue
 
-        start_local = ensure_utc(entry.started_at).astimezone(tz)
-        end_local = ensure_utc(entry.ended_at).astimezone(tz)
+        start_utc = ensure_utc(entry.started_at)
+        end_utc = ensure_utc(entry.ended_at)
+        start_local = start_utc.astimezone(tz)
+        end_local = end_utc.astimezone(tz)
         code = activity_type.code
         details = entry.details or {}
         memo_clean = (entry.memo or "").strip()
 
         if code == "sleep":
-            clamped_start = max(start_local, window.start_local)
-            clamped_end = min(end_local, window.end_local)
-            if clamped_end <= clamped_start:
+            clamped_start_utc = max(start_utc, win_start_utc)
+            clamped_end_utc = min(end_utc, win_end_utc)
+            if clamped_end_utc <= clamped_start_utc:
                 continue
             is_night = details.get("sleep_type") in NIGHT_SLEEP_VALUES
             sleep_label = "밤잠" if is_night else "낮잠"
-            for seg_date, start_min, end_min in split_interval_by_midnight(
-                clamped_start, clamped_end
+            for seg_date, start_min, end_min, dur in split_interval_by_midnight(
+                clamped_start_utc.astimezone(tz), clamped_end_utc.astimezone(tz)
             ):
-                dur = end_min - start_min
                 if is_night:
                     acc.night_sleep_minutes += dur
                 else:
@@ -248,9 +250,9 @@ def build_ai_copy_markdown(
                 acc.bullets_by_day[seg_date].append((start_min, line))
             continue
 
-        if start_local < window.start_local or start_local > window.end_local:
+        if start_utc < win_start_utc or start_utc > win_end_utc:
             continue
-        if start_local == window.end_local and window.end_local.time() == time.min:
+        if start_utc == win_end_utc and window.end_local.time() == time.min:
             continue
 
         handler = _NON_SLEEP_HANDLERS.get(code)

@@ -464,4 +464,56 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
       expect(trigger).toHaveAttribute('aria-expanded', 'false')
     })
   })
+
+  it('computes Subject age in days and months using Temporal.PlainDate', async () => {
+    expect(typeof Temporal).not.toBe('undefined')
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-07-10T12:00:00'))
+
+    try {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = String(input)
+        if (url === '/api/me') {
+          return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
+        }
+        if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+        if (url === '/api/subjects') {
+          return jsonResponse([
+            {
+              id: 10,
+              name: '장현',
+              birth_date: '2026-06-15',
+              trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' }],
+            },
+          ])
+        }
+        if (url === '/api/trackers/100') {
+          return jsonResponse({
+            id: 100,
+            subject_id: 10,
+            category: 'babycare',
+            name: '장현 육아',
+            my_role: 'Owner',
+            subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+            activity_types: [],
+          })
+        }
+        if (url.endsWith('/entries') || url.endsWith('/timers')) return jsonResponse([])
+        if (url.endsWith('/entries/prefill')) {
+          return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
+        }
+        return jsonResponse({}, 404)
+      })
+
+      const { unmount } = render(<App />)
+      expect(await screen.findByText('장현 · 생후 25일')).toBeInTheDocument()
+      unmount()
+
+      vi.setSystemTime(new Date('2026-08-15T12:00:00'))
+      render(<App />)
+      expect(await screen.findByText('장현 · 생후 2개월')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
