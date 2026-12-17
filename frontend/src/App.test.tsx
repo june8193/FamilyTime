@@ -235,7 +235,9 @@ describe('FamilyTime auth shell', () => {
     render(<App />)
 
     const sidebar = await screen.findByTestId('desktop-sidebar')
-    await user.click(await within(sidebar).findByRole('button', { name: '가족 계정 관리' }))
+    await user.click(await within(sidebar).findByRole('button', { name: /앱 설정/ }))
+    const appSettingsView = await screen.findByTestId('app-settings-view')
+    await user.click(within(appSettingsView).getByRole('tab', { name: '가족 계정' }))
 
     expect(await screen.findByText('가족 화이트리스트 관리')).toBeInTheDocument()
     expect(await screen.findByText('초기 관리자 (보호됨)')).toBeInTheDocument()

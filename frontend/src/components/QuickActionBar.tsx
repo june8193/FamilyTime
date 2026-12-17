@@ -6,7 +6,6 @@ interface QuickActionBarProps {
   activityTypes: ActivityTypeItem[]
   myRole: TrackerRole
   largeTextMode: boolean
-  onToggleLargeText: () => void
   onOpenReorder: () => void
   onSelectActivityType: (activityType: ActivityTypeItem) => void
 }
@@ -15,7 +14,6 @@ export function QuickActionBar({
   activityTypes,
   myRole,
   largeTextMode,
-  onToggleLargeText,
   onOpenReorder,
   onSelectActivityType,
 }: QuickActionBarProps) {
@@ -67,18 +65,6 @@ export function QuickActionBar({
           기록
         </h2>
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            aria-pressed={largeTextMode}
-            onClick={onToggleLargeText}
-            className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
-              largeTextMode
-                ? 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-                : 'border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
-            }`}
-          >
-            큰 글씨
-          </button>
           {myRole !== 'Viewer' && (
             <button
               type="button"

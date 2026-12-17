@@ -331,12 +331,24 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
       expect(activeBtn.className).toContain('border-l-4')
       expect(inactiveBtn).not.toHaveAttribute('aria-current')
 
+      // ThemeToggle is removed from sidebar and mobile member popover, and moved to 앱 설정 > 화면 · 계정
+      expect(within(sidebar).queryByRole('group', { name: '화면 테마' })).not.toBeInTheDocument()
+
+      const memberTrigger = screen.getByTestId('mobile-member-trigger')
+      await user.click(memberTrigger)
+      const memberPopover = await screen.findByTestId('mobile-member-popover')
+      expect(within(memberPopover).queryByRole('group', { name: '화면 테마' })).not.toBeInTheDocument()
+      await user.keyboard('{Escape}')
+
+      await user.click(within(sidebar).getByRole('button', { name: /앱 설정/ }))
+      const appSettingsView = await screen.findByTestId('app-settings-view')
+
       // System default shows current OS scheme (라이트)
-      const systemBtn = within(sidebar).getByRole('button', { name: '시스템 (라이트)' })
+      const systemBtn = within(appSettingsView).getByRole('button', { name: '시스템 (라이트)' })
       expect(systemBtn).toHaveAttribute('aria-pressed', 'true')
 
       // Switch to 다크
-      await user.click(within(sidebar).getByRole('button', { name: '다크' }))
+      await user.click(within(appSettingsView).getByRole('button', { name: '다크' }))
       expect(localStorage.getItem('familytime:color-scheme')).toBe('dark')
       expect(colorMeta).toHaveAttribute('content', 'dark')
       expect(themeColorMeta).toHaveAttribute('content', '#171615')
@@ -346,7 +358,7 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
       for (const cb of listeners) {
         cb({ matches: true } as MediaQueryListEvent)
       }
-      expect(await within(sidebar).findByRole('button', { name: '시스템 (다크)' })).toBeInTheDocument()
+      expect(await within(appSettingsView).findByRole('button', { name: '시스템 (다크)' })).toBeInTheDocument()
       expect(localStorage.getItem('familytime:color-scheme')).toBe('dark')
 
       // Cross-tab storage event syncs to 'light'
@@ -358,16 +370,13 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
         }),
       )
       await waitFor(() => {
-        expect(within(sidebar).getByRole('button', { name: '라이트' })).toHaveAttribute('aria-pressed', 'true')
+        expect(within(appSettingsView).getByRole('button', { name: '라이트' })).toHaveAttribute('aria-pressed', 'true')
         expect(colorMeta).toHaveAttribute('content', 'light')
         expect(themeColorMeta).toHaveAttribute('content', '#FAF8F5')
       })
 
-      // Open mobile member popover and revert to 시스템 (다크)
-      const memberTrigger = screen.getByTestId('mobile-member-trigger')
-      await user.click(memberTrigger)
-      const memberPopover = await screen.findByTestId('mobile-member-popover')
-      await user.click(within(memberPopover).getByRole('button', { name: '시스템 (다크)' }))
+      // Revert to 시스템 (다크) in 앱 설정
+      await user.click(within(appSettingsView).getByRole('button', { name: '시스템 (다크)' }))
       expect(localStorage.getItem('familytime:color-scheme')).toBeNull()
       expect(colorMeta).toHaveAttribute('content', 'light dark')
       expect(themeColorMeta).toHaveAttribute('content', '#171615')

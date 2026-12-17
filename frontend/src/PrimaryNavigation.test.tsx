@@ -158,7 +158,7 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     vi.restoreAllMocks()
   })
 
-  it('separates 기록, 요약·통계, 트래커 설정, 가족 계정 views, removes aux-column, and isolates whitelist to 가족 계정', async () => {
+  it('separates 기록, 요약·통계, 트래커 설정, 앱 설정 views, removes aux-column, and isolates whitelist to 앱 설정 > 가족 계정', async () => {
     const statsRequests: string[] = []
     mockNavigationFetch({ isSystemAdmin: true, statsRequests })
 
@@ -169,6 +169,8 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     const mainColumn = screen.getByTestId('main-column')
 
     expect(screen.queryByTestId('aux-column')).not.toBeInTheDocument()
+    expect(within(sidebar).queryByRole('group', { name: '화면 테마' })).not.toBeInTheDocument()
+    expect(within(sidebar).getByRole('button', { name: '로그아웃' })).toBeInTheDocument()
 
     // Default view is 기록: whitelist & stats are NOT rendered, stats API NOT fetched
     expect(await within(mainColumn).findByRole('heading', { name: '장현 육아' })).toBeInTheDocument()
@@ -182,12 +184,20 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     expect(await within(mainColumn).findByTestId('stats-dashboard')).toBeInTheDocument()
     expect(statsRequests.length).toBeGreaterThan(0)
 
-    // Switch to 가족 계정 관리 -> AdminWhitelistPanel appears
-    await user.click(within(sidebar).getByRole('button', { name: '가족 계정 관리' }))
+    // Switch to 앱 설정 -> AppSettingsView appears with version badge in sidebar, then switch to 가족 계정 tab
+    const appSettingsBtn = within(sidebar).getByRole('button', { name: /앱 설정/ })
+    expect(appSettingsBtn).toHaveTextContent(/v\d+\.\d+\.\d+/)
+    await user.click(appSettingsBtn)
+    const appSettingsView = await within(mainColumn).findByTestId('app-settings-view')
+    expect(within(appSettingsView).getByRole('tab', { name: '화면 · 계정' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await user.click(within(appSettingsView).getByRole('tab', { name: '가족 계정' }))
     expect(await within(mainColumn).findByText('가족 화이트리스트 관리')).toBeInTheDocument()
   })
 
-  it('auto-selects whitelist view on /admin for System Admin and falls back to 기록 when switching to disallowed tracker views', async () => {
+  it('auto-selects 앱 설정 > 가족 계정 tab on /admin for System Admin and falls back to 기록 when switching to disallowed tracker views', async () => {
     window.history.pushState({}, '', '/admin')
     mockNavigationFetch({ isSystemAdmin: true, includeFitnessTracker: true })
 
@@ -195,6 +205,11 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     render(<App />)
 
     const mainColumn = await screen.findByTestId('main-column')
+    const appSettingsView = await within(mainColumn).findByTestId('app-settings-view')
+    expect(within(appSettingsView).getByRole('tab', { name: '가족 계정' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
     expect(await within(mainColumn).findByText('가족 화이트리스트 관리')).toBeInTheDocument()
 
     const sidebar = screen.getByTestId('desktop-sidebar')
@@ -269,7 +284,7 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     expect(await screen.findByRole('dialog', { name: /분유/ })).toBeInTheDocument()
   })
 
-  it('renders mobile bottom tab bar with allowed views, tracker switcher bottom sheet, and member/theme/logout popover', async () => {
+  it('renders mobile bottom tab bar with allowed views, tracker switcher bottom sheet, and member/logout popover without theme toggle', async () => {
     mockNavigationFetch({ isSystemAdmin: true, includeFitnessTracker: true })
 
     const user = userEvent.setup()
@@ -279,11 +294,11 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     expect(await within(bottomNav).findByRole('button', { name: '기록' })).toHaveAttribute('aria-current', 'page')
     expect(within(bottomNav).getByRole('button', { name: '요약·통계' })).toBeInTheDocument()
     expect(within(bottomNav).getByRole('button', { name: '트래커 설정' })).toBeInTheDocument()
-    expect(within(bottomNav).getByRole('button', { name: '가족 계정' })).toBeInTheDocument()
+    expect(within(bottomNav).getByRole('button', { name: '앱 설정' })).toBeInTheDocument()
 
-    await user.click(within(bottomNav).getByRole('button', { name: '가족 계정' }))
-    expect(await screen.findByText('가족 화이트리스트 관리')).toBeInTheDocument()
-    expect(within(bottomNav).getByRole('button', { name: '가족 계정' })).toHaveAttribute('aria-current', 'page')
+    await user.click(within(bottomNav).getByRole('button', { name: '앱 설정' }))
+    expect(await screen.findByTestId('app-settings-view')).toBeInTheDocument()
+    expect(within(bottomNav).getByRole('button', { name: '앱 설정' })).toHaveAttribute('aria-current', 'page')
 
     const trackerTrigger = screen.getByTestId('mobile-tracker-trigger')
     await user.click(trackerTrigger)
@@ -293,6 +308,7 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     await waitFor(() => {
       expect(within(bottomNav).queryByRole('button', { name: '요약·통계' })).not.toBeInTheDocument()
       expect(within(bottomNav).queryByRole('button', { name: '트래커 설정' })).not.toBeInTheDocument()
+      expect(within(bottomNav).getByRole('button', { name: '앱 설정' })).toBeInTheDocument()
     })
 
     const memberTrigger = screen.getByTestId('mobile-member-trigger')
@@ -300,11 +316,44 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     await user.click(memberTrigger)
     const memberPopover = await screen.findByTestId('mobile-member-popover')
     expect(within(memberPopover).getByText('root@family.org')).toBeInTheDocument()
+    expect(within(memberPopover).queryByRole('group', { name: '화면 테마' })).not.toBeInTheDocument()
     expect(within(memberPopover).getByRole('button', { name: '로그아웃' })).toBeInTheDocument()
 
     await user.keyboard('{Escape}')
     await waitFor(() => {
       expect(memberTrigger).toHaveAttribute('aria-expanded', 'false')
     })
+  })
+
+  it('exposes 앱 설정 in desktop sidebar and mobile bottom nav for non-admin Member with zero trackers', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/api/me') {
+        return jsonResponse({
+          id: 2,
+          email: 'member@family.org',
+          display_name: '엄마',
+          is_system_admin: false,
+        })
+      }
+      if (url === '/api/subjects') {
+        return jsonResponse([])
+      }
+      return jsonResponse({}, 404)
+    })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    const bottomNav = screen.getByTestId('mobile-bottom-nav')
+
+    const sidebarAppSettings = await within(sidebar).findByRole('button', { name: /앱 설정/ })
+    expect(sidebarAppSettings).toHaveTextContent(/v\d+\.\d+\.\d+/)
+    expect(within(bottomNav).getByRole('button', { name: '앱 설정' })).toBeInTheDocument()
+
+    await user.click(sidebarAppSettings)
+    const appSettingsView = await screen.findByTestId('app-settings-view')
+    expect(within(appSettingsView).queryByRole('tab', { name: '가족 계정' })).not.toBeInTheDocument()
   })
 })

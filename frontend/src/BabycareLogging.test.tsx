@@ -167,7 +167,7 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     render(<App />)
 
-    const quickBar = await screen.findByTestId('quick-action-bar')
+    let quickBar = await screen.findByTestId('quick-action-bar')
     expect(quickBar.className).toContain('overflow-x-auto')
     expect(quickBar.className).toContain('flex-nowrap')
 
@@ -181,14 +181,24 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
       expect(btn.textContent).not.toMatch(/🌙|🤱|🍼|🥣|💊|🏥|🛁|📝|📌|🧷|📎/)
     }
 
-    // Large text mode toggle
-    const largeTextBtn = screen.getByRole('button', { name: /큰 글씨/ })
-    await user.click(largeTextBtn)
+    // Large text toggle is removed from QuickActionBar; toggling it in 앱 설정 > 화면 · 계정 still scales 기록/timer/timeline
+    expect(screen.queryByRole('button', { name: /큰 글씨/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /순서 변경/ })).toBeInTheDocument()
+
+    const sidebar = screen.getByTestId('desktop-sidebar')
+    await user.click(within(sidebar).getByRole('button', { name: /앱 설정/ }))
+    const largeTextSwitch = await screen.findByRole('switch', { name: '큰 글씨 모드' })
+    await user.click(largeTextSwitch)
+    await user.click(within(sidebar).getByRole('button', { name: '기록' }))
+
     const trackerContent = screen.getByTestId('tracker-content')
     expect(trackerContent).toHaveAttribute('data-large-text', 'true')
     expect(document.querySelector('[class*="min-h-dvh"]')).not.toBeNull()
     expect(document.querySelector('[class*="text-[10px]"]')).toBeNull()
     expect(document.querySelector('[class*="text-[11px]"]')).toBeNull()
+
+    quickBar = screen.getByTestId('quick-action-bar')
+    expect(within(quickBar).getByRole('button', { name: /분유/ }).className).toContain('text-sm')
 
     // Reorder quick actions: move 분유 up and save
     await user.click(screen.getByRole('button', { name: /순서 변경/ }))
@@ -536,7 +546,7 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     })
 
     const { unmount } = render(<App />)
-    const quickBar = await screen.findByTestId('quick-action-bar')
+    let quickBar = await screen.findByTestId('quick-action-bar')
     expect(quickBar).toHaveClass('ft-quick-scroller')
     let quickBarObserver: (typeof observers)[number] | undefined
     await waitFor(() => {
@@ -708,7 +718,7 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     myRole = 'Editor'
     render(<App />)
 
-    const quickBar = await screen.findByTestId('quick-action-bar')
+    let quickBar = await screen.findByTestId('quick-action-bar')
     await user.click(within(quickBar).getByRole('button', { name: /수면/ }))
 
     const sheet = screen.getByRole('dialog', { name: /수면 기록/ })

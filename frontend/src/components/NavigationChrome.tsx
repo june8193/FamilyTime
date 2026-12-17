@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { appMetadata } from 'virtual:app-metadata'
 import {
   TRACKER_ROLE_LABEL,
   type MemberProfile,
@@ -6,10 +7,8 @@ import {
   type TrackerDetail,
   type TrackerRole,
 } from '../types/tracker'
-import type { ThemePreference } from '../hooks/useThemePreference'
 import { BottomSheetDialog } from './NativeDialog'
 import { PrimaryNavIcon, type PrimaryView } from './PrimaryNavIcon'
-import { ThemeToggle } from './ThemeToggle'
 
 export interface PrimaryNavItem {
   view: PrimaryView
@@ -134,13 +133,10 @@ interface NavigationShellProps {
   effectiveView: PrimaryView
   trackerNavItems: ReadonlyArray<PrimaryNavItem>
   mobileNavItems: ReadonlyArray<PrimaryNavItem>
-  themePreference: ThemePreference
-  osScheme: 'light' | 'dark'
   largeTextMode: boolean
   onSelectTracker: (trackerId: number) => void
   onSelectView: (view: PrimaryView) => void
   onOpenCreateTracker: () => void
-  onChangeTheme: (pref: ThemePreference) => void
   onLogout: () => Promise<void>
   children: ReactNode
 }
@@ -158,13 +154,10 @@ export function NavigationShell({
   effectiveView,
   trackerNavItems,
   mobileNavItems,
-  themePreference,
-  osScheme,
   largeTextMode,
   onSelectTracker,
   onSelectView,
   onOpenCreateTracker,
-  onChangeTheme,
   onLogout,
   children,
 }: NavigationShellProps) {
@@ -247,9 +240,7 @@ export function NavigationShell({
                 <MemberIdentity member={member} showAdminBadge />
               </div>
 
-              <ThemeToggle preference={themePreference} osScheme={osScheme} onChange={onChangeTheme} />
-
-              <div className="mt-4 border-t border-[var(--ft-border)] pt-3">
+              <div className="mt-3">
                 <LogoutButton
                   onLogout={() => {
                     setMobileMemberMenuOpen(false)
@@ -370,28 +361,29 @@ export function NavigationShell({
           )}
 
           <div className="mt-4 space-y-3 border-t border-[var(--ft-border)] pt-3">
-            {member.is_system_admin && (
-              <div>
-                <p className="px-1 ft-text-xs font-bold tracking-wider text-[var(--ft-text-muted)]">
-                  시스템 관리
-                </p>
-                <button
-                  type="button"
-                  aria-current={effectiveView === 'whitelist' ? 'page' : undefined}
-                  onClick={() => onSelectView('whitelist')}
-                  className={`mt-1.5 flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition ${
-                    effectiveView === 'whitelist'
-                      ? 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-                      : 'text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
-                  }`}
-                >
-                  <PrimaryNavIcon view="whitelist" />
-                  <span>가족 계정 관리</span>
-                </button>
-              </div>
-            )}
-
-            <ThemeToggle preference={themePreference} osScheme={osScheme} onChange={onChangeTheme} />
+            <div>
+              <p className="px-1 ft-text-xs font-bold tracking-wider text-[var(--ft-text-muted)]">
+                앱
+              </p>
+              <button
+                type="button"
+                aria-current={effectiveView === 'app-settings' ? 'page' : undefined}
+                onClick={() => onSelectView('app-settings')}
+                className={`mt-1.5 flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition ${
+                  effectiveView === 'app-settings'
+                    ? 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+                    : 'text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <PrimaryNavIcon view="app-settings" />
+                  <span>앱 설정</span>
+                </span>
+                <span className="ft-text-2xs tabular-nums text-[var(--ft-text-muted)]">
+                  v{appMetadata.version}
+                </span>
+              </button>
+            </div>
 
             <LogoutButton onLogout={() => void onLogout()} />
           </div>

@@ -11,7 +11,7 @@ import type {
 import { formatSubjectAgeLabel } from '../utils/age'
 import { ActiveTimerBanner } from './ActiveTimerBanner'
 import { ActiveTimerSheet } from './ActiveTimerSheet'
-import { AdminWhitelistPanel } from './AdminWhitelistPanel'
+import { AppSettingsView, type AppSettingsSubTab } from './AppSettingsView'
 import { AiCopyModal } from './AiCopyModal'
 import { CreateSubjectTrackerModal } from './CreateSubjectTrackerModal'
 import { ElapsedSummaryBanner } from './ElapsedSummaryBanner'
@@ -77,7 +77,10 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   const [loadingSubjects, setLoadingSubjects] = useState(true)
   const [createModalOpen, setCreateModalOpen] = useState(false)
   const [primaryView, setPrimaryView] = useState<PrimaryView>(() =>
-    isAdminRoute && member.is_system_admin ? 'whitelist' : 'log',
+    isAdminRoute && member.is_system_admin ? 'app-settings' : 'log',
+  )
+  const [appSettingsInitialSubTab, setAppSettingsInitialSubTab] = useState<AppSettingsSubTab>(() =>
+    isAdminRoute && member.is_system_admin ? 'family' : 'general',
   )
   const {
     entries,
@@ -216,10 +219,17 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
     }
   }
 
+  const handleSelectView = (view: PrimaryView) => {
+    if (view === 'app-settings') {
+      setAppSettingsInitialSubTab('general')
+    }
+    setPrimaryView(view)
+  }
+
   const isBabycareTracker = activeTracker?.category === 'babycare'
   const isOwner = activeTracker?.my_role === 'Owner'
   const effectiveView: PrimaryView = (() => {
-    if (primaryView === 'whitelist' && member.is_system_admin) return 'whitelist'
+    if (primaryView === 'app-settings') return 'app-settings'
     if (!activeTracker) return 'log'
     if (primaryView === 'summary' && isBabycareTracker) return 'summary'
     if (primaryView === 'settings' && isOwner) return 'settings'
@@ -243,7 +253,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
 
   const mobileNavItems: ReadonlyArray<PrimaryNavItem> = [
     ...trackerNavItems,
-    ...(member.is_system_admin ? [{ view: 'whitelist' as const, label: '가족 계정' }] : []),
+    { view: 'app-settings' as const, label: '앱 설정' },
   ]
 
   return (
@@ -257,13 +267,10 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
         effectiveView={effectiveView}
         trackerNavItems={trackerNavItems}
         mobileNavItems={mobileNavItems}
-        themePreference={themePreference}
-        osScheme={osScheme}
         largeTextMode={largeTextMode}
         onSelectTracker={handleSelectTracker}
-        onSelectView={setPrimaryView}
+        onSelectView={handleSelectView}
         onOpenCreateTracker={() => setCreateModalOpen(true)}
-        onChangeTheme={setThemePreference}
         onLogout={onLogout}
       >
           {isAdminRoute && !member.is_system_admin && (
@@ -275,10 +282,17 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
             </div>
           )}
 
-          {effectiveView === 'whitelist' && member.is_system_admin ? (
-            <section className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-5 shadow-sm">
-              <AdminWhitelistPanel />
-            </section>
+          {effectiveView === 'app-settings' ? (
+            <AppSettingsView
+              member={member}
+              initialSubTab={appSettingsInitialSubTab}
+              themePreference={themePreference}
+              osScheme={osScheme}
+              onChangeTheme={setThemePreference}
+              largeTextMode={largeTextMode}
+              onToggleLargeText={toggleLargeText}
+              onLogout={onLogout}
+            />
           ) : activeTracker ? (
             effectiveView === 'summary' && isBabycareTracker ? (
               <div className="space-y-4">
@@ -339,7 +353,6 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                     activityTypes={orderedActivityTypes}
                     myRole={activeTracker.my_role}
                     largeTextMode={largeTextMode}
-                    onToggleLargeText={toggleLargeText}
                     onOpenReorder={() => setReorderModalOpen(true)}
                     onSelectActivityType={setActiveSheetType}
                   />
