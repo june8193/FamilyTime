@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { EntryItem } from '../types/tracker'
+import type { EntryDraft } from '../utils/activityCatalog'
 import { ActiveTimerSheet } from './ActiveTimerSheet'
 import { EntryDetailModal } from './EntryDetailModal'
 import { EntryFieldsSection } from './EntryFieldsSection'
@@ -30,23 +31,20 @@ function makeEntry(overrides: Partial<EntryItem> = {}): EntryItem {
   }
 }
 
-const baseForm = {
+const baseDraft: EntryDraft = {
   startedAt: '2026-12-18T11:00',
   endedAt: '2026-12-18T11:30',
   memo: '',
-  sleepType: '낮잠' as const,
-  sleepManuallySet: true,
-  side: '좌' as const,
-  amountMl: '160',
-  menu: '소고기미음',
-  amountG: '120',
-  diaperType: '소변' as const,
-  medicineName: '해열제',
-  dosage: '5ml',
-  hospitalName: '',
-  diagnosis: '',
-  temperatureC: '',
-  customDetails: {},
+  details: {
+    sleep_type: '낮잠',
+    side: '좌',
+    amount_ml: '160',
+    menu: '소고기미음',
+    amount_g: '120',
+    diaper_type: '소변',
+    medicine_name: '해열제',
+    dosage: '5ml',
+  },
 }
 
 describe('Bottom sheets & EntryFieldsSection mobile responsive layout', () => {
@@ -55,7 +53,7 @@ describe('Bottom sheets & EntryFieldsSection mobile responsive layout', () => {
       <EntryFieldsSection
         activityType={{ code: 'baby_food', field_schema: null }}
         supportsTimer
-        form={baseForm}
+        draft={baseDraft}
         onChange={vi.fn()}
         onStartedAtChange={vi.fn()}
       />,
@@ -77,7 +75,7 @@ describe('Bottom sheets & EntryFieldsSection mobile responsive layout', () => {
       <EntryFieldsSection
         activityType={{ code: 'medication', field_schema: null }}
         supportsTimer={false}
-        form={baseForm}
+        draft={baseDraft}
         onChange={vi.fn()}
         onStartedAtChange={vi.fn()}
       />,
@@ -89,7 +87,7 @@ describe('Bottom sheets & EntryFieldsSection mobile responsive layout', () => {
       <EntryFieldsSection
         activityType={{ code: 'breastfeeding', field_schema: null }}
         supportsTimer
-        form={baseForm}
+        draft={baseDraft}
         prefill={{ breastfeeding_last_side: '좌', formula_last_amount_ml: null }}
         onChange={vi.fn()}
         onStartedAtChange={vi.fn()}

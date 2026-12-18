@@ -2,13 +2,12 @@ import { useId, useRef, useState, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import type { FieldPresetsController } from '../utils/presets'
 import type { CustomFieldDefinition, EntryItem } from '../types/tracker'
-import { readErrorDetail } from '../utils/api'
 import {
-  saveEntryRequest,
-  toCustomDetailsFormState,
-  toLocalDateTimeInputValue,
-  type EntryFormState,
-} from '../utils/babycare'
+  hydrateEntryDraft,
+  serializeEntryDraftPayload,
+  type EntryDraft,
+} from '../utils/activityCatalog'
+import { readErrorDetail } from '../utils/api'
 import { ActivityIcon } from './ActivityIcon'
 import { EntryFieldsSection } from './EntryFieldsSection'
 import { BottomSheetDialog, NativeDialog } from './NativeDialog'
@@ -23,32 +22,6 @@ interface EntryDetailModalProps {
   onClose: () => void
   onUpdated: () => Promise<void>
   onSoftDeleted: (deletedEntry: EntryItem) => Promise<void>
-}
-
-function entryToFormState(
-  entry: EntryItem,
-  fieldSchema?: CustomFieldDefinition[] | null,
-): EntryFormState {
-  const d = entry.details
-  return {
-    startedAt: toLocalDateTimeInputValue(entry.started_at),
-    endedAt: entry.ended_at ? toLocalDateTimeInputValue(entry.ended_at) : '',
-    memo: entry.memo ?? '',
-    sleepType: d.sleep_type === '밤잠' ? '밤잠' : '낮잠',
-    sleepManuallySet: true,
-    side: d.side === '우' ? '우' : '좌',
-    amountMl: typeof d.amount_ml === 'number' ? String(d.amount_ml) : '',
-    menu: typeof d.menu === 'string' ? d.menu : '',
-    amountG: typeof d.amount_g === 'number' ? String(d.amount_g) : '',
-    diaperType:
-      d.diaper_type === '대변' || d.diaper_type === '혼합' ? d.diaper_type : '소변',
-    medicineName: typeof d.medicine_name === 'string' ? d.medicine_name : '',
-    dosage: typeof d.dosage === 'string' ? d.dosage : '',
-    hospitalName: typeof d.hospital_name === 'string' ? d.hospital_name : '',
-    diagnosis: typeof d.diagnosis === 'string' ? d.diagnosis : '',
-    temperatureC: typeof d.temperature_c === 'number' ? String(d.temperature_c) : '',
-    customDetails: toCustomDetailsFormState(d, fieldSchema),
-  }
 }
 
 export function EntryDetailModal({
@@ -66,27 +39,27 @@ export function EntryDetailModal({
   const confirmTitleId = useId()
   const formRef = useRef<HTMLFormElement>(null)
   useAccessibleFormValidation(formRef)
-  const [form, setForm] = useState<EntryFormState>(() => entryToFormState(entry, fieldSchema))
+  const activityType = { code: entry.activity_type_code, field_schema: fieldSchema ?? null }
+  const [draft, setDraft] = useState<EntryDraft>(() =>
+    hydrateEntryDraft({ activityType, entry }),
+  )
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
-
-  const activityType = { code: entry.activity_type_code, field_schema: fieldSchema ?? null }
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
     setSubmitting(true)
     try {
-      const errMsg = await saveEntryRequest({
-        url: `/api/trackers/${trackerId}/entries/${entry.id}`,
+      const res = await fetch(`/api/trackers/${trackerId}/entries/${entry.id}`, {
         method: 'PATCH',
-        activityType,
-        form,
-        fallbackError: '기록 수정에 실패했습니다.',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(serializeEntryDraftPayload(activityType, draft)),
       })
-      if (errMsg) {
-        setError(errMsg)
+      if (!res.ok) {
+        setError(await readErrorDetail(res, '기록 수정에 실패했습니다.'))
         return
       }
       await onUpdated()
@@ -149,12 +122,12 @@ export function EntryDetailModal({
           <EntryFieldsSection
             activityType={activityType}
             supportsTimer={supportsTimer}
-            form={form}
+            draft={draft}
             readOnly={!canEdit}
             hadSavedEndedAt={Boolean(entry.ended_at)}
             presets={canEdit ? fieldPresets : undefined}
-            onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
-            onStartedAtChange={(val) => setForm((prev) => ({ ...prev, startedAt: val }))}
+            onChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))}
+            onStartedAtChange={(val) => setDraft((prev) => ({ ...prev, startedAt: val }))}
           />
 
           {error && (

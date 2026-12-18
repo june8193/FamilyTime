@@ -3,14 +3,11 @@ import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidatio
 import type { FieldPresetsController } from '../utils/presets'
 import type { CustomFieldDefinition, EntryItem } from '../types/tracker'
 import {
-  buildEntryDetailsPayload,
-  executeTimerMutation,
-  fromLocalDateTimeInputValue,
-  suggestSleepType,
-  toCustomDetailsFormState,
-  toLocalDateTimeInputValue,
-  type EntryFormState,
-} from '../utils/babycare'
+  hydrateEntryDraft,
+  serializeEntryDraftDetails,
+  type EntryDraft,
+} from '../utils/activityCatalog'
+import { executeTimerMutation, fromLocalDateTimeInputValue } from '../utils/babycare'
 import { ActivityIcon } from './ActivityIcon'
 import { EntryFieldsSection } from './EntryFieldsSection'
 import { BottomSheetDialog } from './NativeDialog'
@@ -26,35 +23,6 @@ interface ActiveTimerSheetProps {
   onConflict: (message: string) => void
 }
 
-function buildTimerFormState(
-  timer: EntryItem,
-  fieldSchema?: CustomFieldDefinition[] | null,
-): EntryFormState {
-  const d = timer.details
-  const startedDate = new Date(timer.started_at)
-  return {
-    startedAt: toLocalDateTimeInputValue(startedDate),
-    endedAt: toLocalDateTimeInputValue(new Date()),
-    memo: timer.memo ?? '',
-    sleepType:
-      d.sleep_type === '낮잠' || d.sleep_type === '밤잠'
-        ? d.sleep_type
-        : suggestSleepType(startedDate),
-    sleepManuallySet: true,
-    side: d.side === '우' ? '우' : '좌',
-    amountMl: '160',
-    menu: '',
-    amountG: '',
-    diaperType: '소변',
-    medicineName: '',
-    dosage: '',
-    hospitalName: '',
-    diagnosis: '',
-    temperatureC: '',
-    customDetails: toCustomDetailsFormState(d, fieldSchema),
-  }
-}
-
 export function ActiveTimerSheet({
   trackerId,
   timer,
@@ -68,12 +36,15 @@ export function ActiveTimerSheet({
   const titleId = useId()
   const formRef = useRef<HTMLFormElement>(null)
   useAccessibleFormValidation(formRef)
-  const [form, setForm] = useState<EntryFormState>(() => buildTimerFormState(timer, fieldSchema))
+  const activityType = { code: timer.activity_type_code, field_schema: fieldSchema ?? null }
+  const [draft, setDraft] = useState<EntryDraft>(() =>
+    hydrateEntryDraft({ activityType, entry: timer, isActiveTimer: true }),
+  )
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  const patchForm = (patch: Partial<EntryFormState>) => {
-    setForm((prev) => ({ ...prev, ...patch }))
+  const patchDraft = (patch: Partial<EntryDraft>) => {
+    setDraft((prev) => ({ ...prev, ...patch }))
   }
 
   const runTimerAction = async (
@@ -96,18 +67,16 @@ export function ActiveTimerSheet({
     })
   }
 
-  const activityType = { code: timer.activity_type_code, field_schema: fieldSchema ?? null }
-
   const handleStopWithCorrection = async (e: FormEvent) => {
     e.preventDefault()
     await runTimerAction(
       `/api/trackers/${trackerId}/timers/${timer.id}/stop`,
       'POST',
       {
-        started_at: fromLocalDateTimeInputValue(form.startedAt),
-        ended_at: fromLocalDateTimeInputValue(form.endedAt),
-        memo: form.memo.trim() || null,
-        details: buildEntryDetailsPayload(activityType, form),
+        started_at: fromLocalDateTimeInputValue(draft.startedAt),
+        ended_at: fromLocalDateTimeInputValue(draft.endedAt),
+        memo: draft.memo.trim() || null,
+        details: serializeEntryDraftDetails(activityType, draft),
       },
       '타이머 종료에 실패했습니다.',
     )
@@ -118,9 +87,9 @@ export function ActiveTimerSheet({
       `/api/trackers/${trackerId}/timers/${timer.id}`,
       'PATCH',
       {
-        started_at: fromLocalDateTimeInputValue(form.startedAt),
-        memo: form.memo.trim() || null,
-        details: buildEntryDetailsPayload(activityType, form),
+        started_at: fromLocalDateTimeInputValue(draft.startedAt),
+        memo: draft.memo.trim() || null,
+        details: serializeEntryDraftDetails(activityType, draft),
       },
       '타이머 수정에 실패했습니다.',
     )
@@ -157,12 +126,12 @@ export function ActiveTimerSheet({
           <EntryFieldsSection
             activityType={activityType}
             supportsTimer
-            form={form}
+            draft={draft}
             readOnly={!canEdit}
             allowClearEndedAt={false}
             presets={canEdit ? fieldPresets : undefined}
-            onChange={patchForm}
-            onStartedAtChange={(val) => patchForm({ startedAt: val })}
+            onChange={patchDraft}
+            onStartedAtChange={(val) => patchDraft({ startedAt: val })}
           />
 
           {error && (

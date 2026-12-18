@@ -33,6 +33,7 @@ export interface HydrateEntryDraftOptions {
 
 export interface CatalogFieldDescriptor extends CustomFieldDefinition {
   placeholder?: string
+  errorMessage?: string
   min?: number
   max?: number
   step?: string
@@ -42,6 +43,8 @@ export interface CatalogFieldDescriptor extends CustomFieldDefinition {
   filterLabel?: string
   filterOptions?: readonly string[]
   legend?: string
+  legendHint?: (prefill?: EntryPrefillHints) => string | null
+  rowGroup?: string
   tone?: 'blue' | 'pink' | 'teal'
   layout?: 'grid-2' | 'grid-3' | 'wrap'
   subtypeColorKey?: boolean
@@ -82,7 +85,10 @@ export function getOppositeBreastfeedingSide(
 }
 
 function toNumberField(
-  field: Pick<CatalogFieldDescriptor, 'key' | 'label' | 'required' | 'unit' | 'min' | 'max' | 'step' | 'inputMode' | 'placeholder'>,
+  field: Pick<
+    CatalogFieldDescriptor,
+    'key' | 'label' | 'required' | 'unit' | 'min' | 'max' | 'step' | 'inputMode' | 'placeholder' | 'errorMessage'
+  >,
 ): CatalogFieldDescriptor {
   return {
     ...field,
@@ -158,6 +164,10 @@ const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
         display_mode: 'chip',
         tone: 'pink',
         layout: 'grid-2',
+        legendHint: (prefill) =>
+          prefill?.breastfeeding_last_side
+            ? `직전: ${prefill.breastfeeding_last_side} → 반대편(${getOppositeBreastfeedingSide(prefill.breastfeeding_last_side)}) 추천`
+            : null,
         supportsPreset: false,
         subtypeColorKey: true,
         subtypeResetLabels: { 좌: '대표색 따름', 우: '대표색 따름' },
@@ -184,6 +194,7 @@ const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
         min: 1,
         max: 2000,
         inputMode: 'numeric',
+        errorMessage: '수유량을 입력하세요 (1~2000ml).',
       }),
     ],
     overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
@@ -197,22 +208,28 @@ const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
   baby_food: {
     code: 'baby_food',
     fields: [
-      toTextField({
-        key: 'menu',
-        label: '메뉴',
-        required: false,
-        placeholder: '예: 소고기 미음',
-        presetMode: 'append',
-      }),
-      toNumberField({
-        key: 'amount_g',
-        label: '양',
-        required: false,
-        unit: 'g',
-        min: 1,
-        max: 2000,
-        inputMode: 'numeric',
-      }),
+      {
+        ...toTextField({
+          key: 'menu',
+          label: '메뉴',
+          required: false,
+          placeholder: '예: 소고기 미음',
+          presetMode: 'append',
+        }),
+        rowGroup: 'baby_food_main',
+      },
+      {
+        ...toNumberField({
+          key: 'amount_g',
+          label: '양',
+          required: false,
+          unit: 'g',
+          min: 1,
+          max: 2000,
+          inputMode: 'numeric',
+        }),
+        rowGroup: 'baby_food_main',
+      },
     ],
     overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
     defaultColor: 'emerald',
@@ -254,19 +271,25 @@ const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
   medication: {
     code: 'medication',
     fields: [
-      toTextField({
-        key: 'medicine_name',
-        label: '약명',
-        required: false,
-        presetMode: 'replace',
-      }),
-      toTextField({
-        key: 'dosage',
-        label: '용량',
-        required: false,
-        placeholder: '예: 5ml',
-        presetMode: 'replace',
-      }),
+      {
+        ...toTextField({
+          key: 'medicine_name',
+          label: '약명',
+          required: false,
+          presetMode: 'replace',
+        }),
+        rowGroup: 'medication_main',
+      },
+      {
+        ...toTextField({
+          key: 'dosage',
+          label: '용량',
+          required: false,
+          placeholder: '예: 5ml',
+          presetMode: 'replace',
+        }),
+        rowGroup: 'medication_main',
+      },
       TEMPERATURE_FIELD,
     ],
     overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,

@@ -1,45 +1,41 @@
 import { useId, type ReactNode } from 'react'
-import type { FieldPresetsController, PresetApplyMode } from '../utils/presets'
-import type {
-  BreastfeedingSide,
-  DiaperType,
-  EntryPrefillHints,
-  SleepType,
-} from '../types/tracker'
+import type { EntryPrefillHints } from '../types/tracker'
 import {
-  formatDurationBetween,
-  getOppositeBreastfeedingSide,
+  resolveActivityCatalog,
   type ActivityTypeDescriptor,
-  type EntryFormState,
-} from '../utils/babycare'
+  type CatalogFieldDescriptor,
+  type EntryDraft,
+  type EntryDraftDetailValue,
+} from '../utils/activityCatalog'
+import { formatDurationBetween } from '../utils/babycare'
+import type { FieldPresetsController, PresetApplyMode } from '../utils/presets'
 import { FieldPresetChips } from './FieldPresetChips'
 
 interface EntryFieldsSectionProps {
   activityType: ActivityTypeDescriptor
   supportsTimer: boolean
-  form: EntryFormState
+  draft: EntryDraft
   prefill?: EntryPrefillHints
   readOnly?: boolean
   hadSavedEndedAt?: boolean
   allowClearEndedAt?: boolean
   presets?: FieldPresetsController
-  onChange: (patch: Partial<EntryFormState>) => void
+  onChange: (patch: Partial<EntryDraft>) => void
   onStartedAtChange: (val: string) => void
 }
 
-interface RadioOption<T extends string> {
+interface RadioOption {
   label: string
-  value: T
+  value: string
 }
 
-function RadioChipGroup<T extends string>({
+function RadioChipGroup({
   legend,
   legendExtra,
   name,
   options,
   value,
   disabled,
-  required,
   tone = 'blue',
   layout = 'grid-2',
   size = 'sm',
@@ -48,14 +44,13 @@ function RadioChipGroup<T extends string>({
   legend: string
   legendExtra?: ReactNode
   name: string
-  options: readonly RadioOption<T>[]
-  value: T | null
+  options: readonly RadioOption[]
+  value: string | null
   disabled: boolean
-  required?: boolean
   tone?: 'blue' | 'pink' | 'teal'
   layout?: 'grid-2' | 'grid-3' | 'wrap'
   size?: 'xs' | 'sm'
-  onSelect: (value: T) => void
+  onSelect: (value: string) => void
 }) {
   const layoutClass =
     layout === 'grid-3'
@@ -79,17 +74,12 @@ function RadioChipGroup<T extends string>({
       </legend>
       <div className={layoutClass}>
         {options.map((opt) => (
-          <label
-            key={opt.value}
-            data-tone={tone}
-            className={`ft-radio-chip ${sizeClass}`}
-          >
+          <label key={opt.value} data-tone={tone} className={`ft-radio-chip ${sizeClass}`}>
             <input
               type="radio"
               name={name}
               value={opt.value}
               checked={value === opt.value}
-              required={required}
               disabled={disabled}
               onChange={() => onSelect(opt.value)}
               className="visually-hidden"
@@ -102,45 +92,39 @@ function RadioChipGroup<T extends string>({
   )
 }
 
-function TemperatureField({
-  id,
-  value,
-  readOnly,
-  presetChips,
-  onChange,
-}: {
-  id: string
-  value: string
-  readOnly: boolean
-  presetChips?: ReactNode
-  onChange: (val: string) => void
-}) {
-  return (
-    <div>
-      <label htmlFor={id} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
-        체온 (℃, 선택)
-      </label>
-      <input
-        id={id}
-        type="number"
-        inputMode="decimal"
-        step="0.1"
-        min={30}
-        max={45}
-        disabled={readOnly}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] tabular-nums disabled:bg-[var(--ft-bg-subtle)]"
-      />
-      {presetChips}
-    </div>
-  )
+function formatFieldLabel(field: CatalogFieldDescriptor, isCustomSchema: boolean): string {
+  if (isCustomSchema) {
+    return `${field.label}${field.unit ? ` (${field.unit})` : ''}${field.required ? ' *' : ''}`
+  }
+  const suffix = `${field.unit ? `${field.unit}, ` : ''}${field.required ? '필수' : '선택'}`
+  return `${field.label} (${suffix})`
+}
+
+type FieldRenderBlock =
+  | { kind: 'single'; field: CatalogFieldDescriptor }
+  | { kind: 'rowGroup'; groupKey: string; fields: CatalogFieldDescriptor[] }
+
+function groupFieldsForLayout(fields: readonly CatalogFieldDescriptor[]): FieldRenderBlock[] {
+  const blocks: FieldRenderBlock[] = []
+  for (const field of fields) {
+    if (field.rowGroup) {
+      const prev = blocks[blocks.length - 1]
+      if (prev?.kind === 'rowGroup' && prev.groupKey === field.rowGroup) {
+        prev.fields.push(field)
+        continue
+      }
+      blocks.push({ kind: 'rowGroup', groupKey: field.rowGroup, fields: [field] })
+    } else {
+      blocks.push({ kind: 'single', field })
+    }
+  }
+  return blocks
 }
 
 export function EntryFieldsSection({
   activityType,
   supportsTimer,
-  form,
+  draft,
   prefill,
   readOnly = false,
   hadSavedEndedAt = false,
@@ -150,15 +134,13 @@ export function EntryFieldsSection({
   onStartedAtChange,
 }: EntryFieldsSectionProps) {
   const idPrefix = useId()
-  const { code, field_schema: fieldSchema } = activityType
-  const recommendedSide = prefill?.breastfeeding_last_side
-    ? getOppositeBreastfeedingSide(prefill.breastfeeding_last_side)
-    : null
+  const catalog = resolveActivityCatalog(activityType)
+  const isCustomSchema = Array.isArray(activityType.field_schema)
 
-  const updateCustomField = (key: string, value: string | boolean) => {
+  const updateDetail = (key: string, value: EntryDraftDetailValue) => {
     onChange({
-      customDetails: {
-        ...form.customDetails,
+      details: {
+        ...draft.details,
         [key]: value,
       },
     })
@@ -182,337 +164,143 @@ export function EntryFieldsSection({
     />
   )
 
-  return (
-    <>
-      {code === 'sleep' && (
-        <RadioChipGroup
-          legend="수면 구분 (19:00~05:00 밤잠 자동 제안)"
-          name={`${idPrefix}-sleep-type`}
-          options={(['밤잠', '낮잠'] as const satisfies readonly SleepType[]).map((o) => ({
-            label: o,
-            value: o,
-          }))}
-          value={form.sleepType}
-          disabled={readOnly}
-          onSelect={(option) => onChange({ sleepType: option, sleepManuallySet: true })}
-        />
-      )}
+  const renderCatalogField = (field: CatalogFieldDescriptor) => {
+    const rawVal = draft.details[field.key]
+    const strVal = typeof rawVal === 'string' ? rawVal : ''
+    const inputId = `${idPrefix}-field-${field.key}`
+    const labelText = formatFieldLabel(field, isCustomSchema)
 
-      {code === 'breastfeeding' && (
+    if (field.type === 'number' || field.type === 'text') {
+      return (
+        <div key={field.key}>
+          <label
+            htmlFor={inputId}
+            className="block text-xs font-semibold text-[var(--ft-text-secondary)]"
+          >
+            {labelText}
+          </label>
+          <input
+            id={inputId}
+            type={field.type}
+            inputMode={field.inputMode}
+            step={field.step}
+            min={field.min}
+            max={field.max}
+            placeholder={field.placeholder}
+            disabled={readOnly}
+            value={strVal}
+            data-error={`${inputId}-error`}
+            onChange={(e) => updateDetail(field.key, e.target.value)}
+            className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] tabular-nums disabled:bg-[var(--ft-bg-subtle)]"
+          />
+          <p id={`${inputId}-error`} className="ft-field-error">
+            {field.errorMessage ?? `${field.label} 입력값을 확인하세요.`}
+          </p>
+          {field.supportsPreset &&
+            renderPresetChips(field.key, field.presetMode ?? 'replace', strVal, (val) =>
+              updateDetail(field.key, val),
+            )}
+        </div>
+      )
+    }
+
+    if (field.type === 'select') {
+      const options = field.options ?? []
+      if (field.display_mode === 'dropdown') {
+        return (
+          <div key={field.key}>
+            <label
+              htmlFor={inputId}
+              className="block text-xs font-semibold text-[var(--ft-text-secondary)]"
+            >
+              {labelText}
+            </label>
+            <select
+              id={inputId}
+              disabled={readOnly}
+              value={strVal}
+              onChange={(e) => updateDetail(field.key, e.target.value)}
+              className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
+            >
+              <option value="">선택하세요</option>
+              {options.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          </div>
+        )
+      }
+
+      const hint = field.legendHint?.(prefill) ?? null
+      const chipLegend = field.legend ?? (isCustomSchema ? labelText : field.label)
+      return (
         <RadioChipGroup
-          legend="수유 방향"
+          key={field.key}
+          legend={chipLegend}
           legendExtra={
-            prefill?.breastfeeding_last_side && recommendedSide ? (
+            hint ? (
               <span className="rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-2.5 py-0.5 ft-text-xs font-semibold text-[var(--ft-warn-text)]">
-                직전: {prefill.breastfeeding_last_side} → 반대편({recommendedSide}) 추천
+                {hint}
               </span>
             ) : undefined
           }
-          name={`${idPrefix}-breastfeeding-side`}
-          options={(['좌', '우'] as const satisfies readonly BreastfeedingSide[]).map((o) => ({
-            label: o,
-            value: o,
-          }))}
-          value={form.side}
+          name={`${idPrefix}-field-${field.key}`}
+          options={options.map((opt) => ({ label: opt, value: opt }))}
+          value={strVal || null}
           disabled={readOnly}
-          tone="pink"
-          onSelect={(option) => onChange({ side: option })}
+          tone={field.tone ?? 'blue'}
+          layout={field.layout ?? 'wrap'}
+          size={isCustomSchema ? 'xs' : 'sm'}
+          onSelect={(opt) => updateDetail(field.key, opt)}
         />
-      )}
+      )
+    }
 
-      {code === 'formula' && (
-        <div>
-          <label htmlFor={`${idPrefix}-formula-amount`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
-            수유량 (ml, 선택)
-          </label>
-          <input
-            id={`${idPrefix}-formula-amount`}
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={2000}
-            disabled={readOnly}
-            value={form.amountMl}
-            data-error={`${idPrefix}-formula-amount-error`}
-            onChange={(e) => onChange({ amountMl: e.target.value })}
-            className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2.5 text-sm font-semibold text-[var(--ft-text-primary)] tabular-nums disabled:bg-[var(--ft-bg-subtle)]"
-          />
-          <p id={`${idPrefix}-formula-amount-error`} className="ft-field-error">
-            수유량을 입력하세요 (1~2000ml).
-          </p>
-          {renderPresetChips('amount_ml', 'replace', form.amountMl, (amountMl) =>
-            onChange({ amountMl }),
+    return (
+      <RadioChipGroup
+        key={field.key}
+        legend={labelText}
+        name={`${idPrefix}-field-${field.key}`}
+        options={[
+          { label: '예', value: 'true' },
+          { label: '아니오', value: 'false' },
+        ]}
+        value={typeof rawVal === 'boolean' ? String(rawVal) : null}
+        disabled={readOnly}
+        size="xs"
+        onSelect={(val) => updateDetail(field.key, val === 'true')}
+      />
+    )
+  }
+
+  const fieldBlocks = groupFieldsForLayout(catalog.fields)
+  const durationText =
+    draft.startedAt && draft.endedAt ? formatDurationBetween(draft.startedAt, draft.endedAt) : null
+
+  return (
+    <>
+      {fieldBlocks.length > 0 && (
+        <div className="space-y-3">
+          {fieldBlocks.map((block) =>
+            block.kind === 'rowGroup' ? (
+              <div key={block.groupKey} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {block.fields.map(renderCatalogField)}
+              </div>
+            ) : (
+              renderCatalogField(block.field)
+            ),
           )}
-        </div>
-      )}
-
-      {code === 'baby_food' && (
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <div>
-            <label htmlFor={`${idPrefix}-baby-food-menu`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
-              메뉴 (선택)
-            </label>
-            <input
-              id={`${idPrefix}-baby-food-menu`}
-              type="text"
-              disabled={readOnly}
-              value={form.menu}
-              data-error={`${idPrefix}-baby-food-menu-error`}
-              onChange={(e) => onChange({ menu: e.target.value })}
-              placeholder="예: 소고기 미음"
-              className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
-            />
-            <p id={`${idPrefix}-baby-food-menu-error`} className="ft-field-error">
-              메뉴를 입력하세요.
-            </p>
-            {renderPresetChips('menu', 'append', form.menu, (menu) => onChange({ menu }))}
-          </div>
-          <div>
-            <label htmlFor={`${idPrefix}-baby-food-g`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
-              양 (g, 선택)
-            </label>
-            <input
-              id={`${idPrefix}-baby-food-g`}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={2000}
-              disabled={readOnly}
-              value={form.amountG}
-              onChange={(e) => onChange({ amountG: e.target.value })}
-              className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] tabular-nums disabled:bg-[var(--ft-bg-subtle)]"
-            />
-            {renderPresetChips('amount_g', 'replace', form.amountG, (amountG) =>
-              onChange({ amountG }),
-            )}
-          </div>
-        </div>
-      )}
-
-      {code === 'diaper' && (
-        <RadioChipGroup
-          legend="기저귀 구분"
-          name={`${idPrefix}-diaper-type`}
-          options={(['소변', '대변', '혼합'] as const satisfies readonly DiaperType[]).map((o) => ({
-            label: o,
-            value: o,
-          }))}
-          value={form.diaperType}
-          disabled={readOnly}
-          tone="teal"
-          layout="grid-3"
-          onSelect={(option) => onChange({ diaperType: option })}
-        />
-      )}
-
-      {code === 'medication' && (
-        <div className="space-y-3">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <div>
-              <label htmlFor={`${idPrefix}-med-name`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
-                약명 (선택)
-              </label>
-              <input
-                id={`${idPrefix}-med-name`}
-                type="text"
-                disabled={readOnly}
-                value={form.medicineName}
-                data-error={`${idPrefix}-med-name-error`}
-                onChange={(e) => onChange({ medicineName: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
-              />
-              <p id={`${idPrefix}-med-name-error`} className="ft-field-error">
-                약명을 입력하세요.
-              </p>
-              {renderPresetChips('medicine_name', 'replace', form.medicineName, (medicineName) =>
-                onChange({ medicineName }),
-              )}
-            </div>
-            <div>
-              <label htmlFor={`${idPrefix}-med-dosage`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
-                용량 (선택)
-              </label>
-              <input
-                id={`${idPrefix}-med-dosage`}
-                type="text"
-                disabled={readOnly}
-                value={form.dosage}
-                data-error={`${idPrefix}-med-dosage-error`}
-                onChange={(e) => onChange({ dosage: e.target.value })}
-                placeholder="예: 5ml"
-                className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
-              />
-              <p id={`${idPrefix}-med-dosage-error`} className="ft-field-error">
-                용량을 입력하세요.
-              </p>
-              {renderPresetChips('dosage', 'replace', form.dosage, (dosage) =>
-                onChange({ dosage }),
-              )}
-            </div>
-          </div>
-          <TemperatureField
-            id={`${idPrefix}-med-temp`}
-            value={form.temperatureC}
-            readOnly={readOnly}
-            presetChips={renderPresetChips('temperature_c', 'replace', form.temperatureC, (temperatureC) =>
-              onChange({ temperatureC }),
-            )}
-            onChange={(temperatureC) => onChange({ temperatureC })}
-          />
-        </div>
-      )}
-
-      {code === 'hospital' && (
-        <div className="space-y-3">
-          <div>
-            <label htmlFor={`${idPrefix}-hosp-name`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
-              병원명 (선택)
-            </label>
-            <input
-              id={`${idPrefix}-hosp-name`}
-              type="text"
-              disabled={readOnly}
-              value={form.hospitalName}
-              data-error={`${idPrefix}-hosp-name-error`}
-              onChange={(e) => onChange({ hospitalName: e.target.value })}
-              className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
-            />
-            <p id={`${idPrefix}-hosp-name-error`} className="ft-field-error">
-              병원명을 입력하세요.
-            </p>
-            {renderPresetChips('hospital_name', 'replace', form.hospitalName, (hospitalName) =>
-              onChange({ hospitalName }),
-            )}
-          </div>
-          <div>
-            <label htmlFor={`${idPrefix}-hosp-diag`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
-              진료 내용 (선택)
-            </label>
-            <input
-              id={`${idPrefix}-hosp-diag`}
-              type="text"
-              disabled={readOnly}
-              value={form.diagnosis}
-              data-error={`${idPrefix}-hosp-diag-error`}
-              onChange={(e) => onChange({ diagnosis: e.target.value })}
-              className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
-            />
-            <p id={`${idPrefix}-hosp-diag-error`} className="ft-field-error">
-              진료 내용을 입력하세요.
-            </p>
-            {renderPresetChips('diagnosis', 'append', form.diagnosis, (diagnosis) =>
-              onChange({ diagnosis }),
-            )}
-          </div>
-          <TemperatureField
-            id={`${idPrefix}-hosp-temp`}
-            value={form.temperatureC}
-            readOnly={readOnly}
-            presetChips={renderPresetChips('temperature_c', 'replace', form.temperatureC, (temperatureC) =>
-              onChange({ temperatureC }),
-            )}
-            onChange={(temperatureC) => onChange({ temperatureC })}
-          />
-        </div>
-      )}
-
-      {Array.isArray(fieldSchema) && fieldSchema.length > 0 && (
-        <div className="space-y-3">
-          {fieldSchema.map((field) => {
-            const rawVal = form.customDetails[field.key]
-            const strVal = typeof rawVal === 'string' ? rawVal : ''
-            const inputId = `${idPrefix}-custom-field-${field.key}`
-            const labelText = `${field.label}${field.unit ? ` (${field.unit})` : ''}${field.required ? ' *' : ''}`
-
-            if (field.type === 'number' || field.type === 'text') {
-              return (
-                <div key={field.key}>
-                  <label htmlFor={inputId} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
-                    {labelText}
-                  </label>
-                  <input
-                    id={inputId}
-                    type={field.type}
-                    inputMode={field.type === 'number' ? 'decimal' : undefined}
-                    step={field.type === 'number' ? 'any' : undefined}
-                    disabled={readOnly}
-                    value={strVal}
-                    onChange={(e) => updateCustomField(field.key, e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
-                  />
-                  {renderPresetChips(
-                    field.key,
-                    field.type === 'text' ? 'append' : 'replace',
-                    strVal,
-                    (val) => updateCustomField(field.key, val),
-                  )}
-                </div>
-              )
-            }
-
-            if (field.type === 'select') {
-              const options = field.options ?? []
-              if (field.display_mode === 'dropdown') {
-                return (
-                  <div key={field.key}>
-                    <label htmlFor={inputId} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
-                      {labelText}
-                    </label>
-                    <select
-                      id={inputId}
-                      disabled={readOnly}
-                      value={strVal}
-                      onChange={(e) => updateCustomField(field.key, e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
-                    >
-                      <option value="">선택하세요</option>
-                      {options.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )
-              }
-
-              return (
-                <RadioChipGroup
-                  key={field.key}
-                  legend={labelText}
-                  name={`${idPrefix}-custom-${field.key}`}
-                  options={options.map((opt) => ({ label: opt, value: opt }))}
-                  value={strVal || null}
-                  disabled={readOnly}
-                  layout="wrap"
-                  size="xs"
-                  onSelect={(opt) => updateCustomField(field.key, opt)}
-                />
-              )
-            }
-
-            return (
-              <RadioChipGroup
-                key={field.key}
-                legend={labelText}
-                name={`${idPrefix}-custom-${field.key}`}
-                options={[
-                  { label: '예', value: 'true' },
-                  { label: '아니오', value: 'false' },
-                ]}
-                value={typeof rawVal === 'boolean' ? String(rawVal) : null}
-                disabled={readOnly}
-                size="xs"
-                onSelect={(val) => updateCustomField(field.key, val === 'true')}
-              />
-            )
-          })}
         </div>
       )}
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div>
-          <label htmlFor={`${idPrefix}-started-at`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
+          <label
+            htmlFor={`${idPrefix}-started-at`}
+            className="block text-xs font-semibold text-[var(--ft-text-secondary)]"
+          >
             시작 시각
           </label>
           <input
@@ -520,7 +308,7 @@ export function EntryFieldsSection({
             type="datetime-local"
             required
             disabled={readOnly}
-            value={form.startedAt}
+            value={draft.startedAt}
             onChange={(e) => onStartedAtChange(e.target.value)}
             className="mt-1 w-full min-w-0 max-w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)] tabular-nums disabled:bg-[var(--ft-bg-subtle)]"
           />
@@ -528,10 +316,13 @@ export function EntryFieldsSection({
         {supportsTimer && (
           <div>
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor={`${idPrefix}-ended-at`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
+              <label
+                htmlFor={`${idPrefix}-ended-at`}
+                className="block text-xs font-semibold text-[var(--ft-text-secondary)]"
+              >
                 종료 시각 (선택)
               </label>
-              {allowClearEndedAt && !readOnly && form.endedAt !== '' && (
+              {allowClearEndedAt && !readOnly && draft.endedAt !== '' && (
                 <button
                   type="button"
                   aria-label="종료 시각 삭제"
@@ -546,7 +337,7 @@ export function EntryFieldsSection({
               id={`${idPrefix}-ended-at`}
               type="datetime-local"
               disabled={readOnly}
-              value={form.endedAt}
+              value={draft.endedAt}
               onChange={(e) => onChange({ endedAt: e.target.value })}
               className="mt-1 w-full min-w-0 max-w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)] tabular-nums disabled:bg-[var(--ft-bg-subtle)]"
             />
@@ -554,23 +345,17 @@ export function EntryFieldsSection({
         )}
       </div>
 
-      {(() => {
-        const durationText =
-          form.startedAt && form.endedAt
-            ? formatDurationBetween(form.startedAt, form.endedAt)
-            : null
-        return durationText ? (
-          <p
-            data-testid="entry-duration-display"
-            className="text-xs font-medium text-[var(--ft-text-secondary)] tabular-nums"
-          >
-            소요 시간:{' '}
-            <span className="font-bold text-[var(--ft-text-primary)]">{durationText}</span>
-          </p>
-        ) : null
-      })()}
+      {durationText && (
+        <p
+          data-testid="entry-duration-display"
+          className="text-xs font-medium text-[var(--ft-text-secondary)] tabular-nums"
+        >
+          소요 시간:{' '}
+          <span className="font-bold text-[var(--ft-text-primary)]">{durationText}</span>
+        </p>
+      )}
 
-      {supportsTimer && !readOnly && hadSavedEndedAt && form.endedAt === '' && (
+      {supportsTimer && !readOnly && hadSavedEndedAt && draft.endedAt === '' && (
         <p
           role="status"
           className="rounded-xl border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-3 py-2 text-xs font-medium text-[var(--ft-warn-text)]"
@@ -580,19 +365,22 @@ export function EntryFieldsSection({
       )}
 
       <div>
-        <label htmlFor={`${idPrefix}-memo`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
-          {code === 'memo' ? '메모 내용' : '메모 (선택)'}
+        <label
+          htmlFor={`${idPrefix}-memo`}
+          className="block text-xs font-semibold text-[var(--ft-text-secondary)]"
+        >
+          {catalog.memoLabel}
         </label>
         <textarea
           id={`${idPrefix}-memo`}
           rows={2}
           disabled={readOnly}
-          value={form.memo}
+          value={draft.memo}
           onChange={(e) => onChange({ memo: e.target.value })}
           placeholder="특이사항을 입력하세요"
           className="ft-textarea-autosize mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
         />
-        {renderPresetChips('memo', 'append', form.memo, (memo) => onChange({ memo }))}
+        {renderPresetChips('memo', 'append', draft.memo, (memo) => onChange({ memo }))}
       </div>
     </>
   )
