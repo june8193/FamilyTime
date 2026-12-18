@@ -192,13 +192,87 @@ describe('routineRules evaluation engine', () => {
       })[0]?.status,
     ).toBe('restricted')
 
-    expect(
-      evaluateRoutineRules([nightRule], {
+    const at0500 = evaluateRoutineRules([nightRule], {
+      entries: [],
+      activeTimers: [],
+      nowMs: new Date('2026-12-19T05:00:00').getTime(),
+    })[0]
+    expect(at0500?.status).toBe('upcoming')
+    expect(at0500?.nextAtMs).toBe(new Date('2026-12-19T20:00:00').getTime())
+  })
+
+  it('evaluates daily_window outside window as upcoming with today/tomorrow nextAtMs and invalid/equal as inactive', () => {
+    const recommendedDayRule = makeRule({
+      id: 1,
+      rule_type: 'daily_window',
+      intent: 'recommended',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [4],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      daily_start: '12:00',
+      daily_end: '15:00',
+    })
+    const restrictedEveningRule = makeRule({
+      id: 2,
+      rule_type: 'daily_window',
+      intent: 'restricted',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [3],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      daily_start: '19:00',
+      daily_end: '21:00',
+    })
+
+    // Before daily_start (10:30) -> upcoming with today's daily_start
+    const beforeStart = evaluateRoutineRules([recommendedDayRule], {
+      entries: [],
+      activeTimers: [],
+      nowMs: new Date('2026-12-18T10:30:00').getTime(),
+    })[0]
+    expect(beforeStart?.status).toBe('upcoming')
+    expect(beforeStart?.nextAtMs).toBe(new Date('2026-12-18T12:00:00').getTime())
+
+    // At/after daily_end (15:00 and 21:30) -> upcoming with tomorrow's daily_start
+    const atEnd = evaluateRoutineRules([recommendedDayRule, restrictedEveningRule], {
+      entries: [],
+      activeTimers: [],
+      nowMs: new Date('2026-12-18T21:30:00').getTime(),
+    })
+    expect(atEnd[0]?.status).toBe('upcoming')
+    expect(atEnd[0]?.nextAtMs).toBe(new Date('2026-12-19T12:00:00').getTime())
+    expect(atEnd[1]?.status).toBe('upcoming')
+    expect(atEnd[1]?.nextAtMs).toBe(new Date('2026-12-19T19:00:00').getTime())
+
+    // Invalid HH:MM, equal start/end, disabled, orphaned target, running target timer -> inactive
+    const invalidRule = makeRule({ ...recommendedDayRule, id: 3, daily_start: '25:00', daily_end: '15:00' })
+    const equalRule = makeRule({ ...recommendedDayRule, id: 4, daily_start: '12:00', daily_end: '12:00' })
+    const disabledRule = makeRule({ ...recommendedDayRule, id: 5, is_enabled: false })
+    const orphanedRule = makeRule({ ...recommendedDayRule, id: 6, target_activity_type_ids: [999] })
+    const runningTimer = makeEntry({
+      id: 70,
+      activity_type_id: 4,
+      activity_type_code: 'baby_food',
+      started_at: '2026-12-18T10:20:00',
+      ended_at: null,
+    })
+
+    const edgeEvaluated = evaluateRoutineRules(
+      [invalidRule, equalRule, disabledRule, orphanedRule, recommendedDayRule],
+      {
         entries: [],
-        activeTimers: [],
-        nowMs: new Date('2026-12-19T05:00:00').getTime(),
-      })[0]?.status,
-    ).toBe('inactive')
+        activeTimers: [runningTimer],
+        activeActivityTypeIds: new Set([3, 4]),
+        nowMs: new Date('2026-12-18T10:30:00').getTime(),
+      },
+    )
+    for (const item of edgeEvaluated) {
+      expect(item.status).toBe('inactive')
+      expect(item.nextAtMs).toBeNull()
+    }
   })
 
   it('suppresses rules when disabled or when an Active Timer is running for target activity', () => {

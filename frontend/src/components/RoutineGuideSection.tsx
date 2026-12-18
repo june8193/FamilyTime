@@ -17,12 +17,17 @@ function formatLocalHhmm(ms: number): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
+function getLocalDayDiff(targetMs: number, baseMs: number): number {
+  const target = new Date(targetMs)
+  const base = new Date(baseMs)
+  const targetDayStart = new Date(target.getFullYear(), target.getMonth(), target.getDate()).getTime()
+  const baseDayStart = new Date(base.getFullYear(), base.getMonth(), base.getDate()).getTime()
+  return Math.round((targetDayStart - baseDayStart) / 86_400_000)
+}
+
 function formatReferenceTimestamp(referenceTimeMs: number, nowMs: number): string {
   const refDate = new Date(referenceTimeMs)
-  const nowDate = new Date(nowMs)
-  const refDayStart = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate()).getTime()
-  const nowDayStart = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()).getTime()
-  const diffDays = Math.round((nowDayStart - refDayStart) / 86_400_000)
+  const diffDays = getLocalDayDiff(nowMs, referenceTimeMs)
   const hhmm = formatLocalHhmm(referenceTimeMs)
   if (diffDays === 0) return hhmm
   if (diffDays === 1) return `어제 ${hhmm}`
@@ -37,10 +42,13 @@ function formatReferenceSubtitle(item: EvaluatedRoutineRule, nowMs: number): str
 }
 
 function formatUpcomingReferenceSubtitle(item: EvaluatedRoutineRule, nowMs: number): string | null {
-  const referenceSubtitle = formatReferenceSubtitle(item, nowMs)
-  if (!referenceSubtitle || item.nextAtMs === null) return referenceSubtitle
+  const baseSubtitle =
+    item.rule.rule_type === 'daily_window' && item.rule.daily_start && item.rule.daily_end
+      ? `매일 ${item.rule.daily_start} ~ ${item.rule.daily_end}`
+      : formatReferenceSubtitle(item, nowMs)
+  if (!baseSubtitle || item.nextAtMs === null) return baseSubtitle
   const remainingMinutes = Math.max(0, Math.ceil((item.nextAtMs - nowMs) / 60_000))
-  return `${referenceSubtitle} · ${formatMinutesAsDuration(remainingMinutes)} 남음`
+  return `${baseSubtitle} · ${formatMinutesAsDuration(remainingMinutes)} 남음`
 }
 
 function formatRuleTiming(item: EvaluatedRoutineRule): string | null {
@@ -53,11 +61,14 @@ function formatRuleTiming(item: EvaluatedRoutineRule): string | null {
   return null
 }
 
-function formatUpcomingTarget(item: EvaluatedRoutineRule): string {
-  if (item.nextAtMs !== null) {
-    return `${formatLocalHhmm(item.nextAtMs)} 예정`
-  }
-  return '예정'
+function formatUpcomingTarget(item: EvaluatedRoutineRule, nowMs: number): string {
+  if (item.nextAtMs === null) return '예정'
+  const hhmm = formatLocalHhmm(item.nextAtMs)
+  const diffDays = getLocalDayDiff(item.nextAtMs, nowMs)
+  if (diffDays <= 0) return `${hhmm} 예정`
+  if (diffDays === 1) return `내일 ${hhmm} 예정`
+  const nextDate = new Date(item.nextAtMs)
+  return `${nextDate.getMonth() + 1}/${nextDate.getDate()} ${hhmm} 예정`
 }
 
 function getUpcomingIntentMeta(intent: EvaluatedRoutineRule['rule']['intent']) {
@@ -215,7 +226,7 @@ export function RoutineGuideSection({
                   largeTextMode ? 'text-sm' : 'text-xs'
                 }`}
               >
-                {formatUpcomingTarget(soonestUpcoming)}
+                {formatUpcomingTarget(soonestUpcoming, nowMs)}
               </span>
             </span>
             <span aria-hidden="true" className="shrink-0 text-xs text-[var(--ft-text-muted)]">
@@ -255,7 +266,7 @@ export function RoutineGuideSection({
                         )}
                       </div>
                       <span className="shrink-0 tabular-nums text-[var(--ft-text-muted)]">
-                        {formatUpcomingTarget(item)}
+                        {formatUpcomingTarget(item, nowMs)}
                       </span>
                     </div>
                     {upcomingSubtitle && (

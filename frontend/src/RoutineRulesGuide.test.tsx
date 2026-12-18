@@ -954,4 +954,98 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     expect(within(items[1]!).getByText('권장')).toBeInTheDocument()
     expect(within(items[1]!).getByText('다음 수유')).toBeInTheDocument()
   })
+
+  it('formats tomorrow and multi-day nextAtMs and renders daily_window subtitle in 다음 규칙', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-18T18:30:00'))
+
+    const rules: RoutineRuleItem[] = [
+      makeRule({
+        id: 1,
+        name: '밤잠 권장',
+        intent: 'recommended',
+        rule_type: 'daily_window',
+        source_activity_type_ids: [],
+        target_activity_type_ids: [1],
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        daily_start: '20:00',
+        daily_end: '05:00',
+        message: '밤잠 재울 시간이에요',
+      }),
+      makeRule({
+        id: 2,
+        name: '오전 간식 제한',
+        intent: 'restricted',
+        rule_type: 'daily_window',
+        source_activity_type_ids: [],
+        target_activity_type_ids: [4],
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        daily_start: '10:00',
+        daily_end: '11:30',
+        message: '점심 전 간식 제한',
+      }),
+      makeRule({
+        id: 3,
+        name: '비타민D 권장',
+        intent: 'recommended',
+        rule_type: 'elapsed_interval',
+        source_activity_type_ids: [3],
+        target_activity_type_ids: [3],
+        anchor: 'start',
+        min_minutes: 4320,
+        max_minutes: null,
+        message: null,
+      }),
+    ]
+    const entries: EntryItem[] = [
+      makeEntry({
+        id: 1,
+        activity_type_id: 3,
+        activity_type_code: 'formula',
+        activity_type_name: '분유',
+        started_at: '2026-12-18T09:00:00',
+      }),
+    ]
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      const base = handleBaseRoutes(url, method)
+      if (base) return base
+      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
+      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
+      if (url === '/api/trackers/100/routine-rules' && method === 'GET') return jsonResponse(rules)
+      return jsonResponse({ detail: 'Not Found' }, 404)
+    })
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<App />)
+
+    const guide = await screen.findByTestId('routine-guide-section')
+    const toggle = within(guide).getByRole('button', { name: /다음 규칙/i })
+    expect(within(toggle).getByText('권장')).toBeInTheDocument()
+    expect(within(toggle).getByText('밤잠 권장')).toBeInTheDocument()
+    expect(within(toggle).getByText('20:00 예정')).toBeInTheDocument()
+
+    await user.click(toggle)
+    const list = within(guide).getByRole('list')
+    const items = within(list).getAllByRole('listitem')
+    expect(items).toHaveLength(3)
+
+    // 1. Today daily_window
+    expect(within(items[0]!).getByText('20:00 예정')).toBeInTheDocument()
+    expect(within(items[0]!).getByText('매일 20:00 ~ 05:00 · 1시간 30분 남음')).toBeInTheDocument()
+
+    // 2. Tomorrow daily_window
+    expect(within(items[1]!).getByText('내일 10:00 예정')).toBeInTheDocument()
+    expect(within(items[1]!).getByText('매일 10:00 ~ 11:30 · 15시간 30분 남음')).toBeInTheDocument()
+
+    // 3. Multi-day (3 days later: 12/21) elapsed_interval
+    expect(within(items[2]!).getByText('12/21 09:00 예정')).toBeInTheDocument()
+    expect(within(items[2]!).getByText(/기준: 분유 \(09:00\) · /)).toBeInTheDocument()
+  })
 })
