@@ -22,9 +22,11 @@ from app.config import REPO_ROOT, Settings
 from app.db import create_db_engine, get_db, resolve_sqlite_file_path
 from app.entries import entries_router, events_router, timers_router
 from app.entries.sse import init_sse_broker
+from app.logging_admin_router import logging_admin_router
 from app.logging_config import (
     LoggingManager,
     emit_structured_log,
+    load_runtime_log_config,
     request_id_ctx,
     resolve_request_id,
     should_log_http_response,
@@ -82,11 +84,19 @@ def _register_spa_routes(app: FastAPI, dist_dir: Path) -> None:
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Create and configure the FastAPI application."""
     resolved_settings = settings or Settings()
+    runtime_cfg = load_runtime_log_config(resolved_settings.logging_config_path)
+    effective_log_dir = Path(runtime_cfg.log_dir) if runtime_cfg is not None else resolved_settings.log_dir
+    effective_retention_days = (
+        runtime_cfg.retention_days if runtime_cfg is not None else resolved_settings.log_retention_days
+    )
+    effective_last_ack = runtime_cfg.last_acknowledged_at if runtime_cfg is not None else None
     logging_manager = LoggingManager(
-        log_dir=resolved_settings.log_dir,
-        retention_days=resolved_settings.log_retention_days,
+        log_dir=effective_log_dir,
+        retention_days=effective_retention_days,
         default_log_dir=REPO_ROOT / "data" / "logs",
         app_env=resolved_settings.app_env,
+        config_path=resolved_settings.logging_config_path,
+        last_acknowledged_at=effective_last_ack,
     )
     engine = create_db_engine(resolved_settings.database_url)
     session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
@@ -233,6 +243,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(auth_router)
     app.include_router(admin_router)
+    app.include_router(logging_admin_router)
     app.include_router(trackers_router)
     app.include_router(entries_router)
     app.include_router(timers_router)

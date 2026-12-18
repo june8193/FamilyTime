@@ -1,6 +1,7 @@
 import contextvars
 import json
 import logging
+import os
 import re
 import uuid
 from datetime import UTC, date, datetime, timedelta
@@ -8,7 +9,7 @@ from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, ValidationError
 
 LogLevel = Literal["INFO", "WARNING", "ERROR"]
 LogSource = Literal["backend", "frontend", "ops"]
@@ -70,6 +71,45 @@ def scrub_pii(text: str) -> str:
     cleaned = _SESSION_COOKIE_RE.sub(r"\1[REDACTED]", cleaned)
     cleaned = _SECRET_KV_RE.sub(r"\1[REDACTED]", cleaned)
     return cleaned
+
+
+def format_utc_iso(dt: datetime | None) -> str | None:
+    """Format a UTC-aware datetime as an ISO-8601 Z string."""
+    if dt is None:
+        return None
+    return dt.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+class RuntimeLogConfig(BaseModel):
+    """Persisted runtime logging settings stored outside the database."""
+
+    log_dir: str
+    retention_days: int = Field(default=30, ge=1)
+    last_acknowledged_at: datetime | None = None
+
+
+def load_runtime_log_config(config_path: Path) -> RuntimeLogConfig | None:
+    """Load persisted runtime log configuration if present and valid."""
+    if not config_path.is_file():
+        return None
+    try:
+        raw = json.loads(config_path.read_text(encoding="utf-8"))
+        return RuntimeLogConfig.model_validate(raw)
+    except (OSError, json.JSONDecodeError, ValidationError):
+        return None
+
+
+def save_runtime_log_config(config_path: Path, config: RuntimeLogConfig) -> None:
+    """Atomically persist runtime log configuration to JSON."""
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = config_path.with_name(f".{config_path.name}.{uuid.uuid4().hex}.tmp")
+    payload = config.model_dump_json(indent=2)
+    try:
+        tmp_path.write_text(payload, encoding="utf-8")
+        os.replace(tmp_path, config_path)
+    finally:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
 
 
 class LogEvent(BaseModel):
@@ -240,11 +280,16 @@ class LoggingManager:
         *,
         default_log_dir: Path | None = None,
         app_env: Literal["development", "production"] = "development",
+        config_path: Path | None = None,
+        last_acknowledged_at: datetime | None = None,
     ) -> None:
         self.retention_days = retention_days
         self.default_log_dir = (default_log_dir or log_dir).resolve()
         self.app_env = app_env
-        self.active_log_dir = log_dir.resolve()
+        self.config_path = config_path
+        self.configured_log_dir = log_dir.resolve()
+        self.active_log_dir = self.configured_log_dir
+        self.last_acknowledged_at = last_acknowledged_at
         self.is_fallback = False
         self.fallback_reason: str | None = None
 
@@ -326,6 +371,52 @@ class LoggingManager:
     def prune_old_logs(self) -> list[Path]:
         """Prune rotated app.log.YYYY-MM-DD files in the active log directory."""
         return prune_rotated_logs(self.active_log_dir, self.retention_days)
+
+    def to_runtime_config(self) -> RuntimeLogConfig:
+        """Build a RuntimeLogConfig snapshot from current manager state."""
+        return RuntimeLogConfig(
+            log_dir=str(self.configured_log_dir),
+            retention_days=self.retention_days,
+            last_acknowledged_at=self.last_acknowledged_at,
+        )
+
+    def save_config(self) -> None:
+        """Persist current runtime configuration if config_path is configured."""
+        if self.config_path is not None:
+            save_runtime_log_config(self.config_path, self.to_runtime_config())
+
+    def update_settings(
+        self,
+        log_dir: Path,
+        retention_days: int,
+        *,
+        actor_member_id: int | None = None,
+    ) -> None:
+        """Validate writability, switch file handler live, and persist settings."""
+        target_dir = log_dir.resolve()
+        self._open_file_handler(target_dir)
+        self.configured_log_dir = target_dir
+        self.active_log_dir = target_dir
+        self.retention_days = retention_days
+        self.is_fallback = False
+        self.fallback_reason = None
+        self.save_config()
+        emit_structured_log(
+            level="INFO",
+            source="ops",
+            message=(
+                f"Log settings updated: log_dir={target_dir}, retention_days={retention_days}"
+            ),
+            member_id=actor_member_id,
+        )
+        self.flush()
+
+    def acknowledge_errors(self) -> datetime:
+        """Advance last_acknowledged_at to now (UTC) and persist runtime config."""
+        ack_dt = datetime.now(UTC)
+        self.last_acknowledged_at = ack_dt
+        self.save_config()
+        return ack_dt
 
     def flush(self) -> None:
         """Flush all active handlers."""
