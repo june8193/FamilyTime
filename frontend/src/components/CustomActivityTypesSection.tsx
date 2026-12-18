@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
+import type { TrackerLiveStore } from '../stores/trackerLiveStore'
 import type {
   ActivityTypeItem,
   CustomFieldDefinition,
   CustomFieldType,
 } from '../types/tracker'
-import { readErrorDetail } from '../utils/api'
 import {
   isActivityColorKey,
   resolveActivityTypeColor,
@@ -73,22 +73,12 @@ function toFieldSchemaPayload(fields: DraftField[]): CustomFieldDefinition[] {
 }
 
 interface CustomActivityTypesSectionProps {
-  trackerId: number
-  onUpdated: () => Promise<void>
+  store: TrackerLiveStore
   onError: (msg: string | null) => void
 }
 
-async function fetchAllTrackerActivityTypes(trackerId: number): Promise<ActivityTypeItem[]> {
-  const res = await fetch(
-    `/api/trackers/${trackerId}/activity-types?include_inactive=true`,
-    { credentials: 'include' },
-  )
-  return res.ok ? ((await res.json()) as ActivityTypeItem[]) : []
-}
-
 export function CustomActivityTypesSection({
-  trackerId,
-  onUpdated,
+  store,
   onError,
 }: CustomActivityTypesSectionProps) {
   const idPrefix = useId()
@@ -98,31 +88,13 @@ export function CustomActivityTypesSection({
   const formRef = useRef<HTMLFormElement>(null)
   useAccessibleFormValidation(formRef)
 
-  const [types, setTypes] = useState<ActivityTypeItem[]>([])
+  const { allActivityTypes: types } = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [name, setName] = useState('')
   const [supportsTimer, setSupportsTimer] = useState(false)
   const [color, setColor] = useState<ActivityColorKey | null>(null)
   const [fields, setFields] = useState<DraftField[]>([])
   const [saving, setSaving] = useState(false)
-
-  const loadTypes = async () => {
-    setTypes(await fetchAllTrackerActivityTypes(trackerId))
-  }
-
-  useEffect(() => {
-    let cancelled = false
-    async function init() {
-      const list = await fetchAllTrackerActivityTypes(trackerId)
-      if (!cancelled) {
-        setTypes(list)
-      }
-    }
-    void init()
-    return () => {
-      cancelled = true
-    }
-  }, [trackerId])
 
   const resetForm = () => {
     setEditingId(null)
@@ -150,29 +122,21 @@ export function CustomActivityTypesSection({
     onError(null)
     setSaving(true)
     try {
-      const url =
+      const payload = {
+        name: name.trim(),
+        supports_timer: supportsTimer,
+        color,
+        field_schema: toFieldSchemaPayload(fields),
+      }
+      const err =
         editingId !== null
-          ? `/api/trackers/${trackerId}/activity-types/${editingId}`
-          : `/api/trackers/${trackerId}/activity-types`
-      const method = editingId !== null ? 'PATCH' : 'POST'
-      const res = await fetch(url, {
-        method,
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: name.trim(),
-          supports_timer: supportsTimer,
-          color,
-          field_schema: toFieldSchemaPayload(fields),
-        }),
-      })
-      if (!res.ok) {
-        onError(await readErrorDetail(res, '커스텀 활동 유형을 저장하지 못했습니다.'))
+          ? await store.updateActivityType(editingId, payload)
+          : await store.createActivityType(payload)
+      if (err) {
+        onError(err)
         return
       }
       resetForm()
-      await loadTypes()
-      await onUpdated()
     } finally {
       setSaving(false)
     }
@@ -181,23 +145,12 @@ export function CustomActivityTypesSection({
   const handleToggleActive = async (activityType: ActivityTypeItem) => {
     onError(null)
     const currentlyActive = activityType.is_active !== false
-    const res = currentlyActive
-      ? await fetch(`/api/trackers/${trackerId}/activity-types/${activityType.id}`, {
-          method: 'DELETE',
-          credentials: 'include',
-        })
-      : await fetch(`/api/trackers/${trackerId}/activity-types/${activityType.id}`, {
-          method: 'PATCH',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ is_active: true }),
-        })
-    if (!res.ok) {
-      onError(await readErrorDetail(res, '활동 유형 상태를 변경하지 못했습니다.'))
-      return
+    const err = currentlyActive
+      ? await store.deactivateActivityType(activityType.id)
+      : await store.updateActivityType(activityType.id, { is_active: true })
+    if (err) {
+      onError(err)
     }
-    await loadTypes()
-    await onUpdated()
   }
 
   const customTypes = types.filter((t) => t.source_type === 'custom')

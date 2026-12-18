@@ -1,12 +1,12 @@
 import { useId, useState } from 'react'
+import type { TrackerLiveStore } from '../stores/trackerLiveStore'
+import type { ActivityColorUpdatePayload } from '../transport/trackerTransport'
 import type { ActivityTypeItem } from '../types/tracker'
-import { readErrorDetail } from '../utils/api'
 import {
   ACTIVITY_COLOR_LABELS,
   getBuiltInDefaultColor,
   isActivityColorKey,
   resolveActivityTypeColor,
-  type ActivityColorKey,
 } from '../utils/activityColor'
 import { ColorSwatchPicker } from './ColorSwatchPicker'
 
@@ -32,28 +32,21 @@ const ACTIVITY_SUBTYPE_OPTIONS: Readonly<Record<string, readonly SubtypeOption[]
   ],
 }
 
-interface ColorUpdatePayload {
-  color?: ActivityColorKey | null
-  subtype_colors?: Record<string, ActivityColorKey | null> | null
-}
-
-const RECOMMENDED_PRESETS: Readonly<Record<string, ColorUpdatePayload>> = {
+const RECOMMENDED_PRESETS: Readonly<Record<string, ActivityColorUpdatePayload>> = {
   sleep: { color: 'indigo', subtype_colors: { 밤잠: 'indigo', 낮잠: 'sky' } },
   breastfeeding: { color: 'orange', subtype_colors: { 좌: 'orange', 우: 'pink' } },
   diaper: { color: 'yellow', subtype_colors: { 소변: 'yellow', 대변: 'brown', 혼합: 'olive' } },
 }
 
 interface BuiltInActivityColorsSectionProps {
-  trackerId: number
+  store: TrackerLiveStore
   activityTypes: ActivityTypeItem[]
-  onUpdated: () => Promise<void>
   onError: (msg: string | null) => void
 }
 
 export function BuiltInActivityColorsSection({
-  trackerId,
+  store,
   activityTypes,
-  onUpdated,
   onError,
 }: BuiltInActivityColorsSectionProps) {
   const headingId = useId()
@@ -62,68 +55,48 @@ export function BuiltInActivityColorsSection({
 
   const builtInTypes = activityTypes.filter((t) => t.source_type === 'built-in')
 
-  const sendColorPatch = async (activityTypeId: number, payload: ColorUpdatePayload) => {
-    const res = await fetch(
-      `/api/trackers/${trackerId}/activity-types/${activityTypeId}/colors`,
-      {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      },
+  const applyColorUpdates = async (
+    updates: Array<{ activityTypeId: number; payload: ActivityColorUpdatePayload }>,
+    setBusy: (busy: boolean) => void,
+  ) => {
+    onError(null)
+    setBusy(true)
+    try {
+      const err = await store.updateActivityColors(updates)
+      if (err) {
+        onError(err)
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const patchColors = (activityTypeId: number, payload: ActivityColorUpdatePayload) =>
+    applyColorUpdates([{ activityTypeId, payload }], (busy) =>
+      setSavingId(busy ? activityTypeId : null),
     )
-    if (!res.ok) {
-      throw new Error(await readErrorDetail(res, '활동 색상을 저장하지 못했습니다.'))
-    }
-  }
-
-  const patchColors = async (activityTypeId: number, payload: ColorUpdatePayload) => {
-    onError(null)
-    setSavingId(activityTypeId)
-    try {
-      await sendColorPatch(activityTypeId, payload)
-      await onUpdated()
-    } catch (err) {
-      onError(err instanceof Error ? err.message : '활동 색상을 저장하지 못했습니다.')
-    } finally {
-      setSavingId(null)
-    }
-  }
-
-  const runBulkUpdate = async (task: () => Promise<void>, fallbackError: string) => {
-    onError(null)
-    setBulkSaving(true)
-    try {
-      await task()
-      await onUpdated()
-    } catch (err) {
-      onError(err instanceof Error ? err.message : fallbackError)
-    } finally {
-      setBulkSaving(false)
-    }
-  }
 
   const handleApplyRecommended = () =>
-    runBulkUpdate(async () => {
-      const updates = builtInTypes
+    applyColorUpdates(
+      builtInTypes
         .filter((t) => t.code in RECOMMENDED_PRESETS)
-        .map((t) => sendColorPatch(t.id, RECOMMENDED_PRESETS[t.code]))
-      await Promise.all(updates)
-    }, '추천 조합을 적용하지 못했습니다.')
+        .map((t) => ({ activityTypeId: t.id, payload: RECOMMENDED_PRESETS[t.code] })),
+      setBulkSaving,
+    )
 
-  const handleResetAll = () =>
-    runBulkUpdate(async () => {
-      const customized = builtInTypes.filter((t) => {
-        const defaultColor = getBuiltInDefaultColor(t.code)
-        const hasCustomRep = defaultColor !== null && resolveActivityTypeColor(t) !== defaultColor
-        const hasCustomSubtypes = Boolean(t.subtype_colors && Object.keys(t.subtype_colors).length > 0)
-        return hasCustomRep || hasCustomSubtypes
-      })
-      const targets = customized.length > 0 ? customized : builtInTypes
-      await Promise.all(
-        targets.map((t) => sendColorPatch(t.id, { color: null, subtype_colors: null })),
-      )
-    }, '색상 초기화에 실패했습니다.')
+  const handleResetAll = () => {
+    const customized = builtInTypes.filter((t) => {
+      const defaultColor = getBuiltInDefaultColor(t.code)
+      const hasCustomRep = defaultColor !== null && resolveActivityTypeColor(t) !== defaultColor
+      const hasCustomSubtypes = Boolean(t.subtype_colors && Object.keys(t.subtype_colors).length > 0)
+      return hasCustomRep || hasCustomSubtypes
+    })
+    const targets = customized.length > 0 ? customized : builtInTypes
+    return applyColorUpdates(
+      targets.map((t) => ({ activityTypeId: t.id, payload: { color: null, subtype_colors: null } })),
+      setBulkSaving,
+    )
+  }
 
   return (
     <section aria-labelledby={headingId} className="space-y-3">

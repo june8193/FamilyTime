@@ -1,16 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, useSyncExternalStore, type FormEvent } from 'react'
+import type { TrackerLiveStore } from '../stores/trackerLiveStore'
 import type { ActivityTypeItem, EntryFieldPresetItem } from '../types/tracker'
+import { getSupportedPresetFields } from '../utils/presets'
 import { SortableList } from './SortableList'
-import {
-  createFieldPreset,
-  deleteFieldPreset,
-  fetchFieldPresets,
-  getSupportedPresetFields,
-  reorderFieldPresets,
-} from '../utils/presets'
 
 interface TrackerPresetsSectionProps {
-  trackerId: number
+  store: TrackerLiveStore
   activityTypes: ActivityTypeItem[]
   onError: (msg: string | null) => void
 }
@@ -19,40 +14,14 @@ function fieldKeyId(activityTypeId: number, fieldKey: string): string {
   return `${activityTypeId}:${fieldKey}`
 }
 
-function replaceFieldPresets(
-  prev: EntryFieldPresetItem[],
-  activityTypeId: number,
-  fieldKey: string,
-  nextFieldPresets: EntryFieldPresetItem[],
-): EntryFieldPresetItem[] {
-  return [
-    ...prev.filter(
-      (item) => !(item.activity_type_id === activityTypeId && item.field_key === fieldKey),
-    ),
-    ...nextFieldPresets,
-  ]
-}
-
 export function TrackerPresetsSection({
-  trackerId,
+  store,
   activityTypes,
   onError,
 }: TrackerPresetsSectionProps) {
-  const [presets, setPresets] = useState<EntryFieldPresetItem[]>([])
+  const { presets } = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [busyKey, setBusyKey] = useState<string | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-    void fetchFieldPresets(trackerId).then((items) => {
-      if (!cancelled) {
-        setPresets(items)
-      }
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [trackerId])
 
   const activeTypes = useMemo(
     () => activityTypes.filter((at) => at.is_active !== false),
@@ -84,17 +53,15 @@ export function TrackerPresetsSection({
     onError(null)
     setBusyKey(key)
     try {
-      const result = await createFieldPreset(trackerId, {
+      const err = await store.createPreset({
         activity_type_id: activityTypeId,
         field_key: fieldKey,
         value,
       })
-      if (!result.preset) {
-        onError(result.error ?? '프리셋 저장에 실패했습니다.')
+      if (err) {
+        onError(err)
         return
       }
-      const created = result.preset
-      setPresets((prev) => [...prev, created])
       setDrafts((prev) => ({ ...prev, [key]: '' }))
     } finally {
       setBusyKey(null)
@@ -106,12 +73,10 @@ export function TrackerPresetsSection({
     onError(null)
     setBusyKey(key)
     try {
-      const err = await deleteFieldPreset(trackerId, preset.id)
+      const err = await store.deletePreset(preset.id)
       if (err) {
         onError(err)
-        return
       }
-      setPresets((prev) => prev.filter((item) => item.id !== preset.id))
     } finally {
       setBusyKey(null)
     }
@@ -123,24 +88,13 @@ export function TrackerPresetsSection({
     nextPresets: EntryFieldPresetItem[],
   ) => {
     const key = fieldKeyId(activityTypeId, fieldKey)
-    const previousPresets = [...(presetsByField.get(key) ?? [])]
-    const nextIds = nextPresets.map((item) => item.id)
-
     onError(null)
-    setPresets((prev) => replaceFieldPresets(prev, activityTypeId, fieldKey, nextPresets))
     setBusyKey(key)
     try {
-      const result = await reorderFieldPresets(trackerId, {
-        activity_type_id: activityTypeId,
-        field_key: fieldKey,
-        preset_ids: nextIds,
-      })
-      if (!result.presets) {
-        setPresets((prev) => replaceFieldPresets(prev, activityTypeId, fieldKey, previousPresets))
-        onError(result.error ?? '프리셋 순서 변경에 실패했습니다.')
-        return
+      const err = await store.reorderPresets(activityTypeId, fieldKey, nextPresets)
+      if (err) {
+        onError(err)
       }
-      setPresets((prev) => replaceFieldPresets(prev, activityTypeId, fieldKey, result.presets!))
     } finally {
       setBusyKey(null)
     }

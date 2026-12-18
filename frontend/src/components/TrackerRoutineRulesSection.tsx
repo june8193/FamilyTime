@@ -1,23 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
+import type { TrackerLiveStore } from '../stores/trackerLiveStore'
+import type { RoutineRulePayload } from '../transport/trackerTransport'
 import type { ActivityTypeItem, RoutineRuleItem } from '../types/tracker'
 import { formatSourceActivityLabel } from '../utils/routineRuleFilters'
-import {
-  createRoutineRule,
-  deleteRoutineRule,
-  fetchRoutineRulesList,
-  reorderRoutineRules,
-  updateRoutineRule,
-  type RoutineRulePayload,
-} from '../utils/routineRulesApi'
 import { formatMinutesAsDuration } from '../utils/stats'
 import { RoutineRuleModal } from './RoutineRuleModal'
 import { SortableList } from './SortableList'
 
 interface TrackerRoutineRulesSectionProps {
-  trackerId: number
+  store: TrackerLiveStore
   activityTypes: ActivityTypeItem[]
   onError: (msg: string | null) => void
-  onRulesChanged?: () => void
 }
 
 function formatRuleSummary(rule: RoutineRuleItem, activityNameById: Map<number, string>): string {
@@ -47,30 +40,17 @@ function formatRuleSummary(rule: RoutineRuleItem, activityNameById: Map<number, 
 }
 
 export function TrackerRoutineRulesSection({
-  trackerId,
+  store,
   activityTypes,
   onError,
-  onRulesChanged,
 }: TrackerRoutineRulesSectionProps) {
-  const [rules, setRules] = useState<RoutineRuleItem[]>([])
-  const [loadedTrackerId, setLoadedTrackerId] = useState<number | null>(null)
+  const { routineRules: rules, loadingTrackerData: loading } = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+  )
   const [busy, setBusy] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingRule, setEditingRule] = useState<RoutineRuleItem | null>(null)
-  const loading = loadedTrackerId !== trackerId
-
-  useEffect(() => {
-    let cancelled = false
-    void fetchRoutineRulesList(trackerId).then((items) => {
-      if (!cancelled) {
-        setRules(items)
-        setLoadedTrackerId(trackerId)
-      }
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [trackerId])
 
   const activeActivityMap = useMemo(() => {
     const map = new Map<number, string>()
@@ -86,33 +66,23 @@ export function TrackerRoutineRulesSection({
     onError(null)
     setBusy(true)
     try {
-      const result = await updateRoutineRule(trackerId, rule.id, { is_enabled: !rule.is_enabled })
-      if (!result.rule) {
-        onError(result.error ?? '일과 규칙 상태 변경에 실패했습니다.')
-        return
+      const err = await store.updateRoutineRule(rule.id, { is_enabled: !rule.is_enabled })
+      if (err) {
+        onError(err)
       }
-      setRules((prev) => prev.map((r) => (r.id === rule.id ? result.rule! : r)))
-      onRulesChanged?.()
     } finally {
       setBusy(false)
     }
   }
 
   const handleReorder = async (nextRules: RoutineRuleItem[]) => {
-    const previousRules = rules
-    const nextIds = nextRules.map((r) => r.id)
     onError(null)
-    setRules(nextRules)
     setBusy(true)
     try {
-      const result = await reorderRoutineRules(trackerId, nextIds)
-      if (!result.rules) {
-        setRules(previousRules)
-        onError(result.error ?? '일과 규칙 순서 변경에 실패했습니다.')
-        return
+      const err = await store.reorderRoutineRules(nextRules)
+      if (err) {
+        onError(err)
       }
-      setRules(result.rules)
-      onRulesChanged?.()
     } finally {
       setBusy(false)
     }
@@ -122,13 +92,10 @@ export function TrackerRoutineRulesSection({
     onError(null)
     setBusy(true)
     try {
-      const err = await deleteRoutineRule(trackerId, rule.id)
+      const err = await store.deleteRoutineRule(rule.id)
       if (err) {
         onError(err)
-        return
       }
-      setRules((prev) => prev.filter((r) => r.id !== rule.id))
-      onRulesChanged?.()
     } finally {
       setBusy(false)
     }
@@ -140,21 +107,9 @@ export function TrackerRoutineRulesSection({
   ): Promise<string | null> => {
     onError(null)
     if (editingRuleId !== null) {
-      const result = await updateRoutineRule(trackerId, editingRuleId, payload)
-      if (!result.rule) {
-        return result.error ?? '일과 규칙을 수정하지 못했습니다.'
-      }
-      setRules((prev) => prev.map((r) => (r.id === editingRuleId ? result.rule! : r)))
-      onRulesChanged?.()
-      return null
+      return store.updateRoutineRule(editingRuleId, payload)
     }
-    const result = await createRoutineRule(trackerId, payload)
-    if (!result.rule) {
-      return result.error ?? '일과 규칙을 저장하지 못했습니다.'
-    }
-    setRules((prev) => [...prev, result.rule!])
-    onRulesChanged?.()
-    return null
+    return store.createRoutineRule(payload)
   }
 
   return (

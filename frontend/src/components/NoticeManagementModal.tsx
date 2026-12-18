@@ -1,22 +1,18 @@
 import { useId } from 'react'
-import type { TrackerNoticeItem } from '../types/tracker'
+import type { TrackerLiveStore } from '../stores/trackerLiveStore'
 import { BottomSheetDialog } from './NativeDialog'
 import { TrackerNoticesManager } from './TrackerNoticesManager'
 
 interface NoticeManagementModalProps {
   open: boolean
-  trackerId: number
-  notices: readonly TrackerNoticeItem[]
+  store: TrackerLiveStore
   onClose: () => void
-  onNoticesChanged: () => void | Promise<void>
 }
 
 export function NoticeManagementModal({
   open,
-  trackerId,
-  notices,
+  store,
   onClose,
-  onNoticesChanged,
 }: NoticeManagementModalProps) {
   const titleId = useId()
 
@@ -35,12 +31,7 @@ export function NoticeManagementModal({
         </button>
       </div>
       <div className="mt-4">
-        <TrackerNoticesManager
-          trackerId={trackerId}
-          notices={notices}
-          onNoticesChanged={onNoticesChanged}
-          showHeading={false}
-        />
+        <TrackerNoticesManager store={store} showHeading={false} />
       </div>
     </BottomSheetDialog>
   )

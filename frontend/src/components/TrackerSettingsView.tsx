@@ -3,14 +3,18 @@ import {
   useId,
   useRef,
   useState,
+  useSyncExternalStore,
   type FormEvent,
   type KeyboardEvent,
 } from 'react'
+import { createToastController } from '../controllers/toastController'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import {
   scrollElementIntoViewNearest,
   useHorizontalScrollFade,
 } from '../hooks/useHorizontalScrollFade'
+import { createTrackerLiveStore, type TrackerLiveStore } from '../stores/trackerLiveStore'
+import { createHttpTrackerTransport } from '../transport/httpTrackerTransport'
 import {
   TRACKER_ROLE_LABEL,
   TRACKER_ROLES,
@@ -38,19 +42,29 @@ const SETTINGS_SUB_TABS: readonly { id: TrackerSettingsSubTab; label: string }[]
 
 interface TrackerSettingsViewProps {
   tracker: TrackerDetail
+  store?: TrackerLiveStore
   initialSubTab?: TrackerSettingsSubTab
   onUpdated: () => Promise<void>
-  onRoutineRulesChanged?: () => void
-  onNoticesChanged?: () => void
 }
 
 export function TrackerSettingsView({
-  tracker,
+  tracker: trackerProp,
+  store: storeProp,
   initialSubTab,
   onUpdated,
-  onRoutineRulesChanged,
-  onNoticesChanged,
 }: TrackerSettingsViewProps) {
+  const [store] = useState<TrackerLiveStore>(
+    () =>
+      storeProp ??
+      createTrackerLiveStore(createHttpTrackerTransport(), createToastController()),
+  )
+  const storeSnapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  const tracker = storeProp ? (storeSnapshot.activeTracker ?? trackerProp) : trackerProp
+
+  useEffect(() => {
+    if (storeProp) return
+    void store.selectTracker(trackerProp.id)
+  }, [store, storeProp, trackerProp.id])
   const titleId = useId()
   const trackerFormRef = useRef<HTMLFormElement>(null)
   const tabRefs = useRef<Partial<Record<TrackerSettingsSubTab, HTMLButtonElement | null>>>({})
@@ -418,15 +432,13 @@ export function TrackerSettingsView({
         {effectiveSubTab === 'activities' && canManageActivities && (
           <div className="space-y-6">
             <BuiltInActivityColorsSection
-              trackerId={tracker.id}
+              store={store}
               activityTypes={tracker.activity_types}
-              onUpdated={onUpdated}
               onError={setError}
             />
             <div className="border-t border-[var(--ft-border)] pt-5">
               <CustomActivityTypesSection
-                trackerId={tracker.id}
-                onUpdated={onUpdated}
+                store={store}
                 onError={setError}
               />
             </div>
@@ -435,7 +447,7 @@ export function TrackerSettingsView({
 
         {effectiveSubTab === 'presets' && (
           <TrackerPresetsSection
-            trackerId={tracker.id}
+            store={store}
             activityTypes={tracker.activity_types}
             onError={setError}
           />
@@ -443,18 +455,16 @@ export function TrackerSettingsView({
 
         {effectiveSubTab === 'routine-rules' && (
           <TrackerRoutineRulesSection
-            trackerId={tracker.id}
+            store={store}
             activityTypes={tracker.activity_types}
             onError={setError}
-            onRulesChanged={onRoutineRulesChanged}
           />
         )}
 
         {effectiveSubTab === 'notices' && (
           <TrackerNoticesManager
-            trackerId={tracker.id}
+            store={store}
             onError={setError}
-            onNoticesChanged={onNoticesChanged}
           />
         )}
       </div>

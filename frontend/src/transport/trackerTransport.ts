@@ -120,7 +120,7 @@ export interface ActivityTypePayload {
 
 export interface ActivityColorUpdatePayload {
   color?: string | null
-  subtype_colors?: Record<string, string> | null
+  subtype_colors?: Record<string, string | null> | null
 }
 
 /**

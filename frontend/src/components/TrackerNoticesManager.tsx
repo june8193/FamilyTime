@@ -1,22 +1,13 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
-import type { NoticeLevel, TrackerNoticeItem } from '../types/tracker'
-import {
-  MAX_NOTICES_PER_TRACKER,
-  MAX_NOTICE_CONTENT_LENGTH,
-  createNotice,
-  deleteNotice,
-  fetchNoticesList,
-  reorderNotices,
-  updateNotice,
-} from '../utils/noticesApi'
+import type { TrackerLiveStore } from '../stores/trackerLiveStore'
+import type { NoticeLevel } from '../types/tracker'
+import { MAX_NOTICES_PER_TRACKER, MAX_NOTICE_CONTENT_LENGTH } from '../utils/noticesApi'
 import { NoticeLevelBadge } from './TrackerNoticeSection'
 import { SortableList } from './SortableList'
 
 interface TrackerNoticesManagerProps {
-  trackerId: number
-  notices?: readonly TrackerNoticeItem[]
-  onNoticesChanged?: () => void | Promise<void>
+  store: TrackerLiveStore
   onError?: (msg: string | null) => void
   showHeading?: boolean
 }
@@ -109,9 +100,7 @@ function NoticeLevelRadioGroup({ name, value, onChange }: NoticeLevelRadioGroupP
 }
 
 export function TrackerNoticesManager({
-  trackerId,
-  notices: controlledNotices,
-  onNoticesChanged,
+  store,
   onError,
   showHeading = true,
 }: TrackerNoticesManagerProps) {
@@ -119,10 +108,10 @@ export function TrackerNoticesManager({
   const addFormRef = useRef<HTMLFormElement>(null)
   useAccessibleFormValidation(addFormRef)
 
-  const isControlled = controlledNotices !== undefined
-  const [localNotices, setLocalNotices] = useState<TrackerNoticeItem[]>([])
-  const [optimisticNotices, setOptimisticNotices] = useState<TrackerNoticeItem[] | null>(null)
-  const [loadedTrackerId, setLoadedTrackerId] = useState<number | null>(null)
+  const { notices, loadingTrackerData: loading } = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+  )
   const [newContent, setNewContent] = useState('')
   const [newLevel, setNewLevel] = useState<NoticeLevel>('normal')
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -131,25 +120,6 @@ export function TrackerNoticesManager({
   const [busy, setBusy] = useState(false)
   const [localError, setLocalError] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (isControlled) return
-    let cancelled = false
-    void fetchNoticesList(trackerId).then(({ notices, error }) => {
-      if (cancelled) return
-      setLocalNotices(notices)
-      setLoadedTrackerId(trackerId)
-      if (error) {
-        setLocalError(error)
-        onError?.(error)
-      }
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [trackerId, isControlled, onError])
-
-  const notices = isControlled ? (optimisticNotices ?? controlledNotices) : localNotices
-  const loading = !isControlled && loadedTrackerId !== trackerId
   const atLimit = notices.length >= MAX_NOTICES_PER_TRACKER
 
   const reportError = (msg: string | null) => {
@@ -172,26 +142,22 @@ export function TrackerNoticesManager({
     reportError(null)
     setBusy(true)
     try {
-      const result = await createNotice(trackerId, {
+      const err = await store.createNotice({
         content: newContent.trim(),
         level: newLevel,
       })
-      if (!result.notice) {
-        reportError(result.error ?? '공지를 추가하지 못했습니다.')
+      if (err) {
+        reportError(err)
         return
-      }
-      if (!isControlled) {
-        setLocalNotices((prev) => [...prev, result.notice!])
       }
       setNewContent('')
       setNewLevel('normal')
-      await onNoticesChanged?.()
     } finally {
       setBusy(false)
     }
   }
 
-  const handleStartEdit = (notice: TrackerNoticeItem) => {
+  const handleStartEdit = (notice: (typeof notices)[number]) => {
     reportError(null)
     setEditingId(notice.id)
     setEditContent(notice.content)
@@ -216,52 +182,29 @@ export function TrackerNoticesManager({
     reportError(null)
     setBusy(true)
     try {
-      const result = await updateNotice(trackerId, noticeId, {
+      const err = await store.updateNotice(noticeId, {
         content: editContent.trim(),
         level: editLevel,
       })
-      if (!result.notice) {
-        reportError(result.error ?? '공지를 수정하지 못했습니다.')
+      if (err) {
+        reportError(err)
         return
       }
-      if (!isControlled) {
-        setLocalNotices((prev) => prev.map((n) => (n.id === noticeId ? result.notice! : n)))
-      }
       setEditingId(null)
-      await onNoticesChanged?.()
     } finally {
       setBusy(false)
     }
   }
 
-  const handleReorder = async (nextNotices: TrackerNoticeItem[]) => {
-    const previousNotices = [...notices]
-    const nextIds = nextNotices.map((n) => n.id)
-
+  const handleReorder = async (nextNotices: (typeof notices)[number][]) => {
     reportError(null)
-    if (isControlled) {
-      setOptimisticNotices(nextNotices)
-    } else {
-      setLocalNotices(nextNotices)
-    }
     setBusy(true)
     try {
-      const result = await reorderNotices(trackerId, nextIds)
-      if (!result.notices) {
-        if (!isControlled) {
-          setLocalNotices(previousNotices)
-        }
-        reportError(result.error ?? '공지 순서를 변경하지 못했습니다.')
-        return
+      const err = await store.reorderNotices(nextNotices)
+      if (err) {
+        reportError(err)
       }
-      if (!isControlled) {
-        setLocalNotices(result.notices)
-      }
-      await onNoticesChanged?.()
     } finally {
-      if (isControlled) {
-        setOptimisticNotices(null)
-      }
       setBusy(false)
     }
   }
@@ -270,18 +213,14 @@ export function TrackerNoticesManager({
     reportError(null)
     setBusy(true)
     try {
-      const err = await deleteNotice(trackerId, noticeId)
+      const err = await store.deleteNotice(noticeId)
       if (err) {
         reportError(err)
         return
       }
-      if (!isControlled) {
-        setLocalNotices((prev) => prev.filter((n) => n.id !== noticeId))
-      }
       if (editingId === noticeId) {
         setEditingId(null)
       }
-      await onNoticesChanged?.()
     } finally {
       setBusy(false)
     }

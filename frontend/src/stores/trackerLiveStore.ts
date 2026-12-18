@@ -2,11 +2,18 @@ import type { ToastController } from '../controllers/toastController'
 import {
   EMPTY_PREFILL,
   TransportError,
+  type ActivityColorUpdatePayload,
+  type ActivityTypePayload,
+  type NoticeCreatePayload,
+  type NoticeUpdatePayload,
+  type PresetCreatePayload,
+  type RoutineRulePayload,
   type TrackerEventName,
   type TrackerTransport,
 } from '../transport/trackerTransport'
 import type {
   ActivityTypeItem,
+  EntryFieldPresetItem,
   EntryItem,
   EntryPrefillHints,
   RoutineRuleItem,
@@ -19,10 +26,13 @@ import { buildDirectEntryDetails } from '../utils/babycare'
 export interface TrackerStoreSnapshot {
   subjects: SubjectWithTrackers[]
   loadingSubjects: boolean
+  loadingTrackerData: boolean
   selectedTrackerId: number | null
   activeTracker: TrackerDetail | null
+  allActivityTypes: ActivityTypeItem[]
   entries: EntryItem[]
   activeTimers: EntryItem[]
+  presets: EntryFieldPresetItem[]
   routineRules: RoutineRuleItem[]
   notices: TrackerNoticeItem[]
   prefill: EntryPrefillHints
@@ -32,8 +42,10 @@ export interface TrackerStoreSnapshot {
 
 const EMPTY_TRACKER_SLICES = {
   activeTracker: null,
+  allActivityTypes: [] as ActivityTypeItem[],
   entries: [] as EntryItem[],
   activeTimers: [] as EntryItem[],
+  presets: [] as EntryFieldPresetItem[],
   routineRules: [] as RoutineRuleItem[],
   notices: [] as TrackerNoticeItem[],
   prefill: EMPTY_PREFILL,
@@ -52,6 +64,30 @@ export interface TrackerLiveStore {
   stopTimer(timer: EntryItem): Promise<void>
   handleSoftDeleted(deletedEntry: EntryItem): Promise<void>
   undoDelete(): Promise<void>
+  createNotice(payload: NoticeCreatePayload): Promise<string | null>
+  updateNotice(noticeId: number, payload: NoticeUpdatePayload): Promise<string | null>
+  deleteNotice(noticeId: number): Promise<string | null>
+  reorderNotices(nextNotices: TrackerNoticeItem[]): Promise<string | null>
+  createRoutineRule(payload: RoutineRulePayload): Promise<string | null>
+  updateRoutineRule(ruleId: number, payload: Partial<RoutineRulePayload>): Promise<string | null>
+  deleteRoutineRule(ruleId: number): Promise<string | null>
+  reorderRoutineRules(nextRules: RoutineRuleItem[]): Promise<string | null>
+  createPreset(payload: PresetCreatePayload): Promise<string | null>
+  deletePreset(presetId: number): Promise<string | null>
+  reorderPresets(
+    activityTypeId: number,
+    fieldKey: string,
+    nextFieldPresets: EntryFieldPresetItem[],
+  ): Promise<string | null>
+  createActivityType(payload: ActivityTypePayload): Promise<string | null>
+  updateActivityType(
+    activityTypeId: number,
+    payload: Partial<ActivityTypePayload> & { is_active?: boolean },
+  ): Promise<string | null>
+  deactivateActivityType(activityTypeId: number): Promise<string | null>
+  updateActivityColors(
+    updates: Array<{ activityTypeId: number; payload: ActivityColorUpdatePayload }>,
+  ): Promise<string | null>
 }
 
 function toErrorMessage(error: unknown, fallback: string): string {
@@ -85,6 +121,20 @@ function readSettledList<T>(
   )
 }
 
+function replaceFieldPresets(
+  prev: EntryFieldPresetItem[],
+  activityTypeId: number,
+  fieldKey: string,
+  nextFieldPresets: EntryFieldPresetItem[],
+): EntryFieldPresetItem[] {
+  return [
+    ...prev.filter(
+      (item) => !(item.activity_type_id === activityTypeId && item.field_key === fieldKey),
+    ),
+    ...nextFieldPresets,
+  ]
+}
+
 /**
  * Single authoritative live store for Tracker state, synchronized via TrackerTransport.
  */
@@ -95,6 +145,7 @@ export function createTrackerLiveStore(
   let snapshot: TrackerStoreSnapshot = {
     subjects: [],
     loadingSubjects: true,
+    loadingTrackerData: false,
     selectedTrackerId: null,
     ...EMPTY_TRACKER_SLICES,
     quickSubmitting: false,
@@ -132,6 +183,8 @@ export function createTrackerLiveStore(
       ? Promise.allSettled([
           transport.listRoutineRules(trackerId),
           transport.listNotices(trackerId),
+          transport.listPresets(trackerId),
+          transport.listActivityTypes(trackerId, { includeInactive: true }),
         ])
       : Promise.resolve(null)
 
@@ -173,7 +226,7 @@ export function createTrackerLiveStore(
     )
 
     if (secondaryResults) {
-      const [rulesRes, noticesRes] = secondaryResults
+      const [rulesRes, noticesRes, presetsRes, allActivityTypesRes] = secondaryResults
       readSettledList(
         rulesRes,
         '일과 규칙을 불러오지 못했습니다.',
@@ -186,8 +239,21 @@ export function createTrackerLiveStore(
         (v) => { patch.notices = v },
         recordError,
       )
+      readSettledList(
+        presetsRes,
+        '프리셋 목록을 불러오지 못했습니다.',
+        (v) => { patch.presets = v },
+        recordError,
+      )
+      readSettledList(
+        allActivityTypesRes,
+        '활동 유형 목록을 불러오지 못했습니다.',
+        (v) => { patch.allActivityTypes = v },
+        recordError,
+      )
     }
 
+    patch.loadingTrackerData = false
     patch.error = firstError
     updateSnapshot(patch)
   }
@@ -244,6 +310,7 @@ export function createTrackerLiveStore(
       loadGeneration++
       updateSnapshot({
         selectedTrackerId: null,
+        loadingTrackerData: false,
         ...EMPTY_TRACKER_SLICES,
       })
       syncSseSubscription()
@@ -254,6 +321,7 @@ export function createTrackerLiveStore(
     if (changed) {
       updateSnapshot({
         selectedTrackerId: trackerId,
+        loadingTrackerData: true,
         ...EMPTY_TRACKER_SLICES,
       })
       syncSseSubscription()
@@ -305,6 +373,52 @@ export function createTrackerLiveStore(
       quickSubmittingLock = false
       updateSnapshot({ quickSubmitting: false })
     }
+  }
+
+  const runSettingsAction = async (
+    fallbackError: string,
+    action: (trackerId: number) => Promise<void>,
+  ): Promise<string | null> => {
+    const trackerId = snapshot.selectedTrackerId
+    if (trackerId === null) return fallbackError
+    try {
+      await action(trackerId)
+      return null
+    } catch (error) {
+      return toErrorMessage(error, fallbackError)
+    }
+  }
+
+  const runSliceMutation = async <K extends 'notices' | 'routineRules' | 'presets'>(params: {
+    slice: K
+    fallbackError: string
+    mutate: (trackerId: number, current: TrackerStoreSnapshot[K]) => Promise<TrackerStoreSnapshot[K]>
+  }): Promise<string | null> =>
+    runSettingsAction(params.fallbackError, async (trackerId) => {
+      const nextValue = await params.mutate(trackerId, snapshot[params.slice])
+      if (snapshot.selectedTrackerId === trackerId) {
+        updateSnapshot({ [params.slice]: nextValue, error: null } as Partial<TrackerStoreSnapshot>)
+      }
+    })
+
+  const runOptimisticSliceUpdate = async <K extends 'notices' | 'routineRules' | 'presets'>(params: {
+    slice: K
+    optimisticValue: TrackerStoreSnapshot[K]
+    fallbackError: string
+    commit: (trackerId: number) => Promise<TrackerStoreSnapshot[K]>
+  }): Promise<string | null> => {
+    const previousValue = snapshot[params.slice]
+    updateSnapshot({ [params.slice]: params.optimisticValue } as Partial<TrackerStoreSnapshot>)
+    const err = await runSettingsAction(params.fallbackError, async (trackerId) => {
+      const nextValue = await params.commit(trackerId)
+      if (snapshot.selectedTrackerId === trackerId) {
+        updateSnapshot({ [params.slice]: nextValue, error: null } as Partial<TrackerStoreSnapshot>)
+      }
+    })
+    if (err !== null) {
+      updateSnapshot({ [params.slice]: previousValue } as Partial<TrackerStoreSnapshot>)
+    }
+    return err
   }
 
   return {
@@ -449,5 +563,155 @@ export function createTrackerLiveStore(
         refreshOn409: true,
       })
     },
+
+    createNotice: (payload) =>
+      runSliceMutation({
+        slice: 'notices',
+        fallbackError: '공지를 추가하지 못했습니다.',
+        mutate: async (trackerId, current) => [
+          ...current,
+          await transport.createNotice(trackerId, payload),
+        ],
+      }),
+
+    updateNotice: (noticeId, payload) =>
+      runSliceMutation({
+        slice: 'notices',
+        fallbackError: '공지를 수정하지 못했습니다.',
+        mutate: async (trackerId, current) => {
+          const updated = await transport.updateNotice(trackerId, noticeId, payload)
+          return current.map((n) => (n.id === noticeId ? updated : n))
+        },
+      }),
+
+    deleteNotice: (noticeId) =>
+      runSliceMutation({
+        slice: 'notices',
+        fallbackError: '공지를 삭제하지 못했습니다.',
+        mutate: async (trackerId, current) => {
+          await transport.deleteNotice(trackerId, noticeId)
+          return current.filter((n) => n.id !== noticeId)
+        },
+      }),
+
+    reorderNotices: (nextNotices) =>
+      runOptimisticSliceUpdate({
+        slice: 'notices',
+        optimisticValue: nextNotices,
+        fallbackError: '공지 순서를 변경하지 못했습니다.',
+        commit: (trackerId) =>
+          transport.reorderNotices(
+            trackerId,
+            nextNotices.map((n) => n.id),
+          ),
+      }),
+
+    createRoutineRule: (payload) =>
+      runSliceMutation({
+        slice: 'routineRules',
+        fallbackError: '일과 규칙을 저장하지 못했습니다.',
+        mutate: async (trackerId, current) => [
+          ...current,
+          await transport.createRoutineRule(trackerId, payload),
+        ],
+      }),
+
+    updateRoutineRule: (ruleId, payload) =>
+      runSliceMutation({
+        slice: 'routineRules',
+        fallbackError: '일과 규칙을 수정하지 못했습니다.',
+        mutate: async (trackerId, current) => {
+          const updated = await transport.updateRoutineRule(trackerId, ruleId, payload)
+          return current.map((r) => (r.id === ruleId ? updated : r))
+        },
+      }),
+
+    deleteRoutineRule: (ruleId) =>
+      runSliceMutation({
+        slice: 'routineRules',
+        fallbackError: '일과 규칙을 삭제하지 못했습니다.',
+        mutate: async (trackerId, current) => {
+          await transport.deleteRoutineRule(trackerId, ruleId)
+          return current.filter((r) => r.id !== ruleId)
+        },
+      }),
+
+    reorderRoutineRules: (nextRules) =>
+      runOptimisticSliceUpdate({
+        slice: 'routineRules',
+        optimisticValue: nextRules,
+        fallbackError: '일과 규칙 순서 변경에 실패했습니다.',
+        commit: (trackerId) =>
+          transport.reorderRoutineRules(
+            trackerId,
+            nextRules.map((r) => r.id),
+          ),
+      }),
+
+    createPreset: (payload) =>
+      runSliceMutation({
+        slice: 'presets',
+        fallbackError: '프리셋 저장에 실패했습니다.',
+        mutate: async (trackerId, current) => [
+          ...current,
+          await transport.createPreset(trackerId, payload),
+        ],
+      }),
+
+    deletePreset: (presetId) =>
+      runSliceMutation({
+        slice: 'presets',
+        fallbackError: '프리셋 삭제에 실패했습니다.',
+        mutate: async (trackerId, current) => {
+          await transport.deletePreset(trackerId, presetId)
+          return current.filter((p) => p.id !== presetId)
+        },
+      }),
+
+    reorderPresets: (activityTypeId, fieldKey, nextFieldPresets) =>
+      runOptimisticSliceUpdate({
+        slice: 'presets',
+        optimisticValue: replaceFieldPresets(
+          snapshot.presets,
+          activityTypeId,
+          fieldKey,
+          nextFieldPresets,
+        ),
+        fallbackError: '프리셋 순서 변경에 실패했습니다.',
+        commit: async (trackerId) => {
+          const reordered = await transport.reorderPresets(trackerId, {
+            activity_type_id: activityTypeId,
+            field_key: fieldKey,
+            preset_ids: nextFieldPresets.map((p) => p.id),
+          })
+          return replaceFieldPresets(snapshot.presets, activityTypeId, fieldKey, reordered)
+        },
+      }),
+
+    createActivityType: (payload) =>
+      runSettingsAction('커스텀 활동 유형을 저장하지 못했습니다.', async (trackerId) => {
+        await transport.createActivityType(trackerId, payload)
+        await refreshTrackerData()
+      }),
+
+    updateActivityType: (activityTypeId, payload) =>
+      runSettingsAction('커스텀 활동 유형을 저장하지 못했습니다.', async (trackerId) => {
+        await transport.updateActivityType(trackerId, activityTypeId, payload)
+        await refreshTrackerData()
+      }),
+
+    deactivateActivityType: (activityTypeId) =>
+      runSettingsAction('활동 유형 상태를 변경하지 못했습니다.', async (trackerId) => {
+        await transport.deactivateActivityType(trackerId, activityTypeId)
+        await refreshTrackerData()
+      }),
+
+    updateActivityColors: (updates) =>
+      runSettingsAction('활동 색상을 저장하지 못했습니다.', async (trackerId) => {
+        await Promise.all(
+          updates.map((u) => transport.updateActivityColors(trackerId, u.activityTypeId, u.payload)),
+        )
+        await refreshTrackerData()
+      }),
   }
 }

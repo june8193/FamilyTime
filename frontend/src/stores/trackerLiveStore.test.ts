@@ -384,4 +384,134 @@ describe('TrackerLiveStore', () => {
 
     toast.dispose()
   })
+
+  it('manages notices and routineRules CRUD with optimistic reorder and rollback on failure', async () => {
+    const transport = createInMemoryTrackerTransport(makeSeed())
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+
+    await store.loadSubjects()
+
+    // Notices: create, update, reorder (success + rollback), delete
+    const noticeErr = await store.createNotice({ content: '손 씻기', level: 'warn' })
+    expect(noticeErr).toBeNull()
+    expect(store.getSnapshot().notices).toHaveLength(2)
+    const createdNotice = store.getSnapshot().notices[1]
+
+    const updateNoticeErr = await store.updateNotice(createdNotice.id, {
+      content: '외출 후 손 씻기',
+      level: 'normal',
+    })
+    expect(updateNoticeErr).toBeNull()
+    expect(store.getSnapshot().notices.find((n) => n.id === createdNotice.id)?.content).toBe(
+      '외출 후 손 씻기',
+    )
+
+    const reversedNotices = [...store.getSnapshot().notices].reverse()
+    transport.failNext('reorderNotices', new TransportError('공지 순서 변경 실패', 500))
+    const reorderNoticeErr = await store.reorderNotices(reversedNotices)
+    expect(reorderNoticeErr).toBe('공지 순서 변경 실패')
+    expect(store.getSnapshot().notices.map((n) => n.id)).toEqual([300, createdNotice.id])
+
+    const deleteNoticeErr = await store.deleteNotice(createdNotice.id)
+    expect(deleteNoticeErr).toBeNull()
+    expect(store.getSnapshot().notices.map((n) => n.id)).toEqual([300])
+
+    // RoutineRules: create, update, reorder (success + rollback), delete
+    const ruleErr = await store.createRoutineRule({
+      name: '수면 간격',
+      intent: 'recommended',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [1],
+      target_activity_type_ids: [1],
+      anchor: 'end_or_start',
+      min_minutes: 60,
+      max_minutes: 120,
+      active_window_start: null,
+      active_window_end: null,
+      daily_start: null,
+      daily_end: null,
+      message: null,
+      is_enabled: true,
+    })
+    expect(ruleErr).toBeNull()
+    expect(store.getSnapshot().routineRules).toHaveLength(2)
+    const createdRule = store.getSnapshot().routineRules[1]
+
+    const updateRuleErr = await store.updateRoutineRule(createdRule.id, { is_enabled: false })
+    expect(updateRuleErr).toBeNull()
+    expect(store.getSnapshot().routineRules.find((r) => r.id === createdRule.id)?.is_enabled).toBe(
+      false,
+    )
+
+    const reversedRules = [...store.getSnapshot().routineRules].reverse()
+    transport.failNext('reorderRoutineRules', new TransportError('규칙 순서 변경 실패', 500))
+    const reorderRuleErr = await store.reorderRoutineRules(reversedRules)
+    expect(reorderRuleErr).toBe('규칙 순서 변경 실패')
+    expect(store.getSnapshot().routineRules.map((r) => r.id)).toEqual([200, createdRule.id])
+
+    const deleteRuleErr = await store.deleteRoutineRule(createdRule.id)
+    expect(deleteRuleErr).toBeNull()
+    expect(store.getSnapshot().routineRules.map((r) => r.id)).toEqual([200])
+
+    toast.dispose()
+  })
+
+  it('manages presets, custom activity types, and built-in colors through transport and updates tracker state', async () => {
+    const transport = createInMemoryTrackerTransport(makeSeed())
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+
+    await store.loadSubjects()
+
+    // Presets: create, reorder (with rollback), delete
+    expect(await store.createPreset({ activity_type_id: 2, field_key: 'amount_ml', value: '120' })).toBeNull()
+    expect(await store.createPreset({ activity_type_id: 2, field_key: 'amount_ml', value: '160' })).toBeNull()
+    expect(store.getSnapshot().presets.map((p) => p.value)).toEqual(['120', '160'])
+
+    const reversedPresets = [...store.getSnapshot().presets].reverse()
+    transport.failNext('reorderPresets', new TransportError('프리셋 순서 실패', 500))
+    expect(await store.reorderPresets(2, 'amount_ml', reversedPresets)).toBe('프리셋 순서 실패')
+    expect(store.getSnapshot().presets.map((p) => p.value)).toEqual(['120', '160'])
+
+    const firstPreset = store.getSnapshot().presets[0]
+    expect(await store.deletePreset(firstPreset.id)).toBeNull()
+    expect(store.getSnapshot().presets.map((p) => p.value)).toEqual(['160'])
+
+    // Custom Activity Types: create, update, deactivate, reactivate
+    expect(
+      await store.createActivityType({
+        name: '체온',
+        supports_timer: false,
+        color: 'teal',
+        field_schema: null,
+      }),
+    ).toBeNull()
+    const customAt = store.getSnapshot().allActivityTypes.find((a) => a.name === '체온')
+    expect(customAt).toBeDefined()
+    expect(store.getSnapshot().activeTracker?.activity_types.some((a) => a.name === '체온')).toBe(true)
+
+    expect(await store.deactivateActivityType(customAt!.id)).toBeNull()
+    expect(
+      store.getSnapshot().activeTracker?.activity_types.find((a) => a.id === customAt!.id)?.is_active,
+    ).toBe(false)
+    expect(
+      store.getSnapshot().allActivityTypes.find((a) => a.id === customAt!.id)?.is_active,
+    ).toBe(false)
+
+    expect(await store.updateActivityType(customAt!.id, { is_active: true })).toBeNull()
+    expect(
+      store.getSnapshot().activeTracker?.activity_types.find((a) => a.id === customAt!.id)?.is_active,
+    ).toBe(true)
+
+    // Built-in Activity Colors: updateActivityColors
+    expect(
+      await store.updateActivityColors([{ activityTypeId: 1, payload: { color: 'indigo' } }]),
+    ).toBeNull()
+    expect(
+      store.getSnapshot().activeTracker?.activity_types.find((a) => a.id === 1)?.color,
+    ).toBe('indigo')
+
+    toast.dispose()
+  })
 })

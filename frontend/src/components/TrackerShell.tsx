@@ -352,10 +352,9 @@ export function TrackerShell({ member, isAdminRoute, onLogout, transport }: Trac
               <TrackerSettingsView
                 key={`${activeTracker.id}-${trackerSettingsInitialSubTab ?? 'default'}`}
                 tracker={activeTracker}
+                store={store}
                 initialSubTab={trackerSettingsInitialSubTab}
                 onUpdated={handleRefreshAfterUpdate}
-                onRoutineRulesChanged={() => void store.refreshTrackerData()}
-                onNoticesChanged={() => void store.refreshTrackerData()}
               />
             ) : (
               <>
@@ -498,10 +497,8 @@ export function TrackerShell({ member, isAdminRoute, onLogout, transport }: Trac
       {noticeModalOpen && activeTracker && (
         <NoticeManagementModal
           open={noticeModalOpen}
-          trackerId={activeTracker.id}
-          notices={notices}
+          store={store}
           onClose={() => setNoticeModalOpen(false)}
-          onNoticesChanged={store.refreshTrackerData}
         />
       )}
 

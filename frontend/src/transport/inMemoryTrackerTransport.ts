@@ -256,7 +256,19 @@ export function createInMemoryTrackerTransport(
       const item = requireActivityType(tracker, activityTypeId)
       if (payload.color !== undefined) item.color = payload.color
       if (payload.subtype_colors !== undefined) {
-        item.subtype_colors = payload.subtype_colors ? clone(payload.subtype_colors) : null
+        if (payload.subtype_colors === null) {
+          item.subtype_colors = null
+        } else {
+          const next: Record<string, string> = { ...(item.subtype_colors ?? {}) }
+          for (const [key, value] of Object.entries(payload.subtype_colors)) {
+            if (value === null) {
+              delete next[key]
+            } else {
+              next[key] = value
+            }
+          }
+          item.subtype_colors = Object.keys(next).length > 0 ? next : null
+        }
       }
     },
 
