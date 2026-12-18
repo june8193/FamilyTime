@@ -219,6 +219,14 @@ export function evaluateRoutineRule(
 
   let status: RoutineRuleStatus
   if (elapsedMinutes < rule.min_minutes) {
+    if (
+      rule.intent === 'recommended' &&
+      rule.active_window_start &&
+      rule.active_window_end &&
+      !isWithinDailyWindow(rule.active_window_start, rule.active_window_end, nextAtMs)
+    ) {
+      return inactiveResult(rule, targetIds)
+    }
     status = rule.intent === 'recommended' ? 'upcoming' : 'inactive'
   } else if (rule.max_minutes !== null && elapsedMinutes > rule.max_minutes) {
     status = rule.intent === 'recommended' ? 'overdue' : 'inactive'

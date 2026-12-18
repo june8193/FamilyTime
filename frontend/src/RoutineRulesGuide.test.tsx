@@ -841,4 +841,80 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     expect(within(guide).getByText('기준: 분유 (09:00) · 1시간 1분 남음')).toBeInTheDocument()
     expect(within(guide).getByText('기준: 수면 종료 (10:15) · 1시간 16분 남음')).toBeInTheDocument()
   })
+
+  it('excludes upcoming rules whose nextAtMs falls outside active_window from 다음 권장 while showing in-window rules', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-18T14:30:00'))
+
+    const rules: RoutineRuleItem[] = [
+      makeRule({
+        id: 1,
+        name: '낮잠 권장',
+        intent: 'recommended',
+        rule_type: 'elapsed_interval',
+        source_activity_type_ids: [1],
+        anchor: 'end_or_start',
+        min_minutes: 185,
+        max_minutes: 240,
+        active_window_start: '07:00',
+        active_window_end: '17:00',
+        message: '낮잠 잘 시간이에요',
+      }),
+      makeRule({
+        id: 2,
+        name: '권장 식사',
+        intent: 'recommended',
+        rule_type: 'elapsed_interval',
+        source_activity_type_ids: [3],
+        anchor: 'start',
+        min_minutes: 180,
+        max_minutes: 240,
+        active_window_start: '07:00',
+        active_window_end: '22:00',
+        message: '수유할 시간이에요',
+      }),
+    ]
+
+    const entries: EntryItem[] = [
+      makeEntry({
+        id: 10,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: '2026-12-18T13:00:00',
+        ended_at: '2026-12-18T14:10:00',
+      }),
+      makeEntry({
+        id: 11,
+        activity_type_id: 3,
+        activity_type_code: 'formula',
+        activity_type_name: '분유',
+        started_at: '2026-12-18T12:00:00',
+        ended_at: null,
+      }),
+    ]
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      const base = handleBaseRoutes(url, method)
+      if (base) return base
+      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
+      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
+      if (url === '/api/trackers/100/routine-rules' && method === 'GET') return jsonResponse(rules)
+      return jsonResponse({ detail: 'Not Found' }, 404)
+    })
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<App />)
+
+    const guide = await screen.findByTestId('routine-guide-section')
+    const toggle = within(guide).getByRole('button', { name: /다음 권장/i })
+    expect(within(guide).getByText(/권장 식사/)).toBeInTheDocument()
+    expect(within(guide).queryByText(/낮잠 권장/)).not.toBeInTheDocument()
+
+    await user.click(toggle)
+    expect(within(guide).getByText(/수유할 시간이에요/)).toBeInTheDocument()
+    expect(within(guide).queryByText(/낮잠 잘 시간이에요/)).not.toBeInTheDocument()
+  })
 })
