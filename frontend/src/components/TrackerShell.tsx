@@ -242,7 +242,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
     const nextSummary = subjects.flatMap((s) => s.trackers).find((t) => t.id === trackerId)
     if (nextSummary) {
       setPrimaryView((prev) => {
-        if (prev === 'settings' && nextSummary.my_role !== 'Owner') return 'log'
+        if (prev === 'settings' && nextSummary.my_role === 'Viewer') return 'log'
         if (prev === 'summary' && nextSummary.category !== 'babycare') return 'log'
         return prev
       })
@@ -286,12 +286,13 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   }
 
   const isBabycareTracker = activeTracker?.category === 'babycare'
-  const isOwner = activeTracker?.my_role === 'Owner'
+  const canAccessTrackerSettings =
+    activeTracker?.my_role === 'Owner' || activeTracker?.my_role === 'Editor'
   const effectiveView: PrimaryView = (() => {
     if (primaryView === 'app-settings') return 'app-settings'
     if (!activeTracker) return 'log'
     if (primaryView === 'summary' && isBabycareTracker) return 'summary'
-    if (primaryView === 'settings' && isOwner) return 'settings'
+    if (primaryView === 'settings' && canAccessTrackerSettings) return 'settings'
     return 'log'
   })()
   const statsRefreshKey = useMemo(
@@ -307,7 +308,9 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   const trackerNavItems: ReadonlyArray<PrimaryNavItem> = [
     ...(activeTracker ? [{ view: 'log' as const, label: '기록' }] : []),
     ...(activeTracker && isBabycareTracker ? [{ view: 'summary' as const, label: '요약·통계' }] : []),
-    ...(activeTracker && isOwner ? [{ view: 'settings' as const, label: '트래커 설정' }] : []),
+    ...(activeTracker && canAccessTrackerSettings
+      ? [{ view: 'settings' as const, label: '트래커 설정' }]
+      : []),
   ]
 
   const mobileNavItems: ReadonlyArray<PrimaryNavItem> = [
@@ -369,11 +372,12 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                   active={true}
                 />
               </div>
-            ) : effectiveView === 'settings' && isOwner ? (
+            ) : effectiveView === 'settings' && canAccessTrackerSettings ? (
               <TrackerSettingsView
                 key={activeTracker.id}
                 tracker={activeTracker}
                 onUpdated={handleRefreshAfterUpdate}
+                onRoutineRulesChanged={() => void refreshTrackerData()}
               />
             ) : (
               <>
