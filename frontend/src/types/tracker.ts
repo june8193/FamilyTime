@@ -134,6 +134,7 @@ export type RoutineRuleType = 'elapsed_interval' | 'daily_window'
 export type RoutineRuleAnchor = 'start' | 'end_or_start'
 export type RoutineRuleStatus = 'inactive' | 'upcoming' | 'active' | 'overdue' | 'restricted'
 export type QuickActionRuleBadgeStatus = 'restricted' | 'overdue' | 'active'
+export type SourceActivityFilters = Record<string, Record<string, string[]>>
 
 export interface RoutineRuleItem {
   id: number
@@ -142,6 +143,7 @@ export interface RoutineRuleItem {
   intent: RoutineRuleIntent
   rule_type: RoutineRuleType
   source_activity_type_ids: number[]
+  source_activity_filters?: SourceActivityFilters
   target_activity_type_ids: number[]
   anchor: RoutineRuleAnchor | null
   min_minutes: number | null

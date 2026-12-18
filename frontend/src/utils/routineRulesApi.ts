@@ -4,6 +4,7 @@ import type {
   RoutineRuleIntent,
   RoutineRuleItem,
   RoutineRuleType,
+  SourceActivityFilters,
 } from '../types/tracker'
 import { readErrorDetail } from './api'
 
@@ -12,6 +13,7 @@ export interface RoutineRulePayload {
   intent: RoutineRuleIntent
   rule_type: RoutineRuleType
   source_activity_type_ids: number[]
+  source_activity_filters?: SourceActivityFilters
   target_activity_type_ids: number[]
   anchor: RoutineRuleAnchor | null
   min_minutes: number | null
@@ -41,13 +43,13 @@ export const RECOMMENDED_ROUTINE_PRESETS: readonly RecommendedRoutinePreset[] = 
   {
     key: 'nap_wake_window',
     name: '낮잠 깨시',
-    description: '수면 종료 후 2~3시간 (07:00~19:00)',
+    description: '수면(밤잠) 종료 후 2~3시간 (07:00~19:00)',
     intent: 'recommended',
   },
   {
     key: 'night_sleep',
     name: '밤잠 권장',
-    description: '매일 20:30~22:00',
+    description: '수면(낮잠) 종료 후 3~4시간 (16:00~22:00)',
     intent: 'recommended',
   },
   {
@@ -79,6 +81,11 @@ function findSnackTargetIds(activityTypes: readonly ActivityTypeItem[]): number[
         (at.name.includes('간식') || at.code.toLowerCase().includes('snack')),
     )
     .map((at) => at.id)
+}
+
+function buildSleepTypeFilters(sleepIds: readonly number[], sleepType: '낮잠' | '밤잠'): SourceActivityFilters {
+  if (sleepIds.length === 0) return {}
+  return { [String(sleepIds[0])]: { sleep_type: [sleepType] } }
 }
 
 export function buildRecommendedPresetPayload(
@@ -113,6 +120,7 @@ export function buildRecommendedPresetPayload(
         intent: 'recommended',
         rule_type: 'elapsed_interval',
         source_activity_type_ids: sleepIds,
+        source_activity_filters: buildSleepTypeFilters(sleepIds, '밤잠'),
         target_activity_type_ids: [],
         anchor: 'end_or_start',
         min_minutes: 120,
@@ -128,16 +136,17 @@ export function buildRecommendedPresetPayload(
       return {
         name: '밤잠 권장',
         intent: 'recommended',
-        rule_type: 'daily_window',
-        source_activity_type_ids: [],
-        target_activity_type_ids: sleepIds,
-        anchor: null,
-        min_minutes: null,
-        max_minutes: null,
-        active_window_start: null,
-        active_window_end: null,
-        daily_start: '20:30',
-        daily_end: '22:00',
+        rule_type: 'elapsed_interval',
+        source_activity_type_ids: sleepIds,
+        source_activity_filters: buildSleepTypeFilters(sleepIds, '낮잠'),
+        target_activity_type_ids: [],
+        anchor: 'end_or_start',
+        min_minutes: 180,
+        max_minutes: 240,
+        active_window_start: '16:00',
+        active_window_end: '22:00',
+        daily_start: null,
+        daily_end: null,
         message: '밤잠 들 시간이에요.',
         is_enabled: true,
       }

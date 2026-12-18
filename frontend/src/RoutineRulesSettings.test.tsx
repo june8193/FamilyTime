@@ -203,6 +203,48 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     expect(within(settingsView).queryByText(/아직 등록된 일과 규칙이 없습니다/)).not.toBeInTheDocument()
   })
 
+  it('creates 낮잠 깨시 and 밤잠 권장 presets with sleep_type detail filters', async () => {
+    const { postBodies } = setupMockFetch({ initialRules: [], role: 'Editor' })
+    const user = userEvent.setup()
+    render(<App />)
+
+    const settingsView = await openRoutineRulesTab(user)
+
+    await user.click(await within(settingsView).findByRole('button', { name: /낮잠 깨시/ }))
+    await waitFor(() => {
+      expect(postBodies).toHaveLength(1)
+    })
+    expect(postBodies[0]).toMatchObject({
+      name: '낮잠 깨시',
+      intent: 'recommended',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [1],
+      source_activity_filters: { '1': { sleep_type: ['밤잠'] } },
+      anchor: 'end_or_start',
+      min_minutes: 120,
+      max_minutes: 180,
+      active_window_start: '07:00',
+      active_window_end: '19:00',
+    })
+
+    await user.click(within(settingsView).getByRole('button', { name: /밤잠 권장/ }))
+    await waitFor(() => {
+      expect(postBodies).toHaveLength(2)
+    })
+    expect(postBodies[1]).toMatchObject({
+      name: '밤잠 권장',
+      intent: 'recommended',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [1],
+      source_activity_filters: { '1': { sleep_type: ['낮잠'] } },
+      anchor: 'end_or_start',
+      min_minutes: 180,
+      max_minutes: 240,
+      active_window_start: '16:00',
+      active_window_end: '22:00',
+    })
+  })
+
   it('toggles ON/OFF, reorders with up/down buttons, and deletes rules via API', async () => {
     const initialRules: RoutineRuleItem[] = [
       makeRule({ id: 1, name: '권장 식사', display_order: 0, is_enabled: true }),
@@ -381,22 +423,22 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
 
   it('reflects newly added routine rules in main view 일과 가이드 when returning to 기록', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    vi.setSystemTime(new Date('2026-12-18T21:00:00'))
+    vi.setSystemTime(new Date('2026-12-18T20:00:00'))
     try {
       setupMockFetch({ initialRules: [], role: 'Editor' })
       const user = userEvent.setup()
       render(<App />)
 
       const settingsView = await openRoutineRulesTab(user)
-      await user.click(await within(settingsView).findByRole('button', { name: /밤잠 권장/ }))
+      await user.click(await within(settingsView).findByRole('button', { name: /저녁 간식 제한/ }))
       const ruleList = await within(settingsView).findByTestId('routine-rules-list')
-      expect(within(ruleList).getByText('밤잠 권장')).toBeInTheDocument()
+      expect(within(ruleList).getByText('저녁 간식 제한')).toBeInTheDocument()
 
       const sidebar = screen.getByTestId('desktop-sidebar')
       await user.click(within(sidebar).getByRole('button', { name: '기록' }))
 
       const guideSection = await screen.findByTestId('routine-guide-section')
-      expect(within(guideSection).getByText('밤잠 권장')).toBeInTheDocument()
+      expect(within(guideSection).getByText('저녁 간식 제한')).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }

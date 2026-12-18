@@ -572,4 +572,97 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     const snackBtn = within(bar).getByRole('button', { name: /간식/ })
     expect(within(snackBtn).getByText('제한')).toBeInTheDocument()
   })
+
+  it('switches active sleep guide between 낮잠 깨시 and 밤잠 권장 via SSE entries with sleep_type details', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-18T17:30:00'))
+
+    const rules: RoutineRuleItem[] = [
+      makeRule({
+        id: 1,
+        name: '낮잠 깨시',
+        intent: 'recommended',
+        rule_type: 'elapsed_interval',
+        source_activity_type_ids: [1],
+        source_activity_filters: { '1': { sleep_type: ['밤잠'] } },
+        target_activity_type_ids: [],
+        anchor: 'end_or_start',
+        min_minutes: 120,
+        max_minutes: 180,
+        active_window_start: '07:00',
+        active_window_end: '19:00',
+        message: '깨시가 지났어요. 낮잠을 준비해 보세요.',
+      }),
+      makeRule({
+        id: 2,
+        name: '밤잠 권장',
+        intent: 'recommended',
+        rule_type: 'elapsed_interval',
+        source_activity_type_ids: [1],
+        source_activity_filters: { '1': { sleep_type: ['낮잠'] } },
+        target_activity_type_ids: [],
+        anchor: 'end_or_start',
+        min_minutes: 180,
+        max_minutes: 240,
+        active_window_start: '16:00',
+        active_window_end: '22:00',
+        message: '밤잠 들 시간이에요.',
+      }),
+    ]
+
+    let entries: EntryItem[] = [
+      makeEntry({
+        id: 10,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: '2026-12-18T00:00:00',
+        ended_at: '2026-12-18T15:00:00',
+        details: { sleep_type: '밤잠' },
+      }),
+    ]
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      const base = handleBaseRoutes(url, method)
+      if (base) return base
+      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
+      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
+      if (url === '/api/trackers/100/routine-rules' && method === 'GET') return jsonResponse(rules)
+      return jsonResponse({ detail: 'Not Found' }, 404)
+    })
+
+    render(<App />)
+
+    const guide = await screen.findByTestId('routine-guide-section')
+    expect(within(guide).getByText('낮잠 깨시')).toBeInTheDocument()
+    expect(within(guide).queryByText('밤잠 권장')).not.toBeInTheDocument()
+
+    await waitFor(() => {
+      expect(MockEventSource.instances.length).toBeGreaterThan(0)
+    })
+
+    // A newer 낮잠 entry arrives -> 낮잠 깨시 becomes inactive, 밤잠 권장 becomes upcoming (16:00 end + 180m = 19:00)
+    const napEntry = makeEntry({
+      id: 11,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      activity_type_name: '수면',
+      started_at: '2026-12-18T15:10:00',
+      ended_at: '2026-12-18T16:00:00',
+      details: { sleep_type: '낮잠' },
+    })
+    entries = [...entries, napEntry]
+
+    const sse = MockEventSource.instances[0]
+    act(() => {
+      sse?.emit('tracker_updated', { tracker_id: 100 })
+    })
+
+    await waitFor(() => {
+      expect(within(guide).queryByText('낮잠 깨시')).not.toBeInTheDocument()
+    })
+    expect(within(guide).getByText(/밤잠 권장/)).toBeInTheDocument()
+  })
 })

@@ -3,6 +3,7 @@ import type {
   QuickActionRuleBadgeStatus,
   RoutineRuleItem,
   RoutineRuleStatus,
+  SourceActivityFilters,
 } from '../types/tracker'
 
 export interface RoutineEvaluationContext {
@@ -71,22 +72,54 @@ function resolveRuleActivityIds(
   }
 }
 
+function matchesDetailFilters(
+  details: EntryItem['details'] | null | undefined,
+  fieldFilters: Record<string, string[]>,
+): boolean {
+  const entries = Object.entries(fieldFilters)
+  if (entries.length === 0) return true
+  if (!details || typeof details !== 'object') return false
+
+  for (const [fieldKey, allowedValues] of entries) {
+    if (!Array.isArray(allowedValues) || allowedValues.length === 0) return false
+    const rawValue = details[fieldKey]
+    if (typeof rawValue !== 'string' || !allowedValues.includes(rawValue)) {
+      return false
+    }
+  }
+
+  return true
+}
+
 function findLatestReferenceMs(
   entries: readonly EntryItem[],
   sourceIds: readonly number[],
   anchor: RoutineRuleItem['anchor'],
+  sourceActivityFilters?: SourceActivityFilters,
 ): number | null {
   if (sourceIds.length === 0) return null
   const sourceSet = new Set(sourceIds)
-  let latestMs: number | null = null
+  const latestByActivity = new Map<number, { ms: number; entry: EntryItem }>()
 
   for (const entry of entries) {
     if (entry.deleted_at !== null || !sourceSet.has(entry.activity_type_id)) continue
     const refIso = anchor === 'start' ? entry.started_at : (entry.ended_at ?? entry.started_at)
     const ms = new Date(refIso).getTime()
     if (Number.isNaN(ms)) continue
-    if (latestMs === null || ms > latestMs) {
-      latestMs = ms
+    const prev = latestByActivity.get(entry.activity_type_id)
+    if (!prev || ms > prev.ms) {
+      latestByActivity.set(entry.activity_type_id, { ms, entry })
+    }
+  }
+
+  let latestMs: number | null = null
+  for (const [activityTypeId, candidate] of latestByActivity) {
+    const fieldFilters = sourceActivityFilters?.[String(activityTypeId)]
+    if (fieldFilters && !matchesDetailFilters(candidate.entry.details, fieldFilters)) {
+      continue
+    }
+    if (latestMs === null || candidate.ms > latestMs) {
+      latestMs = candidate.ms
     }
   }
 
@@ -147,7 +180,12 @@ export function evaluateRoutineRule(
     return inactiveResult(rule, targetIds)
   }
 
-  const refMs = findLatestReferenceMs(context.entries, sourceIds, rule.anchor)
+  const refMs = findLatestReferenceMs(
+    context.entries,
+    sourceIds,
+    rule.anchor,
+    rule.source_activity_filters,
+  )
   if (refMs === null) {
     return inactiveResult(rule, targetIds)
   }

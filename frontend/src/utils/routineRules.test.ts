@@ -314,4 +314,144 @@ describe('routineRules evaluation engine', () => {
     expect(evaluated[2]?.status).toBe('inactive')
     expect(buildQuickActionStatusMap(evaluated)).toEqual({})
   })
+
+  it('matches source_activity_filters against each activity latest entry and becomes inactive when latest sleep type changes', () => {
+    const napBasedNightRule = makeRule({
+      id: 20,
+      name: '밤잠 권장',
+      source_activity_type_ids: [1],
+      source_activity_filters: { '1': { sleep_type: ['낮잠'] } },
+      anchor: 'end_or_start',
+      min_minutes: 180,
+      max_minutes: 240,
+    })
+
+    const napEntry = makeEntry({
+      id: 1,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      activity_type_name: '수면',
+      started_at: '2026-12-18T13:00:00',
+      ended_at: '2026-12-18T14:30:00',
+      details: { sleep_type: '낮잠' },
+    })
+
+    const activeAfterNap = evaluateRoutineRules([napBasedNightRule], {
+      entries: [napEntry],
+      activeTimers: [],
+      nowMs: new Date('2026-12-18T18:00:00').getTime(),
+    })
+    expect(activeAfterNap[0]?.status).toBe('active')
+    expect(activeAfterNap[0]?.elapsedMinutes).toBe(210)
+
+    const nightSleepEntry = makeEntry({
+      id: 2,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      activity_type_name: '수면',
+      started_at: '2026-12-18T20:00:00',
+      ended_at: '2026-12-19T07:00:00',
+      details: { sleep_type: '밤잠' },
+    })
+
+    const inactiveAfterNightSleep = evaluateRoutineRules([napBasedNightRule], {
+      entries: [napEntry, nightSleepEntry],
+      activeTimers: [],
+      nowMs: new Date('2026-12-19T10:30:00').getTime(),
+    })
+    expect(inactiveAfterNightSleep[0]?.status).toBe('inactive')
+    expect(inactiveAfterNightSleep[0]?.referenceTimeMs).toBeNull()
+  })
+
+  it('supports single-field OR, multi-field AND, stale/missing detail values, mixed sources, and Active Timer suppression', () => {
+    const nowMs = new Date('2026-12-18T12:00:00').getTime()
+
+    // Single-field OR (diaper_type in ['대변', '혼합']) + multi-field AND (mood in ['좋음'])
+    const multiFilterRule = makeRule({
+      id: 21,
+      source_activity_type_ids: [5, 101],
+      source_activity_filters: {
+        '5': { diaper_type: ['대변', '혼합'] },
+        '101': { mood: ['좋음'], location: ['실외'] },
+      },
+      min_minutes: 60,
+      max_minutes: 180,
+    })
+
+    const matchingDiaper = makeEntry({
+      id: 10,
+      activity_type_id: 5,
+      activity_type_code: 'diaper',
+      started_at: '2026-12-18T10:30:00',
+      details: { diaper_type: '혼합' },
+    })
+    const partialCustom = makeEntry({
+      id: 11,
+      activity_type_id: 101,
+      activity_type_code: 'custom_play',
+      started_at: '2026-12-18T11:30:00',
+      details: { mood: '좋음', location: '실내' }, // fails AND on location
+    })
+
+    // 101 is excluded (location mismatch), 5 matches OR ('혼합') -> adopts 10:30 (90m elapsed -> active)
+    const mixedEvaluated = evaluateRoutineRules([multiFilterRule], {
+      entries: [matchingDiaper, partialCustom],
+      activeTimers: [],
+      nowMs,
+    })
+    expect(mixedEvaluated[0]?.status).toBe('active')
+    expect(mixedEvaluated[0]?.elapsedMinutes).toBe(90)
+
+    // Stale/missing detail values evaluate safely as non-matching (inactive)
+    const staleFilterRule = makeRule({
+      id: 22,
+      source_activity_type_ids: [101],
+      source_activity_filters: { '101': { removed_option: ['없어진값'] } },
+      min_minutes: 30,
+    })
+    const missingDetailsEntry = makeEntry({
+      id: 12,
+      activity_type_id: 101,
+      started_at: '2026-12-18T11:00:00',
+      details: { mood: 123 as unknown as string },
+    })
+    const staleEvaluated = evaluateRoutineRules([staleFilterRule], {
+      entries: [missingDetailsEntry],
+      activeTimers: [],
+      nowMs,
+    })
+    expect(staleEvaluated[0]?.status).toBe('inactive')
+
+    // Active Timer on sleep suppresses detail-filtered sleep rule
+    const filteredSleepRule = makeRule({
+      id: 23,
+      source_activity_type_ids: [1],
+      source_activity_filters: { '1': { sleep_type: ['밤잠'] } },
+      anchor: 'end_or_start',
+      min_minutes: 120,
+      max_minutes: 180,
+    })
+    const completedNightSleep = makeEntry({
+      id: 13,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      started_at: '2026-12-18T00:00:00',
+      ended_at: '2026-12-18T07:00:00',
+      details: { sleep_type: '밤잠' },
+    })
+    const runningSleepTimer = makeEntry({
+      id: 14,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      started_at: '2026-12-18T11:50:00',
+      ended_at: null,
+      details: { sleep_type: '낮잠' },
+    })
+    const suppressedByTimer = evaluateRoutineRules([filteredSleepRule], {
+      entries: [completedNightSleep],
+      activeTimers: [runningSleepTimer],
+      nowMs,
+    })
+    expect(suppressedByTimer[0]?.status).toBe('inactive')
+  })
 })
