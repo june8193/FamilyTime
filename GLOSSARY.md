@@ -39,3 +39,7 @@ _Avoid_: Permission, Access Level
 **Active Timer (진행 중 타이머)**:
 종료 시각이 아직 기록되지 않아 현재 경과 시간이 흐르고 있는 진행 상태의 기록(`Entry`)으로, 트래커 내 활동 유형별로 동시에 최대 1개만 존재할 수 있음.
 _Avoid_: Running Log, Ongoing Event, Live Session
+
+**Notice (트래커 공지)**:
+특정 트래커(`Tracker`)에 속한 가족 구성원(`Member`)들이 함께 기억해야 할 돌봄 수칙이나 주의사항을 상시 공유하는 항목별 공지(`안내` / `주의`).
+_Avoid_: Announcement, Memo, Sticky Note

@@ -75,6 +75,7 @@ function setupMockFetch(role: 'Owner' | 'Editor' | 'Viewer' = 'Owner') {
     if (url.startsWith('/api/trackers/100/activity-types')) return jsonResponse(ACTIVITY_TYPES)
     if (url.startsWith('/api/trackers/100/presets')) return jsonResponse([])
     if (url.startsWith('/api/trackers/100/routine-rules')) return jsonResponse([])
+    if (url.startsWith('/api/trackers/100/notices')) return jsonResponse([])
     if (url === '/api/trackers/100/entries') return jsonResponse([])
     if (url === '/api/trackers/100/timers') return jsonResponse([])
     if (url === '/api/trackers/100/entries/prefill') {
@@ -105,11 +106,13 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
     const customTab = within(tablist).getByRole('tab', { name: '커스텀 활동' })
     const presetsTab = within(tablist).getByRole('tab', { name: '입력 프리셋' })
     const routineRulesTab = within(tablist).getByRole('tab', { name: '일과 규칙' })
+    const noticesTab = within(tablist).getByRole('tab', { name: '공지' })
 
     expect(basicTab).toHaveAttribute('aria-selected', 'true')
     expect(customTab).toHaveAttribute('aria-selected', 'false')
     expect(presetsTab).toHaveAttribute('aria-selected', 'false')
     expect(routineRulesTab).toHaveAttribute('aria-selected', 'false')
+    expect(noticesTab).toHaveAttribute('aria-selected', 'false')
 
     // Only basic & role panel is visible initially
     expect(within(settingsView).getByLabelText('트래커 이름')).toBeInTheDocument()
@@ -139,7 +142,7 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
     expect(presetsTab).toHaveAttribute('aria-selected', 'false')
     await within(settingsView).findByRole('heading', { name: '일과 규칙 관리' })
 
-    // Keyboard navigation: Home -> 기본 · 권한, ArrowRight -> 커스텀 활동, End -> 일과 규칙, ArrowLeft -> 입력 프리셋
+    // Keyboard navigation: Home -> 기본 · 권한, ArrowRight -> 커스텀 활동, End -> 공지, ArrowLeft -> 일과 규칙
     routineRulesTab.focus()
     await user.keyboard('{Home}')
     await waitFor(() => {
@@ -157,14 +160,14 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
 
     await user.keyboard('{End}')
     await waitFor(() => {
-      expect(routineRulesTab).toHaveFocus()
-      expect(routineRulesTab).toHaveAttribute('aria-selected', 'true')
+      expect(noticesTab).toHaveFocus()
+      expect(noticesTab).toHaveAttribute('aria-selected', 'true')
     })
 
     await user.keyboard('{ArrowLeft}')
     await waitFor(() => {
-      expect(presetsTab).toHaveFocus()
-      expect(presetsTab).toHaveAttribute('aria-selected', 'true')
+      expect(routineRulesTab).toHaveFocus()
+      expect(routineRulesTab).toHaveAttribute('aria-selected', 'true')
     })
   })
 

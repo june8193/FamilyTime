@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
-import type { ActivityTypeItem, EntryItem, EntryPrefillHints, RoutineRuleItem } from '../types/tracker'
+import type {
+  ActivityTypeItem,
+  EntryItem,
+  EntryPrefillHints,
+  RoutineRuleItem,
+  TrackerNoticeItem,
+} from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import { buildDirectEntryDetails } from '../utils/babycare'
 
@@ -72,20 +78,35 @@ async function fetchRoutineRules(trackerId: number): Promise<RoutineRuleItem[]> 
   }
 }
 
+async function fetchNotices(trackerId: number): Promise<TrackerNoticeItem[]> {
+  try {
+    const res = await fetch(`/api/trackers/${trackerId}/notices`, {
+      credentials: 'include',
+    })
+    if (!res.ok) return []
+    const data: unknown = await res.json()
+    return Array.isArray(data) ? (data as TrackerNoticeItem[]) : []
+  } catch {
+    return []
+  }
+}
+
 async function fetchTrackerSnapshot(trackerId: number) {
-  const [entryList, prefillHints, timerList, ruleList] = await Promise.all([
+  const [entryList, prefillHints, timerList, ruleList, noticeList] = await Promise.all([
     fetchTrackerEntries(trackerId),
     fetchTrackerPrefill(trackerId),
     fetchActiveTimers(trackerId),
     fetchRoutineRules(trackerId),
+    fetchNotices(trackerId),
   ])
-  return { entryList, prefillHints, timerList, ruleList }
+  return { entryList, prefillHints, timerList, ruleList, noticeList }
 }
 
 export function useTrackerEntries(trackerId: number | null) {
   const [entries, setEntries] = useState<EntryItem[]>([])
   const [activeTimers, setActiveTimers] = useState<EntryItem[]>([])
   const [routineRules, setRoutineRules] = useState<RoutineRuleItem[]>([])
+  const [notices, setNotices] = useState<TrackerNoticeItem[]>([])
   const [prefill, setPrefill] = useState<EntryPrefillHints>(EMPTY_PREFILL)
   const [undoToast, setUndoToast] = useState<{ entryId: number; name: string } | null>(null)
   const [statusToast, setStatusToast] = useState<string | null>(null)
@@ -127,34 +148,36 @@ export function useTrackerEntries(trackerId: number | null) {
     scheduleTimerRef(undoTimerRef, 5000, () => setUndoToast(null))
   }, [undoToast])
 
+  const applySnapshot = useCallback(
+    (snapshot: Awaited<ReturnType<typeof fetchTrackerSnapshot>>) => {
+      setEntries(snapshot.entryList)
+      setPrefill(snapshot.prefillHints)
+      setActiveTimers(snapshot.timerList)
+      setRoutineRules(snapshot.ruleList)
+      setNotices(snapshot.noticeList)
+    },
+    [],
+  )
+
   const refreshTrackerData = useCallback(async () => {
     if (trackerId === null) return
-    const { entryList, prefillHints, timerList, ruleList } = await fetchTrackerSnapshot(trackerId)
-    setEntries(entryList)
-    setPrefill(prefillHints)
-    setActiveTimers(timerList)
-    setRoutineRules(ruleList)
-  }, [trackerId])
+    applySnapshot(await fetchTrackerSnapshot(trackerId))
+  }, [trackerId, applySnapshot])
 
   useEffect(() => {
     if (trackerId === null) return
     let cancelled = false
     async function load() {
-      const { entryList, prefillHints, timerList, ruleList } = await fetchTrackerSnapshot(
-        trackerId as number,
-      )
+      const snapshot = await fetchTrackerSnapshot(trackerId as number)
       if (!cancelled) {
-        setEntries(entryList)
-        setPrefill(prefillHints)
-        setActiveTimers(timerList)
-        setRoutineRules(ruleList)
+        applySnapshot(snapshot)
       }
     }
     void load()
     return () => {
       cancelled = true
     }
-  }, [trackerId])
+  }, [trackerId, applySnapshot])
 
   useEffect(() => {
     if (trackerId === null) return
@@ -166,6 +189,9 @@ export function useTrackerEntries(trackerId: number | null) {
         void refreshTrackerData()
       })
       eventSource.addEventListener('routine_rules_updated', () => {
+        void refreshTrackerData()
+      })
+      eventSource.addEventListener('notices_updated', () => {
         void refreshTrackerData()
       })
     }
@@ -313,6 +339,7 @@ export function useTrackerEntries(trackerId: number | null) {
     entries,
     activeTimers,
     routineRules,
+    notices,
     prefill,
     quickSubmitting,
     undoToast,

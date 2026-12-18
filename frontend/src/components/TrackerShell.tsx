@@ -21,6 +21,8 @@ import { ElapsedSummaryBanner } from './ElapsedSummaryBanner'
 import { EntryDetailModal } from './EntryDetailModal'
 import { EntryTimeline } from './EntryTimeline'
 import { NavigationShell, type PrimaryNavItem } from './NavigationChrome'
+import { NoticeManagementModal } from './NoticeManagementModal'
+import { TrackerNoticeSection } from './TrackerNoticeSection'
 import type { PrimaryView } from './PrimaryNavIcon'
 import { QuickActionBar } from './QuickActionBar'
 import { QuickOrderModal } from './QuickOrderModal'
@@ -93,6 +95,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
     entries,
     activeTimers,
     routineRules,
+    notices,
     quickSubmitting,
     undoToast,
     statusToast,
@@ -114,6 +117,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   const [selectedActiveTimer, setSelectedActiveTimer] = useState<EntryItem | null>(null)
   const [reorderModalOpen, setReorderModalOpen] = useState(false)
   const [aiCopyModalOpen, setAiCopyModalOpen] = useState(false)
+  const [noticeModalOpen, setNoticeModalOpen] = useState(false)
   const [quickOrderCodes, setQuickOrderCodes] = useState<string[]>([])
   const [largeTextMode, setLargeTextMode] = useState<boolean>(() => {
     try {
@@ -405,6 +409,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                 initialSubTab={trackerSettingsInitialSubTab}
                 onUpdated={handleRefreshAfterUpdate}
                 onRoutineRulesChanged={() => void refreshTrackerData()}
+                onNoticesChanged={() => void refreshTrackerData()}
               />
             ) : (
               <>
@@ -418,14 +423,36 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                       {ageLabel ? ` · ${ageLabel}` : ''}
                     </p>
                   </div>
-                  {activeTracker.my_role === 'Viewer' && (
+                  {activeTracker.my_role === 'Viewer' ? (
                     <span className="rounded-full bg-[var(--ft-bg-muted)] px-3 py-1 text-xs font-semibold text-[var(--ft-text-secondary)]">
                       읽기 전용
                     </span>
+                  ) : (
+                    notices.length === 0 &&
+                    canAccessTrackerSettings && (
+                      <button
+                        type="button"
+                        onClick={() => setNoticeModalOpen(true)}
+                        className={`shrink-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 font-semibold text-[var(--ft-text-secondary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] ${
+                          largeTextMode ? 'text-sm' : 'text-xs'
+                        }`}
+                      >
+                        + 공지
+                      </button>
+                    )
                   )}
                 </section>
 
                 <div className="mt-4 space-y-4">
+                  <TrackerNoticeSection
+                    trackerId={selectedTrackerId}
+                    notices={notices}
+                    largeTextMode={largeTextMode}
+                    onManageNotices={
+                      canAccessTrackerSettings ? () => setNoticeModalOpen(true) : undefined
+                    }
+                  />
+
                   <ElapsedSummaryBanner
                     trackerId={selectedTrackerId}
                     activityTypes={orderedActivityTypes}
@@ -519,6 +546,16 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
           trackerId={activeTracker.id}
           onClose={() => setAiCopyModalOpen(false)}
           onCopied={() => showToast('클립보드에 복사되었습니다.', 'status')}
+        />
+      )}
+
+      {noticeModalOpen && activeTracker && (
+        <NoticeManagementModal
+          open={noticeModalOpen}
+          trackerId={activeTracker.id}
+          notices={notices}
+          onClose={() => setNoticeModalOpen(false)}
+          onNoticesChanged={refreshTrackerData}
         />
       )}
 

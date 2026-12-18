@@ -160,3 +160,17 @@ export interface RoutineRuleItem {
   created_at: string
   updated_at: string
 }
+
+export type NoticeLevel = 'normal' | 'warn'
+
+export interface TrackerNoticeItem {
+  id: number
+  tracker_id: number
+  content: string
+  level: NoticeLevel
+  display_order: number
+  created_by: number | null
+  updated_by: number | null
+  created_at: string
+  updated_at: string
+}
