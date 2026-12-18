@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [1.6.1] - 2026-12-18
+
+### Changed
+- **프론트엔드 `Tracker` 라이브 스토어 및 전송 심 통합** ([상세 스펙](.backlog/done/arch-01-tracker-live-store/spec.md))
+  - 도메인 단위 전송 포트(`TrackerTransport`)와 프로덕션 HTTP/SSE·테스트용 인메모리 어댑터를 도입하고, `Tracker` 상태 동기화를 단일 `TrackerLiveStore`로 통합
+  - SSE 이벤트 유형(`tracker_updated`, `routine_rules_updated`, `notices_updated`)별 선택적 재조회와 `visibilitychange`/`online` 복귀 시 전체 스냅샷 재동기화를 적용해 `Tracker` 설정 하위 화면에서도 공지·일과 규칙 변경이 실시간 반영되도록 개선
+  - UI 토스트 타이머 상태를 독립 컨트롤러로 분리하고 얇은 HTTP 패스스루 모듈을 정리
+- **프론트엔드 `Activity Type` 카탈로그 및 `Entry` 초안 코덱 통합** ([상세 스펙](.backlog/done/arch-02-frontend-activity-catalog/spec.md))
+  - 사전 정의·커스텀 `Activity Type`을 단일 선언형 카탈로그와 균일한 `EntryDraft` 코덱·단일 스키마 기반 필드 렌더러로 통합하고, 프리셋·필터·서브타입 색상·타임라인 요약 메타데이터를 단일 원천에서 파생
+- **백엔드 `Activity Type` 명세 및 `Tracker` 조회 모듈 통합** ([상세 스펙](.backlog/done/arch-03-backend-activity-spec/spec.md))
+  - `Entry` `details` 검증, `EntryFieldPreset` 값 검증, 일과 규칙 선택 필터, 서브타입 색상 허용 키 및 `Tracker` 범위 `Activity Type` SQL 조회를 단일 명세 모듈로 통합
+  - 커스텀 `select` 필드를 가진 `Activity Type`에서도 사전 정의 활동과 동일하게 서브타입별 색상 오버라이드를 설정할 수 있도록 개방
+- **백엔드 `Entry` 및 `Active Timer` 원장(Ledger) 모듈 분리** ([상세 스펙](.backlog/done/arch-04-backend-entry-timer-ledger/spec.md))
+  - 생성·LWW 부분 수정·포인트 활동 종점 보정·소프트 삭제/복구·타이머 제어·프리필 계산을 단일 원장 모듈로 추출하고, `entries`/`timers` 라우터를 `Tracker Role` 인가·SSE 발행·예외 매핑 전담 어댑터로 축소
+- **프론트엔드 `Routine Rule` 도메인 모듈 및 공유 가이드 카드 통합** ([상세 스펙](.backlog/done/arch-05-frontend-routine-rule-domain/spec.md))
+  - 일과 규칙 평가·필터 정제·비활성 활동 참조 감지·초안 검증/컴파일·미리보기/가이드 프로젝션을 단일 순수 도메인 모듈로 통합하고, `RoutineGuideCard`를 공유해 `RoutineRuleModal`을 경량화
+- **백엔드 `Tracker` 기간 집계 모듈 통합** ([상세 스펙](.backlog/done/arch-06-backend-stats-window-aggregator/spec.md))
+  - 기간 검증(`start_date > end_date`, 최대 90일), 자정 걸침 수면 인터벌 클램핑·분할, 10개 육아 지표 누적을 단일 기간 집계 모듈로 통합하고 통계 엔진과 AI 상담 복사 모듈을 얇은 출력 포매터로 전환
+
+### Fixed
+- **`Active Timer` 시트 세부 속성 유실 수정** ([상세 스펙](.backlog/done/arch-02-frontend-activity-catalog/spec.md)): `Active Timer` 보정·종료 시 기존에 저장된 `details` 속성이 누락되지 않고 유지되도록 단일 `EntryDraft` 코덱 적용
+- **삭제 기록 복구 시 `Active Timer` 충돌(409) 계약 및 오류 노출 일관화** ([상세 스펙](.backlog/done/arch-01-tracker-live-store/spec.md), [원장 스펙](.backlog/done/arch-04-backend-entry-timer-ledger/spec.md)): `restore_entry` 경로에서도 구조화된 한국어 `ACTIVE_TIMER_CONFLICT` 응답을 반환하고, 프론트엔드에서 HTTP 실패를 침묵 처리하지 않고 사용자에게 명확히 안내하도록 수정
+- **통계 대시보드와 AI 상담 복사 간 자정·기간 경계 수치 불일치 해소** ([상세 스펙](.backlog/done/arch-06-backend-stats-window-aggregator/spec.md)): `[window_start_utc, window_end_utc)` 반열린 구간 조회와 단일 자정 수면 분할 규칙을 공유해 양쪽 수치가 항상 일치하도록 통일
+
 ## [1.6.0] - 2026-12-18
 
 ### Added
