@@ -1,5 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
-import type { TrackerStatsResponse } from '../types/stats'
+import type { DailyStatsItem, TrackerStatsResponse } from '../types/stats'
+import type { ActivityTypeItem } from '../types/tracker'
+import { resolveRoutineBlockColor, resolveSubtypeColorOverride } from '../utils/activityColor'
 import {
   fetchTrackerStats,
   formatMinutesAsDuration,
@@ -12,11 +14,23 @@ import { RoutineBlockStrip, RoutineHourAxis } from './RoutineBlockStrip'
 interface StatsDashboardProps {
   trackerId: number
   refreshTrigger: string
+  activityTypes?: ActivityTypeItem[]
   active?: boolean
 }
 
 const PRESET_DAYS = [7, 14, 30] as const
 type PresetDays = (typeof PRESET_DAYS)[number]
+
+const DIAPER_BAR_SERIES: ReadonlyArray<{
+  subtype: string
+  testId: string
+  fallbackClass: string
+  getCount: (day: DailyStatsItem) => number
+}> = [
+  { subtype: '소변', testId: 'daily-diaper-pee-bar', fallbackClass: 'bg-teal-400', getCount: (d) => d.diaper_pee_count },
+  { subtype: '대변', testId: 'daily-diaper-poop-bar', fallbackClass: 'bg-amber-700', getCount: (d) => d.diaper_poop_count },
+  { subtype: '혼합', testId: 'daily-diaper-mixed-bar', fallbackClass: 'bg-purple-500', getCount: (d) => d.diaper_mixed_count },
+]
 
 function DailyBarRow({
   dateLabel,
@@ -42,7 +56,7 @@ function DailyBarRow({
   )
 }
 
-export function StatsDashboard({ trackerId, refreshTrigger, active = true }: StatsDashboardProps) {
+export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, active = true }: StatsDashboardProps) {
   const [days, setDays] = useState<PresetDays>(7)
   const [endDate, setEndDate] = useState<string>(() => getLocalDateString())
   const [stats, setStats] = useState<TrackerStatsResponse | null>(null)
@@ -85,6 +99,10 @@ export function StatsDashboard({ trackerId, refreshTrigger, active = true }: Sta
     if (!stats) return []
     return stats.routine_days.slice(-14).toReversed()
   }, [stats])
+
+  const nightSleepColor = resolveRoutineBlockColor({ kind: 'night_sleep' }, activityTypes)
+  const napSleepColor = resolveRoutineBlockColor({ kind: 'nap_sleep' }, activityTypes)
+  const formulaColor = resolveRoutineBlockColor({ kind: 'formula' }, activityTypes)
 
   return (
     <section data-testid="stats-dashboard" className="space-y-4">
@@ -177,7 +195,12 @@ export function StatsDashboard({ trackerId, refreshTrigger, active = true }: Sta
               <div className="flex flex-wrap items-center gap-2 ft-text-xs text-[var(--ft-text-secondary)]">
                 {ROUTINE_BLOCK_LEGEND.map((item) => (
                   <span key={item.kind} className="inline-flex items-center gap-1">
-                    <span className={`h-2.5 w-2.5 rounded-sm ${item.colorClass}`} /> {item.label}
+                    <span
+                      data-testid={`routine-legend-${item.kind}`}
+                      data-activity-color={resolveRoutineBlockColor({ kind: item.kind }, activityTypes)}
+                      className="h-2.5 w-2.5 rounded-sm bg-[var(--ft-at-bar)]"
+                    />{' '}
+                    {item.label}
                   </span>
                 ))}
               </div>
@@ -193,7 +216,7 @@ export function StatsDashboard({ trackerId, refreshTrigger, active = true }: Sta
                   <span className="w-10 shrink-0 ft-text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums">
                     {day.label}
                   </span>
-                  <RoutineBlockStrip blocks={day.blocks} />
+                  <RoutineBlockStrip blocks={day.blocks} activityTypes={activityTypes} />
                 </div>
               ))}
             </div>
@@ -214,11 +237,15 @@ export function StatsDashboard({ trackerId, refreshTrigger, active = true }: Sta
                   summaryWidthClass="w-44 sm:w-52"
                 >
                   <div
-                    className="bg-indigo-600"
+                    data-testid="daily-sleep-night-bar"
+                    data-activity-color={nightSleepColor}
+                    className="bg-[var(--ft-at-bar)]"
                     style={{ width: `${(day.night_sleep_minutes / maxSleepMinutes) * 100}%` }}
                   />
                   <div
-                    className="bg-sky-400"
+                    data-testid="daily-sleep-nap-bar"
+                    data-activity-color={napSleepColor}
+                    className="bg-[var(--ft-at-bar)]"
                     style={{ width: `${(day.nap_sleep_minutes / maxSleepMinutes) * 100}%` }}
                   />
                 </DailyBarRow>
@@ -241,7 +268,9 @@ export function StatsDashboard({ trackerId, refreshTrigger, active = true }: Sta
                   summaryWidthClass="w-24"
                 >
                   <div
-                    className="bg-amber-500"
+                    data-testid="daily-formula-bar"
+                    data-activity-color={formulaColor}
+                    className="bg-[var(--ft-at-bar)]"
                     style={{ width: `${(day.formula_ml / maxFormulaMl) * 100}%` }}
                   />
                 </DailyBarRow>
@@ -263,18 +292,18 @@ export function StatsDashboard({ trackerId, refreshTrigger, active = true }: Sta
                   summaryLabel={`${day.diaper_total_count}회 (소변 ${day.diaper_pee_count} · 대변 ${day.diaper_poop_count} · 혼합 ${day.diaper_mixed_count})`}
                   summaryWidthClass="w-40 sm:w-48"
                 >
-                  <div
-                    className="bg-teal-400"
-                    style={{ width: `${(day.diaper_pee_count / maxDiaperCount) * 100}%` }}
-                  />
-                  <div
-                    className="bg-amber-700"
-                    style={{ width: `${(day.diaper_poop_count / maxDiaperCount) * 100}%` }}
-                  />
-                  <div
-                    className="bg-purple-500"
-                    style={{ width: `${(day.diaper_mixed_count / maxDiaperCount) * 100}%` }}
-                  />
+                  {DIAPER_BAR_SERIES.map((series) => {
+                    const customColor = resolveSubtypeColorOverride('diaper', series.subtype, activityTypes)
+                    return (
+                      <div
+                        key={series.subtype}
+                        data-testid={series.testId}
+                        data-activity-color={customColor}
+                        className={customColor ? 'bg-[var(--ft-at-bar)]' : series.fallbackClass}
+                        style={{ width: `${(series.getCount(day) / maxDiaperCount) * 100}%` }}
+                      />
+                    )
+                  })}
                 </DailyBarRow>
               ))}
             </ul>

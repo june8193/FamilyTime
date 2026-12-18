@@ -2,7 +2,10 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { RoutineBlockStrip } from './components/RoutineBlockStrip'
+import { TodaySummaryCard } from './components/TodaySummaryCard'
 import type { TrackerStatsResponse } from './types/stats'
+import type { ActivityTypeItem } from './types/tracker'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -283,5 +286,220 @@ describe('Statistics tab 5-chart dashboard and desktop right summary', () => {
       name: '분유 160ml (08:00)',
     })
     expect(formulaButtons.length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('applies customized activity and subtype colors to RoutineBlockStrip and TodaySummaryCard', async () => {
+    const customActivityTypes: ActivityTypeItem[] = [
+      {
+        id: 1,
+        tracker_id: null,
+        category: 'babycare',
+        code: 'sleep',
+        name: '수면',
+        source_type: 'built-in',
+        supports_timer: true,
+        display_order: 1,
+        field_schema: null,
+        color: 'violet',
+        subtype_colors: { 밤잠: 'pink', 낮잠: 'yellow' },
+      },
+      {
+        id: 2,
+        tracker_id: null,
+        category: 'babycare',
+        code: 'breastfeeding',
+        name: '모유수유',
+        source_type: 'built-in',
+        supports_timer: true,
+        display_order: 2,
+        field_schema: null,
+        color: 'rose',
+        subtype_colors: { 좌: 'sky' },
+      },
+      {
+        id: 3,
+        tracker_id: null,
+        category: 'babycare',
+        code: 'formula',
+        name: '분유',
+        source_type: 'built-in',
+        supports_timer: false,
+        display_order: 3,
+        field_schema: null,
+        color: 'cyan',
+      },
+      {
+        id: 5,
+        tracker_id: null,
+        category: 'babycare',
+        code: 'diaper',
+        name: '기저귀',
+        source_type: 'built-in',
+        supports_timer: false,
+        display_order: 5,
+        field_schema: null,
+        color: 'olive',
+        subtype_colors: { 대변: 'brown' },
+      },
+    ]
+
+    render(
+      <RoutineBlockStrip
+        activityTypes={customActivityTypes}
+        blocks={[
+          { kind: 'night_sleep', label: '밤잠', start_minute: 0, end_minute: 360, is_point: false, subtype: '밤잠' },
+          { kind: 'nap_sleep', label: '낮잠', start_minute: 780, end_minute: 870, is_point: false, subtype: '낮잠' },
+          { kind: 'formula', label: '분유 160ml', start_minute: 480, end_minute: 495, is_point: true },
+          { kind: 'breastfeeding', label: '모유수유', start_minute: 600, end_minute: 620, is_point: false, subtype: '좌' },
+          { kind: 'diaper', label: '기저귀(대변)', start_minute: 900, end_minute: 915, is_point: true, subtype: '대변' },
+        ]}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: '밤잠 (00:00 ~ 06:00)' })).toHaveAttribute('data-activity-color', 'pink')
+    expect(screen.getByRole('button', { name: '낮잠 (13:00 ~ 14:30)' })).toHaveAttribute('data-activity-color', 'yellow')
+    expect(screen.getByRole('button', { name: '분유 160ml (08:00)' })).toHaveAttribute('data-activity-color', 'cyan')
+    expect(screen.getByRole('button', { name: '모유수유 (10:00 ~ 10:20)' })).toHaveAttribute('data-activity-color', 'sky')
+    expect(screen.getByRole('button', { name: '기저귀(대변) (15:00)' })).toHaveAttribute('data-activity-color', 'brown')
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      jsonResponse({
+        ...buildStatsResponse(1, '2026-12-17'),
+        routine_days: [
+          {
+            date: '2026-12-17',
+            label: '12/17',
+            blocks: [
+              { kind: 'diaper', label: '기저귀(대변)', start_minute: 900, end_minute: 915, is_point: true, subtype: '대변' },
+            ],
+          },
+        ],
+      }),
+    )
+
+    render(
+      <TodaySummaryCard
+        trackerId={100}
+        refreshTrigger="0"
+        activityTypes={customActivityTypes}
+      />,
+    )
+
+    const summaryCard = await screen.findByTestId('today-summary-card')
+    expect(
+      await within(summaryCard).findByRole('button', { name: '기저귀(대변) (15:00)' }),
+    ).toHaveAttribute('data-activity-color', 'brown')
+  })
+
+  it('syncs customized colors to StatsDashboard legend, sleep/formula bars, and preserves uncustomized diaper 3-color split', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-17T12:00:00'))
+
+    const customizedTypes: ActivityTypeItem[] = [
+      { id: 1, tracker_id: null, category: 'babycare', code: 'sleep', name: '수면', source_type: 'built-in', supports_timer: true, display_order: 1, field_schema: null, color: 'violet', subtype_colors: { 밤잠: 'pink', 낮잠: 'yellow' } },
+      { id: 2, tracker_id: null, category: 'babycare', code: 'breastfeeding', name: '모유수유', source_type: 'built-in', supports_timer: true, display_order: 2, field_schema: null, color: 'rose' },
+      { id: 3, tracker_id: null, category: 'babycare', code: 'formula', name: '분유', source_type: 'built-in', supports_timer: false, display_order: 3, field_schema: null, color: 'cyan' },
+      { id: 4, tracker_id: null, category: 'babycare', code: 'baby_food', name: '이유식', source_type: 'built-in', supports_timer: false, display_order: 4, field_schema: null, color: 'indigo' },
+      { id: 5, tracker_id: null, category: 'babycare', code: 'diaper', name: '기저귀', source_type: 'built-in', supports_timer: false, display_order: 5, field_schema: null, color: 'olive', subtype_colors: { 대변: 'brown' } },
+    ]
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/api/me') {
+        return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
+      }
+      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+      if (url === '/api/subjects') {
+        return jsonResponse([
+          {
+            id: 10,
+            name: '장현',
+            birth_date: '2026-08-19',
+            trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Editor' }],
+          },
+        ])
+      }
+      if (url === '/api/trackers/100') {
+        return jsonResponse({
+          id: 100,
+          subject_id: 10,
+          category: 'babycare',
+          name: '장현 육아',
+          my_role: 'Editor',
+          subject: { id: 10, name: '장현', birth_date: '2026-08-19' },
+          created_at: '2026-12-17T00:00:00Z',
+          updated_at: '2026-12-17T00:00:00Z',
+          activity_types: customizedTypes,
+        })
+      }
+      if (url === '/api/trackers/100/entries' || url === '/api/trackers/100/timers') {
+        return jsonResponse([])
+      }
+      if (url === '/api/trackers/100/entries/prefill') {
+        return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
+      }
+      if (url.startsWith('/api/trackers/100/stats')) {
+        const parsed = new URL(url, 'http://localhost')
+        const days = Number(parsed.searchParams.get('days') ?? '7')
+        const endDate = parsed.searchParams.get('end_date') ?? '2026-12-17'
+        const base = buildStatsResponse(days, endDate)
+        return jsonResponse({
+          ...base,
+          routine_days: base.routine_days.map((day) => ({
+            ...day,
+            blocks: [
+              { kind: 'night_sleep', label: '밤잠', start_minute: 0, end_minute: 390, is_point: false, subtype: '밤잠' },
+              { kind: 'formula', label: '분유 160ml', start_minute: 480, end_minute: 495, is_point: true },
+              { kind: 'nap_sleep', label: '낮잠', start_minute: 780, end_minute: 870, is_point: false, subtype: '낮잠' },
+              { kind: 'diaper', label: '기저귀(대변)', start_minute: 900, end_minute: 915, is_point: true, subtype: '대변' },
+            ],
+          })),
+        })
+      }
+      return jsonResponse({ detail: 'Unhandled' }, 404)
+    })
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<App />)
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '요약·통계' }))
+
+    const dashboard = await screen.findByTestId('stats-dashboard')
+    await waitFor(() => {
+      expect(within(dashboard).getByText('일별 수면 추이')).toBeInTheDocument()
+    })
+
+    // Legend swatches reflect customized colors
+    expect(within(dashboard).getByTestId('routine-legend-night_sleep')).toHaveAttribute('data-activity-color', 'pink')
+    expect(within(dashboard).getByTestId('routine-legend-nap_sleep')).toHaveAttribute('data-activity-color', 'yellow')
+    expect(within(dashboard).getByTestId('routine-legend-formula')).toHaveAttribute('data-activity-color', 'cyan')
+    expect(within(dashboard).getByTestId('routine-legend-breastfeeding')).toHaveAttribute('data-activity-color', 'rose')
+    expect(within(dashboard).getByTestId('routine-legend-baby_food')).toHaveAttribute('data-activity-color', 'indigo')
+    expect(within(dashboard).getByTestId('routine-legend-diaper')).toHaveAttribute('data-activity-color', 'olive')
+
+    // RoutineBlockStrip inside TodaySummaryCard & StatsDashboard receives activityTypes
+    const summaryCard = screen.getByTestId('today-summary-card')
+    expect(
+      await within(summaryCard).findByRole('button', { name: '기저귀(대변) (15:00)' }),
+    ).toHaveAttribute('data-activity-color', 'brown')
+    expect(
+      within(dashboard).getAllByRole('button', { name: '기저귀(대변) (15:00)' })[0],
+    ).toHaveAttribute('data-activity-color', 'brown')
+
+    // Daily sleep & formula bars use customized colors
+    expect(within(dashboard).getAllByTestId('daily-sleep-night-bar')[0]).toHaveAttribute('data-activity-color', 'pink')
+    expect(within(dashboard).getAllByTestId('daily-sleep-nap-bar')[0]).toHaveAttribute('data-activity-color', 'yellow')
+    expect(within(dashboard).getAllByTestId('daily-formula-bar')[0]).toHaveAttribute('data-activity-color', 'cyan')
+
+    // Daily diaper bars: customized subtype ('대변' -> brown) uses data-activity-color, uncustomized ('소변'/'혼합') keep teal/purple
+    const peeBar = within(dashboard).getAllByTestId('daily-diaper-pee-bar')[0]
+    const poopBar = within(dashboard).getAllByTestId('daily-diaper-poop-bar')[0]
+    const mixedBar = within(dashboard).getAllByTestId('daily-diaper-mixed-bar')[0]
+    expect(peeBar).not.toHaveAttribute('data-activity-color')
+    expect(peeBar).toHaveClass('bg-teal-400')
+    expect(poopBar).toHaveAttribute('data-activity-color', 'brown')
+    expect(mixedBar).not.toHaveAttribute('data-activity-color')
+    expect(mixedBar).toHaveClass('bg-purple-500')
   })
 })

@@ -56,6 +56,7 @@ class RoutineBlockItem(BaseModel):
     start_minute: int
     end_minute: int
     is_point: bool
+    subtype: str | None = None
 
 
 class RoutineDayItem(BaseModel):

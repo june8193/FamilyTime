@@ -43,6 +43,7 @@ export interface RoutineBlockItem {
   start_minute: number
   end_minute: number
   is_point: boolean
+  subtype?: string | null
 }
 
 export interface RoutineDayItem {

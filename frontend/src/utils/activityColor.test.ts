@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  type ActivityTypeColorSource,
   ACTIVITY_COLOR_KEYS,
   ACTIVITY_COLOR_LABELS,
   getFallbackColorForCode,
   isActivityColorKey,
   resolveActivityTypeColor,
   resolveEntryColor,
+  resolveRoutineBlockColor,
 } from './activityColor'
 
 describe('activityColor', () => {
@@ -175,5 +177,31 @@ describe('activityColor', () => {
         { code: 'diaper', color: null, subtype_colors: { 소변: '#123456' } },
       ),
     ).toBe('teal')
+  })
+
+  it('resolves RoutineBlockItem colors with subtype priority and default fallbacks', () => {
+    expect(resolveRoutineBlockColor({ kind: 'night_sleep' })).toBe('indigo')
+    expect(resolveRoutineBlockColor({ kind: 'nap_sleep' })).toBe('sky')
+    expect(resolveRoutineBlockColor({ kind: 'formula' })).toBe('amber')
+    expect(resolveRoutineBlockColor({ kind: 'breastfeeding' })).toBe('orange')
+    expect(resolveRoutineBlockColor({ kind: 'baby_food' })).toBe('emerald')
+    expect(resolveRoutineBlockColor({ kind: 'diaper' })).toBe('teal')
+
+    const customTypes: ActivityTypeColorSource[] = [
+      { code: 'sleep', color: 'violet', subtype_colors: { 밤잠: 'pink', 낮잠: 'yellow' } },
+      { code: 'formula', color: 'cyan', subtype_colors: {} },
+      { code: 'breastfeeding', color: 'rose', subtype_colors: { 좌: 'sky', 우: 'indigo' } },
+      { code: 'baby_food', color: 'olive', subtype_colors: {} },
+      { code: 'diaper', color: 'brown', subtype_colors: { 대변: 'red' } },
+    ]
+
+    expect(resolveRoutineBlockColor({ kind: 'night_sleep', subtype: '밤잠' }, customTypes)).toBe('pink')
+    expect(resolveRoutineBlockColor({ kind: 'nap_sleep', subtype: '낮잠' }, customTypes)).toBe('yellow')
+    expect(resolveRoutineBlockColor({ kind: 'formula', subtype: null }, customTypes)).toBe('cyan')
+    expect(resolveRoutineBlockColor({ kind: 'breastfeeding', subtype: '좌' }, customTypes)).toBe('sky')
+    expect(resolveRoutineBlockColor({ kind: 'breastfeeding', subtype: null }, customTypes)).toBe('rose')
+    expect(resolveRoutineBlockColor({ kind: 'baby_food' }, customTypes)).toBe('olive')
+    expect(resolveRoutineBlockColor({ kind: 'diaper', subtype: '대변' }, customTypes)).toBe('red')
+    expect(resolveRoutineBlockColor({ kind: 'diaper', subtype: '소변' }, customTypes)).toBe('brown')
   })
 })

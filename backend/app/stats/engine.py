@@ -186,6 +186,7 @@ def _record_sleep(
                 start_minute=start_min,
                 end_minute=end_min,
                 is_point=False,
+                subtype=label,
             )
         )
 
@@ -196,6 +197,7 @@ def _record_point_or_duration_block(
     label: str,
     start_local: datetime,
     end_local: datetime,
+    subtype: str | None = None,
 ) -> None:
     start_min = _minute_of_day(start_local)
     if end_local > start_local and end_local.date() == start_local.date():
@@ -207,6 +209,7 @@ def _record_point_or_duration_block(
                 start_minute=start_min,
                 end_minute=max(start_min + 1, end_min),
                 is_point=False,
+                subtype=subtype,
             )
         )
     else:
@@ -217,6 +220,7 @@ def _record_point_or_duration_block(
                 start_minute=start_min,
                 end_minute=min(1440, start_min + 15),
                 is_point=True,
+                subtype=subtype,
             )
         )
 
@@ -233,12 +237,16 @@ def _record_formula(
 
 
 def _record_breastfeeding(
-    acc: _DayAccumulator, _details: dict, start_local: datetime, end_local: datetime
+    acc: _DayAccumulator, details: dict, start_local: datetime, end_local: datetime
 ) -> None:
     acc.breastfeeding_count += 1
     if end_local.astimezone(UTC) > start_local.astimezone(UTC):
         acc.breastfeeding_minutes += elapsed_minutes(start_local, end_local)
-    _record_point_or_duration_block(acc, "breastfeeding", "모유수유", start_local, end_local)
+    side = details.get("side")
+    subtype = side if isinstance(side, str) and side else None
+    _record_point_or_duration_block(
+        acc, "breastfeeding", "모유수유", start_local, end_local, subtype=subtype
+    )
 
 
 def _record_baby_food(
@@ -252,11 +260,17 @@ def _record_diaper(
     acc: _DayAccumulator, details: dict, start_local: datetime, end_local: datetime
 ) -> None:
     dtype = details.get("diaper_type")
-    field_name = DIAPER_FIELD_BY_TYPE.get(dtype) if isinstance(dtype, str) else None
+    subtype = dtype if isinstance(dtype, str) and dtype else None
+    field_name = DIAPER_FIELD_BY_TYPE.get(subtype) if subtype is not None else None
     if field_name is not None:
         setattr(acc, field_name, getattr(acc, field_name) + 1)
     _record_point_or_duration_block(
-        acc, "diaper", f"기저귀({dtype})" if dtype else "기저귀", start_local, end_local
+        acc,
+        "diaper",
+        f"기저귀({subtype})" if subtype else "기저귀",
+        start_local,
+        end_local,
+        subtype=subtype,
     )
 
 

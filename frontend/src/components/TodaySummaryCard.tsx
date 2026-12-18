@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react'
 import type { TrackerStatsResponse } from '../types/stats'
+import type { ActivityTypeItem } from '../types/tracker'
 import { fetchTrackerStats, formatMinutesAsDuration, getLocalDateString } from '../utils/stats'
 import { RoutineBlockStrip } from './RoutineBlockStrip'
 
 interface TodaySummaryCardProps {
   trackerId: number | null
   refreshTrigger: string
+  activityTypes?: ActivityTypeItem[]
   onOpenAiCopy?: () => void
 }
 
 export function TodaySummaryCard({
   trackerId,
   refreshTrigger,
+  activityTypes,
   onOpenAiCopy,
 }: TodaySummaryCardProps) {
   const [todayStats, setTodayStats] = useState<TrackerStatsResponse | null>(null)
@@ -87,7 +90,12 @@ export function TodaySummaryCard({
             <p className="mb-1.5 ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
               24시간 일과 블록 미리보기
             </p>
-            <RoutineBlockStrip blocks={routineDay?.blocks ?? []} heightClass="h-4" showAxis />
+            <RoutineBlockStrip
+              blocks={routineDay?.blocks ?? []}
+              activityTypes={activityTypes}
+              heightClass="h-4"
+              showAxis
+            />
           </div>
         </div>
       )}

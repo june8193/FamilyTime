@@ -390,11 +390,13 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                 <TodaySummaryCard
                   trackerId={activeTracker.id}
                   refreshTrigger={statsRefreshKey}
+                  activityTypes={activeTracker.activity_types}
                   onOpenAiCopy={() => setAiCopyModalOpen(true)}
                 />
                 <StatsDashboard
                   trackerId={activeTracker.id}
                   refreshTrigger={statsRefreshKey}
+                  activityTypes={activeTracker.activity_types}
                   active={true}
                 />
               </div>
