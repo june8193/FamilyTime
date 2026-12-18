@@ -701,6 +701,410 @@ def test_patch_source_activity_filters_partial_update_invariants(
         assert res.status_code == 422, f"Expected 422 for {patch_body}, got {res.status_code}: {res.text}"
 
 
+def test_count_interval_columns_create_and_list_compatibility(
+    client: TestClient, db_session: Session, db_engine: Engine
+) -> None:
+    columns = {col["name"]: col for col in inspect(db_engine).get_columns("routine_rules")}
+    assert "target_activity_filters" in columns
+    assert columns["target_activity_filters"]["nullable"] is False
+    assert "target_count" in columns
+    assert columns["target_count"]["nullable"] is True
+
+    tracker_id, activity_map, _, editor, _, _ = _setup_tracker(client, db_session)
+    bath_id = activity_map["bath"]
+    sleep_id = activity_map["sleep"]
+
+    _login_as(client, db_session, editor)
+
+    # Existing elapsed_interval rule exposes default target_activity_filters={} and target_count=None
+    elapsed_res = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "수면 깨시",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [sleep_id],
+            "anchor": "end_or_start",
+            "min_minutes": 120,
+        },
+    )
+    assert elapsed_res.status_code == 201
+    assert elapsed_res.json()["target_activity_filters"] == {}
+    assert elapsed_res.json()["target_count"] is None
+
+    # Create count_interval rule: 물목욕 3회 누적 -> 거품목욕
+    count_res = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "거품목욕 주기",
+            "intent": "recommended",
+            "rule_type": "count_interval",
+            "source_activity_type_ids": [bath_id],
+            "source_activity_filters": {str(bath_id): {"bath_type": ["물목욕"]}},
+            "target_activity_type_ids": [bath_id],
+            "target_activity_filters": {str(bath_id): {"bath_type": ["거품목욕"]}},
+            "target_count": 3,
+            "active_window_start": "08:00",
+            "active_window_end": "21:00",
+            "message": "물목욕 3회 후 거품목욕 권장",
+        },
+    )
+    assert count_res.status_code == 201, count_res.text
+    created = count_res.json()
+    assert created["rule_type"] == "count_interval"
+    assert created["source_activity_type_ids"] == [bath_id]
+    assert created["source_activity_filters"] == {str(bath_id): {"bath_type": ["물목욕"]}}
+    assert created["target_activity_type_ids"] == [bath_id]
+    assert created["target_activity_filters"] == {str(bath_id): {"bath_type": ["거품목욕"]}}
+    assert created["target_count"] == 3
+    assert created["active_window_start"] == "08:00"
+    assert created["active_window_end"] == "21:00"
+    assert created["anchor"] is None
+    assert created["min_minutes"] is None
+    assert created["max_minutes"] is None
+    assert created["daily_start"] is None
+    assert created["daily_end"] is None
+
+    listed = client.get(f"/api/trackers/{tracker_id}/routine-rules")
+    assert listed.status_code == 200
+    items = listed.json()
+    assert len(items) == 2
+    assert items[1]["target_activity_filters"] == {str(bath_id): {"bath_type": ["거품목욕"]}}
+    assert items[1]["target_count"] == 3
+
+
+def test_count_interval_and_legacy_cross_field_invariants(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, _, editor, _, _ = _setup_tracker(client, db_session)
+    bath_id = activity_map["bath"]
+    sleep_id = activity_map["sleep"]
+
+    _login_as(client, db_session, editor)
+
+    base_count = {
+        "name": "거품목욕 주기",
+        "intent": "recommended",
+        "rule_type": "count_interval",
+        "source_activity_type_ids": [bath_id],
+        "target_activity_type_ids": [sleep_id],
+        "target_count": 3,
+    }
+
+    invalid_count_payloads = [
+        {**base_count, "source_activity_type_ids": []},
+        {**base_count, "target_activity_type_ids": []},
+        {**base_count, "target_count": None},
+        {**base_count, "target_count": 0},
+        {**base_count, "target_count": 100},
+        {**base_count, "anchor": "start"},
+        {**base_count, "min_minutes": 60},
+        {**base_count, "max_minutes": 120},
+        {**base_count, "daily_start": "08:00", "daily_end": "20:00"},
+        {**base_count, "active_window_start": "08:00"},
+        {**base_count, "active_window_start": "08:00", "active_window_end": "08:00"},
+    ]
+    for payload in invalid_count_payloads:
+        res = client.post(f"/api/trackers/{tracker_id}/routine-rules", json=payload)
+        assert res.status_code == 422, f"Expected 422 for {payload}, got {res.status_code}"
+
+    # Boundary target_count values 1 and 99 succeed
+    for boundary in (1, 99):
+        res = client.post(
+            f"/api/trackers/{tracker_id}/routine-rules",
+            json={**base_count, "name": f"경계 {boundary}", "target_count": boundary},
+        )
+        assert res.status_code == 201, res.text
+
+    # elapsed_interval & daily_window reject non-empty target_activity_filters or non-null target_count
+    invalid_legacy_payloads = [
+        {
+            "name": "수면 깨시",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [sleep_id],
+            "target_activity_type_ids": [bath_id],
+            "target_activity_filters": {str(bath_id): {"bath_type": ["물목욕"]}},
+            "anchor": "start",
+            "min_minutes": 120,
+        },
+        {
+            "name": "수면 깨시",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [sleep_id],
+            "target_count": 2,
+            "anchor": "start",
+            "min_minutes": 120,
+        },
+        {
+            "name": "야간 제한",
+            "intent": "restricted",
+            "rule_type": "daily_window",
+            "source_activity_type_ids": [],
+            "target_activity_type_ids": [bath_id],
+            "target_activity_filters": {str(bath_id): {"bath_type": ["물목욕"]}},
+            "daily_start": "21:00",
+            "daily_end": "06:00",
+        },
+        {
+            "name": "야간 제한",
+            "intent": "restricted",
+            "rule_type": "daily_window",
+            "source_activity_type_ids": [],
+            "target_count": 1,
+            "daily_start": "21:00",
+            "daily_end": "06:00",
+        },
+    ]
+    for payload in invalid_legacy_payloads:
+        res = client.post(f"/api/trackers/{tracker_id}/routine-rules", json=payload)
+        assert res.status_code == 422, f"Expected 422 for {payload}, got {res.status_code}"
+
+
+def test_count_interval_filters_validation_and_source_target_conflict(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, _, editor, _, _ = _setup_tracker(client, db_session)
+    bath_id = activity_map["bath"]
+    sleep_id = activity_map["sleep"]
+    formula_id = activity_map["formula"]
+
+    _login_as(client, db_session, editor)
+
+    # Deduplication and empty field-map stripping on target_activity_filters
+    res_ok = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "거품목욕 주기",
+            "intent": "recommended",
+            "rule_type": "count_interval",
+            "source_activity_type_ids": [bath_id],
+            "source_activity_filters": {str(bath_id): {"bath_type": ["물목욕", "물목욕"]}},
+            "target_activity_type_ids": [bath_id, bath_id],
+            "target_activity_filters": {
+                str(bath_id): {"bath_type": ["거품목욕", "거품목욕"]},
+                str(sleep_id): {},
+            },
+            "target_count": 3,
+        },
+    )
+    assert res_ok.status_code == 201, res_ok.text
+    assert res_ok.json()["target_activity_type_ids"] == [bath_id]
+    assert res_ok.json()["target_activity_filters"] == {
+        str(bath_id): {"bath_type": ["거품목욕"]}
+    }
+
+    # Same ID with unfiltered source vs filtered target is NOT a conflict
+    res_diff_filter = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "목욕 필터 분리",
+            "intent": "recommended",
+            "rule_type": "count_interval",
+            "source_activity_type_ids": [bath_id],
+            "source_activity_filters": {},
+            "target_activity_type_ids": [bath_id],
+            "target_activity_filters": {str(bath_id): {"bath_type": ["거품목욕"]}},
+            "target_count": 3,
+        },
+    )
+    assert res_diff_filter.status_code == 201, res_diff_filter.text
+
+    # Structural, semantic, and conflict 422s
+    invalid_payloads = [
+        # Key not in target_activity_type_ids
+        {
+            "name": "잘못된 타겟 키",
+            "intent": "recommended",
+            "rule_type": "count_interval",
+            "source_activity_type_ids": [bath_id],
+            "target_activity_type_ids": [sleep_id],
+            "target_activity_filters": {str(bath_id): {"bath_type": ["거품목욕"]}},
+            "target_count": 3,
+        },
+        # Empty option array in target_activity_filters
+        {
+            "name": "빈 옵션 배열",
+            "intent": "recommended",
+            "rule_type": "count_interval",
+            "source_activity_type_ids": [bath_id],
+            "target_activity_type_ids": [sleep_id],
+            "target_activity_filters": {str(sleep_id): {"sleep_type": []}},
+            "target_count": 3,
+        },
+        # Invalid field key for target Activity Type
+        {
+            "name": "잘못된 필드",
+            "intent": "recommended",
+            "rule_type": "count_interval",
+            "source_activity_type_ids": [bath_id],
+            "target_activity_type_ids": [formula_id],
+            "target_activity_filters": {str(formula_id): {"amount_ml": ["100"]}},
+            "target_count": 3,
+        },
+        # Invalid option value for target Activity Type
+        {
+            "name": "잘못된 옵션",
+            "intent": "recommended",
+            "rule_type": "count_interval",
+            "source_activity_type_ids": [sleep_id],
+            "target_activity_type_ids": [bath_id],
+            "target_activity_filters": {str(bath_id): {"bath_type": ["스파목욕"]}},
+            "target_count": 3,
+        },
+        # Conflict: identical IDs without filters
+        {
+            "name": "충돌 1",
+            "intent": "recommended",
+            "rule_type": "count_interval",
+            "source_activity_type_ids": [bath_id, sleep_id],
+            "target_activity_type_ids": [sleep_id, bath_id],
+            "target_count": 2,
+        },
+        # Conflict: identical IDs and equivalent filters (different option order)
+        {
+            "name": "충돌 2",
+            "intent": "recommended",
+            "rule_type": "count_interval",
+            "source_activity_type_ids": [bath_id],
+            "source_activity_filters": {str(bath_id): {"bath_type": ["물목욕", "거품목욕"]}},
+            "target_activity_type_ids": [bath_id],
+            "target_activity_filters": {str(bath_id): {"bath_type": ["거품목욕", "물목욕"]}},
+            "target_count": 2,
+        },
+    ]
+    for payload in invalid_payloads:
+        res = client.post(f"/api/trackers/{tracker_id}/routine-rules", json=payload)
+        assert res.status_code == 422, f"Expected 422 for {payload}, got {res.status_code}: {res.text}"
+
+
+def test_count_interval_patch_reorder_delete_rbac_and_sse(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, editor, viewer, outsider = _setup_tracker(client, db_session)
+    bath_id = activity_map["bath"]
+    sleep_id = activity_map["sleep"]
+
+    # Viewer -> 403, Outsider -> 404 on POST count_interval
+    count_payload = {
+        "name": "거품목욕 주기",
+        "intent": "recommended",
+        "rule_type": "count_interval",
+        "source_activity_type_ids": [bath_id],
+        "source_activity_filters": {str(bath_id): {"bath_type": ["물목욕"]}},
+        "target_activity_type_ids": [bath_id],
+        "target_activity_filters": {str(bath_id): {"bath_type": ["거품목욕"]}},
+        "target_count": 3,
+    }
+    _login_as(client, db_session, viewer)
+    assert client.post(f"/api/trackers/{tracker_id}/routine-rules", json=count_payload).status_code == 403
+    _login_as(client, db_session, outsider)
+    assert client.post(f"/api/trackers/{tracker_id}/routine-rules", json=count_payload).status_code == 404
+
+    viewer_client = TestClient(client.app)
+    _login_as(viewer_client, db_session, viewer)
+    connected_event = threading.Event()
+    received_lines: list[str] = []
+
+    def _consume_sse() -> None:
+        with viewer_client.stream("GET", f"/api/trackers/{tracker_id}/events") as response:
+            assert response.status_code == 200
+            for line in response.iter_lines():
+                received_lines.append(line)
+                if line.startswith("event: connected"):
+                    connected_event.set()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(_consume_sse)
+        try:
+            assert connected_event.wait(timeout=3.0), "SSE stream did not emit connected event"
+
+            _login_as(client, db_session, editor)
+            c1 = client.post(f"/api/trackers/{tracker_id}/routine-rules", json=count_payload)
+            assert c1.status_code == 201
+            r1 = c1.json()
+
+            # Partial PATCH updates target_count, target_activity_filters, active_window
+            patched = client.patch(
+                f"/api/trackers/{tracker_id}/routine-rules/{r1['id']}",
+                json={
+                    "target_count": 5,
+                    "target_activity_filters": {str(bath_id): {"bath_type": ["거품목욕", "거품목욕"]}},
+                    "active_window_start": "09:00",
+                    "active_window_end": "20:00",
+                },
+            )
+            assert patched.status_code == 200, patched.text
+            assert patched.json()["target_count"] == 5
+            assert patched.json()["target_activity_filters"] == {
+                str(bath_id): {"bath_type": ["거품목욕"]}
+            }
+            assert patched.json()["active_window_start"] == "09:00"
+            assert patched.json()["active_window_end"] == "20:00"
+
+            # Invalid PATCHes -> 422
+            for bad_patch in (
+                {"target_activity_filters": None},
+                {"target_activity_filters": {str(bath_id): {"bath_type": ["스파목욕"]}}},
+                {"target_activity_filters": {str(bath_id): {"bath_type": ["물목욕"]}}},
+                {"target_count": 0},
+                {"rule_type": "elapsed_interval", "anchor": "start", "min_minutes": 60},
+            ):
+                bad_res = client.patch(
+                    f"/api/trackers/{tracker_id}/routine-rules/{r1['id']}",
+                    json=bad_patch,
+                )
+                assert bad_res.status_code == 422, f"Expected 422 for {bad_patch}, got {bad_res.status_code}"
+
+            # Switching count_interval -> elapsed_interval by clearing target_count & target_activity_filters works
+            switched = client.patch(
+                f"/api/trackers/{tracker_id}/routine-rules/{r1['id']}",
+                json={
+                    "rule_type": "elapsed_interval",
+                    "target_count": None,
+                    "target_activity_filters": {},
+                    "target_activity_type_ids": [sleep_id],
+                    "anchor": "start",
+                    "min_minutes": 90,
+                },
+            )
+            assert switched.status_code == 200, switched.text
+            assert switched.json()["rule_type"] == "elapsed_interval"
+            assert switched.json()["target_count"] is None
+            assert switched.json()["target_activity_filters"] == {}
+
+            # Reorder and delete
+            assert (
+                client.put(
+                    f"/api/trackers/{tracker_id}/routine-rules/reorder",
+                    json={"rule_ids": [r1["id"]]},
+                ).status_code
+                == 200
+            )
+            assert client.delete(f"/api/trackers/{tracker_id}/routine-rules/{r1['id']}").status_code == 204
+        finally:
+            _login_as(client, db_session, owner)
+            client.patch(f"/api/admin/members/{viewer.id}", json={"is_active": False})
+            future.result(timeout=3.0)
+
+    event_lines = [line for line in received_lines if line == "event: routine_rules_updated"]
+    assert len(event_lines) == 5
+    data_lines = [line[len("data: ") :] for line in received_lines if line.startswith("data: ")]
+    reasons = [json.loads(dl).get("reason") for dl in data_lines if dl.strip()]
+    assert [r for r in reasons if r is not None] == [
+        "rule_created",
+        "rule_updated",
+        "rule_updated",
+        "rules_reordered",
+        "rule_deleted",
+    ]
+
+
+
+
+
+
 
 
 

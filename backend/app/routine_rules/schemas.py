@@ -5,13 +5,13 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.models import SourceActivityFilters
+from app.models import ActivityFilters
 
 MAX_ROUTINE_RULES_PER_TRACKER = 30
 HHMM_PATTERN = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 RoutineRuleIntent = Literal["recommended", "restricted"]
-RoutineRuleType = Literal["elapsed_interval", "daily_window"]
+RoutineRuleType = Literal["elapsed_interval", "daily_window", "count_interval"]
 RoutineRuleAnchor = Literal["start", "end_or_start"]
 
 
@@ -42,6 +42,39 @@ def _validate_time_window(
             raise ValueError(f"{label} start and end must differ")
 
 
+def _validate_filter_side(
+    activity_type_ids: list[int],
+    filters: ActivityFilters,
+    *,
+    rule_type: RoutineRuleType,
+    field_name: str,
+    ids_name: str,
+) -> None:
+    if not activity_type_ids:
+        raise ValueError(f"{rule_type} requires at least one {ids_name}")
+    allowed_keys = {str(aid) for aid in activity_type_ids}
+    for aid_key, field_map in filters.items():
+        if aid_key not in allowed_keys:
+            raise ValueError(f"{field_name} keys must belong to {ids_name}")
+        for field_key, values in field_map.items():
+            if not values:
+                raise ValueError(f"{field_name}[{aid_key}][{field_key}] must not be empty")
+
+
+def _canonical_filter_sets(
+    filters: ActivityFilters,
+) -> dict[str, dict[str, frozenset[str]]]:
+    return {
+        aid_key: {
+            field_key: frozenset(values)
+            for field_key, values in field_map.items()
+            if values
+        }
+        for aid_key, field_map in filters.items()
+        if any(field_map.values())
+    }
+
+
 @dataclass(frozen=True)
 class RoutineRuleState:
     """Normalized rule configuration used for cross-field invariant validation."""
@@ -49,7 +82,10 @@ class RoutineRuleState:
     name: str
     rule_type: RoutineRuleType
     source_activity_type_ids: list[int]
-    source_activity_filters: SourceActivityFilters
+    source_activity_filters: ActivityFilters
+    target_activity_type_ids: list[int]
+    target_activity_filters: ActivityFilters
+    target_count: int | None
     anchor: RoutineRuleAnchor | None
     min_minutes: int | None
     max_minutes: int | None
@@ -64,19 +100,17 @@ class RoutineRuleState:
             raise ValueError("name must not be blank")
 
         if self.rule_type == "elapsed_interval":
-            if not self.source_activity_type_ids:
-                raise ValueError("elapsed_interval requires at least one source_activity_type_ids")
-            allowed_source_keys = {str(aid) for aid in self.source_activity_type_ids}
-            for aid_key, field_map in self.source_activity_filters.items():
-                if aid_key not in allowed_source_keys:
-                    raise ValueError(
-                        "source_activity_filters keys must belong to source_activity_type_ids"
-                    )
-                for field_key, values in field_map.items():
-                    if not values:
-                        raise ValueError(
-                            f"source_activity_filters[{aid_key}][{field_key}] must not be empty"
-                        )
+            _validate_filter_side(
+                self.source_activity_type_ids,
+                self.source_activity_filters,
+                rule_type=self.rule_type,
+                field_name="source_activity_filters",
+                ids_name="source_activity_type_ids",
+            )
+            if self.target_activity_filters:
+                raise ValueError("elapsed_interval requires empty target_activity_filters")
+            if self.target_count is not None:
+                raise ValueError("elapsed_interval must not set target_count")
             if self.anchor is None:
                 raise ValueError("elapsed_interval requires anchor")
             if self.min_minutes is None or self.min_minutes < 1 or self.min_minutes > 2880:
@@ -95,10 +129,57 @@ class RoutineRuleState:
                 raise ValueError("elapsed_interval must not set daily_start or daily_end")
             return
 
+        if self.rule_type == "count_interval":
+            _validate_filter_side(
+                self.source_activity_type_ids,
+                self.source_activity_filters,
+                rule_type=self.rule_type,
+                field_name="source_activity_filters",
+                ids_name="source_activity_type_ids",
+            )
+            _validate_filter_side(
+                self.target_activity_type_ids,
+                self.target_activity_filters,
+                rule_type=self.rule_type,
+                field_name="target_activity_filters",
+                ids_name="target_activity_type_ids",
+            )
+            if set(self.source_activity_type_ids) == set(
+                self.target_activity_type_ids
+            ) and _canonical_filter_sets(self.source_activity_filters) == _canonical_filter_sets(
+                self.target_activity_filters
+            ):
+                raise ValueError(
+                    "count_interval source and target conditions must not be identical"
+                )
+            if self.target_count is None or self.target_count < 1 or self.target_count > 99:
+                raise ValueError("count_interval requires target_count between 1 and 99")
+            if (
+                self.anchor is not None
+                or self.min_minutes is not None
+                or self.max_minutes is not None
+                or self.daily_start is not None
+                or self.daily_end is not None
+            ):
+                raise ValueError(
+                    "count_interval must not set anchor, min_minutes, max_minutes, daily_start, or daily_end"
+                )
+            _validate_time_window(
+                self.active_window_start,
+                self.active_window_end,
+                required=False,
+                label="active_window",
+            )
+            return
+
         if self.source_activity_type_ids:
             raise ValueError("daily_window requires empty source_activity_type_ids")
         if self.source_activity_filters:
             raise ValueError("daily_window requires empty source_activity_filters")
+        if self.target_activity_filters:
+            raise ValueError("daily_window requires empty target_activity_filters")
+        if self.target_count is not None:
+            raise ValueError("daily_window must not set target_count")
         _validate_time_window(
             self.daily_start,
             self.daily_end,
@@ -142,11 +223,11 @@ class _RoutineRuleValidatorsMixin(BaseModel):
             return None
         return list(dict.fromkeys(v))
 
-    @field_validator("source_activity_filters", check_fields=False)
+    @field_validator("source_activity_filters", "target_activity_filters", check_fields=False)
     @classmethod
-    def _normalize_source_activity_filters(
-        cls, v: SourceActivityFilters | None
-    ) -> SourceActivityFilters | None:
+    def _normalize_activity_filters(
+        cls, v: ActivityFilters | None
+    ) -> ActivityFilters | None:
         if v is None:
             return None
         normalized: dict[str, dict[str, list[str]]] = {}
@@ -167,8 +248,10 @@ class RoutineRuleCreateRequest(_RoutineRuleValidatorsMixin):
     intent: RoutineRuleIntent
     rule_type: RoutineRuleType
     source_activity_type_ids: list[int] = Field(default_factory=list)
-    source_activity_filters: SourceActivityFilters = Field(default_factory=dict)
+    source_activity_filters: ActivityFilters = Field(default_factory=dict)
     target_activity_type_ids: list[int] = Field(default_factory=list)
+    target_activity_filters: ActivityFilters = Field(default_factory=dict)
+    target_count: int | None = None
     anchor: RoutineRuleAnchor | None = None
     min_minutes: int | None = None
     max_minutes: int | None = None
@@ -186,6 +269,9 @@ class RoutineRuleCreateRequest(_RoutineRuleValidatorsMixin):
             rule_type=self.rule_type,
             source_activity_type_ids=self.source_activity_type_ids,
             source_activity_filters=self.source_activity_filters,
+            target_activity_type_ids=self.target_activity_type_ids,
+            target_activity_filters=self.target_activity_filters,
+            target_count=self.target_count,
             anchor=self.anchor,
             min_minutes=self.min_minutes,
             max_minutes=self.max_minutes,
@@ -204,8 +290,10 @@ class RoutineRuleUpdateRequest(_RoutineRuleValidatorsMixin):
     intent: RoutineRuleIntent | None = None
     rule_type: RoutineRuleType | None = None
     source_activity_type_ids: list[int] | None = None
-    source_activity_filters: SourceActivityFilters | None = None
+    source_activity_filters: ActivityFilters | None = None
     target_activity_type_ids: list[int] | None = None
+    target_activity_filters: ActivityFilters | None = None
+    target_count: int | None = None
     anchor: RoutineRuleAnchor | None = None
     min_minutes: int | None = None
     max_minutes: int | None = None
@@ -234,8 +322,10 @@ class RoutineRuleResponse(BaseModel):
     intent: RoutineRuleIntent
     rule_type: RoutineRuleType
     source_activity_type_ids: list[int]
-    source_activity_filters: SourceActivityFilters
+    source_activity_filters: ActivityFilters
     target_activity_type_ids: list[int]
+    target_activity_filters: ActivityFilters
+    target_count: int | None
     anchor: RoutineRuleAnchor | None
     min_minutes: int | None
     max_minutes: int | None

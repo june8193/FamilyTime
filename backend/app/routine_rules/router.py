@@ -9,7 +9,7 @@ from app.activity_types import get_tracker_activity_types_by_ids, resolve_activi
 from app.auth.sessions import get_current_member
 from app.db import get_db
 from app.entries.sse import TrackerEventBroker, get_sse_broker
-from app.models import ActivityType, Member, RoutineRule, SourceActivityFilters, Tracker
+from app.models import ActivityFilters, ActivityType, Member, RoutineRule, Tracker
 from app.routine_rules.schemas import (
     MAX_ROUTINE_RULES_PER_TRACKER,
     RoutineRuleCreateRequest,
@@ -41,9 +41,9 @@ def _validate_activity_type_ids(
     return by_id
 
 
-def _validate_source_activity_filters(
+def _validate_activity_filters(
     activity_types_by_id: dict[int, ActivityType],
-    filters: SourceActivityFilters,
+    filters: ActivityFilters,
 ) -> None:
     for aid_key, field_map in filters.items():
         activity_type = activity_types_by_id[int(aid_key)]
@@ -128,7 +128,8 @@ def create_routine_rule(
         access.tracker,
         [*payload.source_activity_type_ids, *payload.target_activity_type_ids],
     )
-    _validate_source_activity_filters(activity_types_by_id, payload.source_activity_filters)
+    _validate_activity_filters(activity_types_by_id, payload.source_activity_filters)
+    _validate_activity_filters(activity_types_by_id, payload.target_activity_filters)
 
     current_count, max_order = db.execute(
         select(
@@ -151,6 +152,8 @@ def create_routine_rule(
         source_activity_type_ids=payload.source_activity_type_ids,
         source_activity_filters=payload.source_activity_filters,
         target_activity_type_ids=payload.target_activity_type_ids,
+        target_activity_filters=payload.target_activity_filters,
+        target_count=payload.target_count,
         anchor=payload.anchor,
         min_minutes=payload.min_minutes,
         max_minutes=payload.max_minutes,
@@ -231,6 +234,7 @@ def update_routine_rule(
         "source_activity_type_ids",
         "source_activity_filters",
         "target_activity_type_ids",
+        "target_activity_filters",
         "is_enabled",
     ):
         if required_field in updates and updates[required_field] is None:
@@ -246,6 +250,8 @@ def update_routine_rule(
         ids_to_validate.extend(rule.source_activity_type_ids)
     if "target_activity_type_ids" in updates:
         ids_to_validate.extend(updates["target_activity_type_ids"])
+    elif updates.get("target_activity_filters"):
+        ids_to_validate.extend(rule.target_activity_type_ids)
     activity_types_by_id = _validate_activity_type_ids(db, access.tracker, ids_to_validate)
 
     state_kwargs = {
@@ -262,7 +268,9 @@ def update_routine_rule(
         ) from exc
 
     if "source_activity_filters" in updates and state.source_activity_filters:
-        _validate_source_activity_filters(activity_types_by_id, state.source_activity_filters)
+        _validate_activity_filters(activity_types_by_id, state.source_activity_filters)
+    if "target_activity_filters" in updates and state.target_activity_filters:
+        _validate_activity_filters(activity_types_by_id, state.target_activity_filters)
 
     for field, value in updates.items():
         setattr(rule, field, value)

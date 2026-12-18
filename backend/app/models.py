@@ -162,7 +162,7 @@ class TrackerMembership(Base):
     member: Mapped[Member] = relationship()
 
 
-SourceActivityFilters = dict[str, dict[str, list[str]]]
+ActivityFilters = dict[str, dict[str, list[str]]]
 
 
 class ActivityType(Base):
@@ -310,10 +310,14 @@ class RoutineRule(Base):
     intent: Mapped[str] = mapped_column(String(20), nullable=False)
     rule_type: Mapped[str] = mapped_column(String(20), nullable=False)
     source_activity_type_ids: Mapped[list[int]] = mapped_column(JSON, default=list, nullable=False)
-    source_activity_filters: Mapped[SourceActivityFilters] = mapped_column(
+    source_activity_filters: Mapped[ActivityFilters] = mapped_column(
         JSON, default=dict, server_default=text("'{}'"), nullable=False
     )
     target_activity_type_ids: Mapped[list[int]] = mapped_column(JSON, default=list, nullable=False)
+    target_activity_filters: Mapped[ActivityFilters] = mapped_column(
+        JSON, default=dict, server_default=text("'{}'"), nullable=False
+    )
+    target_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     anchor: Mapped[str | None] = mapped_column(String(20), nullable=True)
     min_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     max_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
