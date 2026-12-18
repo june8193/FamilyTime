@@ -53,6 +53,7 @@ def client(db_session: Session, tmp_path: Path) -> Generator[TestClient, None, N
         app_env="development",
         database_url="sqlite:///:memory:",
         frontend_dist_dir=tmp_path / "dist-not-built",
+        log_dir=tmp_path / "logs",
     )
     app = create_app(settings=settings)
 

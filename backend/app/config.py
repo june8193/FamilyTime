@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     backup_dir: Path = REPO_ROOT / "data" / "backups"
     backup_schedule_time: str = "04:00"
     backup_max_count: int = Field(default=30, ge=1)
+    log_dir: Path = REPO_ROOT / "data" / "logs"
+    log_retention_days: int = Field(default=30, ge=1)
+    slow_request_threshold_ms: float = Field(default=1000.0, gt=0)
 
     @field_validator("backup_schedule_time")
     @classmethod

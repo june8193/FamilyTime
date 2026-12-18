@@ -1,0 +1,375 @@
+import contextvars
+import json
+import logging
+import re
+import uuid
+from datetime import UTC, date, datetime, timedelta
+from logging.handlers import TimedRotatingFileHandler
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import BaseModel
+
+LogLevel = Literal["INFO", "WARNING", "ERROR"]
+LogSource = Literal["backend", "frontend", "ops"]
+
+APP_LOGGER_NAME = "familytime"
+request_id_ctx: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "familytime_request_id", default=None
+)
+
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_BEARER_RE = re.compile(
+    r"(?i)(\bauthorization\s*[:=]\s*bearer\s+|\bbearer\s+)[A-Za-z0-9._~+/-]+=*"
+)
+_COOKIE_HEADER_RE = re.compile(r"(?i)(\b(?:cookie|set-cookie)\s*[:=]\s*)[^\r\n]+")
+_SESSION_COOKIE_RE = re.compile(r"(?i)(familytime_session=)[^\s;,'\"]+")
+_SECRET_KV_RE = re.compile(
+    r"(?i)(\b(?:client_secret|access_token|refresh_token|id_token|oauth_state_secret|"
+    r"password|secret)\b\s*[:=]\s*['\"]?)[^\s'\",}&]+"
+)
+ROTATED_LOG_RE = re.compile(r"^app\.log\.(\d{4}-\d{2}-\d{2})$")
+_SAFE_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+
+
+def resolve_request_id(header_value: str | None) -> str:
+    """Safely reuse a valid incoming X-Request-ID header or generate a new UUID4 hex."""
+    if header_value is not None:
+        candidate = header_value.strip()
+        if _SAFE_REQUEST_ID_RE.match(candidate):
+            return candidate
+    return uuid.uuid4().hex
+
+
+def should_log_http_response(
+    path: str,
+    status_code: int,
+    duration_ms: float,
+    slow_threshold_ms: float,
+) -> LogLevel | None:
+    """Classify HTTP responses for noise-filtered logging; None means omit."""
+    if status_code >= 500:
+        return "ERROR"
+    if path == "/api/health":
+        return None
+    is_app_route = path in ("/api", "/auth") or path.startswith(("/api/", "/auth/"))
+    if not is_app_route:
+        return None
+    if 400 <= status_code < 500:
+        return "WARNING"
+    if duration_ms > slow_threshold_ms:
+        return "WARNING"
+    return None
+
+
+def scrub_pii(text: str) -> str:
+    """Redact emails, cookies, Authorization/Bearer tokens, and OAuth/secret values."""
+    cleaned = _EMAIL_RE.sub("[REDACTED_EMAIL]", text)
+    cleaned = _BEARER_RE.sub(r"\1[REDACTED]", cleaned)
+    cleaned = _COOKIE_HEADER_RE.sub(r"\1[REDACTED]", cleaned)
+    cleaned = _SESSION_COOKIE_RE.sub(r"\1[REDACTED]", cleaned)
+    cleaned = _SECRET_KV_RE.sub(r"\1[REDACTED]", cleaned)
+    return cleaned
+
+
+class LogEvent(BaseModel):
+    """Standard structured JSONL log event matching spec.md contract."""
+
+    ts: str
+    level: LogLevel
+    source: LogSource
+    message: str
+    request_id: str | None = None
+    error_id: str | None = None
+    member_id: int | None = None
+    path: str | None = None
+    method: str | None = None
+    status_code: int | None = None
+    duration_ms: float | None = None
+    error_type: str | None = None
+    traceback: str | None = None
+    client_meta: dict[str, Any] | None = None
+
+
+def _normalize_level(level_name: str) -> LogLevel:
+    upper = level_name.upper()
+    if upper in ("ERROR", "CRITICAL"):
+        return "ERROR"
+    if upper in ("WARNING", "WARN"):
+        return "WARNING"
+    return "INFO"
+
+
+class JsonlFormatter(logging.Formatter):
+    """Format log records as single-line JSONL conforming to LogEvent."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        ts = datetime.fromtimestamp(record.created, tz=UTC).isoformat().replace("+00:00", "Z")
+        level = _normalize_level(record.levelname)
+        source: LogSource = getattr(record, "log_source", "backend")
+        message = scrub_pii(record.getMessage())
+
+        tb_text: str | None = getattr(record, "log_traceback", None)
+        if tb_text is None and record.exc_info:
+            tb_text = self.formatException(record.exc_info)
+        if tb_text is not None:
+            tb_text = scrub_pii(tb_text)
+
+        error_type: str | None = getattr(record, "error_type", None)
+        if error_type is None and record.exc_info and record.exc_info[0] is not None:
+            error_type = record.exc_info[0].__name__
+
+        req_id = getattr(record, "request_id", None)
+        if req_id is None:
+            req_id = request_id_ctx.get()
+
+        event = LogEvent(
+            ts=ts,
+            level=level,
+            source=source,
+            message=message,
+            request_id=req_id,
+            error_id=getattr(record, "error_id", None),
+            member_id=getattr(record, "member_id", None),
+            path=getattr(record, "path", None),
+            method=getattr(record, "method", None),
+            status_code=getattr(record, "status_code", None),
+            duration_ms=getattr(record, "duration_ms", None),
+            error_type=error_type,
+            traceback=tb_text,
+            client_meta=getattr(record, "client_meta", None),
+        )
+        return json.dumps(event.model_dump(), ensure_ascii=False)
+
+
+class DevConsoleFormatter(logging.Formatter):
+    """Format log records as human-readable text for local development console."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        ts = datetime.fromtimestamp(record.created, tz=UTC).strftime("%Y-%m-%d %H:%M:%S")
+        source = getattr(record, "log_source", "backend")
+        req_id = getattr(record, "request_id", None) or request_id_ctx.get()
+        req_part = f" [req={req_id}]" if req_id else ""
+        msg = scrub_pii(record.getMessage())
+        base = f"{ts} {record.levelname:<7} [{source}]{req_part} {msg}"
+        if record.exc_info:
+            base = f"{base}\n{scrub_pii(self.formatException(record.exc_info))}"
+        return base
+
+
+def prune_rotated_logs(log_dir: Path, retention_days: int, *, today: date | None = None) -> list[Path]:
+    """Delete rotated app.log.YYYY-MM-DD files older than or exceeding retention_days."""
+    if retention_days < 1 or not log_dir.is_dir():
+        return []
+
+    matched: list[tuple[date, Path]] = []
+    for entry in log_dir.iterdir():
+        if not entry.is_file():
+            continue
+        m = ROTATED_LOG_RE.match(entry.name)
+        if not m:
+            continue
+        try:
+            file_date = date.fromisoformat(m.group(1))
+        except ValueError:
+            continue
+        matched.append((file_date, entry))
+
+    matched.sort(key=lambda item: (item[0], item[1].name))
+    ref_today = today or datetime.now(UTC).date()
+    cutoff = ref_today - timedelta(days=retention_days)
+
+    to_delete: list[Path] = []
+    remaining: list[tuple[date, Path]] = []
+    for file_date, path in matched:
+        if file_date < cutoff:
+            to_delete.append(path)
+        else:
+            remaining.append((file_date, path))
+
+    excess = len(remaining) - retention_days
+    if excess > 0:
+        for _, path in remaining[:excess]:
+            to_delete.append(path)
+
+    removed: list[Path] = []
+    for path in to_delete:
+        try:
+            path.unlink()
+            removed.append(path)
+        except OSError:
+            pass
+    return removed
+
+
+class _DailyJsonlFileHandler(TimedRotatingFileHandler):
+    """TimedRotatingFileHandler that prunes only app.log.YYYY-MM-DD files on rollover."""
+
+    def __init__(self, filename: Path, manager: "LoggingManager") -> None:
+        super().__init__(
+            filename=str(filename),
+            when="midnight",
+            interval=1,
+            backupCount=0,
+            encoding="utf-8",
+            utc=True,
+        )
+        self.suffix = "%Y-%m-%d"
+        self.extMatch = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+        self._manager = manager
+
+    def doRollover(self) -> None:
+        super().doRollover()
+        self._manager.prune_old_logs()
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            super().emit(record)
+        except OSError as exc:
+            if self._manager.handle_write_failure(exc):
+                self._manager.reemit_record(record)
+
+
+class LoggingManager:
+    """Manage structured JSONL file logging, console formatting, rotation, and fallback."""
+
+    def __init__(
+        self,
+        log_dir: Path,
+        retention_days: int = 30,
+        *,
+        default_log_dir: Path | None = None,
+        app_env: Literal["development", "production"] = "development",
+    ) -> None:
+        self.retention_days = retention_days
+        self.default_log_dir = (default_log_dir or log_dir).resolve()
+        self.app_env = app_env
+        self.active_log_dir = log_dir.resolve()
+        self.is_fallback = False
+        self.fallback_reason: str | None = None
+
+        self.jsonl_formatter = JsonlFormatter()
+        self.console_formatter: logging.Formatter = (
+            DevConsoleFormatter() if app_env == "development" else self.jsonl_formatter
+        )
+
+        self._logger = logging.getLogger(APP_LOGGER_NAME)
+        self._logger.setLevel(logging.INFO)
+        self._logger.propagate = False
+
+        self._file_handler: TimedRotatingFileHandler | None = None
+        self._console_handler = logging.StreamHandler()
+        self._console_handler.setFormatter(self.console_formatter)
+
+        self._install_console_handler()
+        self._configure_file_handler(self.active_log_dir)
+
+    def _install_console_handler(self) -> None:
+        for existing in list(self._logger.handlers):
+            self._logger.removeHandler(existing)
+            if existing is not self._console_handler:
+                existing.close()
+        self._logger.addHandler(self._console_handler)
+
+    def _open_file_handler(self, target_dir: Path) -> None:
+        target_dir.mkdir(parents=True, exist_ok=True)
+        log_path = target_dir / "app.log"
+        # Probe writability before attaching handler
+        with log_path.open("a", encoding="utf-8"):
+            pass
+        handler = _DailyJsonlFileHandler(log_path, self)
+        handler.setFormatter(self.jsonl_formatter)
+        if self._file_handler is not None:
+            self._logger.removeHandler(self._file_handler)
+            self._file_handler.close()
+        self._file_handler = handler
+        self._logger.addHandler(handler)
+
+    def _configure_file_handler(self, target_dir: Path) -> None:
+        try:
+            self._open_file_handler(target_dir)
+            self.active_log_dir = target_dir
+            self.is_fallback = False
+            self.fallback_reason = None
+        except OSError as exc:
+            self.handle_write_failure(exc, failed_dir=target_dir)
+
+    def handle_write_failure(self, exc: OSError, *, failed_dir: Path | None = None) -> bool:
+        """Fall back to default_log_dir on OSError; return True if fallback succeeded."""
+        source_dir = failed_dir or self.active_log_dir
+        if source_dir == self.default_log_dir:
+            self.is_fallback = True
+            self.fallback_reason = str(exc)
+            return False
+        try:
+            self._open_file_handler(self.default_log_dir)
+        except OSError:
+            self.is_fallback = True
+            self.fallback_reason = str(exc)
+            return False
+
+        self.active_log_dir = self.default_log_dir
+        self.is_fallback = True
+        self.fallback_reason = str(exc)
+        emit_structured_log(
+            level="WARNING",
+            source="ops",
+            message=f"Log directory fallback to {self.default_log_dir} after write failure in {source_dir}: {exc}",
+        )
+        return True
+
+    def reemit_record(self, record: logging.LogRecord) -> None:
+        """Re-emit a LogRecord to the active file handler after fallback."""
+        if self._file_handler is not None:
+            self._file_handler.emit(record)
+
+    def prune_old_logs(self) -> list[Path]:
+        """Prune rotated app.log.YYYY-MM-DD files in the active log directory."""
+        return prune_rotated_logs(self.active_log_dir, self.retention_days)
+
+    def flush(self) -> None:
+        """Flush all active handlers."""
+        for handler in self._logger.handlers:
+            handler.flush()
+
+    def close(self) -> None:
+        """Flush and close file handlers."""
+        if self._file_handler is not None:
+            self._logger.removeHandler(self._file_handler)
+            self._file_handler.close()
+            self._file_handler = None
+        self._logger.removeHandler(self._console_handler)
+        self._console_handler.close()
+
+
+def emit_structured_log(
+    *,
+    level: LogLevel,
+    source: LogSource,
+    message: str,
+    request_id: str | None = None,
+    member_id: int | None = None,
+    path: str | None = None,
+    method: str | None = None,
+    status_code: int | None = None,
+    duration_ms: float | None = None,
+    error_type: str | None = None,
+    traceback: str | None = None,
+) -> None:
+    """Emit a structured LogEvent to the application logger."""
+    py_level = getattr(logging, level, logging.INFO)
+    logging.getLogger(APP_LOGGER_NAME).log(
+        py_level,
+        message,
+        extra={
+            "log_source": source,
+            "request_id": request_id,
+            "member_id": member_id,
+            "path": path,
+            "method": method,
+            "status_code": status_code,
+            "duration_ms": duration_ms,
+            "error_type": error_type,
+            "log_traceback": traceback,
+        },
+    )

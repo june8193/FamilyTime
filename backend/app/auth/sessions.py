@@ -93,6 +93,7 @@ def get_current_member(
     auth_session.expires_at = now + timedelta(days=settings.session_ttl_days)
     db.commit()
     set_session_cookie(response, auth_session.id, settings)
+    request.state.member_id = member.id
     return member
 
 

@@ -1,6 +1,8 @@
 import asyncio
 import contextlib
 import secrets
+import time
+import traceback
 from collections.abc import Generator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -16,10 +18,17 @@ from app.auth.dev_router import dev_auth_router
 from app.auth.rate_limit import IpRateLimiter, extract_client_ip
 from app.auth.router import auth_router
 from app.backup import daily_backup_loop
-from app.config import Settings
+from app.config import REPO_ROOT, Settings
 from app.db import create_db_engine, get_db, resolve_sqlite_file_path
 from app.entries import entries_router, events_router, timers_router
 from app.entries.sse import init_sse_broker
+from app.logging_config import (
+    LoggingManager,
+    emit_structured_log,
+    request_id_ctx,
+    resolve_request_id,
+    should_log_http_response,
+)
 from app.migrations import run_startup_migrations_with_backup
 from app.models import Member
 from app.presets import presets_router
@@ -73,6 +82,12 @@ def _register_spa_routes(app: FastAPI, dist_dir: Path) -> None:
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Create and configure the FastAPI application."""
     resolved_settings = settings or Settings()
+    logging_manager = LoggingManager(
+        log_dir=resolved_settings.log_dir,
+        retention_days=resolved_settings.log_retention_days,
+        default_log_dir=REPO_ROOT / "data" / "logs",
+        app_env=resolved_settings.app_env,
+    )
     engine = create_db_engine(resolved_settings.database_url)
     session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
@@ -98,6 +113,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     max_count=resolved_settings.backup_max_count,
                 )
             )
+        emit_structured_log(
+            level="INFO",
+            source="ops",
+            message=f"Server started (env={resolved_settings.app_env})",
+        )
         try:
             yield
         finally:
@@ -105,11 +125,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 backup_task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await backup_task
+            emit_structured_log(
+                level="INFO",
+                source="ops",
+                message="Server shutting down",
+            )
+            logging_manager.close()
             engine.dispose()
 
     app = FastAPI(title="FamilyTime", lifespan=lifespan)
     init_sse_broker(app)
     app.state.settings = resolved_settings
+    app.state.logging_manager = logging_manager
     app.state.oauth_state_secret = (
         resolved_settings.oauth_state_secret or secrets.token_urlsafe(32)
     )
@@ -129,6 +156,66 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     headers={"Retry-After": str(resolved_settings.auth_rate_limit_window_seconds)},
                 )
         return await call_next(request)
+
+    @app.middleware("http")
+    async def request_logging_middleware(request: Request, call_next):
+        request_id = resolve_request_id(request.headers.get("X-Request-ID"))
+        request.state.request_id = request_id
+        token = request_id_ctx.set(request_id)
+        start = time.perf_counter()
+        log_level: str | None = None
+        log_message = ""
+        status_code = 500
+        error_type: str | None = None
+        tb_text: str | None = None
+
+        try:
+            response = await call_next(request)
+        except Exception as exc:  # noqa: BLE001
+            log_level = "ERROR"
+            log_message = f"Unhandled exception on {request.method} {request.url.path}: {exc}"
+            error_type = type(exc).__name__
+            tb_text = traceback.format_exc()
+            response = JSONResponse(
+                status_code=500,
+                content={"detail": "Internal Server Error"},
+            )
+        finally:
+            duration_ms = round((time.perf_counter() - start) * 1000, 2)
+
+        response.headers["X-Request-ID"] = request_id
+        if log_level is None:
+            status_code = response.status_code
+            log_level = should_log_http_response(
+                request.url.path,
+                status_code,
+                duration_ms,
+                resolved_settings.slow_request_threshold_ms,
+            )
+            if log_level is not None:
+                log_message = (
+                    f"Slow request: {request.method} {request.url.path} ({duration_ms}ms)"
+                    if status_code < 400
+                    else f"HTTP {status_code} on {request.method} {request.url.path}"
+                )
+
+        if log_level is not None:
+            emit_structured_log(
+                level=log_level,
+                source="backend",
+                message=log_message,
+                request_id=request_id,
+                member_id=getattr(request.state, "member_id", None),
+                path=request.url.path,
+                method=request.method,
+                status_code=status_code,
+                duration_ms=duration_ms,
+                error_type=error_type,
+                traceback=tb_text,
+            )
+
+        request_id_ctx.reset(token)
+        return response
 
     def _get_db_session() -> Generator[Session, None, None]:
         db = session_factory()
