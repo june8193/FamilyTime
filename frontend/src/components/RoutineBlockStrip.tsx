@@ -61,7 +61,7 @@ export function RoutineBlockStrip({
             <button
               key={`${block.kind}-${block.start_minute}-${idx}`}
               type="button"
-              aria-label={`${block.label} (${timeRange})`}
+              aria-label={`${block.label} · ${timeRange}`}
               aria-pressed={isSelected}
               data-activity-color={colorKey}
               onClick={() => setSelectedIdx((prev) => (prev === idx ? null : idx))}

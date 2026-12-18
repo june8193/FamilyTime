@@ -211,6 +211,31 @@ export function formatTimeHHmm(iso: string): string {
   return `${p.hour}:${p.minute}`
 }
 
+export function formatDurationBetween(
+  startedAt: string,
+  endedAt: string | null | undefined,
+): string | null {
+  if (!endedAt) return null
+  const startMs = new Date(startedAt).getTime()
+  const endMs = new Date(endedAt).getTime()
+  if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs <= startMs) return null
+  const roundedMinutes = Math.round((endMs - startMs) / 60_000)
+  if (roundedMinutes <= 0) return null
+  return formatMinutesAsDuration(roundedMinutes)
+}
+
+export function formatEntryTimeRange(
+  startedAt: string,
+  endedAt: string | null | undefined,
+): string {
+  if (endedAt && endedAt !== startedAt) {
+    const range = `${formatTimeHHmm(startedAt)} ~ ${formatTimeHHmm(endedAt)}`
+    const duration = formatDurationBetween(startedAt, endedAt)
+    return duration ? `${range} (${duration})` : range
+  }
+  return formatTimeHHmm(startedAt)
+}
+
 export function formatEntrySummary(
   entry: EntryItem,
   activityTypes?: ActivityTypeItem[],

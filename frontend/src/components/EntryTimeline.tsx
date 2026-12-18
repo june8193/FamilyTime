@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import type { ActivityTypeItem, EntryItem } from '../types/tracker'
 import {
   formatEntrySummary,
-  formatTimeHHmm,
+  formatEntryTimeRange,
   formatTimelineDateHeader,
   getLocalDateKey,
 } from '../utils/babycare'
@@ -79,10 +79,7 @@ export function EntryTimeline({
                 {group.items.map((entry) => {
                   const summary = formatEntrySummary(entry, activityTypes)
                   const colorKey = resolveEntryColor(entry, activityTypeById.get(entry.activity_type_id))
-                  const timeText =
-                    entry.ended_at && entry.ended_at !== entry.started_at
-                      ? `${formatTimeHHmm(entry.started_at)} ~ ${formatTimeHHmm(entry.ended_at)}`
-                      : formatTimeHHmm(entry.started_at)
+                  const timeText = formatEntryTimeRange(entry.started_at, entry.ended_at)
 
                   return (
                     <li key={entry.id}>

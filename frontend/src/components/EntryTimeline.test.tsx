@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ActivityTypeItem, EntryItem } from '../types/tracker'
 import { getFallbackColorForCode } from '../utils/activityColor'
@@ -177,5 +177,129 @@ describe('EntryTimeline activity colors', () => {
     expect(screen.getByTestId('entry-row-105')).toHaveAttribute('data-activity-color', 'emerald')
     expect(screen.getByTestId('entry-row-106')).toHaveAttribute('data-activity-color', 'sky')
     expect(screen.getByTestId('entry-row-107')).toHaveAttribute('data-activity-color', 'rose')
+  })
+})
+
+describe('EntryTimeline duration display', () => {
+  it('displays formatted duration in parentheses when ended_at > started_at regardless of supports_timer', () => {
+    const activityTypes: ActivityTypeItem[] = [
+      {
+        id: 1,
+        tracker_id: null,
+        category: 'babycare',
+        code: 'sleep',
+        name: '수면',
+        source_type: 'built-in',
+        supports_timer: true,
+        display_order: 1,
+        field_schema: null,
+      },
+      {
+        id: 2,
+        tracker_id: null,
+        category: 'babycare',
+        code: 'formula',
+        name: '분유',
+        source_type: 'built-in',
+        supports_timer: false,
+        display_order: 2,
+        field_schema: null,
+      },
+    ]
+
+    const entries: EntryItem[] = [
+      makeEntry({
+        id: 201,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: '2026-04-10T13:00:00',
+        ended_at: '2026-04-10T14:20:00',
+        details: { sleep_type: '낮잠' },
+      }),
+      makeEntry({
+        id: 202,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: '2026-04-10T11:40:00',
+        ended_at: '2026-04-10T11:55:00',
+      }),
+      makeEntry({
+        id: 203,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: '2026-04-10T10:00:00',
+        ended_at: '2026-04-10T12:00:00',
+      }),
+      makeEntry({
+        id: 204,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: '2026-04-10T22:10:00',
+        ended_at: '2026-04-11T07:05:00',
+      }),
+      makeEntry({
+        id: 205,
+        activity_type_id: 2,
+        activity_type_code: 'formula',
+        activity_type_name: '분유',
+        started_at: '2026-04-10T09:00:00',
+        ended_at: '2026-04-10T09:20:00',
+      }),
+      makeEntry({
+        id: 206,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: '2026-04-10T09:00:00',
+        ended_at: '2026-04-10T09:00:25',
+      }),
+      makeEntry({
+        id: 207,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: '2026-04-10T09:00:00',
+        ended_at: '2026-04-10T09:00:40',
+      }),
+      makeEntry({
+        id: 208,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: '2026-04-10T09:00:00',
+        ended_at: null,
+      }),
+      makeEntry({
+        id: 209,
+        activity_type_id: 2,
+        activity_type_code: 'formula',
+        activity_type_name: '분유',
+        started_at: '2026-04-10T09:00:00',
+        ended_at: '2026-04-10T09:00:00',
+      }),
+    ]
+
+    render(
+      <EntryTimeline
+        entries={entries}
+        activityTypes={activityTypes}
+        largeTextMode={false}
+        onSelectEntry={vi.fn()}
+      />,
+    )
+
+    expect(within(screen.getByTestId('entry-row-201')).getByText('13:00 ~ 14:20 (1시간 20분)')).toBeInTheDocument()
+    expect(within(screen.getByTestId('entry-row-202')).getByText('11:40 ~ 11:55 (15분)')).toBeInTheDocument()
+    expect(within(screen.getByTestId('entry-row-203')).getByText('10:00 ~ 12:00 (2시간)')).toBeInTheDocument()
+    expect(within(screen.getByTestId('entry-row-204')).getByText('22:10 ~ 07:05 (8시간 55분)')).toBeInTheDocument()
+    expect(within(screen.getByTestId('entry-row-205')).getByText('09:00 ~ 09:20 (20분)')).toBeInTheDocument()
+    expect(within(screen.getByTestId('entry-row-206')).getByText('09:00 ~ 09:00')).toBeInTheDocument()
+    expect(within(screen.getByTestId('entry-row-207')).getByText('09:00 ~ 09:00 (1분)')).toBeInTheDocument()
+    expect(within(screen.getByTestId('entry-row-208')).getByText('09:00')).toBeInTheDocument()
+    expect(within(screen.getByTestId('entry-row-209')).getByText('09:00')).toBeInTheDocument()
   })
 })
