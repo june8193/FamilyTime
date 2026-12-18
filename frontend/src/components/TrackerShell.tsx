@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { createToastController } from '../controllers/toastController'
 import { useThemePreference } from '../hooks/useThemePreference'
-import { useTrackerEntries } from '../hooks/useTrackerEntries'
 import { useVisibilityNow } from '../hooks/useVisibilityNow'
+import { createTrackerLiveStore } from '../stores/trackerLiveStore'
+import { createHttpTrackerTransport } from '../transport/httpTrackerTransport'
+import type { TrackerTransport } from '../transport/trackerTransport'
 import type { LogSummaryResponse } from '../types/logs'
 import type {
   ActivityTypeItem,
   EntryItem,
   MemberProfile,
-  SubjectWithTrackers,
-  TrackerDetail,
 } from '../types/tracker'
 import { formatSubjectAgeLabel } from '../utils/age'
 import { buildQuickActionStatusMap, evaluateRoutineRules } from '../utils/routineRules'
@@ -36,26 +37,7 @@ interface TrackerShellProps {
   member: MemberProfile
   isAdminRoute: boolean
   onLogout: () => Promise<void>
-}
-
-async function fetchSubjectsList(): Promise<SubjectWithTrackers[]> {
-  try {
-    const res = await fetch('/api/subjects', { credentials: 'include' })
-    if (!res.ok) return []
-    return (await res.json()) as SubjectWithTrackers[]
-  } catch {
-    return []
-  }
-}
-
-async function fetchTrackerDetailById(trackerId: number): Promise<TrackerDetail | null> {
-  try {
-    const res = await fetch(`/api/trackers/${trackerId}`, { credentials: 'include' })
-    if (!res.ok) return null
-    return (await res.json()) as TrackerDetail
-  } catch {
-    return null
-  }
+  transport?: TrackerTransport
 }
 
 const LARGE_TEXT_STORAGE_KEY = 'familytime:large-text'
@@ -75,11 +57,28 @@ function readSavedQuickOrder(trackerId: number): string[] {
   }
 }
 
-export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellProps) {
-  const [subjects, setSubjects] = useState<SubjectWithTrackers[]>([])
-  const [selectedTrackerId, setSelectedTrackerId] = useState<number | null>(null)
-  const [activeTracker, setActiveTracker] = useState<TrackerDetail | null>(null)
-  const [loadingSubjects, setLoadingSubjects] = useState(true)
+export function TrackerShell({ member, isAdminRoute, onLogout, transport }: TrackerShellProps) {
+  const [toastController] = useState(() => createToastController())
+  const [store] = useState(() =>
+    createTrackerLiveStore(transport ?? createHttpTrackerTransport(), toastController),
+  )
+  const storeSnapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  const toastSnapshot = useSyncExternalStore(
+    toastController.subscribe,
+    toastController.getSnapshot,
+  )
+  const {
+    subjects,
+    selectedTrackerId,
+    activeTracker,
+    loadingSubjects,
+    entries,
+    activeTimers,
+    routineRules,
+    notices,
+    quickSubmitting,
+  } = storeSnapshot
+  const { statusToast, alertToast, undoToast } = toastSnapshot
   const [createModalOpen, setCreateModalOpen] = useState(false)
   const [primaryView, setPrimaryView] = useState<PrimaryView>(() =>
     isAdminRoute && member.is_system_admin ? 'app-settings' : 'log',
@@ -91,34 +90,22 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
     TrackerSettingsSubTab | undefined
   >(undefined)
   const [unacknowledgedErrorCount, setUnacknowledgedErrorCount] = useState(0)
-  const {
-    entries,
-    activeTimers,
-    routineRules,
-    notices,
-    quickSubmitting,
-    undoToast,
-    statusToast,
-    alertToast,
-    showToast,
-    dismissStatusToast,
-    dismissAlertToast,
-    dismissUndoToast,
-    pauseUndoTimer,
-    resumeUndoTimer,
-    refreshTrackerData,
-    handleSoftDeleted,
-    handleUndoDelete,
-    handleStopTimer,
-    createDirectEntry,
-    startDirectTimer,
-  } = useTrackerEntries(selectedTrackerId)
   const [selectedEntry, setSelectedEntry] = useState<EntryItem | null>(null)
   const [selectedActiveTimer, setSelectedActiveTimer] = useState<EntryItem | null>(null)
   const [reorderModalOpen, setReorderModalOpen] = useState(false)
   const [aiCopyModalOpen, setAiCopyModalOpen] = useState(false)
   const [noticeModalOpen, setNoticeModalOpen] = useState(false)
-  const [quickOrderCodes, setQuickOrderCodes] = useState<string[]>([])
+  const [quickOrderOverride, setQuickOrderOverride] = useState<{
+    trackerId: number
+    codes: string[]
+  } | null>(null)
+  const quickOrderCodes = useMemo(() => {
+    if (selectedTrackerId === null) return []
+    if (quickOrderOverride?.trackerId === selectedTrackerId) {
+      return quickOrderOverride.codes
+    }
+    return readSavedQuickOrder(selectedTrackerId)
+  }, [selectedTrackerId, quickOrderOverride])
   const [largeTextMode, setLargeTextMode] = useState<boolean>(() => {
     try {
       return localStorage.getItem(LARGE_TEXT_STORAGE_KEY) === 'true'
@@ -175,54 +162,14 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
     }
   }, [member.is_system_admin])
 
-  const syncSubjects = useCallback(async (preferredTrackerId?: number) => {
-    const data = await fetchSubjectsList()
-    setSubjects(data)
-    const allTrackerIds = data.flatMap((s) => s.trackers.map((t) => t.id))
-    setSelectedTrackerId((prev) => {
-      if (preferredTrackerId && allTrackerIds.includes(preferredTrackerId)) {
-        return preferredTrackerId
-      }
-      if (prev && allTrackerIds.includes(prev)) {
-        return prev
-      }
-      return allTrackerIds[0] ?? null
-    })
-    setLoadingSubjects(false)
-  }, [])
-
   useEffect(() => {
-    let cancelled = false
-    async function init() {
-      const data = await fetchSubjectsList()
-      if (cancelled) return
-      setSubjects(data)
-      const firstId = data.flatMap((s) => s.trackers.map((t) => t.id))[0] ?? null
-      setSelectedTrackerId((prev) => prev ?? firstId)
-      setLoadingSubjects(false)
-    }
-    void init()
+    const disconnect = store.connect()
+    void store.loadSubjects()
     return () => {
-      cancelled = true
+      disconnect()
+      toastController.dispose()
     }
-  }, [])
-
-  useEffect(() => {
-    if (selectedTrackerId === null) return
-    let cancelled = false
-    async function initDetail() {
-      const tid = selectedTrackerId as number
-      const detail = await fetchTrackerDetailById(tid)
-      if (!cancelled) {
-        setActiveTracker(detail)
-        setQuickOrderCodes(readSavedQuickOrder(tid))
-      }
-    }
-    void initDetail()
-    return () => {
-      cancelled = true
-    }
-  }, [selectedTrackerId])
+  }, [store, toastController])
 
   const orderedActivityTypes = useMemo(() => {
     if (!activeTracker) return []
@@ -249,8 +196,8 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   }
 
   const handleSaveQuickOrder = (codes: string[]) => {
-    setQuickOrderCodes(codes)
     if (selectedTrackerId !== null) {
+      setQuickOrderOverride({ trackerId: selectedTrackerId, codes })
       try {
         localStorage.setItem(getQuickOrderStorageKey(selectedTrackerId), JSON.stringify(codes))
       } catch {
@@ -260,7 +207,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   }
 
   const handleSelectTracker = (trackerId: number) => {
-    setSelectedTrackerId(trackerId)
+    void store.selectTracker(trackerId)
     const nextSummary = subjects.flatMap((s) => s.trackers).find((t) => t.id === trackerId)
     if (nextSummary) {
       setPrimaryView((prev) => {
@@ -272,10 +219,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   }
 
   const handleRefreshAfterUpdate = async () => {
-    await syncSubjects(selectedTrackerId ?? undefined)
-    if (selectedTrackerId !== null) {
-      setActiveTracker(await fetchTrackerDetailById(selectedTrackerId))
-    }
+    await store.loadSubjects(selectedTrackerId ?? undefined)
   }
 
   const handleSelectView = (view: PrimaryView) => {
@@ -300,10 +244,10 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
         setSelectedActiveTimer(runningTimer)
         return
       }
-      void startDirectTimer(activityType)
+      void store.startDirectTimer(activityType)
       return
     }
-    void createDirectEntry(activityType)
+    void store.createDirectEntry(activityType)
   }
 
   const handleSelectTimelineEntry = (entry: EntryItem) => {
@@ -410,8 +354,8 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                 tracker={activeTracker}
                 initialSubTab={trackerSettingsInitialSubTab}
                 onUpdated={handleRefreshAfterUpdate}
-                onRoutineRulesChanged={() => void refreshTrackerData()}
-                onNoticesChanged={() => void refreshTrackerData()}
+                onRoutineRulesChanged={() => void store.refreshTrackerData()}
+                onNoticesChanged={() => void store.refreshTrackerData()}
               />
             ) : (
               <>
@@ -475,7 +419,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                     activityTypes={activeTracker.activity_types}
                     myRole={activeTracker.my_role}
                     largeTextMode={largeTextMode}
-                    onStopTimer={handleStopTimer}
+                    onStopTimer={store.stopTimer}
                     onSelectTimer={setSelectedActiveTimer}
                   />
 
@@ -530,7 +474,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
           currentMemberId={member.id}
           onClose={() => setCreateModalOpen(false)}
           onCreated={async (trackerId) => {
-            await syncSubjects(trackerId)
+            await store.loadSubjects(trackerId)
           }}
         />
       )}
@@ -547,7 +491,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
         <AiCopyModal
           trackerId={activeTracker.id}
           onClose={() => setAiCopyModalOpen(false)}
-          onCopied={() => showToast('클립보드에 복사되었습니다.', 'status')}
+          onCopied={() => toastController.showToast('클립보드에 복사되었습니다.', 'status')}
         />
       )}
 
@@ -557,7 +501,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
           trackerId={activeTracker.id}
           notices={notices}
           onClose={() => setNoticeModalOpen(false)}
-          onNoticesChanged={refreshTrackerData}
+          onNoticesChanged={store.refreshTrackerData}
         />
       )}
 
@@ -571,8 +515,8 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
               ?.field_schema
           }
           onClose={() => setSelectedActiveTimer(null)}
-          onUpdated={refreshTrackerData}
-          onConflict={(msg) => showToast(msg, 'alert')}
+          onUpdated={store.refreshTrackerData}
+          onConflict={(msg) => toastController.showToast(msg, 'alert')}
         />
       )}
 
@@ -590,8 +534,8 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
               ?.field_schema
           }
           onClose={() => setSelectedEntry(null)}
-          onUpdated={refreshTrackerData}
-          onSoftDeleted={handleSoftDeleted}
+          onUpdated={store.refreshTrackerData}
+          onSoftDeleted={store.handleSoftDeleted}
         />
       )}
 
@@ -599,12 +543,12 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
         statusToast={statusToast}
         alertToast={alertToast}
         undoToast={undoToast}
-        onDismissStatus={dismissStatusToast}
-        onDismissAlert={dismissAlertToast}
-        onDismissUndo={dismissUndoToast}
-        onUndoDelete={() => void handleUndoDelete()}
-        onPauseUndo={pauseUndoTimer}
-        onResumeUndo={resumeUndoTimer}
+        onDismissStatus={toastController.dismissStatusToast}
+        onDismissAlert={toastController.dismissAlertToast}
+        onDismissUndo={toastController.dismissUndoToast}
+        onUndoDelete={() => void store.undoDelete()}
+        onPauseUndo={toastController.pauseUndoTimer}
+        onResumeUndo={toastController.resumeUndoTimer}
       />
     </div>
   )

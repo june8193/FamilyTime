@@ -1,0 +1,387 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createToastController } from '../controllers/toastController'
+import { createInMemoryTrackerTransport } from '../transport/inMemoryTrackerTransport'
+import { TransportError } from '../transport/trackerTransport'
+import type {
+  ActivityTypeItem,
+  EntryItem,
+  RoutineRuleItem,
+  SubjectWithTrackers,
+  TrackerDetail,
+  TrackerNoticeItem,
+} from '../types/tracker'
+import { createTrackerLiveStore } from './trackerLiveStore'
+
+const SLEEP_TYPE: ActivityTypeItem = {
+  id: 1,
+  tracker_id: null,
+  category: 'babycare',
+  code: 'sleep',
+  name: '수면',
+  source_type: 'built-in',
+  supports_timer: true,
+  display_order: 1,
+  field_schema: null,
+}
+
+const FORMULA_TYPE: ActivityTypeItem = {
+  id: 2,
+  tracker_id: null,
+  category: 'babycare',
+  code: 'formula',
+  name: '분유',
+  source_type: 'built-in',
+  supports_timer: false,
+  display_order: 2,
+  field_schema: null,
+}
+
+function makeSeed() {
+  const subjects: SubjectWithTrackers[] = [
+    {
+      id: 10,
+      name: '장현',
+      birth_date: '2026-06-15',
+      trackers: [
+        { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
+        { id: 101, subject_id: 10, category: 'babycare', name: '장현 수면', my_role: 'Viewer' },
+      ],
+    },
+  ]
+  const trackers: TrackerDetail[] = [
+    {
+      id: 100,
+      subject_id: 10,
+      category: 'babycare',
+      name: '장현 육아',
+      my_role: 'Owner',
+      subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+      created_at: '2026-06-15T00:00:00Z',
+      updated_at: '2026-06-15T00:00:00Z',
+      activity_types: [SLEEP_TYPE, FORMULA_TYPE],
+    },
+    {
+      id: 101,
+      subject_id: 10,
+      category: 'babycare',
+      name: '장현 수면',
+      my_role: 'Viewer',
+      subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+      created_at: '2026-06-15T00:00:00Z',
+      updated_at: '2026-06-15T00:00:00Z',
+      activity_types: [SLEEP_TYPE],
+    },
+  ]
+  const entries: EntryItem[] = [
+    {
+      id: 500,
+      tracker_id: 100,
+      activity_type_id: 2,
+      activity_type_code: 'formula',
+      activity_type_name: '분유',
+      started_at: '2026-12-18T08:00:00Z',
+      ended_at: '2026-12-18T08:15:00Z',
+      memo: null,
+      details: { amount_ml: 140 },
+      created_by: 1,
+      created_by_name: '엄마',
+      updated_by: null,
+      updated_by_name: null,
+      deleted_at: null,
+      deleted_by: null,
+      deleted_by_name: null,
+      created_at: '2026-12-18T08:00:00Z',
+      updated_at: '2026-12-18T08:15:00Z',
+    },
+    {
+      id: 501,
+      tracker_id: 101,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      activity_type_name: '수면',
+      started_at: '2026-12-18T09:00:00Z',
+      ended_at: null,
+      memo: null,
+      details: {},
+      created_by: 1,
+      created_by_name: '엄마',
+      updated_by: null,
+      updated_by_name: null,
+      deleted_at: null,
+      deleted_by: null,
+      deleted_by_name: null,
+      created_at: '2026-12-18T09:00:00Z',
+      updated_at: '2026-12-18T09:00:00Z',
+    },
+  ]
+  const routineRules: RoutineRuleItem[] = [
+    {
+      id: 200,
+      tracker_id: 100,
+      name: '수유 간격',
+      intent: 'recommended',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [2],
+      target_activity_type_ids: [2],
+      anchor: 'end_or_start',
+      min_minutes: 180,
+      max_minutes: 240,
+      active_window_start: null,
+      active_window_end: null,
+      daily_start: null,
+      daily_end: null,
+      message: null,
+      is_enabled: true,
+      display_order: 1,
+      created_by: 1,
+      updated_by: null,
+      created_at: '2026-12-18T00:00:00Z',
+      updated_at: '2026-12-18T00:00:00Z',
+    },
+  ]
+  const notices: TrackerNoticeItem[] = [
+    {
+      id: 300,
+      tracker_id: 100,
+      content: '비타민D 챙기기',
+      level: 'normal',
+      display_order: 1,
+      created_by: 1,
+      updated_by: null,
+      created_at: '2026-12-18T00:00:00Z',
+      updated_at: '2026-12-18T00:00:00Z',
+    },
+  ]
+  return { subjects, trackers, entries, routineRules, notices }
+}
+
+describe('TrackerLiveStore', () => {
+  it('loads subjects, selects the first tracker, and populates all tracker slices', async () => {
+    const transport = createInMemoryTrackerTransport(makeSeed())
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+
+    expect(store.getSnapshot().loadingSubjects).toBe(true)
+    await store.loadSubjects()
+
+    const snap = store.getSnapshot()
+    expect(snap.loadingSubjects).toBe(false)
+    expect(snap.subjects).toHaveLength(1)
+    expect(snap.selectedTrackerId).toBe(100)
+    expect(snap.activeTracker?.name).toBe('장현 육아')
+    expect(snap.entries.map((e) => e.id)).toEqual([500])
+    expect(snap.activeTimers).toEqual([])
+    expect(snap.routineRules.map((r) => r.id)).toEqual([200])
+    expect(snap.notices.map((n) => n.id)).toEqual([300])
+    expect(snap.prefill.formula_last_amount_ml).toBe(140)
+    expect(snap.error).toBeNull()
+
+    await store.selectTracker(101)
+    const nextSnap = store.getSnapshot()
+    expect(nextSnap.selectedTrackerId).toBe(101)
+    expect(nextSnap.activeTracker?.name).toBe('장현 수면')
+    expect(nextSnap.activeTimers.map((t) => t.id)).toEqual([501])
+    expect(nextSnap.routineRules).toEqual([])
+    expect(nextSnap.notices).toEqual([])
+
+    toast.dispose()
+  })
+
+  it('records transport error in snapshot without discarding existing state', async () => {
+    const transport = createInMemoryTrackerTransport(makeSeed())
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+
+    await store.loadSubjects()
+    transport.failNext('listEntries', new TransportError('기록 조회 실패', 500))
+    await store.refreshTrackerData()
+
+    const snap = store.getSnapshot()
+    expect(snap.error).toBe('기록 조회 실패')
+    expect(snap.entries.map((e) => e.id)).toEqual([500])
+
+    toast.dispose()
+  })
+
+  it('selectively refreshes slices per SSE event type and fully resyncs on visibilitychange/online', async () => {
+    const transport = createInMemoryTrackerTransport(makeSeed())
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+
+    await store.loadSubjects()
+    const disconnect = store.connect()
+
+    const getTrackerSpy = vi.spyOn(transport, 'getTracker')
+    const listEntriesSpy = vi.spyOn(transport, 'listEntries')
+    const getPrefillSpy = vi.spyOn(transport, 'getPrefill')
+    const listTimersSpy = vi.spyOn(transport, 'listTimers')
+    const listRulesSpy = vi.spyOn(transport, 'listRoutineRules')
+    const listNoticesSpy = vi.spyOn(transport, 'listNotices')
+
+    const clearSpies = () => {
+      getTrackerSpy.mockClear()
+      listEntriesSpy.mockClear()
+      getPrefillSpy.mockClear()
+      listTimersSpy.mockClear()
+      listRulesSpy.mockClear()
+      listNoticesSpy.mockClear()
+    }
+
+    // 1. tracker_updated -> refreshes tracker detail, entries, prefill, timers only
+    await transport.updateActivityColors(100, 1, { color: '#ff0000' })
+    transport.emitEvent(100, 'tracker_updated')
+    await vi.waitFor(() => {
+      expect(store.getSnapshot().activeTracker?.activity_types[0].color).toBe('#ff0000')
+    })
+    expect(getTrackerSpy).toHaveBeenCalledWith(100)
+    expect(listEntriesSpy).toHaveBeenCalledWith(100)
+    expect(getPrefillSpy).toHaveBeenCalledWith(100)
+    expect(listTimersSpy).toHaveBeenCalledWith(100)
+    expect(listRulesSpy).not.toHaveBeenCalled()
+    expect(listNoticesSpy).not.toHaveBeenCalled()
+    clearSpies()
+
+    // 2. routine_rules_updated -> refreshes routineRules only
+    await transport.createRoutineRule(100, {
+      name: '수면 간격',
+      intent: 'recommended',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [1],
+      target_activity_type_ids: [1],
+      anchor: 'end_or_start',
+      min_minutes: 60,
+      max_minutes: 120,
+      active_window_start: null,
+      active_window_end: null,
+      daily_start: null,
+      daily_end: null,
+      message: null,
+      is_enabled: true,
+    })
+    transport.emitEvent(100, 'routine_rules_updated')
+    await vi.waitFor(() => {
+      expect(store.getSnapshot().routineRules).toHaveLength(2)
+    })
+    expect(listRulesSpy).toHaveBeenCalledTimes(1)
+    expect(getTrackerSpy).not.toHaveBeenCalled()
+    expect(listEntriesSpy).not.toHaveBeenCalled()
+    expect(listNoticesSpy).not.toHaveBeenCalled()
+    clearSpies()
+
+    // 3. notices_updated -> refreshes notices only
+    await transport.createNotice(100, { content: '외출 시 모자 챙기기', level: 'warn' })
+    transport.emitEvent(100, 'notices_updated')
+    await vi.waitFor(() => {
+      expect(store.getSnapshot().notices).toHaveLength(2)
+    })
+    expect(listNoticesSpy).toHaveBeenCalledTimes(1)
+    expect(getTrackerSpy).not.toHaveBeenCalled()
+    expect(listEntriesSpy).not.toHaveBeenCalled()
+    expect(listRulesSpy).not.toHaveBeenCalled()
+    clearSpies()
+
+    // 4. visibilitychange (visible) -> full resync
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.waitFor(() => {
+      expect(getTrackerSpy).toHaveBeenCalledWith(100)
+      expect(listRulesSpy).toHaveBeenCalledWith(100)
+      expect(listNoticesSpy).toHaveBeenCalledWith(100)
+    })
+    clearSpies()
+
+    // 5. online -> full resync
+    window.dispatchEvent(new Event('online'))
+    await vi.waitFor(() => {
+      expect(getTrackerSpy).toHaveBeenCalledWith(100)
+      expect(listEntriesSpy).toHaveBeenCalledWith(100)
+      expect(listRulesSpy).toHaveBeenCalledWith(100)
+      expect(listNoticesSpy).toHaveBeenCalledWith(100)
+    })
+
+    disconnect()
+    toast.dispose()
+  })
+
+  it('creates direct entries, starts/stops timers, and surfaces 409 timer conflicts via alertToast', async () => {
+    const transport = createInMemoryTrackerTransport(makeSeed())
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+
+    await store.loadSubjects()
+
+    await store.createDirectEntry(FORMULA_TYPE)
+    expect(store.getSnapshot().entries.length).toBe(2)
+
+    await store.startDirectTimer(SLEEP_TYPE)
+    expect(store.getSnapshot().activeTimers).toHaveLength(1)
+    const runningTimer = store.getSnapshot().activeTimers[0]
+
+    // 409 conflict when starting duplicate timer
+    await store.startDirectTimer(SLEEP_TYPE)
+    expect(toast.getSnapshot().alertToast).toMatch(/진행 중/)
+    expect(store.getSnapshot().error).toMatch(/진행 중/)
+
+    await store.stopTimer(runningTimer)
+    expect(store.getSnapshot().activeTimers).toHaveLength(0)
+
+    // Failure on stopTimer surfaces alertToast
+    transport.failNext('stopTimer', new TransportError('이미 종료된 타이머입니다.', 409))
+    await store.stopTimer(runningTimer)
+    expect(toast.getSnapshot().alertToast).toBe('이미 종료된 타이머입니다.')
+
+    toast.dispose()
+  })
+
+  it('restores soft-deleted entry on undo and surfaces 409 Active Timer conflict instead of ignoring', async () => {
+    const transport = createInMemoryTrackerTransport(makeSeed())
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+
+    await store.loadSubjects()
+
+    // Create an ongoing sleep timer entry, then soft-delete it
+    const sleepEntry = await transport.createEntry(100, {
+      activity_type_id: 1,
+      started_at: '2026-12-18T10:00:00Z',
+      ended_at: null,
+      memo: null,
+      details: {},
+    })
+    await transport.deleteEntry(100, sleepEntry.id)
+    await store.handleSoftDeleted(sleepEntry)
+
+    expect(toast.getSnapshot().undoToast).toEqual({
+      entryId: sleepEntry.id,
+      name: '수면',
+    })
+
+    // Start an active sleep timer before undo -> restore should fail with 409
+    await store.startDirectTimer(SLEEP_TYPE)
+    expect(store.getSnapshot().activeTimers).toHaveLength(1)
+
+    await store.undoDelete()
+
+    expect(toast.getSnapshot().undoToast).toBeNull()
+    expect(toast.getSnapshot().alertToast).toBeTruthy()
+    expect(store.getSnapshot().error).toBeTruthy()
+    expect(store.getSnapshot().activeTimers).toHaveLength(1)
+
+    // Stop timer, soft-delete a new entry, and verify successful undo restore
+    await store.stopTimer(store.getSnapshot().activeTimers[0])
+    const formulaEntry = await transport.createEntry(100, {
+      activity_type_id: 2,
+      started_at: '2026-12-18T11:00:00Z',
+      ended_at: '2026-12-18T11:15:00Z',
+      memo: null,
+      details: { amount_ml: 120 },
+    })
+    await transport.deleteEntry(100, formulaEntry.id)
+    await store.handleSoftDeleted(formulaEntry)
+    await store.undoDelete()
+
+    expect(store.getSnapshot().entries.some((e) => e.id === formulaEntry.id)).toBe(true)
+
+    toast.dispose()
+  })
+})
