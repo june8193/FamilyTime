@@ -13,7 +13,7 @@ import type {
 } from '../types/tracker'
 import { formatSubjectAgeLabel } from '../utils/age'
 import { buildFieldPresetsController } from '../utils/presets'
-import { buildQuickActionStatusMap, evaluateRoutineRules } from '../utils/routineRules'
+import { projectRoutineGuide } from '../utils/routineRules'
 import { ActiveTimerBanner } from './ActiveTimerBanner'
 import { ActiveTimerSheet } from './ActiveTimerSheet'
 import { AppSettingsView, type AppSettingsSubTab } from './AppSettingsView'
@@ -119,28 +119,16 @@ export function TrackerShell({ member, isAdminRoute, onLogout, transport }: Trac
     useThemePreference()
   const nowMs = useVisibilityNow(60_000)
 
-  const activeActivityTypeIds = useMemo(
+  const routineGuideProjection = useMemo(
     () =>
-      new Set(
-        (activeTracker?.activity_types ?? [])
-          .filter((at) => at.is_active !== false)
-          .map((at) => at.id),
-      ),
-    [activeTracker],
-  )
-  const evaluatedRoutineRules = useMemo(
-    () =>
-      evaluateRoutineRules(routineRules, {
+      projectRoutineGuide({
+        rules: routineRules,
         entries,
         activeTimers,
+        activityTypes: activeTracker?.activity_types ?? [],
         nowMs,
-        activeActivityTypeIds,
       }),
-    [routineRules, entries, activeTimers, nowMs, activeActivityTypeIds],
-  )
-  const quickActionRuleStatusMap = useMemo(
-    () => buildQuickActionStatusMap(evaluatedRoutineRules),
-    [evaluatedRoutineRules],
+    [routineRules, entries, activeTimers, activeTracker, nowMs],
   )
 
   useEffect(() => {
@@ -408,8 +396,8 @@ export function TrackerShell({ member, isAdminRoute, onLogout, transport }: Trac
                   />
 
                   <RoutineGuideSection
-                    evaluatedRules={evaluatedRoutineRules}
-                    nowMs={nowMs}
+                    triggeredCards={routineGuideProjection.triggeredCards}
+                    upcomingRules={routineGuideProjection.upcomingRules}
                     largeTextMode={largeTextMode}
                     canEdit={canAccessTrackerSettings}
                     onOpenSettings={handleOpenRoutineSettings}
@@ -429,7 +417,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout, transport }: Trac
                     myRole={activeTracker.my_role}
                     largeTextMode={largeTextMode}
                     submitting={quickSubmitting}
-                    ruleStatusByActivityTypeId={quickActionRuleStatusMap}
+                    ruleStatusByActivityTypeId={routineGuideProjection.quickActionStatusMap}
                     onOpenReorder={() => setReorderModalOpen(true)}
                     onSelectActivityType={handleSelectActivityType}
                   />

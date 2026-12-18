@@ -2,8 +2,7 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import type { TrackerLiveStore } from '../stores/trackerLiveStore'
 import type { RoutineRulePayload } from '../transport/trackerTransport'
 import type { ActivityTypeItem, RoutineRuleItem } from '../types/tracker'
-import { formatSourceActivityLabel } from '../utils/routineRuleFilters'
-import { formatMinutesAsDuration } from '../utils/stats'
+import { projectRoutineRuleListItems } from '../utils/routineRules'
 import { RoutineRuleModal } from './RoutineRuleModal'
 import { SortableList } from './SortableList'
 
@@ -11,32 +10,6 @@ interface TrackerRoutineRulesSectionProps {
   store: TrackerLiveStore
   activityTypes: ActivityTypeItem[]
   onError: (msg: string | null) => void
-}
-
-function formatRuleSummary(rule: RoutineRuleItem, activityNameById: Map<number, string>): string {
-  if (rule.rule_type === 'daily_window') {
-    const windowText =
-      rule.daily_start && rule.daily_end ? `매일 ${rule.daily_start} ~ ${rule.daily_end}` : '하루 고정 시간대'
-    const targets = rule.target_activity_type_ids
-      .map((id) => activityNameById.get(id))
-      .filter((name): name is string => Boolean(name))
-    return targets.length > 0 ? `${windowText} · 대상: ${targets.join(', ')}` : windowText
-  }
-
-  const sources = rule.source_activity_type_ids
-    .map((id) => {
-      const name = activityNameById.get(id)
-      return name ? formatSourceActivityLabel(name, id, rule.source_activity_filters) : null
-    })
-    .filter((label): label is string => Boolean(label))
-  const minText = rule.min_minutes !== null ? formatMinutesAsDuration(rule.min_minutes) : ''
-  const maxText = rule.max_minutes !== null ? ` ~ ${formatMinutesAsDuration(rule.max_minutes)}` : ' 이상'
-  const windowText =
-    rule.active_window_start && rule.active_window_end
-      ? ` · ${rule.active_window_start}~${rule.active_window_end}`
-      : ''
-  const sourceText = sources.length > 0 ? `${sources.join(', ')} 후 ` : ''
-  return `${sourceText}${minText}${maxText}${windowText}`
 }
 
 export function TrackerRoutineRulesSection({
@@ -52,15 +25,10 @@ export function TrackerRoutineRulesSection({
   const [modalOpen, setModalOpen] = useState(false)
   const [editingRule, setEditingRule] = useState<RoutineRuleItem | null>(null)
 
-  const activeActivityMap = useMemo(() => {
-    const map = new Map<number, string>()
-    for (const at of activityTypes) {
-      if (at.is_active !== false) {
-        map.set(at.id, at.name)
-      }
-    }
-    return map
-  }, [activityTypes])
+  const ruleListItems = useMemo(
+    () => projectRoutineRuleListItems(rules, activityTypes),
+    [rules, activityTypes],
+  )
 
   const handleToggleEnabled = async (rule: RoutineRuleItem) => {
     onError(null)
@@ -145,90 +113,85 @@ export function TrackerRoutineRulesSection({
       ) : (
         <div data-testid="routine-rules-list">
           <SortableList
-            items={rules}
-            getItemKey={(rule) => rule.id}
-            getItemLabel={(rule) => rule.name}
-            onReorder={(nextRules) => void handleReorder(nextRules)}
+            items={ruleListItems}
+            getItemKey={(item) => item.rule.id}
+            getItemLabel={(item) => item.rule.name}
+            onReorder={(nextItems) => void handleReorder(nextItems.map((item) => item.rule))}
             disabled={busy}
             aria-label="일과 규칙 목록"
             listClassName="space-y-2"
             itemClassName="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-2.5 transition-opacity"
-            getItemProps={(rule) => ({
-              'data-testid': `routine-rule-row-${rule.id}`,
-              className: rule.is_enabled ? '' : 'opacity-65',
+            getItemProps={(item) => ({
+              'data-testid': `routine-rule-row-${item.rule.id}`,
+              className: item.rule.is_enabled ? '' : 'opacity-65',
             })}
-            renderItem={(rule) => {
-              const hasInactiveReference = [...rule.source_activity_type_ids, ...rule.target_activity_type_ids].some(
-                (id) => !activeActivityMap.has(id),
-              )
-              return (
-                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 ft-text-2xs font-bold ${
-                          rule.intent === 'restricted'
-                            ? 'bg-[var(--ft-danger-bg)] text-[var(--ft-danger-text)]'
-                            : 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-                        }`}
-                      >
-                        {rule.intent === 'restricted' ? '제한' : '권장'}
-                      </span>
-                      <span className="min-w-0 break-words text-xs font-semibold text-[var(--ft-text-primary)]">
-                        {rule.name}
-                      </span>
-                      {hasInactiveReference && (
-                        <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-2 py-0.5 ft-text-2xs font-medium text-[var(--ft-warn-text)]">
-                          비활성 활동 포함
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1 break-words ft-text-xs text-[var(--ft-text-muted)]">
-                      {formatRuleSummary(rule, activeActivityMap)}
-                    </p>
-                  </div>
-
-                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 border-t border-[var(--ft-border)] pt-2 sm:border-t-0 sm:pt-0">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={rule.is_enabled}
-                      aria-label={`${rule.name} 활성화`}
-                      disabled={busy}
-                      onClick={() => void handleToggleEnabled(rule)}
-                      className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 ft-text-2xs font-semibold transition disabled:opacity-50 ${
-                        rule.is_enabled
-                          ? 'border-[var(--ft-accent)] bg-[var(--ft-accent)] text-white'
-                          : 'border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] text-[var(--ft-text-muted)]'
+            renderItem={({ rule, summary, hasInactiveReference }) => (
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 ft-text-2xs font-bold ${
+                        rule.intent === 'restricted'
+                          ? 'bg-[var(--ft-danger-bg)] text-[var(--ft-danger-text)]'
+                          : 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
                       }`}
                     >
-                      {rule.is_enabled ? 'ON' : 'OFF'}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`${rule.name} 편집`}
-                      disabled={busy}
-                      onClick={() => {
-                        setEditingRule(rule)
-                        setModalOpen(true)
-                      }}
-                      className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1 ft-text-2xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
-                    >
-                      편집
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`${rule.name} 삭제`}
-                      disabled={busy}
-                      onClick={() => void handleDelete(rule)}
-                      className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2 py-1 ft-text-2xs font-semibold text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-50"
-                    >
-                      삭제
-                    </button>
+                      {rule.intent === 'restricted' ? '제한' : '권장'}
+                    </span>
+                    <span className="min-w-0 break-words text-xs font-semibold text-[var(--ft-text-primary)]">
+                      {rule.name}
+                    </span>
+                    {hasInactiveReference && (
+                      <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-2 py-0.5 ft-text-2xs font-medium text-[var(--ft-warn-text)]">
+                        비활성 활동 포함
+                      </span>
+                    )}
                   </div>
+                  <p className="mt-1 break-words ft-text-xs text-[var(--ft-text-muted)]">
+                    {summary}
+                  </p>
                 </div>
-              )
-            }}
+
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 border-t border-[var(--ft-border)] pt-2 sm:border-t-0 sm:pt-0">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={rule.is_enabled}
+                    aria-label={`${rule.name} 활성화`}
+                    disabled={busy}
+                    onClick={() => void handleToggleEnabled(rule)}
+                    className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 ft-text-2xs font-semibold transition disabled:opacity-50 ${
+                      rule.is_enabled
+                        ? 'border-[var(--ft-accent)] bg-[var(--ft-accent)] text-white'
+                        : 'border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] text-[var(--ft-text-muted)]'
+                    }`}
+                  >
+                    {rule.is_enabled ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`${rule.name} 편집`}
+                    disabled={busy}
+                    onClick={() => {
+                      setEditingRule(rule)
+                      setModalOpen(true)
+                    }}
+                    className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1 ft-text-2xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+                  >
+                    편집
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`${rule.name} 삭제`}
+                    disabled={busy}
+                    onClick={() => void handleDelete(rule)}
+                    className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2 py-1 ft-text-2xs font-semibold text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-50"
+                  >
+                    삭제
+                  </button>
+                </div>
+              </div>
+            )}
           />
         </div>
       )}
