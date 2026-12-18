@@ -112,7 +112,7 @@ export function AdminLogStorageSettings() {
           </h4>
           {settings && (
             <p className="mt-0.5 ft-text-2xs text-[var(--ft-text-muted)]">
-              현재 적용 경로: <code className="font-mono">{settings.active_log_dir}</code>
+              현재 적용 경로: <code className="break-all font-mono">{settings.active_log_dir}</code>
             </p>
           )}
         </div>
@@ -125,7 +125,7 @@ export function AdminLogStorageSettings() {
           className="rounded-lg border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-3 py-2 text-xs text-[var(--ft-warn-text)]"
         >
           <p className="font-semibold">
-            대상 로그 경로에 쓸 수 없어 기본 경로(<code className="font-mono">{settings.active_log_dir}</code>)로 폴백 중입니다.
+            대상 로그 경로에 쓸 수 없어 기본 경로(<code className="break-all font-mono">{settings.active_log_dir}</code>)로 폴백 중입니다.
           </p>
           {settings.fallback_reason && (
             <p className="mt-0.5 ft-text-2xs break-words">{settings.fallback_reason}</p>
@@ -193,7 +193,7 @@ export function AdminLogStorageSettings() {
         <button
           type="submit"
           disabled={loading || saving}
-          className="rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+          className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
         >
           {saving ? '저장 중...' : '설정 저장'}
         </button>

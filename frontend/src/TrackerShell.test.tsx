@@ -655,4 +655,106 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
       await within(mainColumn).findByText(/소유자.*트래커 설정/),
     ).toBeInTheDocument()
   })
+
+  it('prevents vertical wrapping on Tracker header badges/buttons (+ 공지, 읽기 전용)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/api/me') {
+        return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
+      }
+      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+      if (url === '/api/subjects') {
+        return jsonResponse([
+          {
+            id: 10,
+            name: '장현',
+            birth_date: '2026-06-15',
+            trackers: [
+              { id: 100, subject_id: 10, category: 'babycare', name: '아주긴트래커이름테스트', my_role: 'Owner' },
+              { id: 101, subject_id: 10, category: 'babycare', name: '읽기전용트래커', my_role: 'Viewer' },
+            ],
+          },
+        ])
+      }
+      if (url === '/api/trackers/100') {
+        return jsonResponse({
+          id: 100,
+          subject_id: 10,
+          category: 'babycare',
+          name: '아주긴트래커이름테스트',
+          my_role: 'Owner',
+          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+          created_at: '2026-06-15T00:00:00Z',
+          updated_at: '2026-06-15T00:00:00Z',
+          activity_types: [],
+        })
+      }
+      if (url === '/api/trackers/101') {
+        return jsonResponse({
+          id: 101,
+          subject_id: 10,
+          category: 'babycare',
+          name: '읽기전용트래커',
+          my_role: 'Viewer',
+          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+          created_at: '2026-06-15T00:00:00Z',
+          updated_at: '2026-06-15T00:00:00Z',
+          activity_types: [],
+        })
+      }
+      if (url.includes('/notices')) return jsonResponse([])
+      return jsonResponse([], 200)
+    })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const mainColumn = await screen.findByTestId('main-column')
+    const heading = await within(mainColumn).findByRole('heading', { name: '아주긴트래커이름테스트' })
+    expect(heading.parentElement).toHaveClass('min-w-0')
+    expect(within(mainColumn).getByRole('button', { name: '+ 공지' })).toHaveClass('shrink-0', 'whitespace-nowrap')
+
+    const sidebar = screen.getByTestId('desktop-sidebar')
+    await user.click(within(sidebar).getByRole('button', { name: /읽기전용트래커/ }))
+    const readOnlyBadge = await within(mainColumn).findByText('읽기 전용')
+    expect(readOnlyBadge).toHaveClass('shrink-0', 'whitespace-nowrap')
+  })
+
+  it('stacks subject/birth inputs on mobile and prevents role select/button shrink in CreateSubjectTrackerModal', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/api/me') {
+        return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
+      }
+      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+      if (url === '/api/subjects') return jsonResponse([])
+      if (url === '/api/members/directory') {
+        return jsonResponse([
+          { id: 1, email: 'dad@family.org', display_name: '아빠' },
+          { id: 2, email: 'mom@family.org', display_name: '아주긴가족구성원호칭테스트' },
+        ])
+      }
+      return jsonResponse({}, 404)
+    })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(await screen.findByRole('button', { name: '새 대상자 / 트래커 만들기' }))
+    const dialog = await screen.findByRole('dialog', { name: '새 대상자 / 트래커' })
+
+    const subjectInput = within(dialog).getByLabelText('대상자 이름')
+    const birthInput = within(dialog).getByLabelText('생년월일 (선택)')
+    expect(subjectInput.parentElement?.parentElement).toHaveClass('grid-cols-1', 'sm:grid-cols-2')
+    expect(birthInput).toHaveClass('min-w-0', 'max-w-full')
+
+    const roleSelect = await within(dialog).findByRole('combobox', {
+      name: '아주긴가족구성원호칭테스트 역할',
+    })
+    expect(roleSelect).toHaveClass('shrink-0')
+    expect(within(dialog).getByRole('button', { name: '생성' })).toHaveClass(
+      'shrink-0',
+      'whitespace-nowrap',
+    )
+  })
 })

@@ -109,6 +109,7 @@ describe('FamilyTime auth shell', () => {
     render(<App />)
 
     const ownerButton = await screen.findByRole('button', { name: 'Owner' })
+    expect(ownerButton.parentElement).toHaveClass('grid-cols-1', 'min-[360px]:grid-cols-3')
     await user.click(ownerButton)
 
     const sidebar = await screen.findByTestId('desktop-sidebar')
@@ -273,6 +274,20 @@ describe('FamilyTime auth shell', () => {
 
     await user.click(screen.getByTestId('member-row-2').querySelector('button[data-action="edit-name"]')!)
     const nameInput = screen.getByLabelText('새 호칭')
+    expect(nameInput).toHaveClass('min-w-0', 'flex-1')
+    expect(within(nameInput.closest('form')!).getByRole('button', { name: '저장' })).toHaveClass(
+      'shrink-0',
+      'whitespace-nowrap',
+    )
+    expect(within(nameInput.closest('form')!).getByRole('button', { name: '취소' })).toHaveClass(
+      'shrink-0',
+      'whitespace-nowrap',
+    )
+    expect(screen.getByTestId('member-row-2').querySelector('button[data-action="toggle-active"]')).toHaveClass(
+      'shrink-0',
+      'whitespace-nowrap',
+    )
+    expect(screen.getByText('aunt@family.org')).toHaveClass('break-all')
     expect(nameInput.closest('form')).not.toBeNull()
     await user.clear(nameInput)
     await user.type(nameInput, '큰고모')

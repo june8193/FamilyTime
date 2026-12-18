@@ -217,27 +217,27 @@ export function NavigationShell({
           <span className="truncate">
             {activeTracker ? `${activeTracker.subject.name} · ${activeTracker.name}` : '트래커 선택'}
           </span>
-          <span aria-hidden="true" className="text-[var(--ft-text-muted)]">▾</span>
+          <span aria-hidden="true" className="shrink-0 text-[var(--ft-text-muted)]">▾</span>
         </button>
 
-        <div ref={mobileMemberMenuRef} className="relative shrink-0">
+        <div ref={mobileMemberMenuRef} className="relative max-w-[45%] min-w-0 shrink-0">
           <button
             type="button"
             data-testid="mobile-member-trigger"
             onClick={() => setMobileMemberMenuOpen((prev) => !prev)}
             aria-controls={mobileMemberMenuId}
             aria-expanded={mobileMemberMenuOpen}
-            className="inline-flex items-center gap-1 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-2 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+            className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-2 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
           >
-            <span>{member.display_name}</span>
-            <span aria-hidden="true" className="text-[var(--ft-text-muted)]">▾</span>
+            <span className="truncate">{member.display_name}</span>
+            <span aria-hidden="true" className="shrink-0 text-[var(--ft-text-muted)]">▾</span>
           </button>
 
           {mobileMemberMenuOpen && (
             <div
               id={mobileMemberMenuId}
               data-testid="mobile-member-popover"
-              className="absolute right-0 top-full z-40 mt-2 w-64 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-xl"
+              className="absolute right-0 top-full z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-xl"
             >
               <div className="border-b border-[var(--ft-border)] pb-3">
                 <MemberIdentity member={member} showAdminBadge />
@@ -275,14 +275,14 @@ export function NavigationShell({
                   setMobileTrackerSheetOpen(false)
                   onOpenCreateTracker()
                 }}
-                className="rounded-lg bg-[var(--ft-accent-soft)] px-2.5 py-1.5 ft-text-xs font-semibold text-[var(--ft-accent-text)] hover:opacity-90"
+                className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent-soft)] px-2.5 py-1.5 ft-text-xs font-semibold text-[var(--ft-accent-text)] hover:opacity-90"
               >
                 + 새 트래커
               </button>
               <button
                 type="button"
                 onClick={() => setMobileTrackerSheetOpen(false)}
-                className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)]"
+                className="shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)]"
               >
                 닫기
               </button>
@@ -409,7 +409,7 @@ export function NavigationShell({
         <nav
           data-testid="mobile-bottom-nav"
           aria-label="모바일 주 메뉴"
-          className="ft-mobile-bottom-nav fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-[var(--ft-border)] bg-[var(--ft-bg-surface)]/95 px-2 pt-1.5 backdrop-blur lg:hidden"
+          className="ft-mobile-bottom-nav fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-[var(--ft-border)] bg-[var(--ft-bg-surface)]/95 px-1 pt-1.5 backdrop-blur lg:hidden"
         >
           {mobileNavItems.map(({ view, label }) => {
             const isActive = effectiveView === view
@@ -419,14 +419,14 @@ export function NavigationShell({
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => onSelectView(view)}
-                className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 text-center transition ${
+                className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-center transition ${
                   isActive
                     ? 'text-[var(--ft-accent-text)]'
                     : 'text-[var(--ft-text-muted)] hover:text-[var(--ft-text-primary)]'
                 }`}
               >
                 <PrimaryNavIcon view={view} className="h-5 w-5" />
-                <span className="truncate ft-text-2xs font-semibold">{label}</span>
+                <span className="max-w-full truncate ft-text-2xs font-semibold">{label}</span>
               </button>
             )
           })}

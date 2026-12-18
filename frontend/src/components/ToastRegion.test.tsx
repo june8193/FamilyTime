@@ -125,4 +125,35 @@ describe('ToastRegion', () => {
     fireEvent.click(closeButtons[1])
     expect(onDismissUndo).toHaveBeenCalledTimes(1)
   })
+
+  it('adds horizontal viewport padding and prevents undo/close buttons from wrapping vertically on long messages', () => {
+    render(
+      <ToastRegion
+        statusToast="아주긴상태알림메시지테스트입니다모바일에서줄바꿈이잘되는지확인합니다"
+        alertToast="아주긴오류알림메시지테스트입니다"
+        undoToast={{ entryId: 10, name: '아주긴활동이름테스트' }}
+        onDismissStatus={vi.fn()}
+        onDismissAlert={vi.fn()}
+        onDismissUndo={vi.fn()}
+        onUndoDelete={vi.fn()}
+        onPauseUndo={vi.fn()}
+        onResumeUndo={vi.fn()}
+      />,
+    )
+
+    const region = screen.getByRole('region', { name: '알림' })
+    expect(region).toHaveClass('px-4')
+
+    const statusMsg = screen.getByText(
+      '아주긴상태알림메시지테스트입니다모바일에서줄바꿈이잘되는지확인합니다',
+    )
+    expect(statusMsg).toHaveClass('min-w-0', 'flex-1', 'break-words')
+
+    const undoBtn = screen.getByRole('button', { name: '실행 취소' })
+    expect(undoBtn).toHaveClass('shrink-0', 'whitespace-nowrap')
+
+    for (const closeBtn of screen.getAllByRole('button', { name: '닫기' })) {
+      expect(closeBtn).toHaveClass('shrink-0', 'whitespace-nowrap')
+    }
+  })
 })

@@ -126,17 +126,17 @@ export function EntryDetailModal({
 
   return (
     <BottomSheetDialog open={true} onClose={onClose} labelledBy={titleId}>
-      <div className="flex items-center justify-between border-b border-[var(--ft-border)] pb-3">
-          <div className="flex items-center gap-2 text-[var(--ft-text-primary)]">
-            <ActivityIcon code={entry.activity_type_code} className="h-5 w-5" />
-            <h2 id={titleId} className="text-base font-bold text-[var(--ft-text-primary)]">
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--ft-border)] pb-3">
+          <div className="flex min-w-0 items-center gap-2 text-[var(--ft-text-primary)]">
+            <ActivityIcon code={entry.activity_type_code} className="h-5 w-5 shrink-0" />
+            <h2 id={titleId} className="truncate text-base font-bold text-[var(--ft-text-primary)]">
               {entry.activity_type_name} 상세
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-2 py-1 text-xs font-semibold text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)]"
+            className="shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)]"
           >
             닫기
           </button>
@@ -166,12 +166,12 @@ export function EntryDetailModal({
             </p>
           )}
 
-          <div className="flex items-center justify-between pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             {canEdit ? (
               <button
                 type="button"
                 onClick={() => setConfirmDeleteOpen(true)}
-                className="rounded-xl border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3.5 py-2 text-xs font-bold text-[var(--ft-danger-text)] hover:opacity-90"
+                className="shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3.5 py-2 text-xs font-bold text-[var(--ft-danger-text)] hover:opacity-90"
               >
                 삭제
               </button>
@@ -179,11 +179,11 @@ export function EntryDetailModal({
               <span />
             )}
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-4 py-2 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+                className="shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-4 py-2 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
               >
                 닫기
               </button>
@@ -191,7 +191,7 @@ export function EntryDetailModal({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-xl bg-[var(--ft-accent)] px-5 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
+                  className="shrink-0 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-5 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
                 >
                   저장
                 </button>

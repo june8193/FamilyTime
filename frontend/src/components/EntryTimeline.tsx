@@ -130,7 +130,7 @@ export function EntryTimeline({
                         </div>
 
                         {entry.created_by_name && (
-                          <span className="shrink-0 rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2.5 py-0.5 ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
+                          <span className="max-w-[40%] shrink-0 truncate rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2.5 py-0.5 ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
                             {entry.created_by_name}
                           </span>
                         )}

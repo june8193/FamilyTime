@@ -156,7 +156,7 @@ function AppContent() {
               <p className="text-xs font-medium uppercase tracking-wider text-[var(--ft-text-muted)]">
                 Dev 로그인 (로컬 전용)
               </p>
-              <div className="mt-2.5 grid grid-cols-3 gap-2">
+              <div className="mt-2.5 grid grid-cols-1 gap-2 min-[360px]:grid-cols-3">
                 {devPersonas.map((persona) => (
                   <button
                     key={persona.key}

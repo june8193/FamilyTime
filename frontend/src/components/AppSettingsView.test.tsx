@@ -349,4 +349,10 @@ describe('AppSettingsView', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('uses 1-col to 360px 3-col grid on ThemeToggle for ultra-narrow mobile viewports', () => {
+    renderAppSettings()
+    const themeGroup = screen.getByRole('group', { name: '화면 테마' })
+    expect(themeGroup).toHaveClass('grid-cols-1', 'min-[360px]:grid-cols-3')
+  })
 })

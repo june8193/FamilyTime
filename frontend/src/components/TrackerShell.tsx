@@ -415,9 +415,9 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
               />
             ) : (
               <>
-                <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-5 py-4 shadow-sm">
-                  <div>
-                    <h1 className="text-xl font-extrabold tracking-tight text-[var(--ft-text-primary)]">
+                <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-4 py-3.5 shadow-sm sm:px-5 sm:py-4">
+                  <div className="min-w-0">
+                    <h1 className="break-words text-xl font-extrabold tracking-tight text-[var(--ft-text-primary)]">
                       {activeTracker.name}
                     </h1>
                     <p className="mt-0.5 text-xs text-[var(--ft-text-muted)]">
@@ -426,7 +426,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                     </p>
                   </div>
                   {activeTracker.my_role === 'Viewer' ? (
-                    <span className="rounded-full bg-[var(--ft-bg-muted)] px-3 py-1 text-xs font-semibold text-[var(--ft-text-secondary)]">
+                    <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--ft-bg-muted)] px-3 py-1 text-xs font-semibold text-[var(--ft-text-secondary)]">
                       읽기 전용
                     </span>
                   ) : (
@@ -435,7 +435,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                       <button
                         type="button"
                         onClick={() => setNoticeModalOpen(true)}
-                        className={`shrink-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 font-semibold text-[var(--ft-text-secondary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] ${
+                        className={`shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 font-semibold text-[var(--ft-text-secondary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] ${
                           largeTextMode ? 'text-sm' : 'text-xs'
                         }`}
                       >

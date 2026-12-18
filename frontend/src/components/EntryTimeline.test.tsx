@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ActivityTypeItem, EntryItem } from '../types/tracker'
 import { getFallbackColorForCode } from '../utils/activityColor'
@@ -177,5 +177,28 @@ describe('EntryTimeline activity colors', () => {
     expect(screen.getByTestId('entry-row-105')).toHaveAttribute('data-activity-color', 'emerald')
     expect(screen.getByTestId('entry-row-106')).toHaveAttribute('data-activity-color', 'sky')
     expect(screen.getByTestId('entry-row-107')).toHaveAttribute('data-activity-color', 'rose')
+  })
+
+  it('truncates long created_by_name author badges without wrapping vertically', () => {
+    render(
+      <EntryTimeline
+        entries={[
+          makeEntry({
+            id: 201,
+            activity_type_id: 1,
+            activity_type_code: 'formula',
+            activity_type_name: '분유',
+            created_by_name: '아주긴가족구성원닉네임테스트',
+          }),
+        ]}
+        activityTypes={[]}
+        largeTextMode={false}
+        onSelectEntry={vi.fn()}
+      />,
+    )
+
+    const row = screen.getByTestId('entry-row-201')
+    const authorBadge = within(row).getByText('아주긴가족구성원닉네임테스트')
+    expect(authorBadge).toHaveClass('shrink-0', 'truncate', 'max-w-[40%]')
   })
 })
