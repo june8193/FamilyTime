@@ -18,29 +18,44 @@ import {
 import { readErrorDetail } from '../utils/api'
 import { CustomActivityTypesSection } from './CustomActivityTypesSection'
 import { TrackerPresetsSection } from './TrackerPresetsSection'
+import { TrackerRoutineRulesSection } from './TrackerRoutineRulesSection'
 
-export type TrackerSettingsSubTab = 'basic' | 'custom' | 'presets'
+export type TrackerSettingsSubTab = 'basic' | 'custom' | 'presets' | 'routine-rules'
 
 const SETTINGS_SUB_TABS: readonly { id: TrackerSettingsSubTab; label: string }[] = [
   { id: 'basic', label: '기본 · 권한' },
   { id: 'custom', label: '커스텀 활동' },
   { id: 'presets', label: '입력 프리셋' },
+  { id: 'routine-rules', label: '일과 규칙' },
 ]
 
 interface TrackerSettingsViewProps {
   tracker: TrackerDetail
+  initialSubTab?: TrackerSettingsSubTab
   onUpdated: () => Promise<void>
+  onRoutineRulesChanged?: () => void
 }
 
 export function TrackerSettingsView({
   tracker,
+  initialSubTab,
   onUpdated,
+  onRoutineRulesChanged,
 }: TrackerSettingsViewProps) {
   const titleId = useId()
   const trackerFormRef = useRef<HTMLFormElement>(null)
   const tabRefs = useRef<Partial<Record<TrackerSettingsSubTab, HTMLButtonElement | null>>>({})
   useAccessibleFormValidation(trackerFormRef)
-  const [activeSubTab, setActiveSubTab] = useState<TrackerSettingsSubTab>('basic')
+  const isOwner = tracker.my_role === 'Owner'
+  const visibleSubTabs = isOwner
+    ? SETTINGS_SUB_TABS
+    : SETTINGS_SUB_TABS.filter((tab) => tab.id === 'presets' || tab.id === 'routine-rules')
+  const [activeSubTab, setActiveSubTab] = useState<TrackerSettingsSubTab>(
+    initialSubTab ?? (isOwner ? 'basic' : 'presets'),
+  )
+  const effectiveSubTab = visibleSubTabs.some((tab) => tab.id === activeSubTab)
+    ? activeSubTab
+    : visibleSubTabs[0].id
   const [trackerName, setTrackerName] = useState(tracker.name)
   const [subjectName, setSubjectName] = useState(tracker.subject.name)
   const [birthDate, setBirthDate] = useState(tracker.subject.birth_date ?? '')
@@ -52,6 +67,7 @@ export function TrackerSettingsView({
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
+    if (!isOwner) return
     let cancelled = false
     async function load() {
       const [membersRes, dirRes] = await Promise.all([
@@ -70,7 +86,7 @@ export function TrackerSettingsView({
     return () => {
       cancelled = true
     }
-  }, [tracker.id])
+  }, [tracker.id, isOwner])
 
   const unassignedMembers = directory.filter(
     (d) => !members.some((m) => m.member_id === d.id),
@@ -167,17 +183,17 @@ export function TrackerSettingsView({
   const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
     let nextIndex: number | null = null
     if (e.key === 'ArrowRight') {
-      nextIndex = (currentIndex + 1) % SETTINGS_SUB_TABS.length
+      nextIndex = (currentIndex + 1) % visibleSubTabs.length
     } else if (e.key === 'ArrowLeft') {
-      nextIndex = (currentIndex - 1 + SETTINGS_SUB_TABS.length) % SETTINGS_SUB_TABS.length
+      nextIndex = (currentIndex - 1 + visibleSubTabs.length) % visibleSubTabs.length
     } else if (e.key === 'Home') {
       nextIndex = 0
     } else if (e.key === 'End') {
-      nextIndex = SETTINGS_SUB_TABS.length - 1
+      nextIndex = visibleSubTabs.length - 1
     }
     if (nextIndex === null) return
     e.preventDefault()
-    const nextTab = SETTINGS_SUB_TABS[nextIndex]
+    const nextTab = visibleSubTabs[nextIndex]
     selectSubTab(nextTab.id)
     tabRefs.current[nextTab.id]?.focus()
   }
@@ -199,8 +215,8 @@ export function TrackerSettingsView({
         aria-label="트래커 설정 영역"
         className="mt-4 flex flex-nowrap gap-1 overflow-x-auto rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-1"
       >
-        {SETTINGS_SUB_TABS.map((tab, idx) => {
-          const isSelected = activeSubTab === tab.id
+        {visibleSubTabs.map((tab, idx) => {
+          const isSelected = effectiveSubTab === tab.id
           return (
             <button
               key={tab.id}
@@ -234,10 +250,10 @@ export function TrackerSettingsView({
 
       <div
         role="tabpanel"
-        aria-labelledby={`${titleId}-tab-${activeSubTab}`}
+        aria-labelledby={`${titleId}-tab-${effectiveSubTab}`}
         className="mt-4"
       >
-        {activeSubTab === 'basic' && (
+        {effectiveSubTab === 'basic' && isOwner && (
           <>
             <form ref={trackerFormRef} onSubmit={(e) => void handleSaveTracker(e)} className="space-y-3">
           <div>
@@ -381,7 +397,7 @@ export function TrackerSettingsView({
           </>
         )}
 
-        {activeSubTab === 'custom' && (
+        {effectiveSubTab === 'custom' && isOwner && (
           <CustomActivityTypesSection
             trackerId={tracker.id}
             onUpdated={onUpdated}
@@ -389,11 +405,20 @@ export function TrackerSettingsView({
           />
         )}
 
-        {activeSubTab === 'presets' && (
+        {effectiveSubTab === 'presets' && (
           <TrackerPresetsSection
             trackerId={tracker.id}
             activityTypes={tracker.activity_types}
             onError={setError}
+          />
+        )}
+
+        {effectiveSubTab === 'routine-rules' && (
+          <TrackerRoutineRulesSection
+            trackerId={tracker.id}
+            activityTypes={tracker.activity_types}
+            onError={setError}
+            onRulesChanged={onRoutineRulesChanged}
           />
         )}
       </div>

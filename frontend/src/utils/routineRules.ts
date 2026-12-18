@@ -1,0 +1,207 @@
+import type {
+  EntryItem,
+  QuickActionRuleBadgeStatus,
+  RoutineRuleItem,
+  RoutineRuleStatus,
+} from '../types/tracker'
+
+export interface RoutineEvaluationContext {
+  entries: readonly EntryItem[]
+  activeTimers: readonly EntryItem[]
+  nowMs: number
+  activeActivityTypeIds?: ReadonlySet<number>
+}
+
+export interface EvaluatedRoutineRule {
+  rule: RoutineRuleItem
+  status: RoutineRuleStatus
+  targetActivityTypeIds: number[]
+  elapsedMinutes: number | null
+  referenceTimeMs: number | null
+  nextAtMs: number | null
+  maxAtMs: number | null
+}
+
+const BADGE_PRIORITY: Record<QuickActionRuleBadgeStatus, number> = {
+  restricted: 3,
+  overdue: 2,
+  active: 1,
+}
+
+function parseHhmmToMinutes(hhmm: string): number | null {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hhmm)
+  if (!match) return null
+  return Number(match[1]) * 60 + Number(match[2])
+}
+
+/** Checks whether the local time at `nowMs` falls within `[startHHMM, endHHMM)` (supports midnight wraparound). */
+export function isWithinDailyWindow(startHHMM: string, endHHMM: string, nowMs: number): boolean {
+  const startMin = parseHhmmToMinutes(startHHMM)
+  const endMin = parseHhmmToMinutes(endHHMM)
+  if (startMin === null || endMin === null || startMin === endMin) {
+    return false
+  }
+  const now = new Date(nowMs)
+  const currentMin = now.getHours() * 60 + now.getMinutes()
+  if (startMin < endMin) {
+    return currentMin >= startMin && currentMin < endMin
+  }
+  return currentMin >= startMin || currentMin < endMin
+}
+
+function resolveRuleActivityIds(
+  rule: RoutineRuleItem,
+  activeIds?: ReadonlySet<number>,
+): {
+  sourceIds: number[]
+  targetIds: number[]
+  hasOrphanedExplicitTargets: boolean
+} {
+  const sourceIds = activeIds
+    ? rule.source_activity_type_ids.filter((id) => activeIds.has(id))
+    : [...rule.source_activity_type_ids]
+  const hasExplicitTargets = rule.target_activity_type_ids.length > 0
+  const explicitTargetIds = activeIds
+    ? rule.target_activity_type_ids.filter((id) => activeIds.has(id))
+    : [...rule.target_activity_type_ids]
+  return {
+    sourceIds,
+    targetIds: hasExplicitTargets ? explicitTargetIds : sourceIds,
+    hasOrphanedExplicitTargets: hasExplicitTargets && explicitTargetIds.length === 0,
+  }
+}
+
+function findLatestReferenceMs(
+  entries: readonly EntryItem[],
+  sourceIds: readonly number[],
+  anchor: RoutineRuleItem['anchor'],
+): number | null {
+  if (sourceIds.length === 0) return null
+  const sourceSet = new Set(sourceIds)
+  let latestMs: number | null = null
+
+  for (const entry of entries) {
+    if (entry.deleted_at !== null || !sourceSet.has(entry.activity_type_id)) continue
+    const refIso = anchor === 'start' ? entry.started_at : (entry.ended_at ?? entry.started_at)
+    const ms = new Date(refIso).getTime()
+    if (Number.isNaN(ms)) continue
+    if (latestMs === null || ms > latestMs) {
+      latestMs = ms
+    }
+  }
+
+  return latestMs
+}
+
+function inactiveResult(rule: RoutineRuleItem, targetActivityTypeIds: number[]): EvaluatedRoutineRule {
+  return {
+    rule,
+    status: 'inactive',
+    targetActivityTypeIds,
+    elapsedMinutes: null,
+    referenceTimeMs: null,
+    nextAtMs: null,
+    maxAtMs: null,
+  }
+}
+
+/** Evaluates a single routine rule against current entries, active timers, and local wall-clock time. */
+export function evaluateRoutineRule(
+  rule: RoutineRuleItem,
+  context: RoutineEvaluationContext,
+): EvaluatedRoutineRule {
+  const { sourceIds, targetIds, hasOrphanedExplicitTargets } = resolveRuleActivityIds(
+    rule,
+    context.activeActivityTypeIds,
+  )
+  if (!rule.is_enabled) {
+    return inactiveResult(rule, targetIds)
+  }
+
+  if (targetIds.length > 0) {
+    const targetSet = new Set(targetIds)
+    const hasRunningTargetTimer = context.activeTimers.some((t) => targetSet.has(t.activity_type_id))
+    if (hasRunningTargetTimer) {
+      return inactiveResult(rule, targetIds)
+    }
+  }
+
+  if (rule.rule_type === 'daily_window') {
+    if (!rule.daily_start || !rule.daily_end || hasOrphanedExplicitTargets) {
+      return inactiveResult(rule, targetIds)
+    }
+    const inWindow = isWithinDailyWindow(rule.daily_start, rule.daily_end, context.nowMs)
+    return {
+      ...inactiveResult(rule, targetIds),
+      status: inWindow ? (rule.intent === 'restricted' ? 'restricted' : 'active') : 'inactive',
+    }
+  }
+
+  if (rule.active_window_start && rule.active_window_end) {
+    if (!isWithinDailyWindow(rule.active_window_start, rule.active_window_end, context.nowMs)) {
+      return inactiveResult(rule, targetIds)
+    }
+  }
+
+  if (rule.min_minutes === null) {
+    return inactiveResult(rule, targetIds)
+  }
+
+  const refMs = findLatestReferenceMs(context.entries, sourceIds, rule.anchor)
+  if (refMs === null) {
+    return inactiveResult(rule, targetIds)
+  }
+
+  const elapsedMinutes = Math.floor((context.nowMs - refMs) / 60_000)
+  const nextAtMs = refMs + rule.min_minutes * 60_000
+  const maxAtMs = rule.max_minutes !== null ? refMs + rule.max_minutes * 60_000 : null
+
+  let status: RoutineRuleStatus
+  if (elapsedMinutes < rule.min_minutes) {
+    status = rule.intent === 'recommended' ? 'upcoming' : 'inactive'
+  } else if (rule.max_minutes !== null && elapsedMinutes > rule.max_minutes) {
+    status = rule.intent === 'recommended' ? 'overdue' : 'inactive'
+  } else {
+    status = rule.intent === 'restricted' ? 'restricted' : 'active'
+  }
+
+  return {
+    rule,
+    status,
+    targetActivityTypeIds: targetIds,
+    elapsedMinutes,
+    referenceTimeMs: refMs,
+    nextAtMs,
+    maxAtMs,
+  }
+}
+
+/** Evaluates all routine rules for a Tracker. */
+export function evaluateRoutineRules(
+  rules: readonly RoutineRuleItem[],
+  context: RoutineEvaluationContext,
+): EvaluatedRoutineRule[] {
+  if (!Array.isArray(rules)) return []
+  return rules.map((rule) => evaluateRoutineRule(rule, context))
+}
+
+function isBadgeStatus(status: RoutineRuleStatus): status is QuickActionRuleBadgeStatus {
+  return status === 'restricted' || status === 'overdue' || status === 'active'
+}
+
+/** Builds a lookup map of `activityTypeId -> highest-priority badge status` (`restricted > overdue > active`). */
+export function buildQuickActionStatusMap(
+  evaluatedRules: readonly EvaluatedRoutineRule[],
+): Record<number, QuickActionRuleBadgeStatus> {
+  const result: Record<number, QuickActionRuleBadgeStatus> = {}
+  for (const item of evaluatedRules) {
+    if (!isBadgeStatus(item.status)) continue
+    for (const id of item.targetActivityTypeIds) {
+      const prev = result[id]
+      if (!prev || BADGE_PRIORITY[item.status] > BADGE_PRIORITY[prev]) {
+        result[id] = item.status
+      }
+    }
+  }
+  return result
+}

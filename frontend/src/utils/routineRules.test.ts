@@ -1,0 +1,317 @@
+import { describe, expect, it } from 'vitest'
+import type { EntryItem, RoutineRuleItem } from '../types/tracker'
+import { buildQuickActionStatusMap, evaluateRoutineRules } from './routineRules'
+
+function makeRule(overrides: Partial<RoutineRuleItem> = {}): RoutineRuleItem {
+  return {
+    id: 1,
+    tracker_id: 100,
+    name: '권장 식사',
+    intent: 'recommended',
+    rule_type: 'elapsed_interval',
+    source_activity_type_ids: [3],
+    target_activity_type_ids: [],
+    anchor: 'start',
+    min_minutes: 180,
+    max_minutes: 240,
+    active_window_start: null,
+    active_window_end: null,
+    daily_start: null,
+    daily_end: null,
+    message: '수유 시간이에요',
+    is_enabled: true,
+    display_order: 0,
+    created_by: 1,
+    updated_by: 1,
+    created_at: '2026-12-18T00:00:00Z',
+    updated_at: '2026-12-18T00:00:00Z',
+    ...overrides,
+  }
+}
+
+function makeEntry(overrides: Partial<EntryItem> = {}): EntryItem {
+  return {
+    id: 1,
+    tracker_id: 100,
+    activity_type_id: 3,
+    activity_type_code: 'formula',
+    activity_type_name: '분유',
+    started_at: '2026-12-18T09:00:00',
+    ended_at: null,
+    memo: null,
+    details: {},
+    created_by: 1,
+    created_by_name: '엄마',
+    updated_by: 1,
+    updated_by_name: '엄마',
+    deleted_at: null,
+    deleted_by: null,
+    deleted_by_name: null,
+    created_at: '2026-12-18T09:00:00',
+    updated_at: '2026-12-18T09:00:00',
+    ...overrides,
+  }
+}
+
+describe('routineRules evaluation engine', () => {
+  it('evaluates elapsed_interval recommended transitions (upcoming -> active -> overdue)', () => {
+    const rule = makeRule({ min_minutes: 180, max_minutes: 240 })
+    const entry = makeEntry({ started_at: '2026-12-18T09:00:00' })
+
+    const at1159 = evaluateRoutineRules([rule], {
+      entries: [entry],
+      activeTimers: [],
+      nowMs: new Date('2026-12-18T11:59:00').getTime(),
+    })
+    expect(at1159[0]?.status).toBe('upcoming')
+
+    const at1200 = evaluateRoutineRules([rule], {
+      entries: [entry],
+      activeTimers: [],
+      nowMs: new Date('2026-12-18T12:00:00').getTime(),
+    })
+    expect(at1200[0]?.status).toBe('active')
+
+    const at1301 = evaluateRoutineRules([rule], {
+      entries: [entry],
+      activeTimers: [],
+      nowMs: new Date('2026-12-18T13:01:00').getTime(),
+    })
+    expect(at1301[0]?.status).toBe('overdue')
+  })
+
+  it('uses end_or_start anchor when ended_at is present and falls back to started_at', () => {
+    const rule = makeRule({
+      source_activity_type_ids: [1],
+      anchor: 'end_or_start',
+      min_minutes: 60,
+      max_minutes: 120,
+    })
+    const completedSleep = makeEntry({
+      id: 10,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      started_at: '2026-12-18T09:00:00',
+      ended_at: '2026-12-18T10:30:00',
+    })
+
+    const at1120 = evaluateRoutineRules([rule], {
+      entries: [completedSleep],
+      activeTimers: [],
+      nowMs: new Date('2026-12-18T11:20:00').getTime(),
+    })
+    expect(at1120[0]?.status).toBe('upcoming')
+    expect(at1120[0]?.elapsedMinutes).toBe(50)
+
+    const at1135 = evaluateRoutineRules([rule], {
+      entries: [completedSleep],
+      activeTimers: [],
+      nowMs: new Date('2026-12-18T11:35:00').getTime(),
+    })
+    expect(at1135[0]?.status).toBe('active')
+    expect(at1135[0]?.elapsedMinutes).toBe(65)
+  })
+
+  it('evaluates elapsed_interval restricted transitions and active_window with midnight wraparound', () => {
+    const restrictedRule = makeRule({
+      intent: 'restricted',
+      source_activity_type_ids: [3],
+      target_activity_type_ids: [4],
+      min_minutes: 30,
+      max_minutes: 90,
+      active_window_start: '21:00',
+      active_window_end: '06:00',
+    })
+    const entry = makeEntry({ started_at: '2026-12-18T22:00:00' })
+
+    // 22:20 -> elapsed 20m < 30m -> inactive for restricted
+    expect(
+      evaluateRoutineRules([restrictedRule], {
+        entries: [entry],
+        activeTimers: [],
+        nowMs: new Date('2026-12-18T22:20:00').getTime(),
+      })[0]?.status,
+    ).toBe('inactive')
+
+    // 22:45 -> elapsed 45m, inside 21:00..06:00 -> restricted
+    expect(
+      evaluateRoutineRules([restrictedRule], {
+        entries: [entry],
+        activeTimers: [],
+        nowMs: new Date('2026-12-18T22:45:00').getTime(),
+      })[0]?.status,
+    ).toBe('restricted')
+
+    // 23:35 -> elapsed 95m > 90m -> inactive for restricted
+    expect(
+      evaluateRoutineRules([restrictedRule], {
+        entries: [entry],
+        activeTimers: [],
+        nowMs: new Date('2026-12-18T23:35:00').getTime(),
+      })[0]?.status,
+    ).toBe('inactive')
+
+    // Outside active_window (07:00) even if elapsed were in range -> inactive
+    const daytimeEntry = makeEntry({ started_at: '2026-12-19T06:15:00' })
+    expect(
+      evaluateRoutineRules([restrictedRule], {
+        entries: [daytimeEntry],
+        activeTimers: [],
+        nowMs: new Date('2026-12-19T07:00:00').getTime(),
+      })[0]?.status,
+    ).toBe('inactive')
+  })
+
+  it('evaluates daily_window rules including midnight wraparound', () => {
+    const nightRule = makeRule({
+      rule_type: 'daily_window',
+      intent: 'restricted',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [4],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      daily_start: '20:00',
+      daily_end: '05:00',
+    })
+
+    expect(
+      evaluateRoutineRules([nightRule], {
+        entries: [],
+        activeTimers: [],
+        nowMs: new Date('2026-12-18T23:30:00').getTime(),
+      })[0]?.status,
+    ).toBe('restricted')
+
+    expect(
+      evaluateRoutineRules([nightRule], {
+        entries: [],
+        activeTimers: [],
+        nowMs: new Date('2026-12-19T04:59:00').getTime(),
+      })[0]?.status,
+    ).toBe('restricted')
+
+    expect(
+      evaluateRoutineRules([nightRule], {
+        entries: [],
+        activeTimers: [],
+        nowMs: new Date('2026-12-19T05:00:00').getTime(),
+      })[0]?.status,
+    ).toBe('inactive')
+  })
+
+  it('suppresses rules when disabled or when an Active Timer is running for target activity', () => {
+    const sleepRule = makeRule({
+      id: 1,
+      source_activity_type_ids: [1],
+      min_minutes: 60,
+      max_minutes: 120,
+    })
+    const disabledRule = makeRule({ id: 2, is_enabled: false })
+    const entry = makeEntry({
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      started_at: '2026-12-18T09:00:00',
+    })
+    const runningTimer = makeEntry({
+      id: 99,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      started_at: '2026-12-18T10:30:00',
+      ended_at: null,
+    })
+
+    const evaluated = evaluateRoutineRules([sleepRule, disabledRule], {
+      entries: [entry],
+      activeTimers: [runningTimer],
+      nowMs: new Date('2026-12-18T10:40:00').getTime(),
+    })
+
+    expect(evaluated[0]?.status).toBe('inactive')
+    expect(evaluated[1]?.status).toBe('inactive')
+  })
+
+  it('resolves quick action badge priority as restricted > overdue > active and ignores upcoming/inactive', () => {
+    const entry = makeEntry({ started_at: '2026-12-18T09:00:00' })
+    const activeRule = makeRule({ id: 1, target_activity_type_ids: [4], min_minutes: 60, max_minutes: null })
+    const overdueRule = makeRule({ id: 2, target_activity_type_ids: [4], min_minutes: 30, max_minutes: 90 })
+    const restrictedRule = makeRule({
+      id: 3,
+      intent: 'restricted',
+      target_activity_type_ids: [4],
+      min_minutes: 60,
+      max_minutes: 180,
+    })
+    const upcomingRule = makeRule({ id: 4, target_activity_type_ids: [5], min_minutes: 300, max_minutes: null })
+
+    const evaluated = evaluateRoutineRules([activeRule, overdueRule, restrictedRule, upcomingRule], {
+      entries: [entry],
+      activeTimers: [],
+      nowMs: new Date('2026-12-18T11:00:00').getTime(),
+    })
+
+    expect(buildQuickActionStatusMap(evaluated)).toEqual({ 4: 'restricted' })
+
+    const withoutRestricted = evaluated.filter((e) => e.rule.id !== 3)
+    expect(buildQuickActionStatusMap(withoutRestricted)).toEqual({ 4: 'overdue' })
+
+    const onlyActive = evaluated.filter((e) => e.rule.id === 1)
+    expect(buildQuickActionStatusMap(onlyActive)).toEqual({ 4: 'active' })
+  })
+
+  it('safely ignores inactive or unknown Activity Type IDs when activeActivityTypeIds is provided', () => {
+    const nowMs = new Date('2026-12-18T12:00:00').getTime()
+    const inactiveEntry = makeEntry({
+      id: 1,
+      activity_type_id: 999,
+      activity_type_code: 'custom_old',
+      started_at: '2026-12-18T08:00:00',
+    })
+    const activeEntry = makeEntry({
+      id: 2,
+      activity_type_id: 3,
+      activity_type_code: 'formula',
+      started_at: '2026-12-18T08:00:00',
+    })
+
+    const allInactiveSourceRule = makeRule({
+      id: 10,
+      source_activity_type_ids: [999],
+      target_activity_type_ids: [],
+      min_minutes: 180,
+    })
+    const mixedSourceInactiveTargetRule = makeRule({
+      id: 11,
+      source_activity_type_ids: [3, 999],
+      target_activity_type_ids: [999],
+      min_minutes: 180,
+    })
+    const dailyInactiveTargetRule = makeRule({
+      id: 12,
+      rule_type: 'daily_window',
+      intent: 'restricted',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [999],
+      anchor: null,
+      min_minutes: null,
+      daily_start: '11:00',
+      daily_end: '14:00',
+    })
+
+    const evaluated = evaluateRoutineRules(
+      [allInactiveSourceRule, mixedSourceInactiveTargetRule, dailyInactiveTargetRule],
+      {
+        entries: [inactiveEntry, activeEntry],
+        activeTimers: [],
+        nowMs,
+        activeActivityTypeIds: new Set([1, 2, 3]),
+      },
+    )
+
+    expect(evaluated[0]?.status).toBe('inactive')
+    expect(evaluated[1]?.status).toBe('active')
+    expect(evaluated[1]?.targetActivityTypeIds).toEqual([])
+    expect(evaluated[2]?.status).toBe('inactive')
+    expect(buildQuickActionStatusMap(evaluated)).toEqual({})
+  })
+})

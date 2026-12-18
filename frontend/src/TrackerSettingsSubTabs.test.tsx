@@ -25,7 +25,7 @@ const ACTIVITY_TYPES = [
   },
 ]
 
-function setupMockFetch() {
+function setupMockFetch(role: 'Owner' | 'Editor' | 'Viewer' = 'Owner') {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = String(input)
     if (url === '/api/me') {
@@ -43,7 +43,7 @@ function setupMockFetch() {
           id: 10,
           name: '장현',
           birth_date: '2026-06-15',
-          trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' }],
+          trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: role }],
         },
       ])
     }
@@ -53,7 +53,7 @@ function setupMockFetch() {
         subject_id: 10,
         category: 'babycare',
         name: '장현 육아',
-        my_role: 'Owner',
+        my_role: role,
         subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
         created_at: '2026-06-15T00:00:00Z',
         updated_at: '2026-06-15T00:00:00Z',
@@ -67,13 +67,14 @@ function setupMockFetch() {
           member_id: 1,
           email: 'dad@family.org',
           display_name: '아빠',
-          role: 'Owner',
+          role,
         },
       ])
     }
     if (url === '/api/members/directory') return jsonResponse([])
     if (url.startsWith('/api/trackers/100/activity-types')) return jsonResponse(ACTIVITY_TYPES)
     if (url.startsWith('/api/trackers/100/presets')) return jsonResponse([])
+    if (url.startsWith('/api/trackers/100/routine-rules')) return jsonResponse([])
     if (url === '/api/trackers/100/entries') return jsonResponse([])
     if (url === '/api/trackers/100/timers') return jsonResponse([])
     if (url === '/api/trackers/100/entries/prefill') {
@@ -83,13 +84,13 @@ function setupMockFetch() {
   })
 }
 
-describe('TrackerSettingsView inline 3-sub-segment tabs', () => {
+describe('TrackerSettingsView role-based inline sub-tabs', () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
 
-  it('renders inline without modal overlay, defaults to 기본 · 권한, and switches exclusively between 3 sub-segments with click and keyboard', async () => {
-    setupMockFetch()
+  it('renders 4 sub-tabs for Owner, defaults to 기본 · 권한, and switches exclusively with click and keyboard', async () => {
+    setupMockFetch('Owner')
     const user = userEvent.setup()
     render(<App />)
 
@@ -103,10 +104,12 @@ describe('TrackerSettingsView inline 3-sub-segment tabs', () => {
     const basicTab = within(tablist).getByRole('tab', { name: '기본 · 권한' })
     const customTab = within(tablist).getByRole('tab', { name: '커스텀 활동' })
     const presetsTab = within(tablist).getByRole('tab', { name: '입력 프리셋' })
+    const routineRulesTab = within(tablist).getByRole('tab', { name: '일과 규칙' })
 
     expect(basicTab).toHaveAttribute('aria-selected', 'true')
     expect(customTab).toHaveAttribute('aria-selected', 'false')
     expect(presetsTab).toHaveAttribute('aria-selected', 'false')
+    expect(routineRulesTab).toHaveAttribute('aria-selected', 'false')
 
     // Only basic & role panel is visible initially
     expect(within(settingsView).getByLabelText('트래커 이름')).toBeInTheDocument()
@@ -130,8 +133,14 @@ describe('TrackerSettingsView inline 3-sub-segment tabs', () => {
     expect(within(settingsView).queryByLabelText('트래커 이름')).not.toBeInTheDocument()
     expect(within(settingsView).queryByLabelText('활동 유형 이름')).not.toBeInTheDocument()
 
-    // Keyboard navigation: Home -> 기본 · 권한, ArrowRight -> 커스텀 활동, ArrowRight -> 입력 프리셋, ArrowLeft -> 커스텀 활동
-    presetsTab.focus()
+    // Click 일과 규칙
+    await user.click(routineRulesTab)
+    expect(routineRulesTab).toHaveAttribute('aria-selected', 'true')
+    expect(presetsTab).toHaveAttribute('aria-selected', 'false')
+    await within(settingsView).findByRole('heading', { name: '일과 규칙 관리' })
+
+    // Keyboard navigation: Home -> 기본 · 권한, ArrowRight -> 커스텀 활동, End -> 일과 규칙, ArrowLeft -> 입력 프리셋
+    routineRulesTab.focus()
     await user.keyboard('{Home}')
     await waitFor(() => {
       expect(basicTab).toHaveFocus()
@@ -148,14 +157,49 @@ describe('TrackerSettingsView inline 3-sub-segment tabs', () => {
 
     await user.keyboard('{End}')
     await waitFor(() => {
-      expect(presetsTab).toHaveFocus()
-      expect(presetsTab).toHaveAttribute('aria-selected', 'true')
+      expect(routineRulesTab).toHaveFocus()
+      expect(routineRulesTab).toHaveAttribute('aria-selected', 'true')
     })
 
     await user.keyboard('{ArrowLeft}')
     await waitFor(() => {
-      expect(customTab).toHaveFocus()
-      expect(customTab).toHaveAttribute('aria-selected', 'true')
+      expect(presetsTab).toHaveFocus()
+      expect(presetsTab).toHaveAttribute('aria-selected', 'true')
     })
+  })
+
+  it('renders only 2 sub-tabs (입력 프리셋, 일과 규칙) for Editor and defaults to 입력 프리셋', async () => {
+    setupMockFetch('Editor')
+    const user = userEvent.setup()
+    render(<App />)
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+
+    const settingsView = await screen.findByTestId('tracker-settings-view')
+    const tablist = within(settingsView).getByRole('tablist', { name: '트래커 설정 영역' })
+
+    expect(within(tablist).queryByRole('tab', { name: '기본 · 권한' })).not.toBeInTheDocument()
+    expect(within(tablist).queryByRole('tab', { name: '커스텀 활동' })).not.toBeInTheDocument()
+
+    const presetsTab = within(tablist).getByRole('tab', { name: '입력 프리셋' })
+    const routineRulesTab = within(tablist).getByRole('tab', { name: '일과 규칙' })
+
+    expect(presetsTab).toHaveAttribute('aria-selected', 'true')
+    expect(routineRulesTab).toHaveAttribute('aria-selected', 'false')
+    await within(settingsView).findByRole('heading', { name: '빠른 입력 프리셋 관리' })
+
+    await user.click(routineRulesTab)
+    expect(routineRulesTab).toHaveAttribute('aria-selected', 'true')
+    await within(settingsView).findByRole('heading', { name: '일과 규칙 관리' })
+  })
+
+  it('hides 트래커 설정 navigation for Viewer', async () => {
+    setupMockFetch('Viewer')
+    render(<App />)
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await within(sidebar).findByRole('button', { name: '기록' })
+    expect(within(sidebar).queryByRole('button', { name: '트래커 설정' })).not.toBeInTheDocument()
   })
 })

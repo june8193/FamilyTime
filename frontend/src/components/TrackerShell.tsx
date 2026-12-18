@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useThemePreference } from '../hooks/useThemePreference'
 import { useTrackerEntries } from '../hooks/useTrackerEntries'
+import { useVisibilityNow } from '../hooks/useVisibilityNow'
 import type { LogSummaryResponse } from '../types/logs'
 import type {
   ActivityTypeItem,
@@ -10,6 +11,7 @@ import type {
   TrackerDetail,
 } from '../types/tracker'
 import { formatSubjectAgeLabel } from '../utils/age'
+import { buildQuickActionStatusMap, evaluateRoutineRules } from '../utils/routineRules'
 import { ActiveTimerBanner } from './ActiveTimerBanner'
 import { ActiveTimerSheet } from './ActiveTimerSheet'
 import { AppSettingsView, type AppSettingsSubTab } from './AppSettingsView'
@@ -22,10 +24,11 @@ import { NavigationShell, type PrimaryNavItem } from './NavigationChrome'
 import type { PrimaryView } from './PrimaryNavIcon'
 import { QuickActionBar } from './QuickActionBar'
 import { QuickOrderModal } from './QuickOrderModal'
+import { RoutineGuideSection } from './RoutineGuideSection'
 import { StatsDashboard } from './StatsDashboard'
 import { TodaySummaryCard } from './TodaySummaryCard'
 import { ToastRegion } from './ToastRegion'
-import { TrackerSettingsView } from './TrackerSettingsView'
+import { TrackerSettingsView, type TrackerSettingsSubTab } from './TrackerSettingsView'
 
 interface TrackerShellProps {
   member: MemberProfile
@@ -82,10 +85,14 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   const [appSettingsInitialSubTab, setAppSettingsInitialSubTab] = useState<AppSettingsSubTab>(() =>
     isAdminRoute && member.is_system_admin ? 'family' : 'general',
   )
+  const [trackerSettingsInitialSubTab, setTrackerSettingsInitialSubTab] = useState<
+    TrackerSettingsSubTab | undefined
+  >(undefined)
   const [unacknowledgedErrorCount, setUnacknowledgedErrorCount] = useState(0)
   const {
     entries,
     activeTimers,
+    routineRules,
     quickSubmitting,
     undoToast,
     statusToast,
@@ -117,6 +124,31 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   })
   const { preference: themePreference, osScheme, setPreference: setThemePreference } =
     useThemePreference()
+  const nowMs = useVisibilityNow(60_000)
+
+  const activeActivityTypeIds = useMemo(
+    () =>
+      new Set(
+        (activeTracker?.activity_types ?? [])
+          .filter((at) => at.is_active !== false)
+          .map((at) => at.id),
+      ),
+    [activeTracker],
+  )
+  const evaluatedRoutineRules = useMemo(
+    () =>
+      evaluateRoutineRules(routineRules, {
+        entries,
+        activeTimers,
+        nowMs,
+        activeActivityTypeIds,
+      }),
+    [routineRules, entries, activeTimers, nowMs, activeActivityTypeIds],
+  )
+  const quickActionRuleStatusMap = useMemo(
+    () => buildQuickActionStatusMap(evaluatedRoutineRules),
+    [evaluatedRoutineRules],
+  )
 
   useEffect(() => {
     if (!member.is_system_admin) return
@@ -228,7 +260,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
     const nextSummary = subjects.flatMap((s) => s.trackers).find((t) => t.id === trackerId)
     if (nextSummary) {
       setPrimaryView((prev) => {
-        if (prev === 'settings' && nextSummary.my_role !== 'Owner') return 'log'
+        if (prev === 'settings' && nextSummary.my_role === 'Viewer') return 'log'
         if (prev === 'summary' && nextSummary.category !== 'babycare') return 'log'
         return prev
       })
@@ -246,7 +278,15 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
     if (view === 'app-settings') {
       setAppSettingsInitialSubTab('general')
     }
+    if (view === 'settings') {
+      setTrackerSettingsInitialSubTab(undefined)
+    }
     setPrimaryView(view)
+  }
+
+  const handleOpenRoutineSettings = () => {
+    setTrackerSettingsInitialSubTab('routine-rules')
+    setPrimaryView('settings')
   }
 
   const handleSelectActivityType = (activityType: ActivityTypeItem) => {
@@ -272,12 +312,13 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   }
 
   const isBabycareTracker = activeTracker?.category === 'babycare'
-  const isOwner = activeTracker?.my_role === 'Owner'
+  const canAccessTrackerSettings =
+    activeTracker?.my_role === 'Owner' || activeTracker?.my_role === 'Editor'
   const effectiveView: PrimaryView = (() => {
     if (primaryView === 'app-settings') return 'app-settings'
     if (!activeTracker) return 'log'
     if (primaryView === 'summary' && isBabycareTracker) return 'summary'
-    if (primaryView === 'settings' && isOwner) return 'settings'
+    if (primaryView === 'settings' && canAccessTrackerSettings) return 'settings'
     return 'log'
   })()
   const statsRefreshKey = useMemo(
@@ -293,7 +334,9 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   const trackerNavItems: ReadonlyArray<PrimaryNavItem> = [
     ...(activeTracker ? [{ view: 'log' as const, label: '기록' }] : []),
     ...(activeTracker && isBabycareTracker ? [{ view: 'summary' as const, label: '요약·통계' }] : []),
-    ...(activeTracker && isOwner ? [{ view: 'settings' as const, label: '트래커 설정' }] : []),
+    ...(activeTracker && canAccessTrackerSettings
+      ? [{ view: 'settings' as const, label: '트래커 설정' }]
+      : []),
   ]
 
   const mobileNavItems: ReadonlyArray<PrimaryNavItem> = [
@@ -355,11 +398,13 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                   active={true}
                 />
               </div>
-            ) : effectiveView === 'settings' && isOwner ? (
+            ) : effectiveView === 'settings' && canAccessTrackerSettings ? (
               <TrackerSettingsView
-                key={activeTracker.id}
+                key={`${activeTracker.id}-${trackerSettingsInitialSubTab ?? 'default'}`}
                 tracker={activeTracker}
+                initialSubTab={trackerSettingsInitialSubTab}
                 onUpdated={handleRefreshAfterUpdate}
+                onRoutineRulesChanged={() => void refreshTrackerData()}
               />
             ) : (
               <>
@@ -388,6 +433,13 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                     activeTimers={activeTimers}
                   />
 
+                  <RoutineGuideSection
+                    evaluatedRules={evaluatedRoutineRules}
+                    largeTextMode={largeTextMode}
+                    canEdit={canAccessTrackerSettings}
+                    onOpenSettings={handleOpenRoutineSettings}
+                  />
+
                   <ActiveTimerBanner
                     timers={activeTimers}
                     activityTypes={activeTracker.activity_types}
@@ -402,6 +454,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                     myRole={activeTracker.my_role}
                     largeTextMode={largeTextMode}
                     submitting={quickSubmitting}
+                    ruleStatusByActivityTypeId={quickActionRuleStatusMap}
                     onOpenReorder={() => setReorderModalOpen(true)}
                     onSelectActivityType={handleSelectActivityType}
                   />
