@@ -8,6 +8,10 @@ import {
 } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import {
+  scrollElementIntoViewNearest,
+  useHorizontalScrollFade,
+} from '../hooks/useHorizontalScrollFade'
+import {
   TRACKER_ROLE_LABEL,
   TRACKER_ROLES,
   type MemberDirectoryItem,
@@ -64,6 +68,11 @@ export function TrackerSettingsView({
   const effectiveSubTab = visibleSubTabs.some((tab) => tab.id === activeSubTab)
     ? activeSubTab
     : visibleSubTabs[0].id
+  const tablistRef = useHorizontalScrollFade(visibleSubTabs.length)
+
+  useEffect(() => {
+    scrollElementIntoViewNearest(tabRefs.current[effectiveSubTab])
+  }, [effectiveSubTab])
   const [trackerName, setTrackerName] = useState(tracker.name)
   const [subjectName, setSubjectName] = useState(tracker.subject.name)
   const [birthDate, setBirthDate] = useState(tracker.subject.birth_date ?? '')
@@ -210,7 +219,7 @@ export function TrackerSettingsView({
     <section
       data-testid="tracker-settings-view"
       aria-labelledby={titleId}
-      className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-5 text-[var(--ft-text-primary)] shadow-sm sm:p-6"
+      className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3 text-[var(--ft-text-primary)] shadow-sm sm:p-6"
     >
       <div className="border-b border-[var(--ft-border)] pb-3">
         <h2 id={titleId} className="text-lg font-semibold text-[var(--ft-text-primary)]">
@@ -219,9 +228,10 @@ export function TrackerSettingsView({
       </div>
 
       <div
+        ref={tablistRef}
         role="tablist"
         aria-label="트래커 설정 영역"
-        className="mt-4 flex flex-nowrap gap-1 overflow-x-auto rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-1"
+        className="ft-subtab-scroller mt-4 flex flex-nowrap gap-1 overflow-x-auto rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-1"
       >
         {visibleSubTabs.map((tab, idx) => {
           const isSelected = effectiveSubTab === tab.id
@@ -277,8 +287,8 @@ export function TrackerSettingsView({
               className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)]"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="min-w-0">
               <label htmlFor={`${titleId}-subject-name`} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
                 대상자 이름
               </label>
@@ -288,10 +298,10 @@ export function TrackerSettingsView({
                 required
                 value={subjectName}
                 onChange={(e) => setSubjectName(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)]"
+                className="mt-1 w-full min-w-0 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)]"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label htmlFor={`${titleId}-subject-birth`} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
                 생년월일 (선택)
               </label>
@@ -300,7 +310,7 @@ export function TrackerSettingsView({
                 type="date"
                 value={birthDate}
                 onChange={(e) => setBirthDate(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] tabular-nums"
+                className="mt-1 w-full min-w-0 max-w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] tabular-nums"
               />
             </div>
           </div>
@@ -308,7 +318,7 @@ export function TrackerSettingsView({
             <button
               type="submit"
               disabled={saving}
-              className="rounded-lg bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
             >
               트래커 저장
             </button>
@@ -317,8 +327,8 @@ export function TrackerSettingsView({
 
         <section className="mt-6 border-t border-[var(--ft-border)] pt-4">
           <h3 className="text-sm font-semibold text-[var(--ft-text-primary)]">트래커 역할 관리</h3>
-          <form onSubmit={(e) => void handleAssignMember(e)} className="mt-3 flex flex-wrap gap-2">
-            <div className="min-w-[160px] flex-1">
+          <form onSubmit={(e) => void handleAssignMember(e)} className="mt-3 flex flex-wrap items-center gap-2">
+            <div className="min-w-0 flex-1 basis-40">
               <label htmlFor={`${titleId}-assign-member`} className="sr-only">
                 가족 구성원
               </label>
@@ -327,7 +337,7 @@ export function TrackerSettingsView({
                 aria-label="가족 구성원"
                 value={selectedMemberId}
                 onChange={(e) => setSelectedMemberId(e.target.value)}
-                className="w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)]"
+                className="w-full min-w-0 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)]"
               >
                 <option value="">구성원 선택</option>
                 {unassignedMembers.map((m) => (
@@ -337,7 +347,7 @@ export function TrackerSettingsView({
                 ))}
               </select>
             </div>
-            <div>
+            <div className="shrink-0">
               <label htmlFor={`${titleId}-assign-role`} className="sr-only">
                 트래커 역할
               </label>
@@ -346,7 +356,7 @@ export function TrackerSettingsView({
                 aria-label="트래커 역할"
                 value={selectedRole}
                 onChange={(e) => setSelectedRole(e.target.value as TrackerRole)}
-                className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)]"
+                className="min-w-0 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)]"
               >
                 {TRACKER_ROLES.map((role) => (
                   <option key={role} value={role}>
@@ -358,7 +368,7 @@ export function TrackerSettingsView({
             <button
               type="submit"
               disabled={!selectedMemberId}
-              className="rounded-lg bg-[var(--ft-accent)] px-3 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
             >
               권한 부여
             </button>
@@ -369,20 +379,20 @@ export function TrackerSettingsView({
               <li
                 key={m.member_id}
                 data-testid={`tracker-member-row-${m.member_id}`}
-                className="flex items-center justify-between gap-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-2"
+                className="flex flex-col gap-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
               >
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-semibold text-[var(--ft-text-primary)]">{m.display_name}</p>
                   <p className="truncate ft-text-xs text-[var(--ft-text-muted)]">{m.email}</p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center justify-end gap-2">
                   <select
                     aria-label={`${m.display_name} 역할`}
                     value={m.role}
                     onChange={(e) =>
                       void handleChangeRole(m.member_id, e.target.value as TrackerRole)
                     }
-                    className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1 text-xs text-[var(--ft-text-primary)]"
+                    className="min-w-0 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1 text-xs text-[var(--ft-text-primary)]"
                   >
                     {TRACKER_ROLES.map((role) => (
                       <option key={role} value={role}>
@@ -393,7 +403,7 @@ export function TrackerSettingsView({
                   <button
                     type="button"
                     onClick={() => void handleRemoveMember(m.member_id)}
-                    className="rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ft-danger-text)] hover:opacity-90"
+                    className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ft-danger-text)] hover:opacity-90"
                   >
                     제거
                   </button>

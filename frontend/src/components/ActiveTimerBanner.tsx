@@ -84,7 +84,7 @@ export function ActiveTimerBanner({
                   )}
                   <span className="font-mono text-xs font-bold tabular-nums">{elapsed}</span>
                   {overdue && (
-                    <span className="rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-bg-surface)]/70 px-2 py-0.5 ft-text-xs font-bold text-[var(--ft-warn-text)]">
+                    <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-bg-surface)]/70 px-2 py-0.5 ft-text-xs font-bold text-[var(--ft-warn-text)]">
                       종료를 잊으셨나요?
                     </span>
                   )}
@@ -106,7 +106,7 @@ export function ActiveTimerBanner({
                     void onStopTimer(timer)
                   }
                 }}
-                className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition hover:opacity-90 ${
+                className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition hover:opacity-90 ${
                   overdue
                     ? 'bg-[var(--ft-accent)] text-white'
                     : 'bg-[var(--ft-at-fg)] text-[var(--ft-at-bg)]'

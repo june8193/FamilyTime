@@ -361,5 +361,12 @@ describe('System Logs viewer and unread error badge', () => {
       expect(screen.getByText('Slow request detected')).toBeInTheDocument()
       expect(screen.getByText('Daily SQLite backup completed')).toBeInTheDocument()
     })
+
+    // Mobile overflow & wrapping protection
+    expect(screen.getByRole('button', { name: '새로고침' })).toHaveClass('shrink-0', 'whitespace-nowrap')
+    expect(screen.getByRole('button', { name: '모두 확인' })).toHaveClass('shrink-0', 'whitespace-nowrap')
+    expect(screen.getByRole('button', { name: '설정 저장' })).toHaveClass('shrink-0', 'whitespace-nowrap')
+    const reqButtons = screen.getAllByRole('button', { name: /req-abc-123/ })
+    expect(reqButtons[0]).toHaveClass('break-all', 'text-left')
   })
 })

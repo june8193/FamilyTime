@@ -70,7 +70,7 @@ function RadioChipGroup<T extends string>({
     <fieldset className="min-w-0 border-0 p-0">
       <legend className="mb-1.5 w-full text-xs font-semibold text-[var(--ft-text-secondary)]">
         {legendExtra ? (
-          <span className="flex items-center justify-between gap-2">
+          <span className="flex flex-wrap items-center justify-between gap-2">
             <span>{legend}</span>
             {legendExtra}
           </span>
@@ -248,7 +248,7 @@ export function EntryFieldsSection({
       )}
 
       {code === 'baby_food' && (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <div>
             <label htmlFor={`${idPrefix}-baby-food-menu`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
               메뉴 (선택)
@@ -308,7 +308,7 @@ export function EntryFieldsSection({
 
       {code === 'medication' && (
         <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div>
               <label htmlFor={`${idPrefix}-med-name`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
                 약명 (선택)
@@ -523,7 +523,7 @@ export function EntryFieldsSection({
             disabled={readOnly}
             value={form.startedAt}
             onChange={(e) => onStartedAtChange(e.target.value)}
-            className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)] tabular-nums disabled:bg-[var(--ft-bg-subtle)]"
+            className="mt-1 w-full min-w-0 max-w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)] tabular-nums disabled:bg-[var(--ft-bg-subtle)]"
           />
         </div>
         {supportsTimer && (
@@ -537,7 +537,7 @@ export function EntryFieldsSection({
                   type="button"
                   aria-label="종료 시각 삭제"
                   onClick={() => onChange({ endedAt: '' })}
-                  className="text-xs font-semibold text-[var(--ft-danger-text)] hover:opacity-80"
+                  className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--ft-danger-text)] hover:opacity-80"
                 >
                   삭제
                 </button>
@@ -549,7 +549,7 @@ export function EntryFieldsSection({
               disabled={readOnly}
               value={form.endedAt}
               onChange={(e) => onChange({ endedAt: e.target.value })}
-              className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)] tabular-nums disabled:bg-[var(--ft-bg-subtle)]"
+              className="mt-1 w-full min-w-0 max-w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)] tabular-nums disabled:bg-[var(--ft-bg-subtle)]"
             />
           </div>
         )}

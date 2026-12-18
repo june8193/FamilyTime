@@ -35,7 +35,7 @@ const DIAPER_BAR_SERIES: ReadonlyArray<{
 function DailyBarRow({
   dateLabel,
   summaryLabel,
-  summaryWidthClass = 'w-24',
+  summaryWidthClass = 'sm:w-24',
   children,
 }: {
   dateLabel: string
@@ -44,14 +44,23 @@ function DailyBarRow({
   children: ReactNode
 }) {
   return (
-    <li className="flex items-center gap-2 text-xs">
-      <span className="w-10 shrink-0 ft-text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums">{dateLabel}</span>
-      <div aria-hidden="true" className="flex h-4 flex-1 overflow-hidden rounded-md bg-[var(--ft-bg-muted)]">
+    <li className="flex flex-col gap-1.5 text-xs sm:flex-row sm:items-center sm:gap-2">
+      <div className="flex items-baseline justify-between gap-2 sm:contents">
+        <span className="w-10 shrink-0 ft-text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums sm:order-1">
+          {dateLabel}
+        </span>
+        <span
+          className={`min-w-0 text-right ft-text-xs font-medium text-[var(--ft-text-secondary)] tabular-nums sm:order-3 sm:shrink-0 ${summaryWidthClass}`}
+        >
+          {summaryLabel}
+        </span>
+      </div>
+      <div
+        aria-hidden="true"
+        className="flex h-4 w-full overflow-hidden rounded-md bg-[var(--ft-bg-muted)] sm:order-2 sm:w-auto sm:flex-1"
+      >
         {children}
       </div>
-      <span className={`${summaryWidthClass} shrink-0 text-right ft-text-xs font-medium text-[var(--ft-text-secondary)] tabular-nums`}>
-        {summaryLabel}
-      </span>
     </li>
   )
 }
@@ -106,15 +115,15 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
 
   return (
     <section data-testid="stats-dashboard" className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-4 py-3 shadow-sm">
-        <div className="flex items-center gap-1.5" role="group" aria-label="조회 기간 프리셋">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-3 py-3 shadow-sm sm:gap-3 sm:px-4">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="조회 기간 프리셋">
           {PRESET_DAYS.map((preset) => (
             <button
               key={preset}
               type="button"
               aria-pressed={days === preset}
               onClick={() => setDays(preset)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-semibold tabular-nums transition ${
+              className={`shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold tabular-nums transition ${
                 days === preset
                   ? 'bg-[var(--ft-accent)] text-white'
                   : 'bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
@@ -125,23 +134,23 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex max-w-full items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             aria-label="이전 기간"
             onClick={() => setEndDate((prev) => shiftDateString(prev, -days))}
-            className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-bold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+            className="shrink-0 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-bold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
           >
             &lt;
           </button>
-          <span className="text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums">
+          <span className="whitespace-nowrap text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums">
             {stats ? `${stats.start_date} ~ ${stats.end_date}` : endDate}
           </span>
           <button
             type="button"
             aria-label="다음 기간"
             onClick={() => setEndDate((prev) => shiftDateString(prev, days))}
-            className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-bold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+            className="shrink-0 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-bold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
           >
             &gt;
           </button>
@@ -157,14 +166,14 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
       {stats && (
         <>
           {/* 1. 핵심 요약 KPI 카드 */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3.5 shadow-sm">
+          <div className="grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 min-[360px]:gap-3 sm:grid-cols-4">
+            <div className="min-w-0 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3.5 shadow-sm">
               <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">일 평균 총 수면시간</p>
               <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
                 {formatMinutesAsDuration(stats.kpi.avg_daily_sleep_minutes)}
               </p>
             </div>
-            <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3.5 shadow-sm">
+            <div className="min-w-0 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3.5 shadow-sm">
               <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">평균 밤잠 입면 · 기상</p>
               <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
                 {stats.kpi.avg_night_bedtime && stats.kpi.avg_night_waketime
@@ -172,7 +181,7 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
                   : '-'}
               </p>
             </div>
-            <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3.5 shadow-sm">
+            <div className="min-w-0 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3.5 shadow-sm">
               <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">평균 식사 간격</p>
               <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
                 {stats.kpi.avg_meal_interval_minutes !== null
@@ -180,7 +189,7 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
                   : '-'}
               </p>
             </div>
-            <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3.5 shadow-sm">
+            <div className="min-w-0 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3.5 shadow-sm">
               <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">일 평균 분유량</p>
               <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
                 {stats.kpi.avg_daily_formula_ml}ml
@@ -234,7 +243,7 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
                   key={day.date}
                   dateLabel={day.label}
                   summaryLabel={`${formatMinutesAsDuration(day.total_sleep_minutes)} (밤잠 ${formatMinutesAsDuration(day.night_sleep_minutes)} · 낮잠 ${formatMinutesAsDuration(day.nap_sleep_minutes)})`}
-                  summaryWidthClass="w-44 sm:w-52"
+                  summaryWidthClass="sm:w-52"
                 >
                   <div
                     data-testid="daily-sleep-night-bar"
@@ -265,7 +274,7 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
                   key={day.date}
                   dateLabel={day.label}
                   summaryLabel={`${day.formula_ml}ml · ${day.meal_count}회`}
-                  summaryWidthClass="w-24"
+                  summaryWidthClass="sm:w-24"
                 >
                   <div
                     data-testid="daily-formula-bar"
@@ -290,7 +299,7 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
                   key={day.date}
                   dateLabel={day.label}
                   summaryLabel={`${day.diaper_total_count}회 (소변 ${day.diaper_pee_count} · 대변 ${day.diaper_poop_count} · 혼합 ${day.diaper_mixed_count})`}
-                  summaryWidthClass="w-40 sm:w-48"
+                  summaryWidthClass="sm:w-48"
                 >
                   {DIAPER_BAR_SERIES.map((series) => {
                     const customColor = resolveSubtypeColorOverride('diaper', series.subtype, activityTypes)

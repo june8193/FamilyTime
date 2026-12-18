@@ -502,4 +502,121 @@ describe('Statistics tab 5-chart dashboard and desktop right summary', () => {
     expect(mixedBar).not.toHaveAttribute('data-activity-color')
     expect(mixedBar).toHaveClass('bg-purple-500')
   })
+
+  it('renders daily sleep/formula/diaper trend rows as single-DOM 2-row mobile stack (w-full bar) restoring 1-row on sm+', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-17T12:00:00'))
+
+    mockStatsFetch()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<App />)
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '요약·통계' }))
+
+    const dashboard = await screen.findByTestId('stats-dashboard')
+    await waitFor(() => {
+      expect(within(dashboard).getByText('일별 수면 추이')).toBeInTheDocument()
+    })
+
+    const sleepCard = within(dashboard).getByText('일별 수면 추이').closest('div.rounded-2xl') as HTMLElement
+    const firstSleepRow = within(sleepCard).getAllByRole('listitem')[0]
+    expect(firstSleepRow.className).toContain('flex-col')
+    expect(firstSleepRow.className).toContain('sm:flex-row')
+
+    // Single DOM node for date and summary (no duplicate rendering)
+    expect(within(firstSleepRow).getAllByText('12/11')).toHaveLength(1)
+    expect(within(firstSleepRow).getAllByText('12시간 (밤잠 9시간 · 낮잠 3시간)')).toHaveLength(1)
+
+    const dateEl = within(firstSleepRow).getByText('12/11')
+    const summaryEl = within(firstSleepRow).getByText('12시간 (밤잠 9시간 · 낮잠 3시간)')
+    const headerRow = dateEl.parentElement as HTMLElement
+    expect(headerRow).toBe(summaryEl.parentElement)
+    expect(headerRow.className).toContain('justify-between')
+    expect(headerRow.className).toContain('sm:contents')
+    expect(dateEl.className).toContain('sm:order-1')
+    expect(summaryEl.className).toContain('sm:order-3')
+    expect(summaryEl.className).not.toContain('w-44')
+
+    const barTrack = within(dashboard).getAllByTestId('daily-sleep-night-bar')[0].parentElement as HTMLElement
+    expect(barTrack.className).toContain('w-full')
+    expect(barTrack.className).toContain('sm:order-2')
+    expect(barTrack.className).toContain('sm:flex-1')
+
+    // Formula & diaper rows also keep single DOM nodes
+    const formulaCard = within(dashboard).getByText('일별 분유량 · 식사 횟수 추이').closest('div.rounded-2xl') as HTMLElement
+    const firstFormulaRow = within(formulaCard).getAllByRole('listitem')[0]
+    expect(within(firstFormulaRow).getAllByText('12/11')).toHaveLength(1)
+    expect(within(firstFormulaRow).getAllByText('760ml · 6회')).toHaveLength(1)
+
+    const diaperCard = within(dashboard).getByText('일별 기저귀 추이').closest('div.rounded-2xl') as HTMLElement
+    const firstDiaperRow = within(diaperCard).getAllByRole('listitem')[0]
+    expect(within(firstDiaperRow).getAllByText('12/11')).toHaveLength(1)
+    expect(within(firstDiaperRow).getAllByText('6회 (소변 4 · 대변 1 · 혼합 1)')).toHaveLength(1)
+  })
+
+  it('protects period preset buttons, date range navigator, and 4-col KPI grid at 320px/360px viewports', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-17T12:00:00'))
+
+    mockStatsFetch()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<App />)
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '요약·통계' }))
+
+    const dashboard = await screen.findByTestId('stats-dashboard')
+    await waitFor(() => {
+      expect(within(dashboard).getByText('2026-12-11 ~ 2026-12-17')).toBeInTheDocument()
+    })
+
+    for (const label of ['7일', '14일', '30일']) {
+      const btn = within(dashboard).getByRole('button', { name: label })
+      expect(btn.className).toContain('shrink-0')
+      expect(btn.className).toContain('whitespace-nowrap')
+    }
+
+    const prevBtn = within(dashboard).getByRole('button', { name: '이전 기간' })
+    const nextBtn = within(dashboard).getByRole('button', { name: '다음 기간' })
+    expect(prevBtn.className).toContain('shrink-0')
+    expect(nextBtn.className).toContain('shrink-0')
+
+    const rangeSpan = within(dashboard).getByText('2026-12-11 ~ 2026-12-17')
+    expect(rangeSpan.className).toContain('whitespace-nowrap')
+
+    const kpiLabel = within(dashboard).getByText('일 평균 총 수면시간')
+    const kpiCard = kpiLabel.closest('div.rounded-2xl') as HTMLElement
+    expect(kpiCard.className).toContain('min-w-0')
+    const kpiGrid = kpiCard.parentElement as HTMLElement
+    expect(kpiGrid.className).toContain('grid-cols-1')
+    expect(kpiGrid.className).toContain('min-[360px]:grid-cols-2')
+    expect(kpiGrid.className).toContain('sm:grid-cols-4')
+  })
+
+  it('prevents AI 일과 복사 button vertical wrapping and adapts TodaySummaryCard 3-col KPI grid below 360px', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      jsonResponse(buildStatsResponse(1, '2026-12-17')),
+    )
+
+    render(
+      <TodaySummaryCard
+        trackerId={100}
+        refreshTrigger="0"
+        onOpenAiCopy={() => {}}
+      />,
+    )
+
+    const summaryCard = await screen.findByTestId('today-summary-card')
+    const aiCopyBtn = await within(summaryCard).findByRole('button', { name: 'AI 일과 복사' })
+    expect(aiCopyBtn.className).toContain('shrink-0')
+    expect(aiCopyBtn.className).toContain('whitespace-nowrap')
+
+    const totalSleepLabel = await within(summaryCard).findByText('총 수면')
+    const kpiItem = totalSleepLabel.closest('div.rounded-xl') as HTMLElement
+    expect(kpiItem.className).toContain('min-w-0')
+    const kpiGrid = kpiItem.parentElement as HTMLElement
+    expect(kpiGrid.className).toContain('grid-cols-2')
+    expect(kpiGrid.className).toContain('min-[360px]:grid-cols-3')
+  })
 })

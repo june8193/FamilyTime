@@ -165,4 +165,32 @@ describe('ActiveTimerBanner activity colors', () => {
       'text-white',
     )
   })
+
+  it('prevents vertical wrapping on 종료 button and 종료를 잊으셨나요? badge', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-18T03:00:00Z'))
+
+    render(
+      <ActiveTimerBanner
+        timers={[
+          makeTimer({
+            id: 30,
+            activity_type_id: 1,
+            activity_type_code: 'sleep',
+            activity_type_name: '아주긴수면활동이름테스트',
+            started_at: '2026-12-17T00:00:00Z',
+          }),
+        ]}
+        activityTypes={[]}
+        myRole="Editor"
+        largeTextMode={false}
+        onStopTimer={vi.fn(async () => {})}
+        onSelectTimer={vi.fn()}
+      />,
+    )
+
+    const banner = screen.getByTestId('active-timer-30')
+    expect(within(banner).getByText('종료를 잊으셨나요?')).toHaveClass('shrink-0', 'whitespace-nowrap')
+    expect(within(banner).getByRole('button', { name: '종료' })).toHaveClass('shrink-0', 'whitespace-nowrap')
+  })
 })

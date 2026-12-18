@@ -169,10 +169,24 @@
   }
 }
 
+html {
+  scroll-padding-top: calc(4.25rem + env(safe-area-inset-top, 0px));
+  scroll-padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 1024px) {
+  html {
+    scroll-padding-top: 1rem;
+    scroll-padding-bottom: 1rem;
+  }
+}
+
 body {
   background-color: var(--ft-bg-canvas);
   color: var(--ft-text-primary);
   line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 h1,
@@ -190,12 +204,15 @@ textarea {
   border-color: var(--ft-border-strong);
 }
 
-button,
-a[href],
-[role="tab"],
-[role="button"],
-input:not([type="hidden"]),
-select {
+:where(
+  button,
+  a[href],
+  [role="tab"],
+  [role="button"],
+  input:not([type="hidden"], [type="checkbox"], [type="radio"]),
+  select,
+  label:has(input[type="checkbox"], input[type="radio"])
+) {
   min-height: 24px;
   min-width: 24px;
 }
@@ -235,12 +252,15 @@ select {
 }
 
 @media (pointer: coarse) {
-  button,
-  a[href],
-  [role="tab"],
-  [role="button"],
-  input:not([type="hidden"]),
-  select {
+  :where(
+    button,
+    a[href],
+    [role="tab"],
+    [role="button"],
+    input:not([type="hidden"], [type="checkbox"], [type="radio"]),
+    select,
+    label:has(input[type="checkbox"], input[type="radio"])
+  ) {
     min-height: 44px;
     min-width: 44px;
   }
@@ -386,7 +406,7 @@ dialog[open].ft-modal-dialog.ft-bottom-sheet {
   display: block;
 }
 
-/* Horizontal scrollability fade affordance + scroll-snap for QuickActionBar */
+/* Horizontal scrollability fade affordance + scroll-snap for QuickActionBar & settings subtabs */
 @property --fade-start {
   syntax: "<length>";
   inherits: false;
@@ -399,10 +419,10 @@ dialog[open].ft-modal-dialog.ft-bottom-sheet {
   initial-value: 0px;
 }
 
-.ft-quick-scroller {
+.ft-quick-scroller,
+.ft-subtab-scroller {
   scroll-snap-type: inline proximity;
   --fade-size: 1.5rem;
-  scroll-padding-inline: 0.25rem;
   --fade-dir: right;
   --fade-start-pos: 0;
   --fade-end-pos: 100%;
@@ -418,12 +438,27 @@ dialog[open].ft-modal-dialog.ft-bottom-sheet {
   }
 }
 
-.ft-quick-scroller > button {
+.ft-quick-scroller {
+  scroll-padding-inline: 0.25rem;
+}
+
+.ft-subtab-scroller {
+  scroll-padding-inline: var(--fade-size);
+  scrollbar-width: none;
+}
+
+.ft-subtab-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.ft-quick-scroller > button,
+.ft-subtab-scroller > [role="tab"] {
   scroll-snap-align: start;
 }
 
 @supports (animation-timeline: scroll()) {
-  .ft-quick-scroller {
+  .ft-quick-scroller,
+  .ft-subtab-scroller {
     animation: reveal-fade-start linear both, hide-fade-end linear both;
     animation-timeline: scroll(self inline);
     animation-range:
@@ -433,7 +468,8 @@ dialog[open].ft-modal-dialog.ft-bottom-sheet {
 }
 
 @supports not (animation-timeline: scroll()) {
-  .ft-quick-scroller {
+  .ft-quick-scroller,
+  .ft-subtab-scroller {
     transition: --fade-start 0.2s, --fade-end 0.2s;
 
     &.more-start {

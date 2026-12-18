@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useHorizontalScrollFade } from '../hooks/useHorizontalScrollFade'
 import type { ActivityTypeItem, QuickActionRuleBadgeStatus, TrackerRole } from '../types/tracker'
 import { resolveActivityTypeColor } from '../utils/activityColor'
 import { ROUTINE_BADGE_META } from '../utils/routineBadgeMeta'
@@ -14,8 +14,6 @@ interface QuickActionBarProps {
   onSelectActivityType: (activityType: ActivityTypeItem) => void
 }
 
-const SCROLL_FADE_DEADZONE_PX = 4
-
 export function QuickActionBar({
   activityTypes,
   myRole,
@@ -25,49 +23,7 @@ export function QuickActionBar({
   onOpenReorder,
   onSelectActivityType,
 }: QuickActionBarProps) {
-  const scrollerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const scroller = scrollerRef.current
-    if (!scroller) return
-    const supportsScrollTimeline =
-      typeof CSS !== 'undefined' &&
-      typeof CSS.supports === 'function' &&
-      CSS.supports('animation-timeline', 'scroll()')
-    if (supportsScrollTimeline) {
-      scroller.classList.remove('more-start', 'more-end')
-      return
-    }
-
-    const updateFadeClasses = () => {
-      const { scrollLeft, clientWidth, scrollWidth } = scroller
-      scroller.classList.toggle('more-start', scrollLeft > SCROLL_FADE_DEADZONE_PX)
-      scroller.classList.toggle(
-        'more-end',
-        scrollLeft + clientWidth < scrollWidth - SCROLL_FADE_DEADZONE_PX,
-      )
-    }
-
-    updateFadeClasses()
-    scroller.addEventListener('scroll', updateFadeClasses, { passive: true })
-
-    let resizeObserver: ResizeObserver | undefined
-    if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(updateFadeClasses)
-      resizeObserver.observe(scroller)
-    } else {
-      window.addEventListener('resize', updateFadeClasses)
-    }
-
-    return () => {
-      scroller.removeEventListener('scroll', updateFadeClasses)
-      if (resizeObserver) {
-        resizeObserver.disconnect()
-      } else {
-        window.removeEventListener('resize', updateFadeClasses)
-      }
-    }
-  }, [activityTypes, largeTextMode])
+  const scrollerRef = useHorizontalScrollFade(`${activityTypes.length}:${largeTextMode}`)
 
   return (
     <section className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm">

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MemberProfile } from '../types/tracker'
@@ -265,5 +265,94 @@ describe('AppSettingsView', () => {
     const termsLink = within(view).getByRole('link', { name: '서비스 약관' })
     expect(privacyLink).toHaveAttribute('href', '/privacy')
     expect(termsLink).toHaveAttribute('href', '/terms')
+  })
+
+  it('toggles .more-start/.more-end fade classes with 4px deadzone and scrolls active tab into view', async () => {
+    vi.spyOn(CSS, 'supports').mockReturnValue(false)
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+
+    const resizeCallbacks: Array<() => void> = []
+    class MockResizeObserver {
+      constructor(cb: () => void) {
+        resizeCallbacks.push(cb)
+      }
+      observe() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+
+    const originalScrollIntoView = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'scrollIntoView',
+    )
+    const scrollIntoViewMock = vi.fn()
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: scrollIntoViewMock,
+    })
+
+    try {
+      const user = userEvent.setup()
+    renderAppSettings({
+      member: ADMIN_MEMBER,
+      initialSubTab: 'about',
+    })
+
+    const tablist = screen.getByRole('tablist', { name: '앱 설정 영역' })
+    expect(tablist).toHaveClass('ft-subtab-scroller', 'flex-nowrap', 'overflow-x-auto')
+
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({
+      block: 'nearest',
+      inline: 'nearest',
+      behavior: 'smooth',
+    })
+    scrollIntoViewMock.mockClear()
+
+    Object.defineProperty(tablist, 'scrollLeft', { configurable: true, writable: true, value: 0 })
+    Object.defineProperty(tablist, 'clientWidth', { configurable: true, value: 280 })
+    Object.defineProperty(tablist, 'scrollWidth', { configurable: true, value: 420 })
+    act(() => {
+      for (const cb of resizeCallbacks) cb()
+    })
+    expect(tablist).not.toHaveClass('more-start')
+    expect(tablist).toHaveClass('more-end')
+
+    tablist.scrollLeft = 5
+    fireEvent.scroll(tablist)
+    expect(tablist).toHaveClass('more-start')
+    expect(tablist).toHaveClass('more-end')
+
+    tablist.scrollLeft = 136
+    fireEvent.scroll(tablist)
+    expect(tablist).toHaveClass('more-start')
+    expect(tablist).not.toHaveClass('more-end')
+
+    const generalTab = within(tablist).getByRole('tab', { name: '화면 · 계정' })
+    await user.click(generalTab)
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({
+      block: 'nearest',
+      inline: 'nearest',
+      behavior: 'smooth',
+    })
+    } finally {
+      if (originalScrollIntoView) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScrollIntoView)
+      } else {
+        delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
+      }
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('uses 1-col to 360px 3-col grid on ThemeToggle for ultra-narrow mobile viewports', () => {
+    renderAppSettings()
+    const themeGroup = screen.getByRole('group', { name: '화면 테마' })
+    expect(themeGroup).toHaveClass('grid-cols-1', 'min-[360px]:grid-cols-3')
   })
 })

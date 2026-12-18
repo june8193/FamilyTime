@@ -57,7 +57,7 @@ export function ColorSwatchPicker({
             />
             <label
               htmlFor={`${idPrefix}-color-reset`}
-              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 ft-text-xs font-medium text-[var(--ft-text-secondary)] transition-colors hover:bg-[var(--ft-bg-muted)] peer-checked:border-[var(--ft-accent)] peer-checked:bg-[var(--ft-bg-surface)] peer-checked:text-[var(--ft-accent-text)] peer-checked:ring-2 peer-checked:ring-[var(--ft-accent)]/30 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--ft-accent)] peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
+              className="inline-flex h-7 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 ft-text-xs font-medium text-[var(--ft-text-secondary)] transition-colors hover:bg-[var(--ft-bg-muted)] peer-checked:border-[var(--ft-accent)] peer-checked:bg-[var(--ft-bg-surface)] peer-checked:text-[var(--ft-accent-text)] peer-checked:ring-2 peer-checked:ring-[var(--ft-accent)]/30 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--ft-accent)] peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
             >
               {value === null && <ColorCheckIcon className="h-3 w-3 shrink-0" />}
               <span>{resetLabel}</span>
@@ -81,7 +81,7 @@ export function ColorSwatchPicker({
               <label
                 htmlFor={radioId}
                 data-activity-color={key}
-                className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[var(--ft-at-border)] bg-[var(--ft-at-bar)] text-white transition-transform hover:scale-105 peer-checked:ring-2 peer-checked:ring-[var(--ft-text-primary)] peer-checked:ring-offset-2 ${ringOffsetClass} peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--ft-accent)] peer-disabled:cursor-not-allowed peer-disabled:opacity-50`}
+                className={`relative inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[var(--ft-at-border)] bg-[var(--ft-at-bar)] text-white transition-transform after:absolute after:-inset-2 after:content-[''] hover:scale-105 peer-checked:ring-2 peer-checked:ring-[var(--ft-text-primary)] peer-checked:ring-offset-2 ${ringOffsetClass} peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--ft-accent)] peer-disabled:cursor-not-allowed peer-disabled:opacity-50`}
               >
                 <span className="sr-only">{ACTIVITY_COLOR_LABELS[key]}</span>
                 {selected && <ColorCheckIcon className="h-3.5 w-3.5" />}

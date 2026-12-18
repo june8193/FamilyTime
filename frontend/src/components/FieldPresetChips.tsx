@@ -121,7 +121,7 @@ export function FieldPresetChips({
             type="button"
             disabled={busy}
             onClick={() => void submitDraft(trimmedCurrent)}
-            className="rounded-full border border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ft-timer-text)] hover:opacity-90 disabled:opacity-50"
+            className="max-w-full truncate rounded-full border border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ft-timer-text)] hover:opacity-90 disabled:opacity-50"
           >
             + &quot;{trimmedCurrent}&quot; 저장
           </button>
@@ -134,7 +134,7 @@ export function FieldPresetChips({
               setAdding(true)
               setError(null)
             }}
-            className="rounded-full border border-dashed border-[var(--ft-border-strong)] px-2.5 py-0.5 text-xs font-medium text-[var(--ft-text-muted)] hover:border-[var(--ft-text-secondary)] hover:text-[var(--ft-text-primary)]"
+            className="shrink-0 whitespace-nowrap rounded-full border border-dashed border-[var(--ft-border-strong)] px-2.5 py-0.5 text-xs font-medium text-[var(--ft-text-muted)] hover:border-[var(--ft-text-secondary)] hover:text-[var(--ft-text-primary)]"
           >
             + 추가
           </button>
@@ -148,7 +148,7 @@ export function FieldPresetChips({
               setAdding(false)
               setError(null)
             }}
-            className="ml-auto ft-text-xs font-semibold text-[var(--ft-text-muted)] hover:text-[var(--ft-text-primary)]"
+            className="ml-auto shrink-0 whitespace-nowrap ft-text-xs font-semibold text-[var(--ft-text-muted)] hover:text-[var(--ft-text-primary)]"
           >
             {isEditing ? '완료' : '편집'}
           </button>

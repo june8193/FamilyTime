@@ -1,5 +1,9 @@
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { appMetadata } from 'virtual:app-metadata'
+import {
+  scrollElementIntoViewNearest,
+  useHorizontalScrollFade,
+} from '../hooks/useHorizontalScrollFade'
 import type { OsScheme, ThemePreference } from '../hooks/useThemePreference'
 import type { MemberProfile } from '../types/tracker'
 import type { AppMetadata } from '../utils/appMetadata'
@@ -67,6 +71,11 @@ export function AppSettingsView({
     resolveAppSettingsSubTab(initialSubTab, member.is_system_admin),
   )
   const activeSubTab = resolveAppSettingsSubTab(selectedSubTab, member.is_system_admin)
+  const tablistRef = useHorizontalScrollFade(visibleTabs.length)
+
+  useEffect(() => {
+    scrollElementIntoViewNearest(tabRefs.current[activeSubTab])
+  }, [activeSubTab])
 
   const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
     let nextIndex: number | null = null
@@ -90,7 +99,7 @@ export function AppSettingsView({
     <section
       data-testid="app-settings-view"
       aria-labelledby={titleId}
-      className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-5 text-[var(--ft-text-primary)] shadow-sm sm:p-6"
+      className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 text-[var(--ft-text-primary)] shadow-sm sm:p-6"
     >
       <div className="border-b border-[var(--ft-border)] pb-3">
         <h2 id={titleId} className="text-lg font-semibold text-[var(--ft-text-primary)]">
@@ -99,9 +108,10 @@ export function AppSettingsView({
       </div>
 
       <div
+        ref={tablistRef}
         role="tablist"
         aria-label="앱 설정 영역"
-        className="mt-4 flex flex-nowrap gap-1 overflow-x-auto rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-1"
+        className="ft-subtab-scroller mt-4 flex flex-nowrap gap-1 overflow-x-auto rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-1"
       >
         {visibleTabs.map((tab, idx) => {
           const isSelected = activeSubTab === tab.id

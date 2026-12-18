@@ -175,7 +175,7 @@ function DurationFieldGroup({
   return (
     <fieldset className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
       <legend className="px-1 text-xs font-semibold text-[var(--ft-text-secondary)]">{legend}</legend>
-      <div className="mt-1 flex items-center gap-3">
+      <div className="mt-1 flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-1.5">
           <input
             id={hoursId}
@@ -188,7 +188,7 @@ function DurationFieldGroup({
             onChange={(e) => onHoursChange(e.target.value)}
             className="w-16 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--ft-text-primary)]"
           />
-          <label htmlFor={hoursId} className="text-xs text-[var(--ft-text-secondary)]">
+          <label htmlFor={hoursId} className="shrink-0 whitespace-nowrap text-xs text-[var(--ft-text-secondary)]">
             시간
           </label>
         </div>
@@ -204,7 +204,7 @@ function DurationFieldGroup({
             onChange={(e) => onMinutesChange(e.target.value)}
             className="w-16 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--ft-text-primary)]"
           />
-          <label htmlFor={minutesId} className="text-xs text-[var(--ft-text-secondary)]">
+          <label htmlFor={minutesId} className="shrink-0 whitespace-nowrap text-xs text-[var(--ft-text-secondary)]">
             분
           </label>
         </div>
@@ -402,14 +402,14 @@ export function RoutineRuleModal({
   return (
     <BottomSheetDialog open={open} onClose={onClose} labelledBy={titleId} lightDismiss>
       <div className="w-full">
-        <div className="flex items-center justify-between border-b border-[var(--ft-border)] pb-3">
-          <h3 id={titleId} className="text-base font-bold text-[var(--ft-text-primary)]">
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--ft-border)] pb-3">
+          <h3 id={titleId} className="min-w-0 text-base font-bold text-[var(--ft-text-primary)]">
             {initialRule ? '일과 규칙 편집' : '일과 규칙 추가'}
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-2 py-1 text-xs font-medium text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)]"
+            className="shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)]"
           >
             닫기
           </button>
@@ -451,8 +451,8 @@ export function RoutineRuleModal({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <fieldset className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
               <legend className="px-1 text-xs font-semibold text-[var(--ft-text-secondary)]">규칙 성격</legend>
-              <div className="mt-1 flex gap-3">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs">
+              <div className="mt-1 flex flex-wrap gap-3">
+                <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs">
                   <input
                     type="radio"
                     name={`${titleId}-intent`}
@@ -461,7 +461,7 @@ export function RoutineRuleModal({
                   />
                   <span>권장</span>
                 </label>
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs">
+                <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs">
                   <input
                     type="radio"
                     name={`${titleId}-intent`}
@@ -475,8 +475,8 @@ export function RoutineRuleModal({
 
             <fieldset className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
               <legend className="px-1 text-xs font-semibold text-[var(--ft-text-secondary)]">규칙 유형</legend>
-              <div className="mt-1 flex gap-3">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs">
+              <div className="mt-1 flex flex-wrap gap-3">
+                <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs">
                   <input
                     type="radio"
                     name={`${titleId}-type`}
@@ -485,7 +485,7 @@ export function RoutineRuleModal({
                   />
                   <span>경과 시간 기반</span>
                 </label>
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs">
+                <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs">
                   <input
                     type="radio"
                     name={`${titleId}-type`}
@@ -606,8 +606,8 @@ export function RoutineRuleModal({
                   <span>특정 시간대만 적용</span>
                 </label>
                 {useActiveWindow && (
-                  <div className="grid grid-cols-2 gap-3 pt-1">
-                    <div>
+                  <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+                    <div className="min-w-0">
                       <label htmlFor={`${titleId}-active-start`} className="block ft-text-xs text-[var(--ft-text-muted)]">
                         적용 시작
                       </label>
@@ -616,10 +616,10 @@ export function RoutineRuleModal({
                         type="time"
                         value={activeStart}
                         onChange={(e) => setActiveStart(e.target.value)}
-                        className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--ft-text-primary)]"
+                        className="mt-1 w-full min-w-0 max-w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--ft-text-primary)]"
                       />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <label htmlFor={`${titleId}-active-end`} className="block ft-text-xs text-[var(--ft-text-muted)]">
                         적용 종료
                       </label>
@@ -628,7 +628,7 @@ export function RoutineRuleModal({
                         type="time"
                         value={activeEnd}
                         onChange={(e) => setActiveEnd(e.target.value)}
-                        className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--ft-text-primary)]"
+                        className="mt-1 w-full min-w-0 max-w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--ft-text-primary)]"
                       />
                     </div>
                   </div>
@@ -636,8 +636,8 @@ export function RoutineRuleModal({
               </div>
             </>
           ) : (
-            <div className="grid grid-cols-2 gap-3 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
-              <div>
+            <div className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5 sm:grid-cols-2">
+              <div className="min-w-0">
                 <label htmlFor={`${titleId}-daily-start`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
                   시작 시각
                 </label>
@@ -647,10 +647,10 @@ export function RoutineRuleModal({
                   required
                   value={dailyStart}
                   onChange={(e) => setDailyStart(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--ft-text-primary)]"
+                  className="mt-1 w-full min-w-0 max-w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--ft-text-primary)]"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label htmlFor={`${titleId}-daily-end`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
                   종료 시각
                 </label>
@@ -660,7 +660,7 @@ export function RoutineRuleModal({
                   required
                   value={dailyEnd}
                   onChange={(e) => setDailyEnd(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--ft-text-primary)]"
+                  className="mt-1 w-full min-w-0 max-w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--ft-text-primary)]"
                 />
               </div>
             </div>
@@ -735,18 +735,18 @@ export function RoutineRuleModal({
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-[var(--ft-border-strong)] px-3 py-2 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+              className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] px-3 py-2 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
             >
               취소
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-lg bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
             >
               규칙 저장
             </button>

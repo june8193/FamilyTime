@@ -79,9 +79,9 @@ interface NoticeLevelRadioGroupProps {
 
 function NoticeLevelRadioGroup({ name, value, onChange }: NoticeLevelRadioGroupProps) {
   return (
-    <fieldset className="flex items-center gap-3">
+    <fieldset className="flex flex-wrap items-center gap-3">
       <legend className="sr-only">강조 구분</legend>
-      <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-[var(--ft-text-secondary)]">
+      <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[var(--ft-text-secondary)]">
         <input
           type="radio"
           name={name}
@@ -92,7 +92,7 @@ function NoticeLevelRadioGroup({ name, value, onChange }: NoticeLevelRadioGroupP
         />
         <span>안내</span>
       </label>
-      <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-[var(--ft-warn-text)]">
+      <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[var(--ft-warn-text)]">
         <input
           type="radio"
           name={name}
@@ -282,8 +282,8 @@ export function TrackerNoticesManager({
     <section className="space-y-4">
       {showHeading && (
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-[var(--ft-text-primary)]">트래커 공지 관리</h3>
-          <span className="text-xs text-[var(--ft-text-muted)]">
+          <h3 className="min-w-0 text-sm font-semibold text-[var(--ft-text-primary)]">트래커 공지 관리</h3>
+          <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-[var(--ft-text-muted)]">
             {notices.length} / {MAX_NOTICES_PER_TRACKER}건
           </span>
         </div>
@@ -326,7 +326,7 @@ export function TrackerNoticesManager({
           <button
             type="submit"
             disabled={busy || atLimit}
-            className="rounded-lg bg-[var(--ft-accent)] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
           >
             공지 추가
           </button>
@@ -373,19 +373,19 @@ export function TrackerNoticesManager({
                         value={editLevel}
                         onChange={setEditLevel}
                       />
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex shrink-0 items-center gap-1.5">
                         <button
                           type="button"
                           onClick={handleCancelEdit}
                           disabled={busy}
-                          className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+                          className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
                         >
                           취소
                         </button>
                         <button
                           type="submit"
                           disabled={busy}
-                          className="rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                          className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
                         >
                           저장
                         </button>
@@ -406,7 +406,7 @@ export function TrackerNoticesManager({
                         aria-label="위로 이동"
                         disabled={busy || index === 0}
                         onClick={() => void handleMove(index, -1)}
-                        className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-40"
+                        className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-40"
                       >
                         ↑
                       </button>
@@ -415,7 +415,7 @@ export function TrackerNoticesManager({
                         aria-label="아래로 이동"
                         disabled={busy || index === notices.length - 1}
                         onClick={() => void handleMove(index, 1)}
-                        className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-40"
+                        className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-40"
                       >
                         ↓
                       </button>
@@ -423,7 +423,7 @@ export function TrackerNoticesManager({
                         type="button"
                         disabled={busy}
                         onClick={() => handleStartEdit(notice)}
-                        className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+                        className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
                       >
                         수정
                       </button>
@@ -431,7 +431,7 @@ export function TrackerNoticesManager({
                         type="button"
                         disabled={busy}
                         onClick={() => void handleDelete(notice.id)}
-                        className="rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-50"
+                        className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-50"
                       >
                         삭제
                       </button>

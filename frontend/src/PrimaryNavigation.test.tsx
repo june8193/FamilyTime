@@ -356,4 +356,32 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     const appSettingsView = await screen.findByTestId('app-settings-view')
     expect(within(appSettingsView).queryByRole('tab', { name: '가족 계정' })).not.toBeInTheDocument()
   })
+
+  it('truncates both tracker and member triggers in mobile header, constrains popover width, and uses compact bottom nav padding', async () => {
+    mockNavigationFetch({ isSystemAdmin: true, includeFitnessTracker: true })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const trackerTrigger = await screen.findByTestId('mobile-tracker-trigger')
+    expect(trackerTrigger).toHaveClass('min-w-0')
+    expect(trackerTrigger.querySelector('.truncate')).not.toBeNull()
+
+    const memberTrigger = screen.getByTestId('mobile-member-trigger')
+    expect(memberTrigger).toHaveClass('max-w-full')
+    expect(memberTrigger.parentElement).toHaveClass('max-w-[45%]')
+    expect(memberTrigger.querySelector('.truncate')).not.toBeNull()
+
+    await user.click(memberTrigger)
+    const memberPopover = await screen.findByTestId('mobile-member-popover')
+    expect(memberPopover).toHaveClass('max-w-[calc(100vw-2rem)]')
+
+    const bottomNav = screen.getByTestId('mobile-bottom-nav')
+    expect(bottomNav).toHaveClass('px-1')
+    for (const label of ['기록', '요약·통계', '트래커 설정', '앱 설정']) {
+      const btn = within(bottomNav).getByRole('button', { name: label })
+      expect(btn).toHaveClass('px-1')
+      expect(btn.querySelector('.truncate')).not.toBeNull()
+    }
+  })
 })

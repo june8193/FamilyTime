@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -232,5 +232,127 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
     const tablist = within(settingsView).getByRole('tablist', { name: '트래커 설정 영역' })
     expect(within(tablist).queryByRole('tab', { name: '기본 · 권한' })).not.toBeInTheDocument()
     expect(within(tablist).queryByRole('tab', { name: '활동 관리' })).not.toBeInTheDocument()
+  })
+
+  it('toggles .more-start/.more-end fade classes with 4px deadzone and scrolls active tab into view', async () => {
+    vi.spyOn(CSS, 'supports').mockReturnValue(false)
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => jsonResponse([]))
+
+    const resizeCallbacks: Array<() => void> = []
+    class MockResizeObserver {
+      constructor(cb: () => void) {
+        resizeCallbacks.push(cb)
+      }
+      observe() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+
+    const originalScrollIntoView = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'scrollIntoView',
+    )
+    const scrollIntoViewMock = vi.fn()
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: scrollIntoViewMock,
+    })
+
+    try {
+      const user = userEvent.setup()
+    render(
+      <TrackerSettingsView
+        tracker={{
+          id: 100,
+          subject_id: 10,
+          category: 'babycare',
+          name: '장현 육아',
+          my_role: 'Owner',
+          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+          created_at: '2026-06-15T00:00:00Z',
+          updated_at: '2026-06-15T00:00:00Z',
+          activity_types: ACTIVITY_TYPES,
+        }}
+        initialSubTab="notices"
+        onUpdated={async () => {}}
+      />,
+    )
+
+    const tablist = screen.getByRole('tablist', { name: '트래커 설정 영역' })
+    expect(tablist).toHaveClass('ft-subtab-scroller', 'flex-nowrap', 'overflow-x-auto')
+
+    // Initial mount with initialSubTab="notices" scrolls the notices tab into view
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({
+      block: 'nearest',
+      inline: 'nearest',
+      behavior: 'smooth',
+    })
+    scrollIntoViewMock.mockClear()
+
+    // Simulate mobile overflow
+    Object.defineProperty(tablist, 'scrollLeft', { configurable: true, writable: true, value: 0 })
+    Object.defineProperty(tablist, 'clientWidth', { configurable: true, value: 300 })
+    Object.defineProperty(tablist, 'scrollWidth', { configurable: true, value: 480 })
+    act(() => {
+      for (const cb of resizeCallbacks) cb()
+    })
+    expect(tablist).not.toHaveClass('more-start')
+    expect(tablist).toHaveClass('more-end')
+
+    tablist.scrollLeft = 5
+    fireEvent.scroll(tablist)
+    expect(tablist).toHaveClass('more-start')
+    expect(tablist).toHaveClass('more-end')
+
+    tablist.scrollLeft = 176
+    fireEvent.scroll(tablist)
+    expect(tablist).toHaveClass('more-start')
+    expect(tablist).not.toHaveClass('more-end')
+
+    // Click and keyboard navigation trigger scrollIntoView
+    const basicTab = within(tablist).getByRole('tab', { name: '기본 · 권한' })
+    await user.click(basicTab)
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({
+      block: 'nearest',
+      inline: 'nearest',
+      behavior: 'smooth',
+    })
+    scrollIntoViewMock.mockClear()
+
+    // Respects prefers-reduced-motion: reduce
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockImplementation((query: string) => ({
+        matches: query === '(prefers-reduced-motion: reduce)',
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    )
+    basicTab.focus()
+    await user.keyboard('{End}')
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({
+      block: 'nearest',
+      inline: 'nearest',
+      behavior: 'auto',
+    })
+
+    // Safe guard when scrollIntoView is unavailable
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: undefined,
+    })
+    await user.keyboard('{Home}')
+    expect(basicTab).toHaveAttribute('aria-selected', 'true')
+    } finally {
+      if (originalScrollIntoView) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScrollIntoView)
+      } else {
+        delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
+      }
+      vi.unstubAllGlobals()
+    }
   })
 })

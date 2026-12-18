@@ -21,7 +21,7 @@ export function ThemeToggle({ preference, osScheme, onChange }: ThemeToggleProps
       <p className="mb-1.5 px-1 ft-text-xs font-bold uppercase tracking-wider text-[var(--ft-text-muted)]">
         화면 테마
       </p>
-      <div role="group" aria-label="화면 테마" className="grid grid-cols-3 gap-1">
+      <div role="group" aria-label="화면 테마" className="grid grid-cols-1 gap-1.5 min-[360px]:grid-cols-3 min-[360px]:gap-1">
         {options.map((opt) => {
           const selected = preference === opt.value
           return (

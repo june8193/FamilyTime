@@ -82,8 +82,8 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
       className="w-full max-w-lg"
     >
       <div className="max-h-[90dvh] w-full overflow-y-auto rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-5 text-[var(--ft-text-primary)] shadow-xl">
-        <div className="flex items-center justify-between gap-2">
-          <div>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
             <h2 id={titleId} className="text-base font-bold text-[var(--ft-text-primary)]">
               AI 상담용 일과 복사
             </h2>
@@ -94,7 +94,7 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-[var(--ft-border-strong)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+            className="shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-border-strong)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
           >
             닫기
           </button>
@@ -106,7 +106,7 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
               key={option.value}
               type="button"
               onClick={() => setPreset(option.value)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+              className={`shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                 preset === option.value
                   ? 'border border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
                   : 'border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
@@ -118,25 +118,25 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
         </div>
 
         {preset === 'custom' && (
-          <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3">
-            <label className="block ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
+          <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3 sm:grid-cols-2">
+            <label className="block min-w-0 ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
               시작일
               <input
                 type="date"
                 aria-label="시작일"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ft-text-primary)] tabular-nums"
+                className="mt-1 w-full min-w-0 max-w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ft-text-primary)] tabular-nums"
               />
             </label>
-            <label className="block ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
+            <label className="block min-w-0 ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
               종료일
               <input
                 type="date"
                 aria-label="종료일"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ft-text-primary)] tabular-nums"
+                className="mt-1 w-full min-w-0 max-w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ft-text-primary)] tabular-nums"
               />
             </label>
           </div>
@@ -176,11 +176,11 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
           {copyFeedback?.message ?? ''}
         </p>
 
-        <div className="mt-3 flex justify-end gap-2">
+        <div className="mt-3 flex flex-wrap justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-[var(--ft-border-strong)] px-3.5 py-2 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+            className="shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-border-strong)] px-3.5 py-2 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
           >
             취소
           </button>
@@ -188,7 +188,7 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
             type="button"
             disabled={loading || !result?.markdown}
             onClick={() => void handleCopy()}
-            className="rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
+            className="shrink-0 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
           >
             클립보드 복사
           </button>

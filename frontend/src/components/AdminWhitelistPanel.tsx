@@ -250,7 +250,7 @@ export function AdminWhitelistPanel() {
           <button
             type="submit"
             disabled={submitting}
-            className="rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
           >
             구성원 추가
           </button>
@@ -271,7 +271,7 @@ export function AdminWhitelistPanel() {
                 className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3.5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
+                  <div className="min-w-0 flex-1">
                     {isEditing ? (
                       <form
                         onSubmit={(e) => {
@@ -297,12 +297,12 @@ export function AdminWhitelistPanel() {
                               e.preventDefault()
                             }
                           }}
-                          className="rounded-md border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1 text-xs text-[var(--ft-text-primary)]"
+                          className="min-w-0 flex-1 rounded-md border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1 text-xs text-[var(--ft-text-primary)]"
                         />
                         <button
                           type="submit"
                           disabled={isBusy}
-                          className="rounded-md bg-[var(--ft-accent)] px-2 py-1 text-xs font-medium text-white hover:opacity-90"
+                          className="shrink-0 whitespace-nowrap rounded-md bg-[var(--ft-accent)] px-2 py-1 text-xs font-medium text-white hover:opacity-90"
                         >
                           저장
                         </button>
@@ -312,7 +312,7 @@ export function AdminWhitelistPanel() {
                             setEditingId(null)
                             setEditingName('')
                           }}
-                          className="rounded-md border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2 py-1 text-xs text-[var(--ft-text-secondary)]"
+                          className="shrink-0 whitespace-nowrap rounded-md border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2 py-1 text-xs text-[var(--ft-text-secondary)]"
                         >
                           취소
                         </button>
@@ -330,13 +330,13 @@ export function AdminWhitelistPanel() {
                             setEditingId(member.id)
                             setEditingName(member.display_name)
                           }}
-                          className="text-xs text-[var(--ft-text-muted)] underline hover:text-[var(--ft-text-primary)]"
+                          className="shrink-0 whitespace-nowrap text-xs text-[var(--ft-text-muted)] underline hover:text-[var(--ft-text-primary)]"
                         >
                           호칭 수정
                         </button>
                       </div>
                     )}
-                    <p className="text-xs text-[var(--ft-text-muted)]">{member.email}</p>
+                    <p className="break-all text-xs text-[var(--ft-text-muted)]">{member.email}</p>
                     <p className="mt-0.5 text-xs text-[var(--ft-text-muted)] tabular-nums">
                       활성 세션: {member.active_session_count}개
                     </p>
@@ -373,7 +373,7 @@ export function AdminWhitelistPanel() {
                     onClick={() =>
                       void patchMember(member.id, { is_active: !member.is_active })
                     }
-                    className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {member.is_active ? '비활성화' : '활성화'}
                   </button>
@@ -384,7 +384,7 @@ export function AdminWhitelistPanel() {
                     onClick={() =>
                       void patchMember(member.id, { is_system_admin: !member.is_system_admin })
                     }
-                    className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {member.is_system_admin ? '관리자 해제' : '관리자 부여'}
                   </button>
@@ -393,7 +393,7 @@ export function AdminWhitelistPanel() {
                     data-action="revoke-sessions"
                     disabled={isBusy}
                     onClick={() => void handleRevokeSessions(member.id)}
-                    className="rounded-lg border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ft-warn-text)] hover:opacity-90 disabled:opacity-40"
+                    className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ft-warn-text)] hover:opacity-90 disabled:opacity-40"
                   >
                     세션 회수
                   </button>
@@ -402,7 +402,7 @@ export function AdminWhitelistPanel() {
                     data-action="delete-member"
                     disabled={member.is_initial_admin || isBusy}
                     onClick={() => void handleDeleteMember(member.id)}
-                    className="rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ft-danger-text)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ft-danger-text)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     삭제
                   </button>

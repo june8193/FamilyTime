@@ -65,7 +65,7 @@ export function RoutineBlockStrip({
               aria-pressed={isSelected}
               data-activity-color={colorKey}
               onClick={() => setSelectedIdx((prev) => (prev === idx ? null : idx))}
-              className={`absolute top-0.5 bottom-0.5 cursor-pointer rounded-sm bg-[var(--ft-at-bar)] focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ft-accent)] ${
+              className={`absolute top-0.5 bottom-0.5 min-h-0 min-w-0 cursor-pointer rounded-sm bg-[var(--ft-at-bar)] focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ft-accent)] ${
                 isSelected ? 'ring-2 ring-[var(--ft-text-primary)]/70' : ''
               }`}
               style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
