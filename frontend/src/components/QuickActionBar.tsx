@@ -11,6 +11,8 @@ interface QuickActionBarProps {
   onSelectActivityType: (activityType: ActivityTypeItem) => void
 }
 
+const SCROLL_FADE_DEADZONE_PX = 4
+
 export function QuickActionBar({
   activityTypes,
   myRole,
@@ -28,37 +30,40 @@ export function QuickActionBar({
       typeof CSS !== 'undefined' &&
       typeof CSS.supports === 'function' &&
       CSS.supports('animation-timeline', 'scroll()')
-    if (supportsScrollTimeline || typeof IntersectionObserver === 'undefined') {
+    if (supportsScrollTimeline) {
+      scroller.classList.remove('more-start', 'more-end')
       return
     }
 
-    const first = scroller.firstElementChild
-    const last = scroller.lastElementChild
-    if (!first || !last) return
+    const updateFadeClasses = () => {
+      const { scrollLeft, clientWidth, scrollWidth } = scroller
+      scroller.classList.toggle('more-start', scrollLeft > SCROLL_FADE_DEADZONE_PX)
+      scroller.classList.toggle(
+        'more-end',
+        scrollLeft + clientWidth < scrollWidth - SCROLL_FADE_DEADZONE_PX,
+      )
+    }
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const { target, intersectionRatio } of entries) {
-          if (target === first) {
-            scroller.classList.toggle('more-start', intersectionRatio < 1)
-          }
-          if (target === last) {
-            scroller.classList.toggle('more-end', intersectionRatio < 1)
-          }
-        }
-      },
-      { root: scroller, threshold: 1, rootMargin: '1px' },
-    )
+    updateFadeClasses()
+    scroller.addEventListener('scroll', updateFadeClasses, { passive: true })
 
-    observer.observe(first)
-    if (last !== first) {
-      observer.observe(last)
+    let resizeObserver: ResizeObserver | undefined
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(updateFadeClasses)
+      resizeObserver.observe(scroller)
+    } else {
+      window.addEventListener('resize', updateFadeClasses)
     }
 
     return () => {
-      observer.disconnect()
+      scroller.removeEventListener('scroll', updateFadeClasses)
+      if (resizeObserver) {
+        resizeObserver.disconnect()
+      } else {
+        window.removeEventListener('resize', updateFadeClasses)
+      }
     }
-  }, [activityTypes])
+  }, [activityTypes, largeTextMode])
 
   return (
     <section className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm">
@@ -82,7 +87,7 @@ export function QuickActionBar({
       <div
         ref={scrollerRef}
         data-testid="quick-action-bar"
-        className="ft-quick-scroller flex flex-nowrap gap-2 overflow-x-auto pb-1"
+        className="ft-quick-scroller flex flex-nowrap gap-2 overflow-x-auto px-1 pb-1 pt-0.5"
       >
         {activityTypes.map((at) => (
           <button

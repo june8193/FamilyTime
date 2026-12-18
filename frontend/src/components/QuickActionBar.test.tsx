@@ -1,0 +1,192 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ActivityTypeItem } from '../types/tracker'
+import { QuickActionBar } from './QuickActionBar'
+
+const SAMPLE_TYPES: ActivityTypeItem[] = [
+  {
+    id: 1,
+    tracker_id: null,
+    category: 'babycare',
+    code: 'sleep',
+    name: '수면',
+    source_type: 'built-in',
+    supports_timer: true,
+    display_order: 1,
+    field_schema: null,
+  },
+  {
+    id: 2,
+    tracker_id: null,
+    category: 'babycare',
+    code: 'formula',
+    name: '분유',
+    source_type: 'built-in',
+    supports_timer: false,
+    display_order: 2,
+    field_schema: null,
+  },
+  {
+    id: 3,
+    tracker_id: null,
+    category: 'babycare',
+    code: 'diaper',
+    name: '기저귀',
+    source_type: 'built-in',
+    supports_timer: false,
+    display_order: 3,
+    field_schema: null,
+  },
+]
+
+function setScrollMetrics(
+  el: HTMLElement,
+  metrics: { scrollLeft: number; clientWidth: number; scrollWidth: number },
+) {
+  Object.defineProperty(el, 'scrollLeft', {
+    configurable: true,
+    writable: true,
+    value: metrics.scrollLeft,
+  })
+  Object.defineProperty(el, 'clientWidth', {
+    configurable: true,
+    value: metrics.clientWidth,
+  })
+  Object.defineProperty(el, 'scrollWidth', {
+    configurable: true,
+    value: metrics.scrollWidth,
+  })
+}
+
+describe('QuickActionBar scroll fade fallback', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps .more-start off at scrollLeft = 0 and toggles .more-start/.more-end with 4px deadzone on scroll', () => {
+    vi.spyOn(CSS, 'supports').mockReturnValue(false)
+
+    const resizeCallbacks: Array<() => void> = []
+    const disconnectSpy = vi.fn()
+    class MockResizeObserver {
+      constructor(cb: () => void) {
+        resizeCallbacks.push(cb)
+      }
+      observe() {}
+      disconnect() {
+        disconnectSpy()
+      }
+    }
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+
+    const { unmount } = render(
+      <QuickActionBar
+        activityTypes={SAMPLE_TYPES}
+        myRole="Editor"
+        largeTextMode={false}
+        onOpenReorder={vi.fn()}
+        onSelectActivityType={vi.fn()}
+      />,
+    )
+
+    const scroller = screen.getByTestId('quick-action-bar')
+    expect(scroller).toHaveClass('ft-quick-scroller', 'overflow-x-auto', 'flex-nowrap')
+    expect(scroller.className).toMatch(/\bpx-(0\.5|1)\b/)
+
+    // Simulate mobile overflow: clientWidth=320, scrollWidth=600, scrollLeft=0
+    setScrollMetrics(scroller, { scrollLeft: 0, clientWidth: 320, scrollWidth: 600 })
+    act(() => {
+      for (const cb of resizeCallbacks) cb()
+    })
+
+    expect(scroller).not.toHaveClass('more-start')
+    expect(scroller).toHaveClass('more-end')
+
+    // Within 4px deadzone at start: .more-start remains off
+    scroller.scrollLeft = 4
+    fireEvent.scroll(scroller)
+    expect(scroller).not.toHaveClass('more-start')
+    expect(scroller).toHaveClass('more-end')
+
+    // Past 4px deadzone: .more-start turns on
+    scroller.scrollLeft = 5
+    fireEvent.scroll(scroller)
+    expect(scroller).toHaveClass('more-start')
+    expect(scroller).toHaveClass('more-end')
+
+    // Within 4px of end (276 + 320 = 596 >= 600 - 4): .more-end turns off
+    scroller.scrollLeft = 276
+    fireEvent.scroll(scroller)
+    expect(scroller).toHaveClass('more-start')
+    expect(scroller).not.toHaveClass('more-end')
+
+    // Back to 0: .more-start turns off, .more-end turns back on
+    scroller.scrollLeft = 0
+    fireEvent.scroll(scroller)
+    expect(scroller).not.toHaveClass('more-start')
+    expect(scroller).toHaveClass('more-end')
+
+    // Resize so content fits without overflow: both classes off
+    setScrollMetrics(scroller, { scrollLeft: 0, clientWidth: 600, scrollWidth: 600 })
+    act(() => {
+      for (const cb of resizeCallbacks) cb()
+    })
+    expect(scroller).not.toHaveClass('more-start')
+    expect(scroller).not.toHaveClass('more-end')
+
+    unmount()
+    expect(disconnectSpy).toHaveBeenCalled()
+  })
+
+  it('falls back to window resize when ResizeObserver is unavailable', () => {
+    vi.spyOn(CSS, 'supports').mockReturnValue(false)
+    vi.stubGlobal('ResizeObserver', undefined)
+
+    const { unmount } = render(
+      <QuickActionBar
+        activityTypes={SAMPLE_TYPES}
+        myRole="Editor"
+        largeTextMode={false}
+        onOpenReorder={vi.fn()}
+        onSelectActivityType={vi.fn()}
+      />,
+    )
+
+    const scroller = screen.getByTestId('quick-action-bar')
+    setScrollMetrics(scroller, { scrollLeft: 0, clientWidth: 320, scrollWidth: 500 })
+    fireEvent(window, new Event('resize'))
+
+    expect(scroller).not.toHaveClass('more-start')
+    expect(scroller).toHaveClass('more-end')
+
+    setScrollMetrics(scroller, { scrollLeft: 0, clientWidth: 500, scrollWidth: 500 })
+    fireEvent(window, new Event('resize'))
+
+    expect(scroller).not.toHaveClass('more-start')
+    expect(scroller).not.toHaveClass('more-end')
+
+    unmount()
+  })
+
+  it('skips fallback classes when CSS scroll-driven animation-timeline is supported', () => {
+    vi.spyOn(CSS, 'supports').mockReturnValue(true)
+
+    render(
+      <QuickActionBar
+        activityTypes={SAMPLE_TYPES}
+        myRole="Editor"
+        largeTextMode={false}
+        onOpenReorder={vi.fn()}
+        onSelectActivityType={vi.fn()}
+      />,
+    )
+
+    const scroller = screen.getByTestId('quick-action-bar')
+    setScrollMetrics(scroller, { scrollLeft: 50, clientWidth: 320, scrollWidth: 600 })
+    fireEvent.scroll(scroller)
+
+    expect(scroller).not.toHaveClass('more-start')
+    expect(scroller).not.toHaveClass('more-end')
+  })
+})

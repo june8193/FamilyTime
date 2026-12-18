@@ -401,8 +401,8 @@ dialog[open].ft-modal-dialog.ft-bottom-sheet {
 
 .ft-quick-scroller {
   scroll-snap-type: inline proximity;
-  --fade-size: 2.25rem;
-  scroll-padding-inline: var(--fade-size);
+  --fade-size: 1.5rem;
+  scroll-padding-inline: 0.25rem;
   --fade-dir: right;
   --fade-start-pos: 0;
   --fade-end-pos: 100%;
@@ -426,7 +426,9 @@ dialog[open].ft-modal-dialog.ft-bottom-sheet {
   .ft-quick-scroller {
     animation: reveal-fade-start linear both, hide-fade-end linear both;
     animation-timeline: scroll(self inline);
-    animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
+    animation-range:
+      4px calc(4px + var(--fade-size)),
+      calc(100% - var(--fade-size) - 4px) calc(100% - 4px);
   }
 }
 
@@ -445,6 +447,9 @@ dialog[open].ft-modal-dialog.ft-bottom-sheet {
 }
 
 @keyframes reveal-fade-start {
+  from {
+    --fade-start: 0px;
+  }
   to {
     --fade-start: var(--fade-size);
   }
@@ -453,6 +458,9 @@ dialog[open].ft-modal-dialog.ft-bottom-sheet {
 @keyframes hide-fade-end {
   from {
     --fade-end: var(--fade-size);
+  }
+  to {
+    --fade-end: 0px;
   }
 }
 
