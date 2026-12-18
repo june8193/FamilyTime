@@ -1,5 +1,6 @@
 from collections.abc import Iterable
 
+from fastapi import HTTPException, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -42,6 +43,21 @@ def get_tracker_activity_type(
     if active_only:
         stmt = stmt.where(ActivityType.is_active.is_(True))
     return db.scalar(stmt)
+
+
+def require_tracker_activity_type(
+    db: Session,
+    tracker: Tracker,
+    activity_type_id: int,
+) -> ActivityType:
+    """Fetch an active Activity Type within a Tracker's scope or raise HTTP 422."""
+    activity_type = get_tracker_activity_type(db, tracker, activity_type_id)
+    if activity_type is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Activity Type is inactive or does not belong to this Tracker",
+        )
+    return activity_type
 
 
 def get_tracker_activity_types_by_ids(

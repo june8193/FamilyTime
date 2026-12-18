@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.activity_types import get_tracker_activity_types_by_ids, resolve_activity_type_spec
 from app.auth.sessions import get_current_member
 from app.db import get_db
 from app.entries.sse import TrackerEventBroker, get_sse_broker
@@ -18,7 +19,6 @@ from app.routine_rules.schemas import (
     RoutineRuleUpdateRequest,
 )
 from app.trackers.rbac import EDITOR_TRACKER_ROLES, get_tracker_access
-from app.trackers.router import tracker_activity_types_filter
 
 routine_rules_router = APIRouter(
     prefix="/api/trackers/{tracker_id}/routine-rules",
@@ -32,16 +32,7 @@ def _validate_activity_type_ids(
     if not activity_type_ids:
         return {}
     requested = set(activity_type_ids)
-    valid_types = list(
-        db.scalars(
-            select(ActivityType).where(
-                ActivityType.id.in_(requested),
-                ActivityType.is_active.is_(True),
-                tracker_activity_types_filter(tracker),
-            )
-        )
-    )
-    by_id = {at.id: at for at in valid_types}
+    by_id = get_tracker_activity_types_by_ids(db, tracker, requested)
     if set(by_id) != requested:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -56,7 +47,7 @@ def _validate_source_activity_filters(
 ) -> None:
     for aid_key, field_map in filters.items():
         activity_type = activity_types_by_id[int(aid_key)]
-        allowed_fields = activity_type.allowed_select_filters()
+        allowed_fields = resolve_activity_type_spec(activity_type).allowed_select_filters()
         for field_key, values in field_map.items():
             allowed_options = allowed_fields.get(field_key)
             if allowed_options is None:

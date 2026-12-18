@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.activity_types import require_tracker_activity_type, resolve_activity_type_spec
 from app.auth.sessions import get_current_member
 from app.db import get_db
 from app.entries.schemas import (
@@ -18,33 +19,14 @@ from app.entries.schemas import (
     TimerStartRequest,
     TimerStopRequest,
     TimerUpdateRequest,
-    validate_builtin_entry_payload,
-    validate_custom_entry_payload,
 )
 from app.entries.sse import TrackerEventBroker, format_sse_event, get_sse_broker
-from app.models import ActivityType, Entry, Member, Tracker, ensure_utc, utcnow
+from app.models import ActivityType, Entry, Member, ensure_utc, utcnow
 from app.trackers.rbac import EDITOR_TRACKER_ROLES, get_tracker_access
-from app.trackers.router import tracker_activity_types_filter
 
 entries_router = APIRouter(prefix="/api/trackers/{tracker_id}/entries", tags=["entries"])
 timers_router = APIRouter(prefix="/api/trackers/{tracker_id}/timers", tags=["timers"])
 events_router = APIRouter(prefix="/api/trackers/{tracker_id}/events", tags=["events"])
-
-
-def _resolve_activity_type(db: Session, tracker: Tracker, activity_type_id: int) -> ActivityType:
-    activity_type = db.scalar(
-        select(ActivityType).where(
-            ActivityType.id == activity_type_id,
-            ActivityType.is_active.is_(True),
-            tracker_activity_types_filter(tracker),
-        )
-    )
-    if activity_type is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Activity Type is inactive or does not belong to this Tracker",
-        )
-    return activity_type
 
 
 def _validate_time_range(started_at: datetime, ended_at: datetime | None) -> tuple[datetime, datetime | None]:
@@ -74,9 +56,7 @@ def _validate_entry_payload(
     activity_type: ActivityType, details: dict, memo: str | None
 ) -> tuple[dict, str | None]:
     try:
-        if activity_type.source_type == "custom":
-            return validate_custom_entry_payload(activity_type.field_schema, details, memo)
-        return validate_builtin_entry_payload(activity_type.code, details, memo)
+        return resolve_activity_type_spec(activity_type).validate_entry_payload(details, memo)
     except (ValueError, TypeError) as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -182,7 +162,7 @@ def create_entry(
 ) -> EntryResponse:
     """Create a new Entry in a Tracker (Editor or Owner only)."""
     access = get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
-    activity_type = _resolve_activity_type(db, access.tracker, payload.activity_type_id)
+    activity_type = require_tracker_activity_type(db, access.tracker, payload.activity_type_id)
     started_at, ended_at = _validate_time_range(payload.started_at, payload.ended_at)
     if not activity_type.supports_timer and ended_at is None:
         ended_at = started_at
@@ -449,7 +429,7 @@ def start_timer(
 ) -> EntryResponse:
     """Start an Active Timer for a timer-supported Activity Type (Editor or Owner only)."""
     access = get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
-    activity_type = _resolve_activity_type(db, access.tracker, payload.activity_type_id)
+    activity_type = require_tracker_activity_type(db, access.tracker, payload.activity_type_id)
     if not activity_type.supports_timer:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

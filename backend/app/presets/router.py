@@ -5,37 +5,19 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.activity_types import require_tracker_activity_type, resolve_activity_type_spec
 from app.auth.sessions import get_current_member
 from app.db import get_db
-from app.models import ActivityType, EntryFieldPreset, Member, Tracker
+from app.models import EntryFieldPreset, Member
 from app.presets.schemas import (
     MAX_PRESETS_PER_FIELD,
     PresetCreateRequest,
     PresetReorderRequest,
     PresetResponse,
-    get_supported_field_types,
-    validate_preset_value,
 )
 from app.trackers.rbac import EDITOR_TRACKER_ROLES, get_tracker_access
-from app.trackers.router import tracker_activity_types_filter
 
 presets_router = APIRouter(prefix="/api/trackers/{tracker_id}/presets", tags=["presets"])
-
-
-def _resolve_activity_type(db: Session, tracker: Tracker, activity_type_id: int) -> ActivityType:
-    activity_type = db.scalar(
-        select(ActivityType).where(
-            ActivityType.id == activity_type_id,
-            ActivityType.is_active.is_(True),
-            tracker_activity_types_filter(tracker),
-        )
-    )
-    if activity_type is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Activity Type is inactive or does not belong to this Tracker",
-        )
-    return activity_type
 
 
 @presets_router.get("", response_model=list[PresetResponse])
@@ -70,20 +52,11 @@ def create_preset(
     access = get_tracker_access(
         db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES
     )
-    activity_type = _resolve_activity_type(db, access.tracker, payload.activity_type_id)
+    activity_type = require_tracker_activity_type(db, access.tracker, payload.activity_type_id)
 
-    supported_fields = get_supported_field_types(
-        activity_type.source_type, activity_type.code, activity_type.field_schema
-    )
-    kind = supported_fields.get(payload.field_key)
-    if kind is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"Unsupported field_key for this Activity Type: {payload.field_key}",
-        )
-
+    spec = resolve_activity_type_spec(activity_type)
     try:
-        normalized_value = validate_preset_value(kind, payload.value)
+        normalized_value = spec.validate_preset_value(payload.field_key, payload.value)
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -153,11 +126,9 @@ def reorder_presets(
     access = get_tracker_access(
         db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES
     )
-    activity_type = _resolve_activity_type(db, access.tracker, payload.activity_type_id)
+    activity_type = require_tracker_activity_type(db, access.tracker, payload.activity_type_id)
 
-    supported_fields = get_supported_field_types(
-        activity_type.source_type, activity_type.code, activity_type.field_schema
-    )
+    supported_fields = resolve_activity_type_spec(activity_type).supported_preset_fields()
     if payload.field_key not in supported_fields:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
