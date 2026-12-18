@@ -6,9 +6,9 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 단일 명세 모듈이 기본·커스텀 `Activity Type`의 `Entry` `details` 검증과 정규화를 일관되게 수행한다.
-- [ ] 프리셋 필드 지원 여부 및 값 검증이 `Entry` 필드 명세와 동일한 경계 규칙(`1..2000`, `30.0..45.0` 등)을 공유한다.
-- [ ] 선택 필터 옵션과 서브타입 색상 허용 키(커스텀 `select` 필드 포함)가 단일 명세에서 파생된다.
-- [ ] `Tracker` 범위 내 `Activity Type` 단건·다건 조회 및 비활성/타 트래커 격리가 인메모리 SQLite 테스트로 검증된다.
+- [x] 단일 명세 모듈이 기본·커스텀 `Activity Type`의 `Entry` `details` 검증과 정규화를 일관되게 수행한다.
+- [x] 프리셋 필드 지원 여부 및 값 검증이 `Entry` 필드 명세와 동일한 경계 규칙(`1..2000`, `30.0..45.0` 등)을 공유한다.
+- [x] 선택 필터 옵션과 서브타입 색상 허용 키(커스텀 `select` 필드 포함)가 단일 명세에서 파생된다.
+- [x] `Tracker` 범위 내 `Activity Type` 단건·다건 조회 및 비활성/타 트래커 격리가 인메모리 SQLite 테스트로 검증된다.
