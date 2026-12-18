@@ -12,6 +12,8 @@ export interface RoutineEvaluationContext {
   activeActivityTypeIds?: ReadonlySet<number>
 }
 
+export type EvaluatedRoutineReferenceAnchor = 'start' | 'end' | 'point'
+
 export interface EvaluatedRoutineRule {
   rule: RoutineRuleItem
   status: RoutineRuleStatus
@@ -20,6 +22,8 @@ export interface EvaluatedRoutineRule {
   referenceTimeMs: number | null
   nextAtMs: number | null
   maxAtMs: number | null
+  referenceActivityName: string | null
+  referenceAnchor: EvaluatedRoutineReferenceAnchor | null
 }
 
 const BADGE_PRIORITY: Record<QuickActionRuleBadgeStatus, number> = {
@@ -71,26 +75,39 @@ function resolveRuleActivityIds(
   }
 }
 
-function findLatestReferenceMs(
+interface LatestReference {
+  ms: number
+  activityName: string
+  anchor: EvaluatedRoutineReferenceAnchor
+}
+
+function findLatestReference(
   entries: readonly EntryItem[],
   sourceIds: readonly number[],
   anchor: RoutineRuleItem['anchor'],
-): number | null {
+): LatestReference | null {
   if (sourceIds.length === 0) return null
   const sourceSet = new Set(sourceIds)
-  let latestMs: number | null = null
+  let latest: LatestReference | null = null
 
   for (const entry of entries) {
     if (entry.deleted_at !== null || !sourceSet.has(entry.activity_type_id)) continue
-    const refIso = anchor === 'start' ? entry.started_at : (entry.ended_at ?? entry.started_at)
+    const useEnd = anchor !== 'start' && entry.ended_at !== null
+    const refIso = useEnd ? entry.ended_at! : entry.started_at
+    const refAnchor: EvaluatedRoutineReferenceAnchor =
+      entry.ended_at === null ? 'point' : useEnd ? 'end' : 'start'
     const ms = new Date(refIso).getTime()
     if (Number.isNaN(ms)) continue
-    if (latestMs === null || ms > latestMs) {
-      latestMs = ms
+    if (latest === null || ms > latest.ms) {
+      latest = {
+        ms,
+        activityName: entry.activity_type_name,
+        anchor: refAnchor,
+      }
     }
   }
 
-  return latestMs
+  return latest
 }
 
 function inactiveResult(rule: RoutineRuleItem, targetActivityTypeIds: number[]): EvaluatedRoutineRule {
@@ -102,6 +119,8 @@ function inactiveResult(rule: RoutineRuleItem, targetActivityTypeIds: number[]):
     referenceTimeMs: null,
     nextAtMs: null,
     maxAtMs: null,
+    referenceActivityName: null,
+    referenceAnchor: null,
   }
 }
 
@@ -147,11 +166,12 @@ export function evaluateRoutineRule(
     return inactiveResult(rule, targetIds)
   }
 
-  const refMs = findLatestReferenceMs(context.entries, sourceIds, rule.anchor)
-  if (refMs === null) {
+  const latestRef = findLatestReference(context.entries, sourceIds, rule.anchor)
+  if (latestRef === null) {
     return inactiveResult(rule, targetIds)
   }
 
+  const refMs = latestRef.ms
   const elapsedMinutes = Math.floor((context.nowMs - refMs) / 60_000)
   const nextAtMs = refMs + rule.min_minutes * 60_000
   const maxAtMs = rule.max_minutes !== null ? refMs + rule.max_minutes * 60_000 : null
@@ -173,6 +193,8 @@ export function evaluateRoutineRule(
     referenceTimeMs: refMs,
     nextAtMs,
     maxAtMs,
+    referenceActivityName: latestRef.activityName,
+    referenceAnchor: latestRef.anchor,
   }
 }
 

@@ -314,4 +314,99 @@ describe('routineRules evaluation engine', () => {
     expect(evaluated[2]?.status).toBe('inactive')
     expect(buildQuickActionStatusMap(evaluated)).toEqual({})
   })
+
+  it('includes referenceActivityName and referenceAnchor for elapsed_interval rules and null for daily_window/inactive', () => {
+    const nowMs = new Date('2026-12-18T12:00:00').getTime()
+
+    const pointEntry = makeEntry({
+      id: 1,
+      activity_type_id: 3,
+      activity_type_code: 'formula',
+      activity_type_name: '분유',
+      started_at: '2026-12-18T08:30:00',
+      ended_at: null,
+    })
+    const latestSolidEntry = makeEntry({
+      id: 2,
+      activity_type_id: 4,
+      activity_type_code: 'baby_food',
+      activity_type_name: '이유식',
+      started_at: '2026-12-18T09:00:00',
+      ended_at: null,
+    })
+    const sleepEntry = makeEntry({
+      id: 3,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      activity_type_name: '수면',
+      started_at: '2026-12-18T07:30:00',
+      ended_at: '2026-12-18T09:45:00',
+    })
+
+    const multiSourcePointRule = makeRule({
+      id: 1,
+      source_activity_type_ids: [3, 4],
+      anchor: 'start',
+      min_minutes: 120,
+      max_minutes: 240,
+    })
+    const intervalEndRule = makeRule({
+      id: 2,
+      source_activity_type_ids: [1],
+      anchor: 'end_or_start',
+      min_minutes: 90,
+      max_minutes: 150,
+    })
+    const intervalStartRule = makeRule({
+      id: 3,
+      source_activity_type_ids: [1],
+      anchor: 'start',
+      min_minutes: 90,
+      max_minutes: 300,
+    })
+    const dailyWindowRule = makeRule({
+      id: 4,
+      rule_type: 'daily_window',
+      intent: 'restricted',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [4],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      daily_start: '11:00',
+      daily_end: '14:00',
+    })
+    const inactiveNoEntryRule = makeRule({
+      id: 5,
+      source_activity_type_ids: [5],
+      anchor: 'start',
+      min_minutes: 60,
+    })
+
+    const evaluated = evaluateRoutineRules(
+      [multiSourcePointRule, intervalEndRule, intervalStartRule, dailyWindowRule, inactiveNoEntryRule],
+      {
+        entries: [pointEntry, latestSolidEntry, sleepEntry],
+        activeTimers: [],
+        nowMs,
+      },
+    )
+
+    expect(evaluated[0]?.referenceActivityName).toBe('이유식')
+    expect(evaluated[0]?.referenceAnchor).toBe('point')
+
+    expect(evaluated[1]?.referenceActivityName).toBe('수면')
+    expect(evaluated[1]?.referenceAnchor).toBe('end')
+
+    expect(evaluated[2]?.referenceActivityName).toBe('수면')
+    expect(evaluated[2]?.referenceAnchor).toBe('start')
+
+    expect(evaluated[3]?.status).toBe('restricted')
+    expect(evaluated[3]?.referenceActivityName).toBeNull()
+    expect(evaluated[3]?.referenceAnchor).toBeNull()
+
+    expect(evaluated[4]?.status).toBe('inactive')
+    expect(evaluated[4]?.referenceActivityName).toBeNull()
+    expect(evaluated[4]?.referenceAnchor).toBeNull()
+  })
 })
