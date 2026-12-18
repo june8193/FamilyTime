@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-sortable-list-primitive-and-quick-order-modal
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `TrackerNoticesManager` 각 `Notice` 항목에 전용 드래그 핸들(`⋮⋮`)을 배치하고 기존 `위로 이동`(`↑`)/`아래로 이동`(`↓`) 버튼을 제거한다.
 - [ ] 드롭 또는 키보드(`ArrowUp`/`ArrowDown`) 이동 시 목록 순서를 낙관적으로 즉시 반영하고 `PUT /api/trackers/{tracker_id}/notices/reorder`를 호출한다.

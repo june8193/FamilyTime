@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 외부 라이브러리 없이 Pointer Events(`pointerdown`, `pointermove`, `pointerup`, `pointercancel`, `setPointerCapture`) 기반의 공통 정렬 프리미티브(`SortableList` / `useSortableList`)를 구현한다.
 - [ ] 각 항목 왼쪽의 전용 드래그 핸들(`⋮⋮`)에 `touch-action: none`과 포커스 가능한 `<button>` 및 `aria-label`을 적용하고, 핸들 외 영역 터치/클릭은 드래그를 시작하지 않도록 격리한다.

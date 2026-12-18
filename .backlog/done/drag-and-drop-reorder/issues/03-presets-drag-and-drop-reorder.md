@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-sortable-list-primitive-and-quick-order-modal
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `TrackerPresetsSection`의 각 `(activity_type_id, field_key)` 프리셋 항목에 전용 드래그 핸들(`⋮⋮`)을 배치하고 기존 `▲`/`▼` 버튼을 제거한다.
 - [ ] 각 필드 목록을 독립된 정렬 인스턴스로 격리하여 다른 필드나 `Activity Type` 그룹으로 드래그 이동되지 않도록 한다.
