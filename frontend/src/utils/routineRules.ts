@@ -219,7 +219,7 @@ export function evaluateRoutineRule(
 
   let status: RoutineRuleStatus
   if (elapsedMinutes < rule.min_minutes) {
-    status = rule.intent === 'recommended' ? 'upcoming' : 'inactive'
+    status = 'upcoming'
   } else if (rule.max_minutes !== null && elapsedMinutes > rule.max_minutes) {
     status = rule.intent === 'recommended' ? 'overdue' : 'inactive'
   } else {

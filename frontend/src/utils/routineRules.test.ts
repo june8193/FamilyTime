@@ -124,14 +124,15 @@ describe('routineRules evaluation engine', () => {
     })
     const entry = makeEntry({ started_at: '2026-12-18T22:00:00' })
 
-    // 22:20 -> elapsed 20m < 30m -> inactive for restricted
-    expect(
-      evaluateRoutineRules([restrictedRule], {
-        entries: [entry],
-        activeTimers: [],
-        nowMs: new Date('2026-12-18T22:20:00').getTime(),
-      })[0]?.status,
-    ).toBe('inactive')
+    // 22:20 -> elapsed 20m < 30m -> upcoming for restricted with nextAtMs = 22:30
+    const at2220 = evaluateRoutineRules([restrictedRule], {
+      entries: [entry],
+      activeTimers: [],
+      nowMs: new Date('2026-12-18T22:20:00').getTime(),
+    })
+    expect(at2220[0]?.status).toBe('upcoming')
+    expect(at2220[0]?.nextAtMs).toBe(new Date('2026-12-18T22:30:00').getTime())
+    expect(buildQuickActionStatusMap(at2220)).toEqual({})
 
     // 22:45 -> elapsed 45m, inside 21:00..06:00 -> restricted
     expect(

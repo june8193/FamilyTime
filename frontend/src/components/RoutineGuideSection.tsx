@@ -60,6 +60,10 @@ function formatUpcomingTarget(item: EvaluatedRoutineRule): string {
   return '예정'
 }
 
+function getUpcomingIntentMeta(intent: EvaluatedRoutineRule['rule']['intent']) {
+  return ROUTINE_BADGE_META[intent === 'restricted' ? 'restricted' : 'active']
+}
+
 export function RoutineGuideSection({
   evaluatedRules,
   nowMs,
@@ -84,6 +88,7 @@ export function RoutineGuideSection({
   }
 
   const soonestUpcoming = upcomingRules[0]
+  const soonestIntentMeta = soonestUpcoming ? getUpcomingIntentMeta(soonestUpcoming.rule.intent) : null
 
   return (
     <section
@@ -112,7 +117,7 @@ export function RoutineGuideSection({
           </button>
         </div>
       )}
-      {triggeredRules.length > 0 ? (
+      {triggeredRules.length > 0 && (
         <div className="space-y-2">
           {triggeredRules.map((item) => {
             const meta = ROUTINE_BADGE_META[item.status]
@@ -173,87 +178,101 @@ export function RoutineGuideSection({
             )
           })}
         </div>
-      ) : (
-        soonestUpcoming && (
-          <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-4 py-2.5 shadow-2xs">
-            <button
-              type="button"
-              aria-expanded={upcomingExpanded}
-              aria-controls={upcomingListId}
-              onClick={() => setUpcomingExpanded((prev) => !prev)}
-              className="flex w-full items-center justify-between gap-2 text-left"
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <span
-                  className={`shrink-0 rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 font-semibold text-[var(--ft-text-secondary)] ${
-                    largeTextMode ? 'text-xs' : 'text-[11px]'
-                  }`}
-                >
-                  다음 권장
-                </span>
-                <span
-                  className={`truncate font-semibold text-[var(--ft-text-primary)] ${
-                    largeTextMode ? 'text-sm' : 'text-xs'
-                  }`}
-                >
-                  {soonestUpcoming.rule.name}
-                </span>
-                <span
-                  className={`shrink-0 font-medium tabular-nums text-[var(--ft-text-muted)] ${
-                    largeTextMode ? 'text-sm' : 'text-xs'
-                  }`}
-                >
-                  {formatUpcomingTarget(soonestUpcoming)}
-                </span>
-              </span>
-              <span aria-hidden="true" className="shrink-0 text-xs text-[var(--ft-text-muted)]">
-                {upcomingExpanded ? '▴' : '▾'}
-              </span>
-            </button>
-
-            {upcomingExpanded && (
-              <ul
-                id={upcomingListId}
-                className="mt-2.5 space-y-2 border-t border-[var(--ft-border)] pt-2"
+      )}
+      {soonestUpcoming && soonestIntentMeta && (
+        <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-4 py-2.5 shadow-2xs">
+          <button
+            type="button"
+            aria-expanded={upcomingExpanded}
+            aria-controls={upcomingListId}
+            onClick={() => setUpcomingExpanded((prev) => !prev)}
+            className="flex w-full items-center justify-between gap-2 text-left"
+          >
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span
+                className={`shrink-0 rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 font-semibold text-[var(--ft-text-secondary)] ${
+                  largeTextMode ? 'text-xs' : 'text-[11px]'
+                }`}
               >
-                {upcomingRules.map((item) => {
-                  const upcomingSubtitle = formatUpcomingReferenceSubtitle(item, nowMs)
-                  return (
-                    <li
-                      key={item.rule.id}
-                      className={`space-y-0.5 ${largeTextMode ? 'text-sm' : 'text-xs'}`}
-                    >
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <div className="min-w-0">
-                          <span className="font-semibold text-[var(--ft-text-primary)]">
-                            {item.rule.name}
-                          </span>
-                          {item.rule.message && (
-                            <span className="ml-2 text-[var(--ft-text-secondary)]">
-                              {item.rule.message}
-                            </span>
-                          )}
-                        </div>
-                        <span className="shrink-0 tabular-nums text-[var(--ft-text-muted)]">
-                          {formatUpcomingTarget(item)}
-                        </span>
-                      </div>
-                      {upcomingSubtitle && (
-                        <p
-                          className={`tabular-nums text-[var(--ft-text-muted)] ${
-                            largeTextMode ? 'text-xs' : 'text-[11px]'
-                          }`}
+                다음 규칙
+              </span>
+              <span
+                className={`shrink-0 rounded-full px-1.5 py-0.5 font-bold ${
+                  largeTextMode ? 'text-[11px]' : 'text-[10px]'
+                } ${soonestIntentMeta.badgeClass}`}
+              >
+                {soonestIntentMeta.label}
+              </span>
+              <span
+                className={`truncate font-semibold text-[var(--ft-text-primary)] ${
+                  largeTextMode ? 'text-sm' : 'text-xs'
+                }`}
+              >
+                {soonestUpcoming.rule.name}
+              </span>
+              <span
+                className={`shrink-0 font-medium tabular-nums text-[var(--ft-text-muted)] ${
+                  largeTextMode ? 'text-sm' : 'text-xs'
+                }`}
+              >
+                {formatUpcomingTarget(soonestUpcoming)}
+              </span>
+            </span>
+            <span aria-hidden="true" className="shrink-0 text-xs text-[var(--ft-text-muted)]">
+              {upcomingExpanded ? '▴' : '▾'}
+            </span>
+          </button>
+
+          {upcomingExpanded && (
+            <ul
+              id={upcomingListId}
+              className="mt-2.5 space-y-2 border-t border-[var(--ft-border)] pt-2"
+            >
+              {upcomingRules.map((item) => {
+                const upcomingSubtitle = formatUpcomingReferenceSubtitle(item, nowMs)
+                const intentMeta = getUpcomingIntentMeta(item.rule.intent)
+                return (
+                  <li
+                    key={item.rule.id}
+                    className={`space-y-0.5 ${largeTextMode ? 'text-sm' : 'text-xs'}`}
+                  >
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <span
+                          className={`shrink-0 rounded-full px-1.5 py-0.5 font-bold ${
+                            largeTextMode ? 'text-[11px]' : 'text-[10px]'
+                          } ${intentMeta.badgeClass}`}
                         >
-                          {upcomingSubtitle}
-                        </p>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </div>
-        )
+                          {intentMeta.label}
+                        </span>
+                        <span className="font-semibold text-[var(--ft-text-primary)]">
+                          {item.rule.name}
+                        </span>
+                        {item.rule.message && (
+                          <span className="text-[var(--ft-text-secondary)]">
+                            {item.rule.message}
+                          </span>
+                        )}
+                      </div>
+                      <span className="shrink-0 tabular-nums text-[var(--ft-text-muted)]">
+                        {formatUpcomingTarget(item)}
+                      </span>
+                    </div>
+                    {upcomingSubtitle && (
+                      <p
+                        className={`tabular-nums text-[var(--ft-text-muted)] ${
+                          largeTextMode ? 'text-xs' : 'text-[11px]'
+                        }`}
+                      >
+                        {upcomingSubtitle}
+                      </p>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
       )}
     </section>
   )
