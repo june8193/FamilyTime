@@ -357,9 +357,14 @@ class EntryLedger:
     ) -> EntryResponse:
         """Update an Entry's timestamps, details, or memo using LWW partial merge."""
         entry, activity_type = self._get_entry_with_type(tracker_id, entry_id)
-        next_ended = (
-            payload.ended_at if "ended_at" in payload.model_fields_set else entry.ended_at
-        )
+        if not activity_type.supports_timer and (
+            "ended_at" not in payload.model_fields_set or payload.ended_at is None
+        ):
+            next_ended = None
+        else:
+            next_ended = (
+                payload.ended_at if "ended_at" in payload.model_fields_set else entry.ended_at
+            )
         self._apply_lww_patch(entry, activity_type, payload, member_id, next_ended=next_ended)
         return self._finalize(entry, activity_type, check_timer_conflict=True)
 

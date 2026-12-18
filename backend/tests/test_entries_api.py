@@ -494,3 +494,54 @@ def test_optional_details_for_formula_baby_food_medication_hospital(
     assert prefill_res.status_code == 200
     assert prefill_res.json()["formula_last_amount_ml"] == 180
 
+
+def test_restore_active_timer_conflict_returns_structured_409(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, editor, _viewer, _outsider = _setup_tracker_with_roles(
+        client, db_session
+    )
+    t0 = datetime(2026, 12, 17, 10, 0, tzinfo=UTC)
+
+    # Owner starts a sleep timer and then soft-deletes (cancels) it
+    _login_as(client, db_session, owner)
+    first_res = client.post(
+        f"/api/trackers/{tracker_id}/timers/start",
+        json={
+            "activity_type_id": activity_map["sleep"],
+            "started_at": t0.isoformat(),
+            "details": {"sleep_type": "낮잠"},
+        },
+    )
+    assert first_res.status_code == 201
+    first_timer_id = first_res.json()["id"]
+
+    del_res = client.delete(f"/api/trackers/{tracker_id}/entries/{first_timer_id}")
+    assert del_res.status_code == 200
+
+    # Editor starts a new sleep timer
+    _login_as(client, db_session, editor)
+    second_res = client.post(
+        f"/api/trackers/{tracker_id}/timers/start",
+        json={
+            "activity_type_id": activity_map["sleep"],
+            "started_at": (t0 + timedelta(minutes=10)).isoformat(),
+            "details": {"sleep_type": "밤잠"},
+        },
+    )
+    assert second_res.status_code == 201
+    second_timer = second_res.json()
+
+    # Owner tries to restore the cancelled active timer -> 409 ACTIVE_TIMER_CONFLICT
+    _login_as(client, db_session, owner)
+    restore_res = client.post(f"/api/trackers/{tracker_id}/entries/{first_timer_id}/restore")
+    assert restore_res.status_code == 409
+    detail = restore_res.json()["detail"]
+    assert detail["code"] == "ACTIVE_TIMER_CONFLICT"
+    assert detail["entry_id"] == second_timer["id"]
+    assert detail["display_name"] == "할머니"
+    assert detail["activity_type_name"] == "수면"
+    assert detail["started_at"].startswith("2026-12-17T10:10:00")
+    assert "할머니" in detail["message"]
+
+
