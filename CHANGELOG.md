@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [1.5.0] - 2026-12-18
+
+### Added
+- **기본 활동 및 세부 유형별 색상 커스터마이징** ([상세 스펙](.backlog/done/entry-color-customization/spec.md))
+  - Warm Paper 팔레트에 3색(`yellow`, `brown`, `pink`)을 추가해 라이트·다크 모드 대응 15색 프리셋으로 확장
+  - `tracker_activity_color_overrides` 마이그레이션(`0011`) 및 `Tracker`별 기본 `Activity Type`·세부 유형(`수면` 밤잠·낮잠, `기저귀` 소변·대변·혼합, `모유수유` 좌·우) 색상 오버라이드·초기화 API(`Owner`·`Editor` 허용) 추가
+  - `QuickActionBar`, `EntryTimeline`, `ActiveTimerBanner`(초과 경고 상태 제외), `StatsDashboard`·`RoutineBlockStrip`·`TodaySummaryCard` 전반에 커스텀 활동·세부 색상 연동
+- **트래커 공지 · 주의사항 (`TrackerNotice`)** ([상세 스펙](.backlog/done/tracker-notices/spec.md))
+  - `tracker_notices` 마이그레이션(`0010`), `Tracker`당 최대 20건 공지 CRUD·순서 변경(`reorder`) API(`Owner`·`Editor` 편집, `Viewer` 조회) 및 SSE `notices_updated` 실시간 브로드캐스트 구현
+  - 메인 `기록` 화면 상단 컴팩트 공지 박스(기본 펼침, `[주의]`/`[안내]` 배지, 기기별 접기 상태 저장 및 신규·수정 시 자동 펼침, 0건 시 헤더 `+ 공지` 버튼) 추가
+  - 기록 화면 관리 모달 및 `트래커 설정 > 공지` 서브탭을 통한 통합 관리 UI 제공
+- **일과 규칙 기준 활동 세부 필터** ([상세 스펙](.backlog/done/routine-rule-source-detail-filters/spec.md))
+  - `routine_rules.source_activity_filters` 마이그레이션(`0009`) 및 사전 정의(`수면`·`기저귀`·`모유수유`)·커스텀 `select` 필드 교차 검증 추가
+  - 각 기준 `Activity Type`의 직전 `Entry` 세부 속성 일치 여부 기반 `elapsed_interval` 평가 및 규칙 추가·편집 모달 2단계 세부 필터 칩 UI·요약 문구 적용
+
+### Changed
+- **일과 가이드 경과 기준 보조줄 표기 및 규칙 시간+분 입력 개편** ([상세 스펙](.backlog/done/routine-guide-elapsed-ux/spec.md))
+  - 일과 가이드 활성 카드, `다음 권장` 펼침 목록, 규칙 설정 미리보기에 `기준: {활동명}[ 시작| 종료] ({시각})` 보조줄과 로컬 날짜 표기(`HH:MM` / `어제 HH:MM` / `M/D HH:MM`) 적용
+  - 일과 규칙 생성·편집 모달의 최소·최대 경과 입력을 총 분 단일 입력에서 `시간` + `분` 2칸 입력으로 개편
+- **`트래커 설정 > 활동 관리` 서브탭 통합 및 `Editor` 권한 확장**: 기존 `커스텀 활동` 탭을 `활동 관리`로 개편해 기본·세부 색상 설정과 커스텀 `Activity Type` 관리를 통합하고, `Editor`에게도 커스텀 `Activity Type` 생성·수정·비활성화 권한 부여
+- **일과 규칙 `낮잠 깨시`·`밤잠 권장` 프리셋 갱신**: `수면(밤잠)` 및 `수면(낮잠)` 세부 필터를 기본 반영하도록 추천 프리셋 업데이트
+
 ## [1.4.0] - 2026-12-18
 
 ### Added
