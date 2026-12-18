@@ -6,8 +6,8 @@
 
 **Blocked by:** `01-entry-timer-ledger-module`
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 10개 HTTP 라우트 핸들러가 원장 모듈 인터페이스를 호출하고 라우터 내부의 중복 LWW 병합·소프트 삭제·충돌 처리 코드가 제거된다.
-- [ ] `restore_entry`가 `Active Timer` 충돌 시 원시 영문 문자열이 아닌 구조화된 `ACTIVE_TIMER_CONFLICT` 409 응답을 반환함을 HTTP 테스트로 검증한다.
-- [ ] 기존 `test_entries_api` 및 `test_active_timers_and_sse` 테스트가 모두 통과한다.
+- [x] 10개 HTTP 라우트 핸들러가 원장 모듈 인터페이스를 호출하고 라우터 내부의 중복 LWW 병합·소프트 삭제·충돌 처리 코드가 제거된다.
+- [x] `restore_entry`가 `Active Timer` 충돌 시 원시 영문 문자열이 아닌 구조화된 `ACTIVE_TIMER_CONFLICT` 409 응답을 반환함을 HTTP 테스트로 검증한다.
+- [x] 기존 `test_entries_api` 및 `test_active_timers_and_sse` 테스트가 모두 통과한다.
