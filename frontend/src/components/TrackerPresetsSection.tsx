@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import type { ActivityTypeItem, EntryFieldPresetItem } from '../types/tracker'
+import { SortableList } from './SortableList'
 import {
   createFieldPreset,
   deleteFieldPreset,
@@ -16,6 +17,20 @@ interface TrackerPresetsSectionProps {
 
 function fieldKeyId(activityTypeId: number, fieldKey: string): string {
   return `${activityTypeId}:${fieldKey}`
+}
+
+function replaceFieldPresets(
+  prev: EntryFieldPresetItem[],
+  activityTypeId: number,
+  fieldKey: string,
+  nextFieldPresets: EntryFieldPresetItem[],
+): EntryFieldPresetItem[] {
+  return [
+    ...prev.filter(
+      (item) => !(item.activity_type_id === activityTypeId && item.field_key === fieldKey),
+    ),
+    ...nextFieldPresets,
+  ]
 }
 
 export function TrackerPresetsSection({
@@ -102,22 +117,17 @@ export function TrackerPresetsSection({
     }
   }
 
-  const handleMove = async (
+  const handleReorder = async (
     activityTypeId: number,
     fieldKey: string,
-    index: number,
-    direction: -1 | 1,
+    nextPresets: EntryFieldPresetItem[],
   ) => {
     const key = fieldKeyId(activityTypeId, fieldKey)
-    const list = presetsByField.get(key) ?? []
-    const targetIndex = index + direction
-    if (targetIndex < 0 || targetIndex >= list.length) return
-
-    const nextIds = list.map((item) => item.id)
-    const [movedId] = nextIds.splice(index, 1)
-    nextIds.splice(targetIndex, 0, movedId)
+    const previousPresets = [...(presetsByField.get(key) ?? [])]
+    const nextIds = nextPresets.map((item) => item.id)
 
     onError(null)
+    setPresets((prev) => replaceFieldPresets(prev, activityTypeId, fieldKey, nextPresets))
     setBusyKey(key)
     try {
       const result = await reorderFieldPresets(trackerId, {
@@ -126,16 +136,11 @@ export function TrackerPresetsSection({
         preset_ids: nextIds,
       })
       if (!result.presets) {
+        setPresets((prev) => replaceFieldPresets(prev, activityTypeId, fieldKey, previousPresets))
         onError(result.error ?? '프리셋 순서 변경에 실패했습니다.')
         return
       }
-      const reordered = result.presets
-      setPresets((prev) => [
-        ...prev.filter(
-          (item) => !(item.activity_type_id === activityTypeId && item.field_key === fieldKey),
-        ),
-        ...reordered,
-      ])
+      setPresets((prev) => replaceFieldPresets(prev, activityTypeId, fieldKey, result.presets!))
     } finally {
       setBusyKey(null)
     }
@@ -176,49 +181,38 @@ export function TrackerPresetsSection({
                       </div>
 
                       {list.length > 0 && (
-                        <ul className="mt-2 space-y-1">
-                          {list.map((preset, idx) => (
-                            <li
-                              key={preset.id}
-                              data-testid="preset-manage-item"
-                              data-value={preset.value}
-                              className="flex items-center justify-between gap-2 rounded-md border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1.5 text-xs"
-                            >
+                        <SortableList
+                          items={list}
+                          getItemKey={(preset) => preset.id}
+                          getItemLabel={(preset) => preset.value}
+                          onReorder={(nextPresets) =>
+                            void handleReorder(at.id, field.key, nextPresets)
+                          }
+                          disabled={isBusy}
+                          aria-label={`${at.name} ${field.label} 프리셋 목록`}
+                          listClassName="mt-2 space-y-1"
+                          itemClassName="justify-between rounded-md border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1.5 text-xs"
+                          getItemProps={(preset) => ({
+                            'data-testid': 'preset-manage-item',
+                            'data-value': preset.value,
+                          })}
+                          renderItem={(preset) => (
+                            <div className="flex items-center justify-between gap-2">
                               <span className="min-w-0 flex-1 break-words font-medium text-[var(--ft-text-primary)]">
                                 {preset.value}
                               </span>
-                              <div className="flex shrink-0 items-center gap-1">
-                                <button
-                                  type="button"
-                                  disabled={isBusy || idx === 0}
-                                  aria-label={`${preset.value} 위로 이동`}
-                                  onClick={() => void handleMove(at.id, field.key, idx, -1)}
-                                  className="shrink-0 whitespace-nowrap rounded border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 ft-text-2xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-40"
-                                >
-                                  ▲
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={isBusy || idx === list.length - 1}
-                                  aria-label={`${preset.value} 아래로 이동`}
-                                  onClick={() => void handleMove(at.id, field.key, idx, 1)}
-                                  className="shrink-0 whitespace-nowrap rounded border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 ft-text-2xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-40"
-                                >
-                                  ▼
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  aria-label={`${preset.value} 프리셋 삭제`}
-                                  onClick={() => void handleDelete(preset)}
-                                  className="shrink-0 whitespace-nowrap rounded border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-1.5 py-0.5 ft-text-2xs font-semibold text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-40"
-                                >
-                                  삭제
-                                </button>
-                              </div>
-                            </li>
-                          ))}
-                        </ul>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                aria-label={`${preset.value} 프리셋 삭제`}
+                                onClick={() => void handleDelete(preset)}
+                                className="shrink-0 whitespace-nowrap rounded border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-1.5 py-0.5 ft-text-2xs font-semibold text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-40"
+                              >
+                                삭제
+                              </button>
+                            </div>
+                          )}
+                        />
                       )}
 
                       <form

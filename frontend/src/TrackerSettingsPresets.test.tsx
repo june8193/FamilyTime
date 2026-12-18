@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -50,7 +50,18 @@ const ACTIVITY_TYPES = [
   },
 ]
 
-function setupFetchMock(initialPresets: EntryFieldPresetItem[]) {
+interface SetupFetchOptions {
+  onReorder?: (body: {
+    activity_type_id: number
+    field_key: string
+    preset_ids: number[]
+  }) => Promise<Response> | Response
+}
+
+function setupFetchMock(
+  initialPresets: EntryFieldPresetItem[],
+  options?: SetupFetchOptions,
+) {
   let entries: Array<Record<string, unknown>> = []
   let nextEntryId = 1000
   let presets = [...initialPresets]
@@ -183,6 +194,9 @@ function setupFetchMock(initialPresets: EntryFieldPresetItem[]) {
         field_key: string
         preset_ids: number[]
       }
+      if (options?.onReorder) {
+        return options.onReorder(body)
+      }
       const orderMap = new Map(body.preset_ids.map((id, idx) => [id, idx]))
       presets = presets.map((p) =>
         p.activity_type_id === body.activity_type_id && p.field_key === body.field_key
@@ -276,8 +290,14 @@ describe('TrackerSettingsView bulk preset management', () => {
     await user.click(within(menuField).getByRole('button', { name: '추가' }))
     await within(menuField).findByText('브로콜리죽')
 
-    // Move "브로콜리죽" up once (above "쌀미음")
-    await user.click(within(menuField).getByRole('button', { name: '브로콜리죽 위로 이동' }))
+    // Old ▲/▼ buttons are removed and replaced with drag handles
+    expect(within(menuField).queryByRole('button', { name: /위로 이동/ })).not.toBeInTheDocument()
+    expect(within(menuField).queryByRole('button', { name: /아래로 이동/ })).not.toBeInTheDocument()
+
+    // Move "브로콜리죽" up once (above "쌀미음") via drag handle keyboard reorder
+    const broccoliHandle = within(menuField).getByRole('button', { name: /브로콜리죽.*순서 변경/ })
+    broccoliHandle.focus()
+    await user.keyboard('{ArrowUp}')
     await waitFor(() => {
       const items = within(menuField)
         .getAllByTestId('preset-manage-item')
@@ -303,5 +323,234 @@ describe('TrackerSettingsView bulk preset management', () => {
       .filter((txt) => txt === '소고기미음' || txt === '브로콜리죽' || txt === '쌀미음')
     expect(chipLabels).toEqual(['소고기미음', '브로콜리죽', '쌀미음'])
     expect(within(menuChips).queryByRole('button', { name: '단호박죽' })).not.toBeInTheDocument()
+  })
+
+  it('optimistically reorders, disables busy field handles, and rolls back only failing field on API error', async () => {
+    let resolveReorder!: (res: Response) => void
+    const reorderPayloads: Array<{ activity_type_id: number; field_key: string; preset_ids: number[] }> = []
+
+    setupFetchMock(
+      [
+        {
+          id: 1,
+          tracker_id: 100,
+          activity_type_id: 4,
+          field_key: 'menu',
+          value: '소고기미음',
+          display_order: 0,
+          created_by: 1,
+          created_at: '2026-06-20T00:00:00Z',
+          updated_at: '2026-06-20T00:00:00Z',
+        },
+        {
+          id: 2,
+          tracker_id: 100,
+          activity_type_id: 4,
+          field_key: 'menu',
+          value: '단호박죽',
+          display_order: 1,
+          created_by: 1,
+          created_at: '2026-06-20T00:00:00Z',
+          updated_at: '2026-06-20T00:00:00Z',
+        },
+        {
+          id: 3,
+          tracker_id: 100,
+          activity_type_id: 4,
+          field_key: 'amount_g',
+          value: '120',
+          display_order: 0,
+          created_by: 1,
+          created_at: '2026-06-20T00:00:00Z',
+          updated_at: '2026-06-20T00:00:00Z',
+        },
+        {
+          id: 4,
+          tracker_id: 100,
+          activity_type_id: 4,
+          field_key: 'amount_g',
+          value: '150',
+          display_order: 1,
+          created_by: 1,
+          created_at: '2026-06-20T00:00:00Z',
+          updated_at: '2026-06-20T00:00:00Z',
+        },
+      ],
+      {
+        onReorder: (body) => {
+          reorderPayloads.push(body)
+          return new Promise<Response>((resolve) => {
+            resolveReorder = resolve
+          })
+        },
+      },
+    )
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+    const settingsView = await screen.findByTestId('tracker-settings-view')
+    await user.click(within(settingsView).getByRole('tab', { name: '입력 프리셋' }))
+
+    const menuField = await within(settingsView).findByTestId('preset-field-4-menu')
+    const amountField = within(settingsView).getByTestId('preset-field-4-amount_g')
+
+    const handle1 = within(menuField).getByRole('button', { name: /소고기미음.*순서 변경/ })
+    handle1.focus()
+    await user.keyboard('{ArrowDown}')
+
+    // Optimistic UI updates immediately and locks only the busy field
+    expect(
+      within(menuField)
+        .getAllByTestId('preset-manage-item')
+        .map((el) => el.dataset.value),
+    ).toEqual(['단호박죽', '소고기미음'])
+    expect(within(menuField).getByRole('button', { name: /소고기미음.*순서 변경/ })).toBeDisabled()
+    expect(within(amountField).getByRole('button', { name: /120.*순서 변경/ })).toBeEnabled()
+    expect(reorderPayloads).toEqual([{ activity_type_id: 4, field_key: 'menu', preset_ids: [2, 1] }])
+
+    // Reject PUT -> rolls back only menuField, leaves amountField intact, and shows alert
+    resolveReorder(jsonResponse({ detail: '프리셋 순서 저장 실패' }, 500))
+
+    expect(await within(settingsView).findByRole('alert')).toHaveTextContent('프리셋 순서 저장 실패')
+    expect(
+      within(menuField)
+        .getAllByTestId('preset-manage-item')
+        .map((el) => el.dataset.value),
+    ).toEqual(['소고기미음', '단호박죽'])
+    expect(
+      within(amountField)
+        .getAllByTestId('preset-manage-item')
+        .map((el) => el.dataset.value),
+    ).toEqual(['120', '150'])
+    expect(within(menuField).getByRole('button', { name: /소고기미음.*순서 변경/ })).toBeEnabled()
+  })
+
+  it('reorders via pointer drag on handle, ignores body pointerdown, and isolates each field list', async () => {
+    const reorderPayloads: Array<{ activity_type_id: number; field_key: string; preset_ids: number[] }> = []
+
+    setupFetchMock(
+      [
+        {
+          id: 1,
+          tracker_id: 100,
+          activity_type_id: 4,
+          field_key: 'menu',
+          value: '소고기미음',
+          display_order: 0,
+          created_by: 1,
+          created_at: '2026-06-20T00:00:00Z',
+          updated_at: '2026-06-20T00:00:00Z',
+        },
+        {
+          id: 2,
+          tracker_id: 100,
+          activity_type_id: 4,
+          field_key: 'menu',
+          value: '단호박죽',
+          display_order: 1,
+          created_by: 1,
+          created_at: '2026-06-20T00:00:00Z',
+          updated_at: '2026-06-20T00:00:00Z',
+        },
+        {
+          id: 3,
+          tracker_id: 100,
+          activity_type_id: 4,
+          field_key: 'menu',
+          value: '쌀미음',
+          display_order: 2,
+          created_by: 1,
+          created_at: '2026-06-20T00:00:00Z',
+          updated_at: '2026-06-20T00:00:00Z',
+        },
+        {
+          id: 10,
+          tracker_id: 100,
+          activity_type_id: 11,
+          field_key: 'snack_item',
+          value: '사과퓨레',
+          display_order: 0,
+          created_by: 1,
+          created_at: '2026-06-20T00:00:00Z',
+          updated_at: '2026-06-20T00:00:00Z',
+        },
+      ],
+      {
+        onReorder: (body) => {
+          reorderPayloads.push(body)
+          const updated = body.preset_ids.map((id, idx) => ({
+            id,
+            tracker_id: 100,
+            activity_type_id: body.activity_type_id,
+            field_key: body.field_key,
+            value: id === 1 ? '소고기미음' : id === 2 ? '단호박죽' : '쌀미음',
+            display_order: idx,
+            created_by: 1,
+            created_at: '2026-06-20T00:00:00Z',
+            updated_at: '2026-06-20T00:00:00Z',
+          }))
+          return jsonResponse(updated)
+        },
+      },
+    )
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+    const settingsView = await screen.findByTestId('tracker-settings-view')
+    await user.click(within(settingsView).getByRole('tab', { name: '입력 프리셋' }))
+
+    const menuField = await within(settingsView).findByTestId('preset-field-4-menu')
+    const snackField = within(settingsView).getByTestId('preset-field-11-snack_item')
+
+    within(menuField)
+      .getAllByTestId('preset-manage-item')
+      .forEach((row, index) => {
+        const top = index * 44
+        vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({
+          x: 0,
+          y: top,
+          top,
+          left: 0,
+          right: 300,
+          bottom: top + 36,
+          width: 300,
+          height: 36,
+          toJSON: () => ({}),
+        })
+      })
+
+    // Pointerdown on item body does NOT start drag
+    fireEvent.pointerDown(within(menuField).getByText('쌀미음'), { pointerId: 1, button: 0, clientY: 100 })
+    fireEvent.pointerMove(document, { pointerId: 1, clientY: 10 })
+    fireEvent.pointerUp(document, { pointerId: 1, clientY: 10 })
+    expect(reorderPayloads).toEqual([])
+
+    // Pointer drag on handle of "쌀미음" to top -> [3, 1, 2], other field lists remain isolated
+    const riceHandle = within(menuField).getByRole('button', { name: /쌀미음.*순서 변경/ })
+    fireEvent.pointerDown(riceHandle, { pointerId: 2, button: 0, clientY: 100 })
+    fireEvent.pointerMove(document, { pointerId: 2, clientY: 10 })
+    fireEvent.pointerUp(document, { pointerId: 2, clientY: 10 })
+
+    await waitFor(() => {
+      expect(reorderPayloads).toEqual([
+        { activity_type_id: 4, field_key: 'menu', preset_ids: [3, 1, 2] },
+      ])
+    })
+    expect(
+      within(menuField)
+        .getAllByTestId('preset-manage-item')
+        .map((el) => el.dataset.value),
+    ).toEqual(['쌀미음', '소고기미음', '단호박죽'])
+    expect(
+      within(snackField)
+        .getAllByTestId('preset-manage-item')
+        .map((el) => el.dataset.value),
+    ).toEqual(['사과퓨레'])
   })
 })

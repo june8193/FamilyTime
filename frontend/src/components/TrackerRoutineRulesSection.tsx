@@ -11,6 +11,7 @@ import {
 } from '../utils/routineRulesApi'
 import { formatMinutesAsDuration } from '../utils/stats'
 import { RoutineRuleModal } from './RoutineRuleModal'
+import { SortableList } from './SortableList'
 
 interface TrackerRoutineRulesSectionProps {
   trackerId: number
@@ -97,18 +98,16 @@ export function TrackerRoutineRulesSection({
     }
   }
 
-  const handleMove = async (index: number, direction: -1 | 1) => {
-    const targetIndex = index + direction
-    if (targetIndex < 0 || targetIndex >= rules.length) return
-    const nextIds = rules.map((r) => r.id)
-    const [movedId] = nextIds.splice(index, 1)
-    nextIds.splice(targetIndex, 0, movedId)
-
+  const handleReorder = async (nextRules: RoutineRuleItem[]) => {
+    const previousRules = rules
+    const nextIds = nextRules.map((r) => r.id)
     onError(null)
+    setRules(nextRules)
     setBusy(true)
     try {
       const result = await reorderRoutineRules(trackerId, nextIds)
       if (!result.rules) {
+        setRules(previousRules)
         onError(result.error ?? '일과 규칙 순서 변경에 실패했습니다.')
         return
       }
@@ -189,19 +188,25 @@ export function TrackerRoutineRulesSection({
           </p>
         </div>
       ) : (
-        <ul data-testid="routine-rules-list" className="space-y-2">
-          {rules.map((rule, idx) => {
-            const hasInactiveReference = [...rule.source_activity_type_ids, ...rule.target_activity_type_ids].some(
-              (id) => !activeActivityMap.has(id),
-            )
-            return (
-              <li
-                key={rule.id}
-                data-testid={`routine-rule-row-${rule.id}`}
-                className={`rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-2.5 transition-opacity ${
-                  rule.is_enabled ? '' : 'opacity-65'
-                }`}
-              >
+        <div data-testid="routine-rules-list">
+          <SortableList
+            items={rules}
+            getItemKey={(rule) => rule.id}
+            getItemLabel={(rule) => rule.name}
+            onReorder={(nextRules) => void handleReorder(nextRules)}
+            disabled={busy}
+            aria-label="일과 규칙 목록"
+            listClassName="space-y-2"
+            itemClassName="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-2.5 transition-opacity"
+            getItemProps={(rule) => ({
+              'data-testid': `routine-rule-row-${rule.id}`,
+              className: rule.is_enabled ? '' : 'opacity-65',
+            })}
+            renderItem={(rule) => {
+              const hasInactiveReference = [...rule.source_activity_type_ids, ...rule.target_activity_type_ids].some(
+                (id) => !activeActivityMap.has(id),
+              )
+              return (
                 <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -246,24 +251,6 @@ export function TrackerRoutineRulesSection({
                     </button>
                     <button
                       type="button"
-                      aria-label={`${rule.name} 위로 이동`}
-                      disabled={busy || idx === 0}
-                      onClick={() => void handleMove(idx, -1)}
-                      className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1 ft-text-2xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-40"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`${rule.name} 아래로 이동`}
-                      disabled={busy || idx === rules.length - 1}
-                      onClick={() => void handleMove(idx, 1)}
-                      className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1 ft-text-2xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-40"
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
                       aria-label={`${rule.name} 편집`}
                       disabled={busy}
                       onClick={() => {
@@ -285,10 +272,10 @@ export function TrackerRoutineRulesSection({
                     </button>
                   </div>
                 </div>
-              </li>
-            )
-          })}
-        </ul>
+              )
+            }}
+          />
+        </div>
       )}
 
       {modalOpen && (

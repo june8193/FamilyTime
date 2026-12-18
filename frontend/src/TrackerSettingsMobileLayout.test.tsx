@@ -210,13 +210,7 @@ describe('TrackerSettingsView mobile responsive forms & 2-tier management cards'
     expect(valueSpan.className).toContain('break-words')
     expect(valueSpan.className).not.toContain('truncate')
 
-    const upBtn = within(item).getByRole('button', { name: /위로 이동/ })
-    const downBtn = within(item).getByRole('button', { name: /아래로 이동/ })
     const deleteBtn = within(item).getByRole('button', { name: /프리셋 삭제/ })
-    expect(upBtn.className).toContain('shrink-0')
-    expect(upBtn.className).toContain('whitespace-nowrap')
-    expect(downBtn.className).toContain('shrink-0')
-    expect(downBtn.className).toContain('whitespace-nowrap')
     expect(deleteBtn.className).toContain('shrink-0')
     expect(deleteBtn.className).toContain('whitespace-nowrap')
 
@@ -264,12 +258,11 @@ describe('TrackerSettingsView mobile responsive forms & 2-tier management cards'
     render(<TrackerSettingsView tracker={TRACKER} initialSubTab="routine-rules" onUpdated={async () => {}} />)
 
     const ruleRow = await screen.findByTestId('routine-rule-row-401')
-    const cardLayout = ruleRow.firstElementChild as HTMLElement
-    expect(cardLayout.className).toContain('flex-col')
-    expect(cardLayout.className).toContain('sm:flex-row')
-
     const switchBtn = within(ruleRow).getByRole('switch', { name: '권장 수유 간격 활성화' })
     const actionBar = switchBtn.parentElement as HTMLElement
+    const cardLayout = actionBar.parentElement as HTMLElement
+    expect(cardLayout.className).toContain('flex-col')
+    expect(cardLayout.className).toContain('sm:flex-row')
     expect(actionBar.className).toContain('border-t')
     expect(actionBar.className).toContain('sm:border-t-0')
     expect(actionBar.className).toContain('justify-end')
