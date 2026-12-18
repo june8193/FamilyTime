@@ -1,0 +1,297 @@
+import type {
+  ActivityTypeItem,
+  EntryFieldPresetItem,
+  EntryItem,
+  EntryPrefillHints,
+  RoutineRuleItem,
+  SubjectWithTrackers,
+  TrackerDetail,
+  TrackerNoticeItem,
+} from '../types/tracker'
+import { readErrorDetail } from '../utils/api'
+import {
+  TransportError,
+  type TrackerEventName,
+  type TrackerTransport,
+} from './trackerTransport'
+
+const SSE_EVENTS: readonly TrackerEventName[] = [
+  'tracker_updated',
+  'routine_rules_updated',
+  'notices_updated',
+]
+
+interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
+  body?: unknown
+  fallbackError: string
+  networkError?: string
+}
+
+async function requestResponse(path: string, options: RequestOptions): Promise<Response> {
+  let res: Response
+  try {
+    res = await fetch(path, {
+      method: options.method ?? 'GET',
+      credentials: 'include',
+      ...(options.body !== undefined
+        ? {
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(options.body),
+          }
+        : {}),
+    })
+  } catch {
+    throw new TransportError(options.networkError ?? '네트워크 오류가 발생했습니다.')
+  }
+
+  if (!res.ok) {
+    throw new TransportError(await readErrorDetail(res, options.fallbackError), res.status)
+  }
+
+  return res
+}
+
+async function requestJson<T>(path: string, options: RequestOptions): Promise<T> {
+  const res = await requestResponse(path, options)
+  return (await res.json()) as T
+}
+
+async function requestVoid(
+  path: string,
+  options: RequestOptions & { method: 'POST' | 'PATCH' | 'PUT' | 'DELETE' },
+): Promise<void> {
+  await requestResponse(path, options)
+}
+
+/**
+ * Production HTTP + SSE adapter for TrackerTransport.
+ * Always sends session cookies (`credentials: 'include'`) and propagates HTTP errors as TransportError.
+ */
+export function createHttpTrackerTransport(): TrackerTransport {
+  return {
+    listSubjects: () =>
+      requestJson<SubjectWithTrackers[]>('/api/subjects', {
+        fallbackError: '대상자 목록을 불러오지 못했습니다.',
+      }),
+
+    getTracker: (trackerId) =>
+      requestJson<TrackerDetail>(`/api/trackers/${trackerId}`, {
+        fallbackError: '트래커 정보를 불러오지 못했습니다.',
+      }),
+
+    listActivityTypes: (trackerId, options) => {
+      const query = options?.includeInactive ? '?include_inactive=true' : ''
+      return requestJson<ActivityTypeItem[]>(`/api/trackers/${trackerId}/activity-types${query}`, {
+        fallbackError: '활동 유형 목록을 불러오지 못했습니다.',
+      })
+    },
+
+    createActivityType: (trackerId, payload) =>
+      requestJson<ActivityTypeItem>(`/api/trackers/${trackerId}/activity-types`, {
+        method: 'POST',
+        body: payload,
+        fallbackError: '커스텀 활동 유형을 저장하지 못했습니다.',
+      }),
+
+    updateActivityType: (trackerId, activityTypeId, payload) =>
+      requestJson<ActivityTypeItem>(
+        `/api/trackers/${trackerId}/activity-types/${activityTypeId}`,
+        {
+          method: 'PATCH',
+          body: payload,
+          fallbackError: '커스텀 활동 유형을 수정하지 못했습니다.',
+        },
+      ),
+
+    deactivateActivityType: (trackerId, activityTypeId) =>
+      requestVoid(`/api/trackers/${trackerId}/activity-types/${activityTypeId}`, {
+        method: 'DELETE',
+        fallbackError: '활동 유형 상태를 변경하지 못했습니다.',
+      }),
+
+    updateActivityColors: (trackerId, activityTypeId, payload) =>
+      requestVoid(`/api/trackers/${trackerId}/activity-types/${activityTypeId}/colors`, {
+        method: 'PATCH',
+        body: payload,
+        fallbackError: '활동 색상을 저장하지 못했습니다.',
+      }),
+
+    listEntries: (trackerId) =>
+      requestJson<EntryItem[]>(`/api/trackers/${trackerId}/entries`, {
+        fallbackError: '기록 목록을 불러오지 못했습니다.',
+      }),
+
+    getPrefill: (trackerId) =>
+      requestJson<EntryPrefillHints>(`/api/trackers/${trackerId}/entries/prefill`, {
+        fallbackError: '프리필 정보를 불러오지 못했습니다.',
+      }),
+
+    createEntry: (trackerId, payload) =>
+      requestJson<EntryItem>(`/api/trackers/${trackerId}/entries`, {
+        method: 'POST',
+        body: payload,
+        fallbackError: '기록 추가에 실패했습니다.',
+      }),
+
+    updateEntry: (trackerId, entryId, payload) =>
+      requestJson<EntryItem>(`/api/trackers/${trackerId}/entries/${entryId}`, {
+        method: 'PATCH',
+        body: payload,
+        fallbackError: '기록 수정에 실패했습니다.',
+      }),
+
+    deleteEntry: (trackerId, entryId) =>
+      requestVoid(`/api/trackers/${trackerId}/entries/${entryId}`, {
+        method: 'DELETE',
+        fallbackError: '기록 삭제에 실패했습니다.',
+      }),
+
+    restoreEntry: (trackerId, entryId) =>
+      requestJson<EntryItem>(`/api/trackers/${trackerId}/entries/${entryId}/restore`, {
+        method: 'POST',
+        fallbackError: '기록 복구에 실패했습니다.',
+      }),
+
+    listTimers: (trackerId) =>
+      requestJson<EntryItem[]>(`/api/trackers/${trackerId}/timers`, {
+        fallbackError: '진행 중 타이머 목록을 불러오지 못했습니다.',
+      }),
+
+    startTimer: (trackerId, payload) =>
+      requestJson<EntryItem>(`/api/trackers/${trackerId}/timers/start`, {
+        method: 'POST',
+        body: payload,
+        fallbackError: '타이머 시작에 실패했습니다.',
+      }),
+
+    stopTimer: (trackerId, timerId, payload = {}) =>
+      requestJson<EntryItem>(`/api/trackers/${trackerId}/timers/${timerId}/stop`, {
+        method: 'POST',
+        body: payload,
+        fallbackError: '타이머 종료에 실패했습니다.',
+      }),
+
+    updateTimer: (trackerId, timerId, payload) =>
+      requestJson<EntryItem>(`/api/trackers/${trackerId}/timers/${timerId}`, {
+        method: 'PATCH',
+        body: payload,
+        fallbackError: '타이머 수정에 실패했습니다.',
+      }),
+
+    cancelTimer: (trackerId, timerId) =>
+      requestVoid(`/api/trackers/${trackerId}/timers/${timerId}`, {
+        method: 'DELETE',
+        fallbackError: '타이머 취소에 실패했습니다.',
+      }),
+
+    listPresets: (trackerId, activityTypeId) => {
+      const query = activityTypeId !== undefined ? `?activity_type_id=${activityTypeId}` : ''
+      return requestJson<EntryFieldPresetItem[]>(`/api/trackers/${trackerId}/presets${query}`, {
+        fallbackError: '프리셋 목록을 불러오지 못했습니다.',
+      })
+    },
+
+    createPreset: (trackerId, payload) =>
+      requestJson<EntryFieldPresetItem>(`/api/trackers/${trackerId}/presets`, {
+        method: 'POST',
+        body: payload,
+        fallbackError: '프리셋 저장에 실패했습니다.',
+      }),
+
+    deletePreset: (trackerId, presetId) =>
+      requestVoid(`/api/trackers/${trackerId}/presets/${presetId}`, {
+        method: 'DELETE',
+        fallbackError: '프리셋 삭제에 실패했습니다.',
+      }),
+
+    reorderPresets: (trackerId, payload) =>
+      requestJson<EntryFieldPresetItem[]>(`/api/trackers/${trackerId}/presets/reorder`, {
+        method: 'PUT',
+        body: payload,
+        fallbackError: '프리셋 순서 변경에 실패했습니다.',
+      }),
+
+    listRoutineRules: (trackerId) =>
+      requestJson<RoutineRuleItem[]>(`/api/trackers/${trackerId}/routine-rules`, {
+        fallbackError: '일과 규칙 목록을 불러오지 못했습니다.',
+      }),
+
+    createRoutineRule: (trackerId, payload) =>
+      requestJson<RoutineRuleItem>(`/api/trackers/${trackerId}/routine-rules`, {
+        method: 'POST',
+        body: payload,
+        fallbackError: '일과 규칙을 저장하지 못했습니다.',
+      }),
+
+    updateRoutineRule: (trackerId, ruleId, payload) =>
+      requestJson<RoutineRuleItem>(`/api/trackers/${trackerId}/routine-rules/${ruleId}`, {
+        method: 'PATCH',
+        body: payload,
+        fallbackError: '일과 규칙을 수정하지 못했습니다.',
+      }),
+
+    deleteRoutineRule: (trackerId, ruleId) =>
+      requestVoid(`/api/trackers/${trackerId}/routine-rules/${ruleId}`, {
+        method: 'DELETE',
+        fallbackError: '일과 규칙을 삭제하지 못했습니다.',
+      }),
+
+    reorderRoutineRules: (trackerId, ruleIds) =>
+      requestJson<RoutineRuleItem[]>(`/api/trackers/${trackerId}/routine-rules/reorder`, {
+        method: 'PUT',
+        body: { rule_ids: ruleIds },
+        fallbackError: '일과 규칙 순서를 변경하지 못했습니다.',
+      }),
+
+    listNotices: (trackerId) =>
+      requestJson<TrackerNoticeItem[]>(`/api/trackers/${trackerId}/notices`, {
+        fallbackError: '공지 목록을 불러오지 못했습니다.',
+      }),
+
+    createNotice: (trackerId, payload) =>
+      requestJson<TrackerNoticeItem>(`/api/trackers/${trackerId}/notices`, {
+        method: 'POST',
+        body: payload,
+        fallbackError: '공지를 추가하지 못했습니다.',
+      }),
+
+    updateNotice: (trackerId, noticeId, payload) =>
+      requestJson<TrackerNoticeItem>(`/api/trackers/${trackerId}/notices/${noticeId}`, {
+        method: 'PATCH',
+        body: payload,
+        fallbackError: '공지를 수정하지 못했습니다.',
+      }),
+
+    deleteNotice: (trackerId, noticeId) =>
+      requestVoid(`/api/trackers/${trackerId}/notices/${noticeId}`, {
+        method: 'DELETE',
+        fallbackError: '공지를 삭제하지 못했습니다.',
+      }),
+
+    reorderNotices: (trackerId, noticeIds) =>
+      requestJson<TrackerNoticeItem[]>(`/api/trackers/${trackerId}/notices/reorder`, {
+        method: 'PUT',
+        body: { notice_ids: noticeIds },
+        fallbackError: '공지 순서를 변경하지 못했습니다.',
+      }),
+
+    subscribeTrackerEvents: (trackerId, onEvent) => {
+      if (typeof EventSource === 'undefined') {
+        return () => {}
+      }
+      const eventSource = new EventSource(`/api/trackers/${trackerId}/events`)
+      const listeners = SSE_EVENTS.map((eventName) => {
+        const handler = () => onEvent(eventName)
+        eventSource.addEventListener(eventName, handler)
+        return [eventName, handler] as const
+      })
+      return () => {
+        for (const [eventName, handler] of listeners) {
+          eventSource.removeEventListener?.(eventName, handler)
+        }
+        eventSource.close()
+      }
+    },
+  }
+}

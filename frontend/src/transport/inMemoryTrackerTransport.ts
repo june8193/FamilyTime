@@ -1,0 +1,592 @@
+import type {
+  ActivityTypeItem,
+  BreastfeedingSide,
+  EntryFieldPresetItem,
+  EntryItem,
+  EntryPrefillHints,
+  RoutineRuleItem,
+  SubjectWithTrackers,
+  TrackerDetail,
+  TrackerNoticeItem,
+} from '../types/tracker'
+import {
+  TransportError,
+  type TrackerEventName,
+  type TrackerTransport,
+} from './trackerTransport'
+
+export interface InMemoryTrackerSeed {
+  subjects?: SubjectWithTrackers[]
+  trackers?: TrackerDetail[]
+  entries?: EntryItem[]
+  presets?: EntryFieldPresetItem[]
+  routineRules?: RoutineRuleItem[]
+  notices?: TrackerNoticeItem[]
+}
+
+export interface InMemoryTrackerTransport extends TrackerTransport {
+  failNext(operation: keyof TrackerTransport, error: Error): void
+  clearFailures(operation?: keyof TrackerTransport): void
+  emitEvent(trackerId: number, event: TrackerEventName): void
+}
+
+function clone<T>(value: T): T {
+  return structuredClone(value)
+}
+
+function reorderItems<T extends { id: number; display_order: number }>(
+  items: T[],
+  orderedIds: number[],
+  matchesBucket: (item: T) => boolean,
+): T[] {
+  const rank = new Map<number, number>(orderedIds.map((id, idx) => [id, idx + 1]))
+  const updated: T[] = []
+  for (const item of items) {
+    if (matchesBucket(item)) {
+      const nextOrder = rank.get(item.id)
+      if (nextOrder !== undefined) {
+        item.display_order = nextOrder
+      }
+      updated.push(item)
+    }
+  }
+  updated.sort((a, b) => a.display_order - b.display_order || a.id - b.id)
+  return clone(updated)
+}
+
+/**
+ * In-memory TrackerTransport adapter for Vitest integration and store tests.
+ * Supports state transitions, 409 Active Timer conflict rules, failure injection, and SSE push simulation.
+ */
+export function createInMemoryTrackerTransport(
+  seed: InMemoryTrackerSeed = {},
+): InMemoryTrackerTransport {
+  const subjects: SubjectWithTrackers[] = clone(seed.subjects ?? [])
+  const trackers = new Map<number, TrackerDetail>(
+    (seed.trackers ?? []).map((t) => [t.id, clone(t)]),
+  )
+  const entries: EntryItem[] = clone(seed.entries ?? [])
+  const presets: EntryFieldPresetItem[] = clone(seed.presets ?? [])
+  const routineRules: RoutineRuleItem[] = clone(seed.routineRules ?? [])
+  const notices: TrackerNoticeItem[] = clone(seed.notices ?? [])
+
+  const failureQueues = new Map<keyof TrackerTransport, Error[]>()
+  const eventListeners = new Map<number, Set<(event: TrackerEventName) => void>>()
+
+  let nextId =
+    Math.max(
+      1000,
+      ...entries.map((e) => e.id),
+      ...presets.map((p) => p.id),
+      ...routineRules.map((r) => r.id),
+      ...notices.map((n) => n.id),
+      ...Array.from(trackers.values()).flatMap((t) => t.activity_types.map((a) => a.id)),
+    ) + 1
+
+  const takeFailure = (operation: keyof TrackerTransport) => {
+    const queue = failureQueues.get(operation)
+    if (queue && queue.length > 0) {
+      throw queue.shift()!
+    }
+  }
+
+  const requireTracker = (trackerId: number): TrackerDetail => {
+    const tracker = trackers.get(trackerId)
+    if (!tracker) {
+      throw new TransportError(`트래커(${trackerId})를 찾을 수 없습니다.`, 404)
+    }
+    return tracker
+  }
+
+  const requireActivityType = (tracker: TrackerDetail, activityTypeId: number): ActivityTypeItem => {
+    const activityType = tracker.activity_types.find((a) => a.id === activityTypeId)
+    if (!activityType) {
+      throw new TransportError(`활동 유형(${activityTypeId})을 찾을 수 없습니다.`, 404)
+    }
+    return activityType
+  }
+
+  const hasActiveTimer = (trackerId: number, activityTypeId: number, excludeId?: number) =>
+    entries.some(
+      (e) =>
+        e.tracker_id === trackerId &&
+        e.activity_type_id === activityTypeId &&
+        e.deleted_at === null &&
+        e.ended_at === null &&
+        e.id !== excludeId,
+    )
+
+  const nowIso = () => new Date().toISOString()
+
+  const buildEntryItem = (
+    trackerId: number,
+    activityType: ActivityTypeItem,
+    payload: {
+      started_at: string
+      ended_at: string | null
+      memo: string | null
+      details: Record<string, unknown>
+    },
+  ): EntryItem => {
+    const timestamp = nowIso()
+    return {
+      id: nextId++,
+      tracker_id: trackerId,
+      activity_type_id: activityType.id,
+      activity_type_code: activityType.code,
+      activity_type_name: activityType.name,
+      started_at: payload.started_at,
+      ended_at: payload.ended_at,
+      memo: payload.memo,
+      details: clone(payload.details),
+      created_by: 1,
+      created_by_name: 'Member',
+      updated_by: null,
+      updated_by_name: null,
+      deleted_at: null,
+      deleted_by: null,
+      deleted_by_name: null,
+      created_at: timestamp,
+      updated_at: timestamp,
+    }
+  }
+
+  const requireActiveTimerIndex = (trackerId: number, timerId: number): number => {
+    const idx = entries.findIndex(
+      (e) =>
+        e.id === timerId &&
+        e.tracker_id === trackerId &&
+        e.deleted_at === null &&
+        e.ended_at === null,
+    )
+    if (idx === -1) {
+      throw new TransportError('진행 중인 타이머를 찾을 수 없습니다.', 404)
+    }
+    return idx
+  }
+
+  return {
+    failNext(operation, error) {
+      const queue = failureQueues.get(operation) ?? []
+      queue.push(error)
+      failureQueues.set(operation, queue)
+    },
+
+    clearFailures(operation) {
+      if (operation) {
+        failureQueues.delete(operation)
+      } else {
+        failureQueues.clear()
+      }
+    },
+
+    emitEvent(trackerId, event) {
+      const listeners = eventListeners.get(trackerId)
+      if (!listeners) return
+      for (const listener of Array.from(listeners)) {
+        listener(event)
+      }
+    },
+
+    async listSubjects() {
+      takeFailure('listSubjects')
+      return clone(subjects)
+    },
+
+    async getTracker(trackerId) {
+      takeFailure('getTracker')
+      return clone(requireTracker(trackerId))
+    },
+
+    async listActivityTypes(trackerId, options) {
+      takeFailure('listActivityTypes')
+      const tracker = requireTracker(trackerId)
+      const list = options?.includeInactive
+        ? tracker.activity_types
+        : tracker.activity_types.filter((a) => a.is_active !== false)
+      return clone(list)
+    },
+
+    async createActivityType(trackerId, payload) {
+      takeFailure('createActivityType')
+      const tracker = requireTracker(trackerId)
+      const id = nextId++
+      const item: ActivityTypeItem = {
+        id,
+        tracker_id: trackerId,
+        category: tracker.category,
+        code: `custom_${id}`,
+        name: payload.name,
+        source_type: 'custom',
+        supports_timer: payload.supports_timer,
+        is_active: true,
+        display_order: tracker.activity_types.length + 1,
+        color: payload.color,
+        subtype_colors: null,
+        field_schema: payload.field_schema ? clone(payload.field_schema) : null,
+      }
+      tracker.activity_types.push(item)
+      return clone(item)
+    },
+
+    async updateActivityType(trackerId, activityTypeId, payload) {
+      takeFailure('updateActivityType')
+      const tracker = requireTracker(trackerId)
+      const item = requireActivityType(tracker, activityTypeId)
+      if (payload.name !== undefined) item.name = payload.name
+      if (payload.supports_timer !== undefined) item.supports_timer = payload.supports_timer
+      if (payload.color !== undefined) item.color = payload.color
+      if (payload.field_schema !== undefined) {
+        item.field_schema = payload.field_schema ? clone(payload.field_schema) : null
+      }
+      if (payload.is_active !== undefined) item.is_active = payload.is_active
+      return clone(item)
+    },
+
+    async deactivateActivityType(trackerId, activityTypeId) {
+      takeFailure('deactivateActivityType')
+      const tracker = requireTracker(trackerId)
+      const item = requireActivityType(tracker, activityTypeId)
+      item.is_active = false
+    },
+
+    async updateActivityColors(trackerId, activityTypeId, payload) {
+      takeFailure('updateActivityColors')
+      const tracker = requireTracker(trackerId)
+      const item = requireActivityType(tracker, activityTypeId)
+      if (payload.color !== undefined) item.color = payload.color
+      if (payload.subtype_colors !== undefined) {
+        item.subtype_colors = payload.subtype_colors ? clone(payload.subtype_colors) : null
+      }
+    },
+
+    async listEntries(trackerId) {
+      takeFailure('listEntries')
+      const list = entries
+        .filter((e) => e.tracker_id === trackerId && e.deleted_at === null)
+        .sort((a, b) => b.started_at.localeCompare(a.started_at) || b.id - a.id)
+      return clone(list)
+    },
+
+    async getPrefill(trackerId) {
+      takeFailure('getPrefill')
+      const activeEntries = entries
+        .filter((e) => e.tracker_id === trackerId && e.deleted_at === null)
+        .sort((a, b) => b.started_at.localeCompare(a.started_at) || b.id - a.id)
+
+      const hints: EntryPrefillHints = {
+        breastfeeding_last_side: null,
+        formula_last_amount_ml: null,
+      }
+      for (const entry of activeEntries) {
+        if (
+          hints.breastfeeding_last_side === null &&
+          entry.activity_type_code === 'breastfeeding' &&
+          (entry.details.side === '좌' || entry.details.side === '우')
+        ) {
+          hints.breastfeeding_last_side = entry.details.side as BreastfeedingSide
+        }
+        if (
+          hints.formula_last_amount_ml === null &&
+          entry.activity_type_code === 'formula' &&
+          typeof entry.details.amount_ml === 'number'
+        ) {
+          hints.formula_last_amount_ml = entry.details.amount_ml
+        }
+      }
+      return hints
+    },
+
+    async createEntry(trackerId, payload) {
+      takeFailure('createEntry')
+      const tracker = requireTracker(trackerId)
+      const activityType = requireActivityType(tracker, payload.activity_type_id)
+      const item = buildEntryItem(trackerId, activityType, payload)
+      entries.push(item)
+      return clone(item)
+    },
+
+    async updateEntry(trackerId, entryId, payload) {
+      takeFailure('updateEntry')
+      const item = entries.find(
+        (e) => e.id === entryId && e.tracker_id === trackerId && e.deleted_at === null,
+      )
+      if (!item) {
+        throw new TransportError('기록을 찾을 수 없습니다.', 404)
+      }
+      if (payload.activity_type_id !== undefined) {
+        const tracker = requireTracker(trackerId)
+        const activityType = requireActivityType(tracker, payload.activity_type_id)
+        item.activity_type_id = activityType.id
+        item.activity_type_code = activityType.code
+        item.activity_type_name = activityType.name
+      }
+      if (payload.started_at !== undefined) item.started_at = payload.started_at
+      if (payload.ended_at !== undefined) item.ended_at = payload.ended_at
+      if (payload.memo !== undefined) item.memo = payload.memo
+      if (payload.details !== undefined) item.details = clone(payload.details)
+      item.updated_at = nowIso()
+      return clone(item)
+    },
+
+    async deleteEntry(trackerId, entryId) {
+      takeFailure('deleteEntry')
+      const item = entries.find(
+        (e) => e.id === entryId && e.tracker_id === trackerId && e.deleted_at === null,
+      )
+      if (!item) {
+        throw new TransportError('기록을 찾을 수 없습니다.', 404)
+      }
+      item.deleted_at = nowIso()
+    },
+
+    async restoreEntry(trackerId, entryId) {
+      takeFailure('restoreEntry')
+      const item = entries.find((e) => e.id === entryId && e.tracker_id === trackerId)
+      if (!item) {
+        throw new TransportError('복구할 기록을 찾을 수 없습니다.', 404)
+      }
+      if (
+        item.ended_at === null &&
+        hasActiveTimer(trackerId, item.activity_type_id, item.id)
+      ) {
+        throw new TransportError('이미 진행 중인 타이머가 있어 복구할 수 없습니다.', 409)
+      }
+      item.deleted_at = null
+      item.deleted_by = null
+      item.deleted_by_name = null
+      item.updated_at = nowIso()
+      return clone(item)
+    },
+
+    async listTimers(trackerId) {
+      takeFailure('listTimers')
+      const tracker = trackers.get(trackerId)
+      const supportsTimerIds = tracker
+        ? new Set(tracker.activity_types.filter((a) => a.supports_timer).map((a) => a.id))
+        : null
+      const timers = entries.filter(
+        (e) =>
+          e.tracker_id === trackerId &&
+          e.deleted_at === null &&
+          e.ended_at === null &&
+          (supportsTimerIds === null || supportsTimerIds.has(e.activity_type_id)),
+      )
+      return clone(timers)
+    },
+
+    async startTimer(trackerId, payload) {
+      takeFailure('startTimer')
+      const tracker = requireTracker(trackerId)
+      const activityType = requireActivityType(tracker, payload.activity_type_id)
+      if (hasActiveTimer(trackerId, activityType.id)) {
+        throw new TransportError('이미 진행 중인 타이머가 있습니다.', 409)
+      }
+      const timer = buildEntryItem(trackerId, activityType, {
+        ...payload,
+        ended_at: null,
+      })
+      entries.push(timer)
+      return clone(timer)
+    },
+
+    async stopTimer(trackerId, timerId, payload = {}) {
+      takeFailure('stopTimer')
+      const timer = entries[requireActiveTimerIndex(trackerId, timerId)]
+      if (payload.started_at !== undefined) timer.started_at = payload.started_at
+      timer.ended_at = payload.ended_at ?? nowIso()
+      if (payload.memo !== undefined) timer.memo = payload.memo
+      if (payload.details !== undefined) timer.details = clone(payload.details)
+      timer.updated_at = nowIso()
+      return clone(timer)
+    },
+
+    async updateTimer(trackerId, timerId, payload) {
+      takeFailure('updateTimer')
+      const timer = entries[requireActiveTimerIndex(trackerId, timerId)]
+      if (payload.started_at !== undefined) timer.started_at = payload.started_at
+      if (payload.memo !== undefined) timer.memo = payload.memo
+      if (payload.details !== undefined) timer.details = clone(payload.details)
+      timer.updated_at = nowIso()
+      return clone(timer)
+    },
+
+    async cancelTimer(trackerId, timerId) {
+      takeFailure('cancelTimer')
+      const index = requireActiveTimerIndex(trackerId, timerId)
+      entries.splice(index, 1)
+    },
+
+    async listPresets(trackerId, activityTypeId) {
+      takeFailure('listPresets')
+      const list = presets
+        .filter(
+          (p) =>
+            p.tracker_id === trackerId &&
+            (activityTypeId === undefined || p.activity_type_id === activityTypeId),
+        )
+        .sort((a, b) => a.display_order - b.display_order || a.id - b.id)
+      return clone(list)
+    },
+
+    async createPreset(trackerId, payload) {
+      takeFailure('createPreset')
+      const timestamp = nowIso()
+      const bucketCount = presets.filter(
+        (p) =>
+          p.tracker_id === trackerId &&
+          p.activity_type_id === payload.activity_type_id &&
+          p.field_key === payload.field_key,
+      ).length
+      const item: EntryFieldPresetItem = {
+        id: nextId++,
+        tracker_id: trackerId,
+        activity_type_id: payload.activity_type_id,
+        field_key: payload.field_key,
+        value: payload.value,
+        display_order: bucketCount + 1,
+        created_by: 1,
+        created_at: timestamp,
+        updated_at: timestamp,
+      }
+      presets.push(item)
+      return clone(item)
+    },
+
+    async deletePreset(trackerId, presetId) {
+      takeFailure('deletePreset')
+      const idx = presets.findIndex((p) => p.id === presetId && p.tracker_id === trackerId)
+      if (idx === -1) {
+        throw new TransportError('프리셋을 찾을 수 없습니다.', 404)
+      }
+      presets.splice(idx, 1)
+    },
+
+    async reorderPresets(trackerId, payload) {
+      takeFailure('reorderPresets')
+      return reorderItems(
+        presets,
+        payload.preset_ids,
+        (p) =>
+          p.tracker_id === trackerId &&
+          p.activity_type_id === payload.activity_type_id &&
+          p.field_key === payload.field_key,
+      )
+    },
+
+    async listRoutineRules(trackerId) {
+      takeFailure('listRoutineRules')
+      const list = routineRules
+        .filter((r) => r.tracker_id === trackerId)
+        .sort((a, b) => a.display_order - b.display_order || a.id - b.id)
+      return clone(list)
+    },
+
+    async createRoutineRule(trackerId, payload) {
+      takeFailure('createRoutineRule')
+      const timestamp = nowIso()
+      const count = routineRules.filter((r) => r.tracker_id === trackerId).length
+      const item: RoutineRuleItem = {
+        id: nextId++,
+        tracker_id: trackerId,
+        ...clone(payload),
+        display_order: count + 1,
+        created_by: 1,
+        updated_by: null,
+        created_at: timestamp,
+        updated_at: timestamp,
+      }
+      routineRules.push(item)
+      return clone(item)
+    },
+
+    async updateRoutineRule(trackerId, ruleId, payload) {
+      takeFailure('updateRoutineRule')
+      const item = routineRules.find((r) => r.id === ruleId && r.tracker_id === trackerId)
+      if (!item) {
+        throw new TransportError('일과 규칙을 찾을 수 없습니다.', 404)
+      }
+      Object.assign(item, clone(payload), { updated_at: nowIso() })
+      return clone(item)
+    },
+
+    async deleteRoutineRule(trackerId, ruleId) {
+      takeFailure('deleteRoutineRule')
+      const idx = routineRules.findIndex((r) => r.id === ruleId && r.tracker_id === trackerId)
+      if (idx === -1) {
+        throw new TransportError('일과 규칙을 찾을 수 없습니다.', 404)
+      }
+      routineRules.splice(idx, 1)
+    },
+
+    async reorderRoutineRules(trackerId, ruleIds) {
+      takeFailure('reorderRoutineRules')
+      return reorderItems(routineRules, ruleIds, (r) => r.tracker_id === trackerId)
+    },
+
+    async listNotices(trackerId) {
+      takeFailure('listNotices')
+      const list = notices
+        .filter((n) => n.tracker_id === trackerId)
+        .sort((a, b) => a.display_order - b.display_order || a.id - b.id)
+      return clone(list)
+    },
+
+    async createNotice(trackerId, payload) {
+      takeFailure('createNotice')
+      const timestamp = nowIso()
+      const count = notices.filter((n) => n.tracker_id === trackerId).length
+      const item: TrackerNoticeItem = {
+        id: nextId++,
+        tracker_id: trackerId,
+        content: payload.content,
+        level: payload.level,
+        display_order: count + 1,
+        created_by: 1,
+        updated_by: null,
+        created_at: timestamp,
+        updated_at: timestamp,
+      }
+      notices.push(item)
+      return clone(item)
+    },
+
+    async updateNotice(trackerId, noticeId, payload) {
+      takeFailure('updateNotice')
+      const item = notices.find((n) => n.id === noticeId && n.tracker_id === trackerId)
+      if (!item) {
+        throw new TransportError('공지를 찾을 수 없습니다.', 404)
+      }
+      if (payload.content !== undefined) item.content = payload.content
+      if (payload.level !== undefined) item.level = payload.level
+      item.updated_at = nowIso()
+      return clone(item)
+    },
+
+    async deleteNotice(trackerId, noticeId) {
+      takeFailure('deleteNotice')
+      const idx = notices.findIndex((n) => n.id === noticeId && n.tracker_id === trackerId)
+      if (idx === -1) {
+        throw new TransportError('공지를 찾을 수 없습니다.', 404)
+      }
+      notices.splice(idx, 1)
+    },
+
+    async reorderNotices(trackerId, noticeIds) {
+      takeFailure('reorderNotices')
+      return reorderItems(notices, noticeIds, (n) => n.tracker_id === trackerId)
+    },
+
+    subscribeTrackerEvents(trackerId, onEvent) {
+      let listeners = eventListeners.get(trackerId)
+      if (!listeners) {
+        listeners = new Set()
+        eventListeners.set(trackerId, listeners)
+      }
+      listeners.add(onEvent)
+      return () => {
+        listeners?.delete(onEvent)
+      }
+    },
+  }
+}

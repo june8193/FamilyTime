@@ -1,0 +1,192 @@
+import type {
+  ActivityTypeItem,
+  CustomFieldDefinition,
+  EntryFieldPresetItem,
+  EntryItem,
+  EntryPrefillHints,
+  NoticeLevel,
+  RoutineRuleAnchor,
+  RoutineRuleIntent,
+  RoutineRuleItem,
+  RoutineRuleType,
+  SourceActivityFilters,
+  SubjectWithTrackers,
+  TrackerDetail,
+  TrackerNoticeItem,
+} from '../types/tracker'
+
+export type TrackerEventName = 'tracker_updated' | 'routine_rules_updated' | 'notices_updated'
+
+export const EMPTY_PREFILL: EntryPrefillHints = {
+  breastfeeding_last_side: null,
+  formula_last_amount_ml: null,
+}
+
+/**
+ * Domain transport error carrying optional HTTP status code for conflict/permission handling.
+ */
+export class TransportError extends Error {
+  readonly status?: number
+
+  constructor(message: string, status?: number) {
+    super(message)
+    this.name = 'TransportError'
+    this.status = status
+  }
+}
+
+export interface EntryCreatePayload {
+  activity_type_id: number
+  started_at: string
+  ended_at: string | null
+  memo: string | null
+  details: Record<string, unknown>
+}
+
+export interface EntryUpdatePayload {
+  activity_type_id?: number
+  started_at?: string
+  ended_at?: string | null
+  memo?: string | null
+  details?: Record<string, unknown>
+}
+
+export interface TimerStartPayload {
+  activity_type_id: number
+  started_at: string
+  memo: string | null
+  details: Record<string, unknown>
+}
+
+export interface TimerStopPayload {
+  started_at?: string
+  ended_at?: string
+  memo?: string | null
+  details?: Record<string, unknown>
+}
+
+export interface TimerUpdatePayload {
+  started_at?: string
+  memo?: string | null
+  details?: Record<string, unknown>
+}
+
+export interface PresetCreatePayload {
+  activity_type_id: number
+  field_key: string
+  value: string
+}
+
+export interface PresetReorderPayload {
+  activity_type_id: number
+  field_key: string
+  preset_ids: number[]
+}
+
+export interface RoutineRulePayload {
+  name: string
+  intent: RoutineRuleIntent
+  rule_type: RoutineRuleType
+  source_activity_type_ids: number[]
+  source_activity_filters?: SourceActivityFilters
+  target_activity_type_ids: number[]
+  anchor: RoutineRuleAnchor | null
+  min_minutes: number | null
+  max_minutes: number | null
+  active_window_start: string | null
+  active_window_end: string | null
+  daily_start: string | null
+  daily_end: string | null
+  message: string | null
+  is_enabled: boolean
+}
+
+export interface NoticeCreatePayload {
+  content: string
+  level: NoticeLevel
+}
+
+export interface NoticeUpdatePayload {
+  content?: string
+  level?: NoticeLevel
+}
+
+export interface ActivityTypePayload {
+  name: string
+  supports_timer: boolean
+  color: string | null
+  field_schema: CustomFieldDefinition[] | null
+}
+
+export interface ActivityColorUpdatePayload {
+  color?: string | null
+  subtype_colors?: Record<string, string> | null
+}
+
+/**
+ * Domain-level transport port abstracting Tracker state queries, mutations, and live SSE events.
+ */
+export interface TrackerTransport {
+  listSubjects(): Promise<SubjectWithTrackers[]>
+  getTracker(trackerId: number): Promise<TrackerDetail>
+
+  listActivityTypes(
+    trackerId: number,
+    options?: { includeInactive?: boolean },
+  ): Promise<ActivityTypeItem[]>
+  createActivityType(trackerId: number, payload: ActivityTypePayload): Promise<ActivityTypeItem>
+  updateActivityType(
+    trackerId: number,
+    activityTypeId: number,
+    payload: Partial<ActivityTypePayload> & { is_active?: boolean },
+  ): Promise<ActivityTypeItem>
+  deactivateActivityType(trackerId: number, activityTypeId: number): Promise<void>
+  updateActivityColors(
+    trackerId: number,
+    activityTypeId: number,
+    payload: ActivityColorUpdatePayload,
+  ): Promise<void>
+
+  listEntries(trackerId: number): Promise<EntryItem[]>
+  getPrefill(trackerId: number): Promise<EntryPrefillHints>
+  createEntry(trackerId: number, payload: EntryCreatePayload): Promise<EntryItem>
+  updateEntry(trackerId: number, entryId: number, payload: EntryUpdatePayload): Promise<EntryItem>
+  deleteEntry(trackerId: number, entryId: number): Promise<void>
+  restoreEntry(trackerId: number, entryId: number): Promise<EntryItem>
+
+  listTimers(trackerId: number): Promise<EntryItem[]>
+  startTimer(trackerId: number, payload: TimerStartPayload): Promise<EntryItem>
+  stopTimer(trackerId: number, timerId: number, payload?: TimerStopPayload): Promise<EntryItem>
+  updateTimer(trackerId: number, timerId: number, payload: TimerUpdatePayload): Promise<EntryItem>
+  cancelTimer(trackerId: number, timerId: number): Promise<void>
+
+  listPresets(trackerId: number, activityTypeId?: number): Promise<EntryFieldPresetItem[]>
+  createPreset(trackerId: number, payload: PresetCreatePayload): Promise<EntryFieldPresetItem>
+  deletePreset(trackerId: number, presetId: number): Promise<void>
+  reorderPresets(trackerId: number, payload: PresetReorderPayload): Promise<EntryFieldPresetItem[]>
+
+  listRoutineRules(trackerId: number): Promise<RoutineRuleItem[]>
+  createRoutineRule(trackerId: number, payload: RoutineRulePayload): Promise<RoutineRuleItem>
+  updateRoutineRule(
+    trackerId: number,
+    ruleId: number,
+    payload: Partial<RoutineRulePayload>,
+  ): Promise<RoutineRuleItem>
+  deleteRoutineRule(trackerId: number, ruleId: number): Promise<void>
+  reorderRoutineRules(trackerId: number, ruleIds: number[]): Promise<RoutineRuleItem[]>
+
+  listNotices(trackerId: number): Promise<TrackerNoticeItem[]>
+  createNotice(trackerId: number, payload: NoticeCreatePayload): Promise<TrackerNoticeItem>
+  updateNotice(
+    trackerId: number,
+    noticeId: number,
+    payload: NoticeUpdatePayload,
+  ): Promise<TrackerNoticeItem>
+  deleteNotice(trackerId: number, noticeId: number): Promise<void>
+  reorderNotices(trackerId: number, noticeIds: number[]): Promise<TrackerNoticeItem[]>
+
+  subscribeTrackerEvents(
+    trackerId: number,
+    onEvent: (event: TrackerEventName) => void,
+  ): () => void
+}

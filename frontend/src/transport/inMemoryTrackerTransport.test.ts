@@ -1,0 +1,334 @@
+import { describe, expect, it, vi } from 'vitest'
+import type {
+  ActivityTypeItem,
+  EntryFieldPresetItem,
+  RoutineRuleItem,
+  SubjectWithTrackers,
+  TrackerDetail,
+  TrackerNoticeItem,
+} from '../types/tracker'
+import { createInMemoryTrackerTransport } from './inMemoryTrackerTransport'
+import { TransportError } from './trackerTransport'
+
+function makeBaseActivityTypes(): ActivityTypeItem[] {
+  return [
+    {
+      id: 10,
+      tracker_id: null,
+      category: 'babycare',
+      code: 'formula',
+      name: '분유',
+      source_type: 'built-in',
+      supports_timer: false,
+      is_active: true,
+      display_order: 1,
+      color: null,
+      subtype_colors: null,
+      field_schema: null,
+    },
+    {
+      id: 11,
+      tracker_id: null,
+      category: 'babycare',
+      code: 'sleep',
+      name: '수면',
+      source_type: 'built-in',
+      supports_timer: true,
+      is_active: true,
+      display_order: 2,
+      color: null,
+      subtype_colors: null,
+      field_schema: null,
+    },
+    {
+      id: 12,
+      tracker_id: null,
+      category: 'babycare',
+      code: 'breastfeeding',
+      name: '모유',
+      source_type: 'built-in',
+      supports_timer: true,
+      is_active: true,
+      display_order: 3,
+      color: null,
+      subtype_colors: null,
+      field_schema: null,
+    },
+  ]
+}
+
+function makeSeedTracker(): {
+  subjects: SubjectWithTrackers[]
+  trackers: TrackerDetail[]
+} {
+  const activityTypes = makeBaseActivityTypes()
+  return {
+    subjects: [
+      {
+        id: 1,
+        name: '장현',
+        birth_date: '2025-01-01',
+        trackers: [{ id: 1, subject_id: 1, category: 'babycare', name: '장현 육아', my_role: 'Owner' }],
+      },
+    ],
+    trackers: [
+      {
+        id: 1,
+        subject_id: 1,
+        category: 'babycare',
+        name: '장현 육아',
+        my_role: 'Owner',
+        subject: { id: 1, name: '장현', birth_date: '2025-01-01' },
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        activity_types: activityTypes,
+      },
+    ],
+  }
+}
+
+describe('InMemoryTrackerTransport', () => {
+  it('queries subjects, tracker detail, and manages activity types & colors', async () => {
+    const transport = createInMemoryTrackerTransport(makeSeedTracker())
+
+    const subjects = await transport.listSubjects()
+    expect(subjects).toHaveLength(1)
+    expect(subjects[0].trackers[0].name).toBe('장현 육아')
+
+    const created = await transport.createActivityType(1, {
+      name: '체온 측정',
+      supports_timer: false,
+      color: 'amber',
+      field_schema: null,
+    })
+    expect(created.source_type).toBe('custom')
+    expect(created.name).toBe('체온 측정')
+
+    await transport.deactivateActivityType(1, created.id)
+    const activeOnly = await transport.listActivityTypes(1)
+    const withInactive = await transport.listActivityTypes(1, { includeInactive: true })
+    expect(activeOnly.some((a) => a.id === created.id)).toBe(false)
+    expect(withInactive.some((a) => a.id === created.id && a.is_active === false)).toBe(true)
+
+    await transport.updateActivityColors(1, 11, {
+      color: 'indigo',
+      subtype_colors: { 낮잠: 'sky' },
+    })
+    const detail = await transport.getTracker(1)
+    const sleep = detail.activity_types.find((a) => a.id === 11)
+    expect(sleep?.color).toBe('indigo')
+    expect(sleep?.subtype_colors).toEqual({ 낮잠: 'sky' })
+  })
+
+  it('creates, updates, soft-deletes, and restores entries and computes prefill hints', async () => {
+    const transport = createInMemoryTrackerTransport(makeSeedTracker())
+
+    const formula = await transport.createEntry(1, {
+      activity_type_id: 10,
+      started_at: '2026-05-01T08:00:00Z',
+      ended_at: null,
+      memo: '잘 먹음',
+      details: { amount_ml: 140 },
+    })
+    await transport.createEntry(1, {
+      activity_type_id: 12,
+      started_at: '2026-05-01T09:00:00Z',
+      ended_at: '2026-05-01T09:15:00Z',
+      memo: null,
+      details: { side: '우' },
+    })
+
+    const prefill = await transport.getPrefill(1)
+    expect(prefill).toEqual({
+      breastfeeding_last_side: '우',
+      formula_last_amount_ml: 140,
+    })
+
+    const updated = await transport.updateEntry(1, formula.id, { memo: '완분' })
+    expect(updated.memo).toBe('완분')
+
+    await transport.deleteEntry(1, formula.id)
+    expect((await transport.listEntries(1)).some((e) => e.id === formula.id)).toBe(false)
+
+    const restored = await transport.restoreEntry(1, formula.id)
+    expect(restored.deleted_at).toBeNull()
+    expect((await transport.listEntries(1)).some((e) => e.id === formula.id)).toBe(true)
+  })
+
+  it('enforces 409 conflict on duplicate active timer and on restoring conflicting timer', async () => {
+    const transport = createInMemoryTrackerTransport(makeSeedTracker())
+
+    const timer1 = await transport.startTimer(1, {
+      activity_type_id: 11,
+      started_at: '2026-05-01T10:00:00Z',
+      memo: null,
+      details: { sleep_type: '낮잠' },
+    })
+
+    await expect(
+      transport.startTimer(1, {
+        activity_type_id: 11,
+        started_at: '2026-05-01T10:05:00Z',
+        memo: null,
+        details: { sleep_type: '낮잠' },
+      }),
+    ).rejects.toMatchObject({ name: 'TransportError', status: 409 })
+
+    // Soft-delete timer1, start timer2 for same activity type, then try restoring timer1 -> 409
+    await transport.deleteEntry(1, timer1.id)
+    await transport.startTimer(1, {
+      activity_type_id: 11,
+      started_at: '2026-05-01T10:10:00Z',
+      memo: null,
+      details: { sleep_type: '낮잠' },
+    })
+
+    let conflictErr: unknown
+    try {
+      await transport.restoreEntry(1, timer1.id)
+    } catch (err) {
+      conflictErr = err
+    }
+    expect(conflictErr).toBeInstanceOf(TransportError)
+    expect((conflictErr as TransportError).status).toBe(409)
+  })
+
+  it('supports timer update, stop, and cancel lifecycle', async () => {
+    const transport = createInMemoryTrackerTransport(makeSeedTracker())
+
+    const timer = await transport.startTimer(1, {
+      activity_type_id: 11,
+      started_at: '2026-05-01T10:00:00Z',
+      memo: null,
+      details: { sleep_type: '낮잠' },
+    })
+    expect(await transport.listTimers(1)).toHaveLength(1)
+
+    const patched = await transport.updateTimer(1, timer.id, { memo: '코골이' })
+    expect(patched.memo).toBe('코골이')
+
+    const stopped = await transport.stopTimer(1, timer.id, {
+      ended_at: '2026-05-01T11:00:00Z',
+    })
+    expect(stopped.ended_at).toBe('2026-05-01T11:00:00Z')
+    expect(await transport.listTimers(1)).toHaveLength(0)
+
+    const timer2 = await transport.startTimer(1, {
+      activity_type_id: 11,
+      started_at: '2026-05-01T12:00:00Z',
+      memo: null,
+      details: {},
+    })
+    await transport.cancelTimer(1, timer2.id)
+    expect(await transport.listTimers(1)).toHaveLength(0)
+    expect((await transport.listEntries(1)).some((e) => e.id === timer2.id)).toBe(false)
+  })
+
+  it('manages presets, routine rules, and notices including reorder', async () => {
+    const initialPresets: EntryFieldPresetItem[] = []
+    const initialRules: RoutineRuleItem[] = []
+    const initialNotices: TrackerNoticeItem[] = []
+    const transport = createInMemoryTrackerTransport({
+      ...makeSeedTracker(),
+      presets: initialPresets,
+      routineRules: initialRules,
+      notices: initialNotices,
+    })
+
+    const p1 = await transport.createPreset(1, {
+      activity_type_id: 10,
+      field_key: 'amount_ml',
+      value: '120',
+    })
+    const p2 = await transport.createPreset(1, {
+      activity_type_id: 10,
+      field_key: 'amount_ml',
+      value: '160',
+    })
+    const reorderedPresets = await transport.reorderPresets(1, {
+      activity_type_id: 10,
+      field_key: 'amount_ml',
+      preset_ids: [p2.id, p1.id],
+    })
+    expect(reorderedPresets.map((p) => p.id)).toEqual([p2.id, p1.id])
+    await transport.deletePreset(1, p1.id)
+    expect((await transport.listPresets(1, 10)).map((p) => p.id)).toEqual([p2.id])
+
+    const r1 = await transport.createRoutineRule(1, {
+      name: '수유 간격',
+      intent: 'recommended',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [10],
+      target_activity_type_ids: [10],
+      anchor: 'start',
+      min_minutes: 150,
+      max_minutes: 210,
+      active_window_start: null,
+      active_window_end: null,
+      daily_start: null,
+      daily_end: null,
+      message: null,
+      is_enabled: true,
+    })
+    const r2 = await transport.createRoutineRule(1, {
+      name: '밤잠 시간',
+      intent: 'recommended',
+      rule_type: 'daily_window',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [11],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      active_window_start: null,
+      active_window_end: null,
+      daily_start: '20:00',
+      daily_end: '21:00',
+      message: null,
+      is_enabled: true,
+    })
+    const reorderedRules = await transport.reorderRoutineRules(1, [r2.id, r1.id])
+    expect(reorderedRules.map((r) => r.id)).toEqual([r2.id, r1.id])
+    await transport.updateRoutineRule(1, r1.id, { is_enabled: false })
+    expect((await transport.listRoutineRules(1)).find((r) => r.id === r1.id)?.is_enabled).toBe(false)
+    await transport.deleteRoutineRule(1, r2.id)
+    expect(await transport.listRoutineRules(1)).toHaveLength(1)
+
+    const n1 = await transport.createNotice(1, { content: '손 씻기', level: 'normal' })
+    const n2 = await transport.createNotice(1, { content: '약 복용 주의', level: 'warn' })
+    const reorderedNotices = await transport.reorderNotices(1, [n2.id, n1.id])
+    expect(reorderedNotices.map((n) => n.id)).toEqual([n2.id, n1.id])
+    await transport.updateNotice(1, n1.id, { content: '외출 후 손 씻기' })
+    expect((await transport.listNotices(1)).find((n) => n.id === n1.id)?.content).toBe(
+      '외출 후 손 씻기',
+    )
+    await transport.deleteNotice(1, n2.id)
+    expect(await transport.listNotices(1)).toHaveLength(1)
+  })
+
+  it('supports failure injection and SSE push simulation', async () => {
+    const transport = createInMemoryTrackerTransport(makeSeedTracker())
+
+    transport.failNext('listNotices', new TransportError('일시적 서버 오류', 503))
+    await expect(transport.listNotices(1)).rejects.toMatchObject({
+      status: 503,
+      message: '일시적 서버 오류',
+    })
+    // Next call succeeds after one-shot failure
+    expect(await transport.listNotices(1)).toEqual([])
+
+    const tracker1Listener = vi.fn()
+    const tracker2Listener = vi.fn()
+    const unsub1 = transport.subscribeTrackerEvents(1, tracker1Listener)
+    const unsub2 = transport.subscribeTrackerEvents(2, tracker2Listener)
+
+    transport.emitEvent(1, 'notices_updated')
+    expect(tracker1Listener).toHaveBeenCalledWith('notices_updated')
+    expect(tracker2Listener).not.toHaveBeenCalled()
+
+    unsub1()
+    transport.emitEvent(1, 'tracker_updated')
+    expect(tracker1Listener).toHaveBeenCalledTimes(1)
+
+    unsub2()
+  })
+})
