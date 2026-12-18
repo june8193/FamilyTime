@@ -6,8 +6,8 @@
 
 **Blocked by:** `02-thin-http-adapter-and-restore-fix`
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 도메인 전이·LWW·충돌·프리필 엣지 케이스가 원장 인터페이스 테스트에 빠짐없이 커버된다.
-- [ ] HTTP 라우터 테스트가 RBAC, HTTP 계약, SSE 브로드캐스트에 집중하며 불필요한 도메인 순열 중복이 정리된다.
-- [ ] 백엔드 전체 `pytest` 스위트가 모두 통과한다.
+- [x] 도메인 전이·LWW·충돌·프리필 엣지 케이스가 원장 인터페이스 테스트에 빠짐없이 커버된다.
+- [x] HTTP 라우터 테스트가 RBAC, HTTP 계약, SSE 브로드캐스트에 집중하며 불필요한 도메인 순열 중복이 정리된다.
+- [x] 백엔드 전체 `pytest` 스위트가 모두 통과한다.
