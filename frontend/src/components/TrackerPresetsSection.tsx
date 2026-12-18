@@ -170,9 +170,9 @@ export function TrackerPresetsSection({
                       data-testid={`preset-field-${at.id}-${field.key}`}
                       className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-2.5"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium text-[var(--ft-text-secondary)]">{field.label}</span>
-                        <span className="ft-text-xs text-[var(--ft-text-muted)] tabular-nums">{list.length}개</span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 text-xs font-medium text-[var(--ft-text-secondary)]">{field.label}</span>
+                        <span className="shrink-0 whitespace-nowrap ft-text-xs text-[var(--ft-text-muted)] tabular-nums">{list.length}개</span>
                       </div>
 
                       {list.length > 0 && (
@@ -182,9 +182,9 @@ export function TrackerPresetsSection({
                               key={preset.id}
                               data-testid="preset-manage-item"
                               data-value={preset.value}
-                              className="flex items-center justify-between gap-2 rounded-md border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs"
+                              className="flex items-center justify-between gap-2 rounded-md border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1.5 text-xs"
                             >
-                              <span className="min-w-0 truncate font-medium text-[var(--ft-text-primary)]">
+                              <span className="min-w-0 flex-1 break-words font-medium text-[var(--ft-text-primary)]">
                                 {preset.value}
                               </span>
                               <div className="flex shrink-0 items-center gap-1">
@@ -193,7 +193,7 @@ export function TrackerPresetsSection({
                                   disabled={isBusy || idx === 0}
                                   aria-label={`${preset.value} 위로 이동`}
                                   onClick={() => void handleMove(at.id, field.key, idx, -1)}
-                                  className="rounded border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 ft-text-2xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-40"
+                                  className="shrink-0 whitespace-nowrap rounded border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 ft-text-2xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-40"
                                 >
                                   ▲
                                 </button>
@@ -202,7 +202,7 @@ export function TrackerPresetsSection({
                                   disabled={isBusy || idx === list.length - 1}
                                   aria-label={`${preset.value} 아래로 이동`}
                                   onClick={() => void handleMove(at.id, field.key, idx, 1)}
-                                  className="rounded border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 ft-text-2xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-40"
+                                  className="shrink-0 whitespace-nowrap rounded border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 ft-text-2xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-40"
                                 >
                                   ▼
                                 </button>
@@ -211,7 +211,7 @@ export function TrackerPresetsSection({
                                   disabled={isBusy}
                                   aria-label={`${preset.value} 프리셋 삭제`}
                                   onClick={() => void handleDelete(preset)}
-                                  className="rounded border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-1.5 py-0.5 ft-text-2xs font-semibold text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-40"
+                                  className="shrink-0 whitespace-nowrap rounded border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-1.5 py-0.5 ft-text-2xs font-semibold text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-40"
                                 >
                                   삭제
                                 </button>
@@ -239,7 +239,7 @@ export function TrackerPresetsSection({
                         <button
                           type="submit"
                           disabled={isBusy}
-                          className="rounded-md bg-[var(--ft-accent)] px-2.5 py-1 ft-text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                          className="shrink-0 whitespace-nowrap rounded-md bg-[var(--ft-accent)] px-2.5 py-1 ft-text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
                         >
                           추가
                         </button>

@@ -128,7 +128,7 @@ export function BuiltInActivityColorsSection({
   return (
     <section aria-labelledby={headingId} className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
+        <div className="min-w-0 flex-1">
           <h3 id={headingId} className="text-sm font-semibold text-[var(--ft-text-primary)]">
             기본 활동 색상 설정
           </h3>
@@ -136,12 +136,12 @@ export function BuiltInActivityColorsSection({
             기본 9종 활동의 대표 색상과 세부 유형 색상을 설정할 수 있습니다.
           </p>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           <button
             type="button"
             disabled={bulkSaving}
             onClick={() => void handleApplyRecommended()}
-            className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+            className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
           >
             추천 조합
           </button>
@@ -149,7 +149,7 @@ export function BuiltInActivityColorsSection({
             type="button"
             disabled={bulkSaving}
             onClick={() => void handleResetAll()}
-            className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+            className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
           >
             전체 초기화
           </button>
@@ -186,8 +186,8 @@ export function BuiltInActivityColorsSection({
                   data-activity-color={effectiveColor}
                   className="inline-block h-3 w-3 shrink-0 rounded-full border border-[var(--ft-at-border)] bg-[var(--ft-at-bar)]"
                 />
-                <span>{activityType.name}</span>
-                <span className="ml-auto ft-text-xs font-normal text-[var(--ft-text-muted)]">
+                <span className="min-w-0 truncate">{activityType.name}</span>
+                <span className="ml-auto shrink-0 whitespace-nowrap ft-text-xs font-normal text-[var(--ft-text-muted)]">
                   {ACTIVITY_COLOR_LABELS[effectiveColor]}
                 </span>
               </summary>

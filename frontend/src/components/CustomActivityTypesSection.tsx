@@ -211,7 +211,7 @@ export function CustomActivityTypesSection({
 
       <form ref={formRef} onSubmit={(e) => void handleSubmit(e)} className="mt-3 space-y-3 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3">
         <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[160px] flex-1">
+          <div className="min-w-0 flex-1 basis-40">
             <label htmlFor={customAtNameId} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
               활동 유형 이름
             </label>
@@ -222,10 +222,10 @@ export function CustomActivityTypesSection({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="예: 체온 측정, 터미타임"
-              className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs text-[var(--ft-text-primary)]"
+              className="mt-1 w-full min-w-0 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs text-[var(--ft-text-primary)]"
             />
           </div>
-          <label className="flex items-center gap-1.5 pb-1.5 text-xs font-medium text-[var(--ft-text-secondary)]">
+          <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap pb-1.5 text-xs font-medium text-[var(--ft-text-secondary)]">
             <input
               type="checkbox"
               checked={supportsTimer}
@@ -243,12 +243,12 @@ export function CustomActivityTypesSection({
         />
 
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums">입력 필드 ({fields.length})</span>
             <button
               type="button"
               onClick={() => setFields((prev) => [...prev, emptyDraftField(makeUid(), prev.length)])}
-              className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+              className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
             >
               + 필드 추가
             </button>
@@ -256,7 +256,7 @@ export function CustomActivityTypesSection({
 
           {fields.map((field, idx) => (
             <div key={field.uid} className="space-y-2 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-2.5">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <div>
                   <label
                     htmlFor={`${field.uid}-label`}
@@ -359,7 +359,7 @@ export function CustomActivityTypesSection({
                   </>
                 )}
 
-                <label className="mt-3 flex items-center gap-1 ft-text-xs font-medium text-[var(--ft-text-secondary)]">
+                <label className="mt-3 inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap ft-text-xs font-medium text-[var(--ft-text-secondary)]">
                   <input
                     type="checkbox"
                     checked={field.required}
@@ -371,7 +371,7 @@ export function CustomActivityTypesSection({
                 <button
                   type="button"
                   onClick={() => setFields((prev) => prev.filter((_, i) => i !== idx))}
-                  className="ml-auto mt-3 rounded px-2 py-0.5 ft-text-xs font-medium text-[var(--ft-danger-text)] hover:bg-[var(--ft-danger-bg)]"
+                  className="ml-auto mt-3 shrink-0 whitespace-nowrap rounded px-2 py-0.5 ft-text-xs font-medium text-[var(--ft-danger-text)] hover:bg-[var(--ft-danger-bg)]"
                 >
                   삭제
                 </button>
@@ -380,12 +380,12 @@ export function CustomActivityTypesSection({
           ))}
         </div>
 
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           {editingId !== null && (
             <button
               type="button"
               onClick={resetForm}
-              className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+              className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
             >
               편집 취소
             </button>
@@ -393,7 +393,7 @@ export function CustomActivityTypesSection({
           <button
             type="submit"
             disabled={saving}
-            className="rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
           >
             {editingId !== null ? '커스텀 활동 수정' : '커스텀 활동 저장'}
           </button>
@@ -407,40 +407,40 @@ export function CustomActivityTypesSection({
             return (
               <li
                 key={activityType.id}
-                className="flex items-center justify-between gap-2 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs"
+                className="flex flex-col gap-2 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between"
               >
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
                   <span
                     aria-hidden="true"
                     data-activity-color={resolveActivityTypeColor(activityType)}
                     className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--ft-at-bar)]"
                   />
-                  <div>
-                    <span className={`font-semibold ${active ? 'text-[var(--ft-text-primary)]' : 'text-[var(--ft-text-muted)] line-through'}`}>
+                  <div className="min-w-0 flex-1">
+                    <span className={`font-semibold break-words ${active ? 'text-[var(--ft-text-primary)]' : 'text-[var(--ft-text-muted)] line-through'}`}>
                       {activityType.name}
                     </span>
-                    <span className="ml-2 ft-text-xs text-[var(--ft-text-muted)] tabular-nums">
+                    <span className="ml-2 whitespace-nowrap ft-text-xs text-[var(--ft-text-muted)] tabular-nums">
                       {activityType.supports_timer ? '타이머' : '시점'} · 필드 {activityType.field_schema?.length ?? 0}개
                     </span>
                     {!active && (
-                      <span className="ml-1.5 rounded bg-[var(--ft-bg-muted)] px-1.5 py-0.5 ft-text-2xs text-[var(--ft-text-muted)]">
+                      <span className="ml-1.5 inline-block whitespace-nowrap rounded bg-[var(--ft-bg-muted)] px-1.5 py-0.5 ft-text-2xs text-[var(--ft-text-muted)]">
                         비활성
                       </span>
                     )}
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex shrink-0 items-center justify-end gap-1.5">
                   <button
                     type="button"
                     onClick={() => startEdit(activityType)}
-                    className="rounded border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2 py-1 ft-text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+                    className="shrink-0 whitespace-nowrap rounded border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2 py-1 ft-text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
                   >
                     수정
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleToggleActive(activityType)}
-                    className="rounded border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2 py-1 ft-text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+                    className="shrink-0 whitespace-nowrap rounded border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2 py-1 ft-text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
                   >
                     {active ? '비활성화' : '활성화'}
                   </button>
