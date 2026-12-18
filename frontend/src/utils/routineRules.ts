@@ -572,14 +572,14 @@ export function projectRoutineGuide(input: RoutineGuideProjectionInput): Routine
   }
 }
 
-/** Returns a new `SourceActivityFilters` with the given Activity Type key removed. */
-export function removeActivityFromSourceFilters(
-  filters: SourceActivityFilters,
+/** Returns a new `ActivityDetailFilters` with the given Activity Type key removed. */
+export function removeActivityFromFilters(
+  filters: ActivityDetailFilters,
   activityTypeId: number,
-): SourceActivityFilters {
+): ActivityDetailFilters {
   const aidKey = String(activityTypeId)
   if (!(aidKey in filters)) return filters
-  const next: SourceActivityFilters = {}
+  const next: ActivityDetailFilters = {}
   for (const [key, val] of Object.entries(filters)) {
     if (key !== aidKey) next[key] = val
   }
@@ -587,23 +587,23 @@ export function removeActivityFromSourceFilters(
 }
 
 /** Toggles a detail filter chip (`null` = `전체`) and normalizes empty/all-selected states. */
-export function toggleSourceFilterOption(
-  filters: SourceActivityFilters,
+export function toggleActivityFilterOption(
+  filters: ActivityDetailFilters,
   activityTypeId: number,
   fieldKey: string,
   option: string | null,
   allOptions: readonly string[],
-): SourceActivityFilters {
+): ActivityDetailFilters {
   const aidKey = String(activityTypeId)
   const existingActivityFilters = filters[aidKey] ?? {}
 
-  const clearField = (): SourceActivityFilters => {
+  const clearField = (): ActivityDetailFilters => {
     const nextActivityFilters: Record<string, string[]> = {}
     for (const [k, v] of Object.entries(existingActivityFilters)) {
       if (k !== fieldKey) nextActivityFilters[k] = v
     }
     if (Object.keys(nextActivityFilters).length === 0) {
-      return removeActivityFromSourceFilters(filters, activityTypeId)
+      return removeActivityFromFilters(filters, activityTypeId)
     }
     return { ...filters, [aidKey]: nextActivityFilters }
   }
@@ -634,17 +634,17 @@ export function toggleSourceFilterOption(
   }
 }
 
-/** Sanitizes persisted `source_activity_filters` against active Activity Types and current select options. */
-export function sanitizeSourceActivityFilters(
-  rawFilters: SourceActivityFilters | undefined,
-  selectedSourceIds: readonly number[],
+/** Sanitizes persisted detail filters against active Activity Types and current select options. */
+export function sanitizeActivityFilters(
+  rawFilters: ActivityDetailFilters | undefined,
+  selectedIds: readonly number[],
   activeActivityById: ReadonlyMap<number, ActivityTypeItem>,
-): { filters: SourceActivityFilters; hadInvalidFilters: boolean } {
+): { filters: ActivityDetailFilters; hadInvalidFilters: boolean } {
   if (!rawFilters) {
     return { filters: {}, hadInvalidFilters: false }
   }
-  const selectedSet = new Set(selectedSourceIds)
-  const cleaned: SourceActivityFilters = {}
+  const selectedSet = new Set(selectedIds)
+  const cleaned: ActivityDetailFilters = {}
   let hadInvalidFilters = false
 
   for (const [aidKey, fieldMap] of Object.entries(rawFilters)) {
@@ -801,6 +801,8 @@ export interface RoutineRuleDraft {
   sourceFilters: SourceActivityFilters
   useSeparateTargets: boolean
   targetIds: number[]
+  targetFilters: ActivityDetailFilters
+  targetCount: string
   anchor: RoutineRuleAnchor
   minHours: string
   minMinutes: string
@@ -830,6 +832,14 @@ export type RoutineRuleDraftAction =
     }
   | { type: 'set_use_separate_targets'; enabled: boolean }
   | { type: 'toggle_target_id'; activityTypeId: number }
+  | {
+      type: 'toggle_target_filter'
+      activityTypeId: number
+      fieldKey: string
+      option: string | null
+      allOptions: readonly string[]
+    }
+  | { type: 'set_target_count'; value: string }
   | { type: 'set_anchor'; anchor: RoutineRuleAnchor }
   | { type: 'set_min_hours'; value: string }
   | { type: 'set_min_minutes'; value: string }
@@ -871,13 +881,18 @@ export function createRoutineRuleDraft(
   const initialActiveSourceIds = (initialRule?.source_activity_type_ids ?? []).filter((id) =>
     activeTypeById.has(id),
   )
-  const sanitizedInitialFilters = sanitizeSourceActivityFilters(
+  const sanitizedInitialFilters = sanitizeActivityFilters(
     initialRule?.source_activity_filters,
     initialActiveSourceIds,
     activeTypeById,
   )
   const initialActiveTargets = (initialRule?.target_activity_type_ids ?? []).filter((id) =>
     activeTypeById.has(id),
+  )
+  const sanitizedTargetFilters = sanitizeActivityFilters(
+    initialRule?.target_activity_filters,
+    initialActiveTargets,
+    activeTypeById,
   )
   const initialMin = splitMinutes(initialRule?.min_minutes, 180)
   const initialMax = splitMinutes(initialRule?.max_minutes, null)
@@ -892,6 +907,11 @@ export function createRoutineRuleDraft(
     sourceFilters: sanitizedInitialFilters.filters,
     useSeparateTargets: initialActiveTargets.length > 0,
     targetIds: initialActiveTargets,
+    targetFilters: sanitizedTargetFilters.filters,
+    targetCount:
+      initialRule?.target_count !== null && initialRule?.target_count !== undefined
+        ? String(initialRule.target_count)
+        : '3',
     anchor: initialRule?.anchor ?? 'start',
     minHours: initialMin.hours,
     minMinutes: initialMin.minutes,
@@ -904,7 +924,8 @@ export function createRoutineRuleDraft(
     dailyEnd: initialRule?.daily_end ?? '22:00',
     message: initialRule?.message ?? '',
     hadInactiveReferences,
-    hadInvalidFilters: sanitizedInitialFilters.hadInvalidFilters,
+    hadInvalidFilters:
+      sanitizedInitialFilters.hadInvalidFilters || sanitizedTargetFilters.hadInvalidFilters,
   }
 }
 
@@ -926,14 +947,14 @@ export function routineRuleDraftReducer(
         ...draft,
         sourceIds: toggleIdInList(draft.sourceIds, action.activityTypeId),
         sourceFilters: wasSelected
-          ? removeActivityFromSourceFilters(draft.sourceFilters, action.activityTypeId)
+          ? removeActivityFromFilters(draft.sourceFilters, action.activityTypeId)
           : draft.sourceFilters,
       }
     }
     case 'toggle_source_filter':
       return {
         ...draft,
-        sourceFilters: toggleSourceFilterOption(
+        sourceFilters: toggleActivityFilterOption(
           draft.sourceFilters,
           action.activityTypeId,
           action.fieldKey,
@@ -943,8 +964,29 @@ export function routineRuleDraftReducer(
       }
     case 'set_use_separate_targets':
       return { ...draft, useSeparateTargets: action.enabled }
-    case 'toggle_target_id':
-      return { ...draft, targetIds: toggleIdInList(draft.targetIds, action.activityTypeId) }
+    case 'toggle_target_id': {
+      const wasSelected = draft.targetIds.includes(action.activityTypeId)
+      return {
+        ...draft,
+        targetIds: toggleIdInList(draft.targetIds, action.activityTypeId),
+        targetFilters: wasSelected
+          ? removeActivityFromFilters(draft.targetFilters, action.activityTypeId)
+          : draft.targetFilters,
+      }
+    }
+    case 'toggle_target_filter':
+      return {
+        ...draft,
+        targetFilters: toggleActivityFilterOption(
+          draft.targetFilters,
+          action.activityTypeId,
+          action.fieldKey,
+          action.option,
+          action.allOptions,
+        ),
+      }
+    case 'set_target_count':
+      return { ...draft, targetCount: action.value }
     case 'set_anchor':
       return { ...draft, anchor: action.anchor }
     case 'set_min_hours':
@@ -1016,6 +1058,55 @@ function isValidHhmmRange(start: string, end: string): boolean {
   return startMin !== null && endMin !== null && startMin !== endMin
 }
 
+function parseTargetCount(value: string): { ok: true; count: number } | { ok: false; error: string } {
+  const trimmed = value.trim()
+  if (!/^\d+$/.test(trimmed)) {
+    return { ok: false, error: '누적 횟수는 1~99 사이의 정수로 입력해 주세요.' }
+  }
+  const count = Number(trimmed)
+  if (!Number.isInteger(count) || count < 1 || count > 99) {
+    return { ok: false, error: '누적 횟수는 1~99 사이의 정수로 입력해 주세요.' }
+  }
+  return { ok: true, count }
+}
+
+function areActivityFieldMapsEqual(
+  a: Record<string, string[]> | undefined,
+  b: Record<string, string[]> | undefined,
+): boolean {
+  const entriesA = Object.entries(a ?? {}).filter(([, vals]) => vals.length > 0)
+  const entriesB = Object.entries(b ?? {}).filter(([, vals]) => vals.length > 0)
+  if (entriesA.length !== entriesB.length) return false
+  const mapB = new Map(entriesB)
+  for (const [key, valsA] of entriesA) {
+    const valsB = mapB.get(key)
+    if (!valsB || valsA.length !== valsB.length) return false
+    const sortedA = [...valsA].sort()
+    const sortedB = [...valsB].sort()
+    if (sortedA.some((v, idx) => v !== sortedB[idx])) return false
+  }
+  return true
+}
+
+function areActivityConditionsIdentical(
+  sourceIds: readonly number[],
+  sourceFilters: ActivityDetailFilters,
+  targetIds: readonly number[],
+  targetFilters: ActivityDetailFilters,
+): boolean {
+  const sourceSet = new Set(sourceIds)
+  const targetSet = new Set(targetIds)
+  if (sourceSet.size !== targetSet.size) return false
+  for (const id of sourceSet) {
+    if (!targetSet.has(id)) return false
+    const key = String(id)
+    if (!areActivityFieldMapsEqual(sourceFilters[key], targetFilters[key])) {
+      return false
+    }
+  }
+  return true
+}
+
 export type CompileRoutineRuleDraftResult =
   | { ok: true; payload: RoutineRulePayload }
   | { ok: false; error: string }
@@ -1071,6 +1162,64 @@ export function compileRoutineRuleDraft(
     return { ok: false, error: '기준 활동을 1개 이상 선택해 주세요.' }
   }
 
+  if (draft.useActiveWindow && !isValidHhmmRange(draft.activeStart, draft.activeEnd)) {
+    return { ok: false, error: '적용 시간대의 시작·종료 시각이 올바르지 않습니다.' }
+  }
+
+  const sanitizedFilters = activeTypeById
+    ? sanitizeActivityFilters(draft.sourceFilters, activeSourceIds, activeTypeById).filters
+    : draft.sourceFilters
+
+  if (draft.ruleType === 'count_interval') {
+    const activeTargetIds = filterActive(draft.targetIds)
+    if (activeTargetIds.length === 0) {
+      return { ok: false, error: '대상/리셋 활동을 1개 이상 선택해 주세요.' }
+    }
+
+    const parsedCount = parseTargetCount(draft.targetCount)
+    if (!parsedCount.ok) {
+      return parsedCount
+    }
+
+    const sanitizedTargetFilters = activeTypeById
+      ? sanitizeActivityFilters(draft.targetFilters, activeTargetIds, activeTypeById).filters
+      : draft.targetFilters
+
+    if (
+      areActivityConditionsIdentical(
+        activeSourceIds,
+        sanitizedFilters,
+        activeTargetIds,
+        sanitizedTargetFilters,
+      )
+    ) {
+      return { ok: false, error: '기준 활동과 대상/리셋 활동 조건이 완전히 동일할 수 없습니다.' }
+    }
+
+    return {
+      ok: true,
+      payload: {
+        name: trimmedName,
+        intent: draft.intent,
+        rule_type: 'count_interval',
+        source_activity_type_ids: activeSourceIds,
+        source_activity_filters: sanitizedFilters,
+        target_activity_type_ids: activeTargetIds,
+        target_activity_filters: sanitizedTargetFilters,
+        target_count: parsedCount.count,
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        active_window_start: draft.useActiveWindow ? draft.activeStart : null,
+        active_window_end: draft.useActiveWindow ? draft.activeEnd : null,
+        daily_start: null,
+        daily_end: null,
+        message: trimmedMessage,
+        is_enabled: draft.isEnabled,
+      },
+    }
+  }
+
   const minResult = parseDurationFields(draft.minHours, draft.minMinutes, '최소 경과', true)
   if (!minResult.ok || minResult.totalMinutes === null) {
     return { ok: false, error: minResult.ok ? '최소 경과 시간을 입력해 주세요.' : minResult.error }
@@ -1085,14 +1234,6 @@ export function compileRoutineRuleDraft(
   if (maxVal !== null && maxVal <= minVal) {
     return { ok: false, error: '최대 경과 시간은 최소 경과 시간보다 커야 합니다.' }
   }
-
-  if (draft.useActiveWindow && !isValidHhmmRange(draft.activeStart, draft.activeEnd)) {
-    return { ok: false, error: '적용 시간대의 시작·종료 시각이 올바르지 않습니다.' }
-  }
-
-  const sanitizedFilters = activeTypeById
-    ? sanitizeSourceActivityFilters(draft.sourceFilters, activeSourceIds, activeTypeById).filters
-    : draft.sourceFilters
 
   return {
     ok: true,
@@ -1126,6 +1267,32 @@ export function projectRoutineRulePreview(
   const activeTypeById = buildActiveActivityMap(activityTypes)
   const badgeStatus: QuickActionRuleBadgeStatus =
     draft.intent === 'restricted' ? 'restricted' : 'active'
+
+  if (draft.ruleType === 'count_interval') {
+    const parsedCount = parseTargetCount(draft.targetCount)
+    const countLabel = parsedCount.ok ? `${parsedCount.count}회 누적` : '횟수 누적'
+    const timing = parsedCount.ok ? `${parsedCount.count}/${parsedCount.count}회` : '횟수 누적'
+    const activeNameById = new Map<number, string>()
+    for (const [id, at] of activeTypeById) {
+      activeNameById.set(id, at.name)
+    }
+    const sources = formatFilteredActivityList(draft.sourceIds, activeNameById, draft.sourceFilters)
+    const targets = formatFilteredActivityList(draft.targetIds, activeNameById, draft.targetFilters)
+    const hasBoth = sources.length > 0 && targets.length > 0
+
+    return {
+      ruleId: null,
+      badgeStatus,
+      name: draft.name.trim() || '규칙 이름 미리보기',
+      timing,
+      referenceSubtitle: hasBoth
+        ? `${sources.join(', ')} ${countLabel} → ${targets.join(', ')}`
+        : '기준·대상 활동을 선택하면 요약이 표시됩니다',
+      referenceMuted: !hasBoth,
+      message: draft.message.trim() || null,
+    }
+  }
+
   const parsedMin = parseDurationFields(draft.minHours, draft.minMinutes, '최소 경과', true)
 
   const timing =

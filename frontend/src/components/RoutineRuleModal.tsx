@@ -1,7 +1,12 @@
 import { useId, useMemo, useReducer, useRef, useState, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import type { RoutineRulePayload } from '../transport/trackerTransport'
-import type { ActivityTypeItem, RoutineRuleAnchor, RoutineRuleItem } from '../types/tracker'
+import type {
+  ActivityDetailFilters,
+  ActivityTypeItem,
+  RoutineRuleAnchor,
+  RoutineRuleItem,
+} from '../types/tracker'
 import { getActivitySelectFilterFields } from '../utils/activityCatalog'
 import {
   compileRoutineRuleDraft,
@@ -85,6 +90,143 @@ function FilterChipButton({
     >
       {label}
     </button>
+  )
+}
+
+interface FilterGroupItem {
+  activityType: ActivityTypeItem
+  fields: ReturnType<typeof getActivitySelectFilterFields>
+}
+
+function buildFilterGroups(
+  selectedIds: readonly number[],
+  activeById: ReadonlyMap<number, ActivityTypeItem>,
+): FilterGroupItem[] {
+  return selectedIds
+    .map((id) => {
+      const activityType = activeById.get(id)
+      if (!activityType) return null
+      const fields = getActivitySelectFilterFields(activityType)
+      return fields.length > 0 ? { activityType, fields } : null
+    })
+    .filter((item): item is FilterGroupItem => item !== null)
+}
+
+interface DetailFilterGroupsProps {
+  title: string
+  groups: readonly FilterGroupItem[]
+  filters: ActivityDetailFilters
+  groupLabelPrefix?: string
+  onToggleFilter: (
+    activityTypeId: number,
+    fieldKey: string,
+    option: string | null,
+    allOptions: readonly string[],
+  ) => void
+}
+
+function DetailFilterGroups({
+  title,
+  groups,
+  filters,
+  groupLabelPrefix = '',
+  onToggleFilter,
+}: DetailFilterGroupsProps) {
+  if (groups.length === 0) return null
+  return (
+    <div className="space-y-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+      <p className="text-xs font-semibold text-[var(--ft-text-secondary)]">{title}</p>
+      {groups.map(({ activityType: at, fields }) =>
+        fields.map((field) => {
+          const selectedValues = filters[String(at.id)]?.[field.key] ?? []
+          const isAll = selectedValues.length === 0
+          const baseName = at.source_type === 'built-in' ? at.name : `${at.name} · ${field.label}`
+          const groupLabel = `${groupLabelPrefix}${baseName} 세부 필터`
+          return (
+            <div key={`${at.id}-${field.key}`} role="group" aria-label={groupLabel} className="space-y-1">
+              <span className="block ft-text-xs font-medium text-[var(--ft-text-muted)]">{baseName}</span>
+              <div className="flex flex-wrap gap-1.5">
+                <FilterChipButton
+                  label="전체"
+                  active={isAll}
+                  onClick={() => onToggleFilter(at.id, field.key, null, field.options)}
+                />
+                {field.options.map((opt) => (
+                  <FilterChipButton
+                    key={opt}
+                    label={opt}
+                    active={selectedValues.includes(opt)}
+                    onClick={() => onToggleFilter(at.id, field.key, opt, field.options)}
+                  />
+                ))}
+              </div>
+            </div>
+          )
+        }),
+      )}
+    </div>
+  )
+}
+
+interface ActiveWindowSectionProps {
+  titleId: string
+  enabled: boolean
+  activeStart: string
+  activeEnd: string
+  onToggleEnabled: (enabled: boolean) => void
+  onStartChange: (value: string) => void
+  onEndChange: (value: string) => void
+}
+
+function ActiveWindowSection({
+  titleId,
+  enabled,
+  activeStart,
+  activeEnd,
+  onToggleEnabled,
+  onStartChange,
+  onEndChange,
+}: ActiveWindowSectionProps) {
+  return (
+    <div className="space-y-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+      <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--ft-text-secondary)]">
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={(e) => onToggleEnabled(e.target.checked)}
+          className="accent-[var(--ft-accent)]"
+        />
+        <span>특정 시간대만 적용</span>
+      </label>
+      {enabled && (
+        <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+          <div className="min-w-0">
+            <label htmlFor={`${titleId}-active-start`} className="block ft-text-xs text-[var(--ft-text-muted)]">
+              적용 시작
+            </label>
+            <input
+              id={`${titleId}-active-start`}
+              type="time"
+              value={activeStart}
+              onChange={(e) => onStartChange(e.target.value)}
+              className="mt-1 w-full min-w-0 max-w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--ft-text-primary)]"
+            />
+          </div>
+          <div className="min-w-0">
+            <label htmlFor={`${titleId}-active-end`} className="block ft-text-xs text-[var(--ft-text-muted)]">
+              적용 종료
+            </label>
+            <input
+              id={`${titleId}-active-end`}
+              type="time"
+              value={activeEnd}
+              onChange={(e) => onEndChange(e.target.value)}
+              className="mt-1 w-full min-w-0 max-w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--ft-text-primary)]"
+            />
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -172,17 +314,18 @@ export function RoutineRuleModal({
     () => activityTypes.filter((at) => at.is_active !== false),
     [activityTypes],
   )
-  const sourceFilterGroups = useMemo(() => {
-    const activeById = new Map(activeTypes.map((at) => [at.id, at]))
-    return draft.sourceIds
-      .map((id) => {
-        const activityType = activeById.get(id)
-        if (!activityType) return null
-        const fields = getActivitySelectFilterFields(activityType)
-        return fields.length > 0 ? { activityType, fields } : null
-      })
-      .filter((item): item is NonNullable<typeof item> => item !== null)
-  }, [activeTypes, draft.sourceIds])
+  const activeById = useMemo(
+    () => new Map(activeTypes.map((at) => [at.id, at])),
+    [activeTypes],
+  )
+  const sourceFilterGroups = useMemo(
+    () => buildFilterGroups(draft.sourceIds, activeById),
+    [activeById, draft.sourceIds],
+  )
+  const targetFilterGroups = useMemo(
+    () => buildFilterGroups(draft.targetIds, activeById),
+    [activeById, draft.targetIds],
+  )
 
   const previewCard = useMemo(
     () => projectRoutineRulePreview(draft, activityTypes),
@@ -306,11 +449,20 @@ export function RoutineRuleModal({
                   />
                   <span>하루 고정 시간대</span>
                 </label>
+                <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs">
+                  <input
+                    type="radio"
+                    name={`${titleId}-type`}
+                    checked={draft.ruleType === 'count_interval'}
+                    onChange={() => dispatch({ type: 'set_rule_type', ruleType: 'count_interval' })}
+                  />
+                  <span>횟수 누적 기반</span>
+                </label>
               </div>
             </fieldset>
           </div>
 
-          {draft.ruleType === 'elapsed_interval' ? (
+          {draft.ruleType !== 'daily_window' ? (
             <>
               <ActivityCheckboxGroup
                 legend="기준 활동"
@@ -319,135 +471,122 @@ export function RoutineRuleModal({
                 onToggle={(id) => dispatch({ type: 'toggle_source_id', activityTypeId: id })}
               />
 
-              {sourceFilterGroups.length > 0 && (
-                <div className="space-y-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
-                  <p className="text-xs font-semibold text-[var(--ft-text-secondary)]">세부 속성 필터 (선택)</p>
-                  {sourceFilterGroups.map(({ activityType: at, fields }) =>
-                    fields.map((field) => {
-                      const selectedValues = draft.sourceFilters[String(at.id)]?.[field.key] ?? []
-                      const isAll = selectedValues.length === 0
-                      const groupLabel =
-                        at.source_type === 'built-in'
-                          ? `${at.name} 세부 필터`
-                          : `${at.name} · ${field.label} 세부 필터`
-                      return (
-                        <div key={`${at.id}-${field.key}`} role="group" aria-label={groupLabel} className="space-y-1">
-                          <span className="block ft-text-xs font-medium text-[var(--ft-text-muted)]">
-                            {at.source_type === 'built-in' ? at.name : `${at.name} · ${field.label}`}
-                          </span>
-                          <div className="flex flex-wrap gap-1.5">
-                            <FilterChipButton
-                              label="전체"
-                              active={isAll}
-                              onClick={() =>
-                                dispatch({
-                                  type: 'toggle_source_filter',
-                                  activityTypeId: at.id,
-                                  fieldKey: field.key,
-                                  option: null,
-                                  allOptions: field.options,
-                                })
-                              }
-                            />
-                            {field.options.map((opt) => (
-                              <FilterChipButton
-                                key={opt}
-                                label={opt}
-                                active={selectedValues.includes(opt)}
-                                onClick={() =>
-                                  dispatch({
-                                    type: 'toggle_source_filter',
-                                    activityTypeId: at.id,
-                                    fieldKey: field.key,
-                                    option: opt,
-                                    allOptions: field.options,
-                                  })
-                                }
-                              />
-                            ))}
-                          </div>
-                        </div>
-                      )
-                    }),
-                  )}
-                </div>
-              )}
+              <DetailFilterGroups
+                title={
+                  draft.ruleType === 'count_interval'
+                    ? '기준 활동 세부 필터 (선택)'
+                    : '세부 속성 필터 (선택)'
+                }
+                groups={sourceFilterGroups}
+                filters={draft.sourceFilters}
+                onToggleFilter={(activityTypeId, fieldKey, option, allOptions) =>
+                  dispatch({
+                    type: 'toggle_source_filter',
+                    activityTypeId,
+                    fieldKey,
+                    option,
+                    allOptions,
+                  })
+                }
+              />
 
-              <div>
-                <label htmlFor={`${titleId}-anchor`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
-                  기준 시각
-                </label>
-                <select
-                  id={`${titleId}-anchor`}
-                  value={draft.anchor}
-                  onChange={(e) => dispatch({ type: 'set_anchor', anchor: e.target.value as RoutineRuleAnchor })}
-                  className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-2 text-xs text-[var(--ft-text-primary)]"
-                >
-                  <option value="start">시작 시각</option>
-                  <option value="end_or_start">종료 시각(없으면 시작)</option>
-                </select>
-              </div>
+              {draft.ruleType === 'elapsed_interval' ? (
+                <>
+                  <div>
+                    <label htmlFor={`${titleId}-anchor`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
+                      기준 시각
+                    </label>
+                    <select
+                      id={`${titleId}-anchor`}
+                      value={draft.anchor}
+                      onChange={(e) => dispatch({ type: 'set_anchor', anchor: e.target.value as RoutineRuleAnchor })}
+                      className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-2 text-xs text-[var(--ft-text-primary)]"
+                    >
+                      <option value="start">시작 시각</option>
+                      <option value="end_or_start">종료 시각(없으면 시작)</option>
+                    </select>
+                  </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <DurationFieldGroup
-                  legend="최소 경과"
-                  hoursId={`${titleId}-min-hours`}
-                  minutesId={`${titleId}-min-minutes`}
-                  hoursValue={draft.minHours}
-                  minutesValue={draft.minMinutes}
-                  onHoursChange={(value) => dispatch({ type: 'set_min_hours', value })}
-                  onMinutesChange={(value) => dispatch({ type: 'set_min_minutes', value })}
-                />
-                <DurationFieldGroup
-                  legend="최대 경과 (선택)"
-                  hoursId={`${titleId}-max-hours`}
-                  minutesId={`${titleId}-max-minutes`}
-                  hoursValue={draft.maxHours}
-                  minutesValue={draft.maxMinutes}
-                  onHoursChange={(value) => dispatch({ type: 'set_max_hours', value })}
-                  onMinutesChange={(value) => dispatch({ type: 'set_max_minutes', value })}
-                />
-              </div>
-
-              <div className="space-y-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
-                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--ft-text-secondary)]">
-                  <input
-                    type="checkbox"
-                    checked={draft.useActiveWindow}
-                    onChange={(e) => dispatch({ type: 'set_use_active_window', enabled: e.target.checked })}
-                    className="accent-[var(--ft-accent)]"
-                  />
-                  <span>특정 시간대만 적용</span>
-                </label>
-                {draft.useActiveWindow && (
-                  <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
-                    <div className="min-w-0">
-                      <label htmlFor={`${titleId}-active-start`} className="block ft-text-xs text-[var(--ft-text-muted)]">
-                        적용 시작
-                      </label>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <DurationFieldGroup
+                      legend="최소 경과"
+                      hoursId={`${titleId}-min-hours`}
+                      minutesId={`${titleId}-min-minutes`}
+                      hoursValue={draft.minHours}
+                      minutesValue={draft.minMinutes}
+                      onHoursChange={(value) => dispatch({ type: 'set_min_hours', value })}
+                      onMinutesChange={(value) => dispatch({ type: 'set_min_minutes', value })}
+                    />
+                    <DurationFieldGroup
+                      legend="최대 경과 (선택)"
+                      hoursId={`${titleId}-max-hours`}
+                      minutesId={`${titleId}-max-minutes`}
+                      hoursValue={draft.maxHours}
+                      minutesValue={draft.maxMinutes}
+                      onHoursChange={(value) => dispatch({ type: 'set_max_hours', value })}
+                      onMinutesChange={(value) => dispatch({ type: 'set_max_minutes', value })}
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+                    <label
+                      htmlFor={`${titleId}-target-count`}
+                      className="block text-xs font-semibold text-[var(--ft-text-secondary)]"
+                    >
+                      누적 횟수 (N회)
+                    </label>
+                    <div className="mt-1.5 flex items-center gap-2">
                       <input
-                        id={`${titleId}-active-start`}
-                        type="time"
-                        value={draft.activeStart}
-                        onChange={(e) => dispatch({ type: 'set_active_start', value: e.target.value })}
-                        className="mt-1 w-full min-w-0 max-w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--ft-text-primary)]"
+                        id={`${titleId}-target-count`}
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={99}
+                        step={1}
+                        value={draft.targetCount}
+                        onChange={(e) => dispatch({ type: 'set_target_count', value: e.target.value })}
+                        className="w-20 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--ft-text-primary)]"
                       />
-                    </div>
-                    <div className="min-w-0">
-                      <label htmlFor={`${titleId}-active-end`} className="block ft-text-xs text-[var(--ft-text-muted)]">
-                        적용 종료
-                      </label>
-                      <input
-                        id={`${titleId}-active-end`}
-                        type="time"
-                        value={draft.activeEnd}
-                        onChange={(e) => dispatch({ type: 'set_active_end', value: e.target.value })}
-                        className="mt-1 w-full min-w-0 max-w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--ft-text-primary)]"
-                      />
+                      <span className="text-xs text-[var(--ft-text-secondary)]">회 누적 시 안내 (1~99)</span>
                     </div>
                   </div>
-                )}
-              </div>
+
+                  <ActivityCheckboxGroup
+                    legend="대상/리셋 활동"
+                    activityTypes={activeTypes}
+                    selectedIds={draft.targetIds}
+                    onToggle={(id) => dispatch({ type: 'toggle_target_id', activityTypeId: id })}
+                  />
+
+                  <DetailFilterGroups
+                    title="대상/리셋 활동 세부 필터 (선택)"
+                    groups={targetFilterGroups}
+                    filters={draft.targetFilters}
+                    groupLabelPrefix="대상 "
+                    onToggleFilter={(activityTypeId, fieldKey, option, allOptions) =>
+                      dispatch({
+                        type: 'toggle_target_filter',
+                        activityTypeId,
+                        fieldKey,
+                        option,
+                        allOptions,
+                      })
+                    }
+                  />
+                </>
+              )}
+
+              <ActiveWindowSection
+                titleId={titleId}
+                enabled={draft.useActiveWindow}
+                activeStart={draft.activeStart}
+                activeEnd={draft.activeEnd}
+                onToggleEnabled={(enabled) => dispatch({ type: 'set_use_active_window', enabled })}
+                onStartChange={(value) => dispatch({ type: 'set_active_start', value })}
+                onEndChange={(value) => dispatch({ type: 'set_active_end', value })}
+              />
             </>
           ) : (
             <div className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5 sm:grid-cols-2">
@@ -480,25 +619,27 @@ export function RoutineRuleModal({
             </div>
           )}
 
-          <div className="space-y-2">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--ft-text-secondary)]">
-              <input
-                type="checkbox"
-                checked={draft.useSeparateTargets}
-                onChange={(e) => dispatch({ type: 'set_use_separate_targets', enabled: e.target.checked })}
-                className="accent-[var(--ft-accent)]"
-              />
-              <span>강조할 버튼 따로 지정</span>
-            </label>
-            {draft.useSeparateTargets && (
-              <ActivityCheckboxGroup
-                legend="강조할 버튼 활동"
-                activityTypes={activeTypes}
-                selectedIds={draft.targetIds}
-                onToggle={(id) => dispatch({ type: 'toggle_target_id', activityTypeId: id })}
-              />
-            )}
-          </div>
+          {draft.ruleType !== 'count_interval' && (
+            <div className="space-y-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--ft-text-secondary)]">
+                <input
+                  type="checkbox"
+                  checked={draft.useSeparateTargets}
+                  onChange={(e) => dispatch({ type: 'set_use_separate_targets', enabled: e.target.checked })}
+                  className="accent-[var(--ft-accent)]"
+                />
+                <span>강조할 버튼 따로 지정</span>
+              </label>
+              {draft.useSeparateTargets && (
+                <ActivityCheckboxGroup
+                  legend="강조할 버튼 활동"
+                  activityTypes={activeTypes}
+                  selectedIds={draft.targetIds}
+                  onToggle={(id) => dispatch({ type: 'toggle_target_id', activityTypeId: id })}
+                />
+              )}
+            </div>
+          )}
 
           <div>
             <label htmlFor={`${titleId}-message`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">

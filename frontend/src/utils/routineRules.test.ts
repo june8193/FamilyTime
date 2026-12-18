@@ -1768,4 +1768,163 @@ describe('compileRoutineRuleDraft & projectRoutineRulePreview', () => {
       message: null,
     })
   })
+
+  it('validates and compiles count_interval drafts with target filters, count bounds, and conflict rejection', () => {
+    const bathActivity = makeActivityType({ id: 6, code: 'bath', name: '목욕', supports_timer: false })
+    const countTypes = [sleepActivity, formulaActivity, bathActivity, inactiveActivity]
+
+    let draft = createRoutineRuleDraft(null, countTypes)
+    draft = routineRuleDraftReducer(draft, { type: 'set_name', name: '거품목욕 권장' })
+    draft = routineRuleDraftReducer(draft, { type: 'set_rule_type', ruleType: 'count_interval' })
+
+    // Missing source
+    expect(compileRoutineRuleDraft(draft, countTypes)).toEqual({
+      ok: false,
+      error: '기준 활동을 1개 이상 선택해 주세요.',
+    })
+
+    // Add source bath, missing target
+    draft = routineRuleDraftReducer(draft, { type: 'toggle_source_id', activityTypeId: 6 })
+    expect(compileRoutineRuleDraft(draft, countTypes)).toEqual({
+      ok: false,
+      error: '대상/리셋 활동을 1개 이상 선택해 주세요.',
+    })
+
+    // Add target bath -> identical source & target (both 전체) must be rejected
+    draft = routineRuleDraftReducer(draft, { type: 'toggle_target_id', activityTypeId: 6 })
+    expect(compileRoutineRuleDraft(draft, countTypes)).toEqual({
+      ok: false,
+      error: '기준 활동과 대상/리셋 활동 조건이 완전히 동일할 수 없습니다.',
+    })
+
+    // Invalid targetCount (0, 100, non-integer, empty)
+    const diffTarget = routineRuleDraftReducer(
+      routineRuleDraftReducer(draft, { type: 'toggle_target_id', activityTypeId: 6 }),
+      { type: 'toggle_target_id', activityTypeId: 3 },
+    )
+    for (const badCount of ['', '0', '100', '1.5', '-2']) {
+      expect(
+        compileRoutineRuleDraft({ ...diffTarget, targetCount: badCount }, countTypes),
+      ).toEqual({
+        ok: false,
+        error: '누적 횟수는 1~99 사이의 정수로 입력해 주세요.',
+      })
+    }
+
+    // Valid bath(물목욕) 3회 -> bath(거품목욕) with optional active_window
+    draft = routineRuleDraftReducer(draft, {
+      type: 'toggle_source_filter',
+      activityTypeId: 6,
+      fieldKey: 'bath_type',
+      option: '물목욕',
+      allOptions: ['물목욕', '거품목욕'],
+    })
+    draft = routineRuleDraftReducer(draft, {
+      type: 'toggle_target_filter',
+      activityTypeId: 6,
+      fieldKey: 'bath_type',
+      option: '거품목욕',
+      allOptions: ['물목욕', '거품목욕'],
+    })
+    draft = routineRuleDraftReducer(draft, { type: 'set_target_count', value: '3' })
+    draft = routineRuleDraftReducer(draft, { type: 'set_use_active_window', enabled: true })
+    draft = routineRuleDraftReducer(draft, { type: 'set_active_start', value: '09:00' })
+    draft = routineRuleDraftReducer(draft, { type: 'set_active_end', value: '21:00' })
+
+    expect(compileRoutineRuleDraft(draft, countTypes)).toEqual({
+      ok: true,
+      payload: {
+        name: '거품목욕 권장',
+        intent: 'recommended',
+        rule_type: 'count_interval',
+        source_activity_type_ids: [6],
+        source_activity_filters: { '6': { bath_type: ['물목욕'] } },
+        target_activity_type_ids: [6],
+        target_activity_filters: { '6': { bath_type: ['거품목욕'] } },
+        target_count: 3,
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        active_window_start: '09:00',
+        active_window_end: '21:00',
+        daily_start: null,
+        daily_end: null,
+        message: null,
+        is_enabled: true,
+      },
+    })
+
+    // Unchecking target activity clears its targetFilters
+    const uncheckedTarget = routineRuleDraftReducer(draft, {
+      type: 'toggle_target_id',
+      activityTypeId: 6,
+    })
+    expect(uncheckedTarget.targetFilters).toEqual({})
+  })
+
+  it('projects real-time preview and restores/sanitizes target_activity_filters and target_count for count_interval', () => {
+    const bathActivity = makeActivityType({ id: 6, code: 'bath', name: '목욕', supports_timer: false })
+    const customPlay = makeActivityType({
+      id: 102,
+      code: 'custom_play',
+      name: '놀이',
+      source_type: 'custom',
+      supports_timer: false,
+      field_schema: [{ key: 'place', label: '장소', type: 'select', required: false, options: ['실내', '야외'] }],
+    })
+    const previewTypes = [bathActivity, customPlay]
+
+    const incompleteDraft = routineRuleDraftReducer(createRoutineRuleDraft(null, previewTypes), {
+      type: 'set_rule_type',
+      ruleType: 'count_interval',
+    })
+    expect(projectRoutineRulePreview({ ...incompleteDraft, targetCount: '' }, previewTypes)).toEqual({
+      ruleId: null,
+      badgeStatus: 'active',
+      name: '규칙 이름 미리보기',
+      timing: '횟수 누적',
+      referenceSubtitle: '기준·대상 활동을 선택하면 요약이 표시됩니다',
+      referenceMuted: true,
+      message: null,
+    })
+
+    const completeDraft = {
+      ...incompleteDraft,
+      name: '거품목욕 권장',
+      intent: 'restricted' as const,
+      sourceIds: [6],
+      sourceFilters: { '6': { bath_type: ['물목욕'] } },
+      targetIds: [6],
+      targetFilters: { '6': { bath_type: ['거품목욕'] } },
+      targetCount: '3',
+      message: '거품목욕을 할 차례예요',
+    }
+    expect(projectRoutineRulePreview(completeDraft, previewTypes)).toEqual({
+      ruleId: null,
+      badgeStatus: 'restricted',
+      name: '거품목욕 권장',
+      timing: '3/3회',
+      referenceSubtitle: '목욕(물목욕) 3회 누적 → 목욕(거품목욕)',
+      referenceMuted: false,
+      message: '거품목욕을 할 차례예요',
+    })
+
+    const existingCountRule = makeRule({
+      id: 77,
+      name: '거품목욕 권장',
+      rule_type: 'count_interval',
+      source_activity_type_ids: [6],
+      source_activity_filters: { '6': { bath_type: ['물목욕'] } },
+      target_activity_type_ids: [102],
+      target_activity_filters: { '102': { place: ['삭제된장소', '야외'] } },
+      target_count: 4,
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+    })
+    const restored = createRoutineRuleDraft(existingCountRule, previewTypes)
+    expect(restored.targetCount).toBe('4')
+    expect(restored.targetFilters).toEqual({ '102': { place: ['야외'] } })
+    expect(restored.hadInvalidFilters).toBe(true)
+  })
 })

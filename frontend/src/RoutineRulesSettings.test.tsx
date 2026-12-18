@@ -575,4 +575,125 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
       within(ruleList).getByText(/목욕\(물목욕\) 3회 누적 → 목욕\(거품목욕\) · 09:00~21:00/),
     ).toBeInTheDocument()
   })
+
+  it('creates 목욕(물목욕) 3회 -> 목욕(거품목욕) rule via modal and tracks 1~4 water baths through bubble bath reset E2E', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-18T10:00:00'))
+    try {
+      setupMockFetch({ initialRules: [], role: 'Editor' })
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input)
+        const match = /\/api\/trackers\/(\d+)\/entries\/(\d+)$/.exec(url)
+        if (match && init?.method === 'PATCH' && typeof init.body === 'string' && activeTransport) {
+          const updated = await activeTransport.updateEntry(
+            Number(match[1]),
+            Number(match[2]),
+            JSON.parse(init.body) as Record<string, unknown>,
+          )
+          return new Response(JSON.stringify(updated), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return new Response(JSON.stringify({ detail: 'not mocked' }), { status: 404 })
+      })
+      const user = userEvent.setup()
+      renderTracker()
+
+      // 1. Create count_interval rule in 트래커 설정 -> 일과 규칙
+      const settingsView = await openRoutineRulesTab(user)
+      await user.click(await within(settingsView).findByRole('button', { name: '규칙 추가' }))
+
+      const dialog = await screen.findByRole('dialog', { name: '일과 규칙 추가' })
+      await user.type(within(dialog).getByLabelText('규칙 이름'), '거품목욕 권장')
+      await user.click(within(dialog).getByRole('radio', { name: '횟수 누적 기반' }))
+
+      const sourceGroup = within(dialog).getByRole('group', { name: '기준 활동' })
+      await user.click(within(sourceGroup).getByRole('checkbox', { name: '목욕' }))
+      await user.click(
+        within(within(dialog).getByRole('group', { name: '목욕 세부 필터' })).getByRole('button', {
+          name: '물목욕',
+        }),
+      )
+
+      const countInput = within(dialog).getByLabelText(/누적 횟수/)
+      await user.clear(countInput)
+      await user.type(countInput, '3')
+
+      const targetGroup = within(dialog).getByRole('group', { name: '대상/리셋 활동' })
+      await user.click(within(targetGroup).getByRole('checkbox', { name: '목욕' }))
+      await user.click(
+        within(within(dialog).getByRole('group', { name: '대상 목욕 세부 필터' })).getByRole('button', {
+          name: '거품목욕',
+        }),
+      )
+
+      await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+
+      const ruleList = await within(settingsView).findByTestId('routine-rules-list')
+      expect(within(ruleList).getByText('거품목욕 권장')).toBeInTheDocument()
+      expect(within(ruleList).getByText('목욕(물목욕) 3회 누적 → 목욕(거품목욕)')).toBeInTheDocument()
+
+      // 2. Return to 기록 view
+      const sidebar = screen.getByTestId('desktop-sidebar')
+      await user.click(within(sidebar).getByRole('button', { name: '기록' }))
+
+      const quickBar = await screen.findByTestId('quick-action-bar')
+      const bathBtn = within(quickBar).getByRole('button', { name: /목욕/ })
+
+      // 3. Record 1st 물목욕 Entry -> upcoming 1/3회 · 2회 남음
+      await user.click(bathBtn)
+      const guideSection = await screen.findByTestId('routine-guide-section')
+      await waitFor(() => {
+        expect(within(guideSection).getByText('1/3회 · 2회 남음')).toBeInTheDocument()
+      })
+
+      // 4. Record 2nd 물목욕 Entry -> upcoming 2/3회 · 1회 남음
+      vi.advanceTimersByTime(60_000)
+      await user.click(bathBtn)
+      await waitFor(() => {
+        expect(within(guideSection).getByText('2/3회 · 1회 남음')).toBeInTheDocument()
+      })
+
+      // 5. Record 3rd 물목욕 Entry -> triggered active card (3/3회)
+      vi.advanceTimersByTime(60_000)
+      await user.click(bathBtn)
+      await waitFor(() => {
+        expect(within(guideSection).getByText('거품목욕 권장')).toBeInTheDocument()
+        expect(within(guideSection).getByText('3/3회')).toBeInTheDocument()
+      })
+
+      // 6. Record 4th 물목욕 Entry -> overdue (초과, 4/3회 (1회 초과))
+      vi.advanceTimersByTime(60_000)
+      await user.click(bathBtn)
+      await waitFor(() => {
+        expect(within(guideSection).getByText('초과')).toBeInTheDocument()
+        expect(within(guideSection).getByText('4/3회 (1회 초과)')).toBeInTheDocument()
+      })
+
+      // 7. Record bath Entry and switch to 거품목욕 -> resets count to 0/3회 · 3회 남음
+      vi.advanceTimersByTime(60_000)
+      await user.click(bathBtn)
+      const timeline = await screen.findByTestId('entries-timeline')
+      await waitFor(() => {
+        expect(within(timeline).getAllByTestId(/^entry-row-/)).toHaveLength(5)
+      })
+      const rows = within(timeline).getAllByTestId(/^entry-row-/)
+      const latestBathRow = rows.find((row) => row.textContent?.includes('10:04')) ?? rows[0]
+      await user.click(latestBathRow)
+      const bathModal = await screen.findByRole('dialog', { name: /목욕 상세/ })
+      await user.click(within(bathModal).getByRole('radio', { name: '거품목욕' }))
+      await user.click(within(bathModal).getByRole('button', { name: '저장' }))
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: /목욕 상세/ })).not.toBeInTheDocument()
+      })
+
+      await waitFor(() => {
+        expect(within(guideSection).queryByText('초과')).not.toBeInTheDocument()
+        expect(within(guideSection).getByText('0/3회 · 3회 남음')).toBeInTheDocument()
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

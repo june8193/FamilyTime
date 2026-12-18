@@ -1,6 +1,6 @@
 export {
   formatSourceActivityLabel,
-  removeActivityFromSourceFilters,
-  sanitizeSourceActivityFilters,
-  toggleSourceFilterOption,
+  removeActivityFromFilters,
+  sanitizeActivityFilters,
+  toggleActivityFilterOption,
 } from './routineRules'

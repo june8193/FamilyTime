@@ -30,6 +30,18 @@ const ACTIVITY_TYPES: ActivityTypeItem[] = [
     field_schema: null,
   },
   {
+    id: 6,
+    tracker_id: null,
+    category: 'babycare',
+    code: 'bath',
+    name: '목욕',
+    source_type: 'built-in',
+    supports_timer: false,
+    is_active: true,
+    display_order: 3,
+    field_schema: null,
+  },
+  {
     id: 101,
     tracker_id: 100,
     category: 'babycare',
@@ -259,5 +271,164 @@ describe('RoutineRuleModal', () => {
 
     await user.click(within(dialog).getByRole('button', { name: '취소' }))
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('supports count_interval creation with 2-stage source/target detail filters, validation, and live preview', async () => {
+    const onSave = vi.fn(async () => null)
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+
+    render(
+      <RoutineRuleModal
+        open
+        initialRule={null}
+        activityTypes={ACTIVITY_TYPES}
+        onClose={onClose}
+        onSave={onSave}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '일과 규칙 추가' })
+    await user.type(within(dialog).getByLabelText('규칙 이름'), '거품목욕 권장')
+    await user.click(within(dialog).getByRole('radio', { name: '횟수 누적 기반' }))
+
+    // Elapsed / daily / separate-target controls are hidden; count_interval controls are visible
+    expect(within(dialog).queryByRole('group', { name: '최소 경과' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByLabelText('시작 시각')).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('checkbox', { name: '강조할 버튼 따로 지정' })).not.toBeInTheDocument()
+    expect(within(dialog).getByLabelText(/누적 횟수/)).toHaveValue(3)
+
+    // Missing source -> blocked with role="alert"
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('기준 활동을 1개 이상 선택해 주세요.')
+
+    // Select source 목욕 -> missing target -> blocked
+    const sourceGroup = within(dialog).getByRole('group', { name: '기준 활동' })
+    await user.click(within(sourceGroup).getByRole('checkbox', { name: '목욕' }))
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('대상/리셋 활동을 1개 이상 선택해 주세요.')
+
+    // Select target 목욕 (both 전체) -> identical condition blocked
+    const targetGroup = within(dialog).getByRole('group', { name: '대상/리셋 활동' })
+    await user.click(within(targetGroup).getByRole('checkbox', { name: '목욕' }))
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      '기준 활동과 대상/리셋 활동 조건이 완전히 동일할 수 없습니다.',
+    )
+
+    // Select detail filters: source 물목욕, target 거품목욕
+    const sourceBathFilters = within(dialog).getByRole('group', { name: '목욕 세부 필터' })
+    await user.click(within(sourceBathFilters).getByRole('button', { name: '물목욕' }))
+    const targetBathFilters = within(dialog).getByRole('group', { name: '대상 목욕 세부 필터' })
+    await user.click(within(targetBathFilters).getByRole('button', { name: '거품목욕' }))
+
+    // Uncheck & re-check target 목욕 clears its previous filter
+    await user.click(within(targetGroup).getByRole('checkbox', { name: '목욕' }))
+    expect(within(dialog).queryByRole('group', { name: '대상 목욕 세부 필터' })).not.toBeInTheDocument()
+    await user.click(within(targetGroup).getByRole('checkbox', { name: '목욕' }))
+    const targetBathFiltersAgain = within(dialog).getByRole('group', { name: '대상 목욕 세부 필터' })
+    expect(within(targetBathFiltersAgain).getByRole('button', { name: '전체' })).toHaveAttribute('aria-pressed', 'true')
+
+    // Clicking both options (물목욕 + 거품목욕) normalizes to 전체
+    await user.click(within(targetBathFiltersAgain).getByRole('button', { name: '거품목욕' }))
+    await user.click(within(targetBathFiltersAgain).getByRole('button', { name: '물목욕' }))
+    expect(within(targetBathFiltersAgain).getByRole('button', { name: '전체' })).toHaveAttribute('aria-pressed', 'true')
+
+    // Pick 거품목욕 only
+    await user.click(within(targetBathFiltersAgain).getByRole('button', { name: '거품목욕' }))
+
+    // Invalid count -> blocked
+    const countInput = within(dialog).getByLabelText(/누적 횟수/)
+    await user.clear(countInput)
+    await user.type(countInput, '100')
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      '누적 횟수는 1~99 사이의 정수로 입력해 주세요.',
+    )
+
+    // Valid count 3 + optional active_window + message + preview check
+    await user.clear(countInput)
+    await user.type(countInput, '3')
+    await user.click(within(dialog).getByRole('checkbox', { name: '특정 시간대만 적용' }))
+    await user.type(within(dialog).getByLabelText('안내 문구 (선택)'), '거품목욕을 할 시간이에요')
+
+    const preview = within(dialog).getByTestId('routine-rule-preview')
+    expect(within(preview).getByText('권장')).toBeInTheDocument()
+    expect(within(preview).getByText('3/3회')).toBeInTheDocument()
+    expect(within(preview).getByText('목욕(물목욕) 3회 누적 → 목욕(거품목욕)')).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: '거품목욕 권장',
+          intent: 'recommended',
+          rule_type: 'count_interval',
+          source_activity_type_ids: [6],
+          source_activity_filters: { '6': { bath_type: ['물목욕'] } },
+          target_activity_type_ids: [6],
+          target_activity_filters: { '6': { bath_type: ['거품목욕'] } },
+          target_count: 3,
+          anchor: null,
+          min_minutes: null,
+          max_minutes: null,
+          active_window_start: '07:00',
+          active_window_end: '21:00',
+          message: '거품목욕을 할 시간이에요',
+        }),
+        null,
+      )
+    })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('restores target_activity_filters and target_count on count_interval edit and warns on stale custom filters', async () => {
+    const onSave = vi.fn(async () => null)
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+
+    render(
+      <RoutineRuleModal
+        open
+        initialRule={makeRule({
+          id: 19,
+          name: '목욕 후 야외놀이',
+          rule_type: 'count_interval',
+          source_activity_type_ids: [6],
+          source_activity_filters: { '6': { bath_type: ['물목욕'] } },
+          target_activity_type_ids: [102],
+          target_activity_filters: { '102': { place: ['삭제된장소', '야외'] } },
+          target_count: 4,
+          anchor: null,
+          min_minutes: null,
+          max_minutes: null,
+        })}
+        activityTypes={ACTIVITY_TYPES}
+        onClose={onClose}
+        onSave={onSave}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '일과 규칙 편집' })
+    expect(
+      within(dialog).getByText(/변경되거나 삭제된 세부 옵션 필터는 선택에서 제외되었습니다/),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByLabelText(/누적 횟수/)).toHaveValue(4)
+
+    const targetPlayFilters = within(dialog).getByRole('group', { name: '대상 놀이 · 장소 세부 필터' })
+    expect(within(targetPlayFilters).getByRole('button', { name: '야외' })).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          rule_type: 'count_interval',
+          target_activity_type_ids: [102],
+          target_activity_filters: { '102': { place: ['야외'] } },
+          target_count: 4,
+        }),
+        19,
+      )
+    })
   })
 })
