@@ -404,7 +404,7 @@ describe('Tracker notice management modal & settings sub-tab', () => {
     await user.click(await within(editorSidebar).findByRole('button', { name: '트래커 설정' }))
     const editorSettings = await screen.findByTestId('tracker-settings-view')
     const editorTablist = within(editorSettings).getByRole('tablist', { name: '트래커 설정 영역' })
-    expect(within(editorTablist).getAllByRole('tab')).toHaveLength(3)
+    expect(within(editorTablist).getAllByRole('tab')).toHaveLength(4)
     expect(within(editorTablist).getByRole('tab', { name: '공지' })).toBeInTheDocument()
   })
 })
