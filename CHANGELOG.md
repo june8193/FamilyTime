@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [1.4.0] - 2026-12-18
+
+### Added
+- **트래커 일과 규칙 (권장 식사 · 수면 시각 · 간식 제한)** ([상세 스펙](.backlog/done/tracker-routine-rules/spec.md))
+  - `routine_rules` 마이그레이션(`0007`), `Tracker`별 최대 30개 규칙 CRUD·순서 변경(`reorder`) API, `Tracker Role` RBAC(`Owner`/`Editor` 편집, `Viewer` 조회) 및 SSE `routine_rules_updated` 실시간 브로드캐스트 구현
+  - 경과 시간(`elapsed_interval`)·고정 시간대(`daily_window`, 자정 넘김 포함) 클라이언트 평가 엔진과 진행 중 `Active Timer` 자동 억제·1분 주기 재평가 적용
+  - 메인 `기록` 화면에 **일과 가이드** 영역(평상시 접기/펼치기 요약, 조건 도달 시 `권장`/`초과`/`제한` 카드, 설정 바로가기) 및 빠른 기록 버튼 배지·강조 링 연동(입력 비차단) 추가
+  - `트래커 설정 > 일과 규칙` 서브탭(`Owner`·`Editor` 접근) 및 5종 추천 프리셋 1클릭 추가, ON/OFF 토글, 순서 변경, 동적 규칙 생성/편집 모달과 실시간 미리보기 제공
+- **활동 유형별 12색 Warm Paper 팔레트 및 커스텀 활동 색상 선택기** ([상세 스펙](.backlog/done/mobile-record-layout-color/spec.md))
+  - `activity_types.color` 마이그레이션(`0008`) 및 커스텀 `Activity Type` 12색 프리셋 검증·저장 API(`Owner` 전용, `null` 초기화 시 `code` 해시 기반 `자동` 폴백) 추가
+  - `EntryTimeline` 행 좌측 4px 컬러 바·아이콘 배지 및 `QuickActionBar` 아이콘 배지·호버 포인트에 12색 팔레트 적용(`sleep` 밤잠 `indigo` / 낮잠 `sky` 구분 포함)
+  - `트래커 설정 > 커스텀 활동` 폼에 `자동` + 12색 스와치 라디오 선택기와 목록 색상 도트 표시 추가
+
+### Fixed
+- **모바일 `QuickActionBar` 초기 스크롤 좌측 잘림·흐림 개선**: 가로 스크롤 페이드 폭(`--fade-size`)·`scroll-padding-inline`을 축소하고, 4px 데드존 및 `scrollLeft` 기반 폴백 판정으로 교체하여 초기 위치에서 첫 번째 활동 버튼이 선명하게 표시되도록 수정
+
 ## [1.3.0] - 2026-12-18
 
 ### Added
