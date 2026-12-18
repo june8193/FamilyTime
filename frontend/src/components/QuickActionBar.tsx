@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import type { ActivityTypeItem, TrackerRole } from '../types/tracker'
+import type { ActivityTypeItem, QuickActionRuleBadgeStatus, TrackerRole } from '../types/tracker'
+import { ROUTINE_BADGE_META } from '../utils/routineBadgeMeta'
 import { ActivityIcon } from './ActivityIcon'
 
 interface QuickActionBarProps {
@@ -7,6 +8,7 @@ interface QuickActionBarProps {
   myRole: TrackerRole
   largeTextMode: boolean
   submitting?: boolean
+  ruleStatusByActivityTypeId?: Record<number, QuickActionRuleBadgeStatus>
   onOpenReorder: () => void
   onSelectActivityType: (activityType: ActivityTypeItem) => void
 }
@@ -16,6 +18,7 @@ export function QuickActionBar({
   myRole,
   largeTextMode,
   submitting = false,
+  ruleStatusByActivityTypeId = {},
   onOpenReorder,
   onSelectActivityType,
 }: QuickActionBarProps) {
@@ -84,22 +87,35 @@ export function QuickActionBar({
         data-testid="quick-action-bar"
         className="ft-quick-scroller flex flex-nowrap gap-2 overflow-x-auto pb-1"
       >
-        {activityTypes.map((at) => (
-          <button
-            key={at.id}
-            type="button"
-            disabled={myRole === 'Viewer' || submitting}
-            onClick={() => onSelectActivityType(at)}
-            className={`flex shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3.5 py-2.5 font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] disabled:cursor-not-allowed disabled:opacity-60 ${
-              largeTextMode ? 'min-w-[82px] text-sm' : 'min-w-[70px] text-xs'
-            }`}
-          >
-            <span className="text-[var(--ft-text-secondary)]">
-              <ActivityIcon code={at.code} className={largeTextMode ? 'h-6 w-6' : 'h-5 w-5'} />
-            </span>
-            <span className="whitespace-nowrap">{at.name}</span>
-          </button>
-        ))}
+        {activityTypes.map((at) => {
+          const ruleStatus = ruleStatusByActivityTypeId[at.id]
+          const badge = ruleStatus ? ROUTINE_BADGE_META[ruleStatus] : null
+          return (
+            <button
+              key={at.id}
+              type="button"
+              disabled={myRole === 'Viewer' || submitting}
+              onClick={() => onSelectActivityType(at)}
+              className={`relative flex shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border px-3.5 py-2.5 font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] disabled:cursor-not-allowed disabled:opacity-60 ${
+                badge
+                  ? badge.buttonClass
+                  : 'border-[var(--ft-border)] bg-[var(--ft-bg-subtle)]'
+              } ${largeTextMode ? 'min-w-[82px] text-sm' : 'min-w-[70px] text-xs'}`}
+            >
+              {badge && (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${badge.badgeClass}`}
+                >
+                  {badge.label}
+                </span>
+              )}
+              <span className="text-[var(--ft-text-secondary)]">
+                <ActivityIcon code={at.code} className={largeTextMode ? 'h-6 w-6' : 'h-5 w-5'} />
+              </span>
+              <span className="whitespace-nowrap">{at.name}</span>
+            </button>
+          )
+        })}
       </div>
     </section>
   )

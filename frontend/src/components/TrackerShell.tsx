@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useThemePreference } from '../hooks/useThemePreference'
 import { useTrackerEntries } from '../hooks/useTrackerEntries'
+import { useVisibilityNow } from '../hooks/useVisibilityNow'
 import type { LogSummaryResponse } from '../types/logs'
 import type {
   ActivityTypeItem,
@@ -10,6 +11,7 @@ import type {
   TrackerDetail,
 } from '../types/tracker'
 import { formatSubjectAgeLabel } from '../utils/age'
+import { buildQuickActionStatusMap, evaluateRoutineRules } from '../utils/routineRules'
 import { ActiveTimerBanner } from './ActiveTimerBanner'
 import { ActiveTimerSheet } from './ActiveTimerSheet'
 import { AppSettingsView, type AppSettingsSubTab } from './AppSettingsView'
@@ -22,6 +24,7 @@ import { NavigationShell, type PrimaryNavItem } from './NavigationChrome'
 import type { PrimaryView } from './PrimaryNavIcon'
 import { QuickActionBar } from './QuickActionBar'
 import { QuickOrderModal } from './QuickOrderModal'
+import { RoutineGuideSection } from './RoutineGuideSection'
 import { StatsDashboard } from './StatsDashboard'
 import { TodaySummaryCard } from './TodaySummaryCard'
 import { ToastRegion } from './ToastRegion'
@@ -86,6 +89,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   const {
     entries,
     activeTimers,
+    routineRules,
     quickSubmitting,
     undoToast,
     statusToast,
@@ -117,6 +121,16 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   })
   const { preference: themePreference, osScheme, setPreference: setThemePreference } =
     useThemePreference()
+  const nowMs = useVisibilityNow(60_000)
+
+  const evaluatedRoutineRules = useMemo(
+    () => evaluateRoutineRules(routineRules, { entries, activeTimers, nowMs }),
+    [routineRules, entries, activeTimers, nowMs],
+  )
+  const quickActionRuleStatusMap = useMemo(
+    () => buildQuickActionStatusMap(evaluatedRoutineRules),
+    [evaluatedRoutineRules],
+  )
 
   useEffect(() => {
     if (!member.is_system_admin) return
@@ -388,6 +402,11 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                     activeTimers={activeTimers}
                   />
 
+                  <RoutineGuideSection
+                    evaluatedRules={evaluatedRoutineRules}
+                    largeTextMode={largeTextMode}
+                  />
+
                   <ActiveTimerBanner
                     timers={activeTimers}
                     activityTypes={activeTracker.activity_types}
@@ -402,6 +421,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                     myRole={activeTracker.my_role}
                     largeTextMode={largeTextMode}
                     submitting={quickSubmitting}
+                    ruleStatusByActivityTypeId={quickActionRuleStatusMap}
                     onOpenReorder={() => setReorderModalOpen(true)}
                     onSelectActivityType={handleSelectActivityType}
                   />

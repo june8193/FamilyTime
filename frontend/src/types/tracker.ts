@@ -127,3 +127,33 @@ export interface EntryFieldPresetItem {
   created_at: string
   updated_at: string
 }
+
+export type RoutineRuleIntent = 'recommended' | 'restricted'
+export type RoutineRuleType = 'elapsed_interval' | 'daily_window'
+export type RoutineRuleAnchor = 'start' | 'end_or_start'
+export type RoutineRuleStatus = 'inactive' | 'upcoming' | 'active' | 'overdue' | 'restricted'
+export type QuickActionRuleBadgeStatus = 'restricted' | 'overdue' | 'active'
+
+export interface RoutineRuleItem {
+  id: number
+  tracker_id: number
+  name: string
+  intent: RoutineRuleIntent
+  rule_type: RoutineRuleType
+  source_activity_type_ids: number[]
+  target_activity_type_ids: number[]
+  anchor: RoutineRuleAnchor | null
+  min_minutes: number | null
+  max_minutes: number | null
+  active_window_start: string | null
+  active_window_end: string | null
+  daily_start: string | null
+  daily_end: string | null
+  message: string | null
+  is_enabled: boolean
+  display_order: number
+  created_by: number | null
+  updated_by: number | null
+  created_at: string
+  updated_at: string
+}

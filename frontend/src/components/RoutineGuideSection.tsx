@@ -1,0 +1,175 @@
+import { useId, useState } from 'react'
+import type { QuickActionRuleBadgeStatus } from '../types/tracker'
+import { ROUTINE_BADGE_META } from '../utils/routineBadgeMeta'
+import type { EvaluatedRoutineRule } from '../utils/routineRules'
+import { formatMinutesAsDuration } from '../utils/stats'
+
+interface RoutineGuideSectionProps {
+  evaluatedRules: readonly EvaluatedRoutineRule[]
+  largeTextMode?: boolean
+}
+
+function formatLocalHhmm(ms: number): string {
+  const d = new Date(ms)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+function formatRuleTiming(item: EvaluatedRoutineRule): string | null {
+  if (item.rule.rule_type === 'daily_window' && item.rule.daily_start && item.rule.daily_end) {
+    return `${item.rule.daily_start} ~ ${item.rule.daily_end}`
+  }
+  if (item.elapsedMinutes !== null) {
+    return `${formatMinutesAsDuration(item.elapsedMinutes)} 경과`
+  }
+  return null
+}
+
+function formatUpcomingTarget(item: EvaluatedRoutineRule): string {
+  if (item.nextAtMs !== null) {
+    return `${formatLocalHhmm(item.nextAtMs)} 예정`
+  }
+  return '예정'
+}
+
+export function RoutineGuideSection({
+  evaluatedRules,
+  largeTextMode = false,
+}: RoutineGuideSectionProps) {
+  const [upcomingExpanded, setUpcomingExpanded] = useState(false)
+  const upcomingListId = useId()
+
+  const triggeredRules = evaluatedRules.filter(
+    (item): item is EvaluatedRoutineRule & { status: QuickActionRuleBadgeStatus } =>
+      item.status === 'restricted' || item.status === 'overdue' || item.status === 'active',
+  )
+
+  const upcomingRules = evaluatedRules
+    .filter((item) => item.status === 'upcoming')
+    .toSorted((a, b) => (a.nextAtMs ?? Number.MAX_SAFE_INTEGER) - (b.nextAtMs ?? Number.MAX_SAFE_INTEGER))
+
+  if (triggeredRules.length === 0 && upcomingRules.length === 0) {
+    return null
+  }
+
+  const soonestUpcoming = upcomingRules[0]
+
+  return (
+    <section
+      data-testid="routine-guide-section"
+      aria-label="일과 가이드"
+      className="space-y-2"
+    >
+      {triggeredRules.length > 0 ? (
+        <div className="space-y-2">
+          {triggeredRules.map((item) => {
+            const meta = ROUTINE_BADGE_META[item.status]
+            const timing = formatRuleTiming(item)
+            return (
+              <div
+                key={item.rule.id}
+                data-testid={`routine-guide-card-${item.rule.id}`}
+                className={`rounded-2xl border px-4 py-3 shadow-2xs ${meta.cardContainerClass}`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 font-bold ${
+                        largeTextMode ? 'text-xs' : 'text-[11px]'
+                      } ${meta.badgeClass}`}
+                    >
+                      {meta.label}
+                    </span>
+                    <span
+                      className={`truncate font-bold ${
+                        largeTextMode ? 'text-base' : 'text-sm'
+                      } ${meta.cardTextClass}`}
+                    >
+                      {item.rule.name}
+                    </span>
+                  </div>
+                  {timing && (
+                    <span
+                      className={`shrink-0 font-semibold tabular-nums ${
+                        largeTextMode ? 'text-xs' : 'text-[11px]'
+                      } ${meta.cardTextClass}`}
+                    >
+                      {timing}
+                    </span>
+                  )}
+                </div>
+                {item.rule.message && (
+                  <p
+                    className={`mt-1 ${
+                      largeTextMode ? 'text-sm' : 'text-xs'
+                    } text-[var(--ft-text-primary)]`}
+                  >
+                    {item.rule.message}
+                  </p>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+        soonestUpcoming && (
+          <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-4 py-2.5 shadow-2xs">
+            <button
+              type="button"
+              aria-expanded={upcomingExpanded}
+              aria-controls={upcomingListId}
+              onClick={() => setUpcomingExpanded((prev) => !prev)}
+              className="flex w-full items-center justify-between gap-2 text-left"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="shrink-0 rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ft-text-secondary)]">
+                  다음 권장
+                </span>
+                <span
+                  className={`truncate font-semibold text-[var(--ft-text-primary)] ${
+                    largeTextMode ? 'text-sm' : 'text-xs'
+                  }`}
+                >
+                  {soonestUpcoming.rule.name}
+                </span>
+                <span className="shrink-0 text-xs font-medium tabular-nums text-[var(--ft-text-muted)]">
+                  {formatUpcomingTarget(soonestUpcoming)}
+                </span>
+              </span>
+              <span aria-hidden="true" className="shrink-0 text-xs text-[var(--ft-text-muted)]">
+                {upcomingExpanded ? '▴' : '▾'}
+              </span>
+            </button>
+
+            {upcomingExpanded && (
+              <ul
+                id={upcomingListId}
+                className="mt-2.5 space-y-1.5 border-t border-[var(--ft-border)] pt-2"
+              >
+                {upcomingRules.map((item) => (
+                  <li
+                    key={item.rule.id}
+                    className="flex flex-wrap items-baseline justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-semibold text-[var(--ft-text-primary)]">
+                        {item.rule.name}
+                      </span>
+                      {item.rule.message && (
+                        <span className="ml-2 text-[var(--ft-text-secondary)]">
+                          {item.rule.message}
+                        </span>
+                      )}
+                    </div>
+                    <span className="shrink-0 tabular-nums text-[var(--ft-text-muted)]">
+                      {formatUpcomingTarget(item)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )
+      )}
+    </section>
+  )
+}
