@@ -57,6 +57,8 @@ class Settings(BaseSettings):
     dev_auth_bypass: bool = False
     auth_rate_limit_max_requests: int = 20
     auth_rate_limit_window_seconds: int = 60
+    client_error_rate_limit_max_requests: int = 30
+    client_error_rate_limit_window_seconds: int = 60
 
     def parsed_initial_admin_emails(self) -> list[str]:
         """Return normalized, deduplicated initial System Admin email addresses."""

@@ -18,6 +18,7 @@ from app.auth.dev_router import dev_auth_router
 from app.auth.rate_limit import IpRateLimiter, extract_client_ip
 from app.auth.router import auth_router
 from app.backup import daily_backup_loop
+from app.client_errors_router import client_errors_router
 from app.config import REPO_ROOT, Settings
 from app.db import create_db_engine, get_db, resolve_sqlite_file_path
 from app.entries import entries_router, events_router, timers_router
@@ -154,17 +155,44 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         max_requests=resolved_settings.auth_rate_limit_max_requests,
         window_seconds=resolved_settings.auth_rate_limit_window_seconds,
     )
+    client_error_rate_limiter = IpRateLimiter(
+        max_requests=resolved_settings.client_error_rate_limit_max_requests,
+        window_seconds=resolved_settings.client_error_rate_limit_window_seconds,
+    )
+
+    def _enforce_ip_rate_limit(
+        request: Request,
+        limiter: IpRateLimiter,
+        window_seconds: int,
+        detail: str,
+    ) -> JSONResponse | None:
+        if limiter.allow(extract_client_ip(request)):
+            return None
+        return JSONResponse(
+            status_code=429,
+            content={"detail": detail},
+            headers={"Retry-After": str(window_seconds)},
+        )
 
     @app.middleware("http")
-    async def auth_rate_limit_middleware(request: Request, call_next):
+    async def rate_limit_middleware(request: Request, call_next):
+        limited: JSONResponse | None = None
         if request.url.path.startswith("/auth/"):
-            client_ip = extract_client_ip(request)
-            if not rate_limiter.allow(client_ip):
-                return JSONResponse(
-                    status_code=429,
-                    content={"detail": "Too many authentication requests"},
-                    headers={"Retry-After": str(resolved_settings.auth_rate_limit_window_seconds)},
-                )
+            limited = _enforce_ip_rate_limit(
+                request,
+                rate_limiter,
+                resolved_settings.auth_rate_limit_window_seconds,
+                "Too many authentication requests",
+            )
+        elif request.url.path == "/api/client-errors" and request.method == "POST":
+            limited = _enforce_ip_rate_limit(
+                request,
+                client_error_rate_limiter,
+                resolved_settings.client_error_rate_limit_window_seconds,
+                "Too many client error reports",
+            )
+        if limited is not None:
+            return limited
         return await call_next(request)
 
     @app.middleware("http")
@@ -244,6 +272,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(admin_router)
     app.include_router(logging_admin_router)
+    app.include_router(client_errors_router)
     app.include_router(trackers_router)
     app.include_router(entries_router)
     app.include_router(timers_router)

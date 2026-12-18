@@ -29,6 +29,7 @@ _SECRET_KV_RE = re.compile(
     r"(?i)(\b(?:client_secret|access_token|refresh_token|id_token|oauth_state_secret|"
     r"password|secret)\b\s*[:=]\s*['\"]?)[^\s'\",}&]+"
 )
+_QUERY_SECRET_RE = re.compile(r"(?i)([?&](?:token|code|api_key)\s*=\s*)[^\s&'\"#]+")
 ROTATED_LOG_RE = re.compile(r"^app\.log\.(\d{4}-\d{2}-\d{2})$")
 _SAFE_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
@@ -70,6 +71,7 @@ def scrub_pii(text: str) -> str:
     cleaned = _COOKIE_HEADER_RE.sub(r"\1[REDACTED]", cleaned)
     cleaned = _SESSION_COOKIE_RE.sub(r"\1[REDACTED]", cleaned)
     cleaned = _SECRET_KV_RE.sub(r"\1[REDACTED]", cleaned)
+    cleaned = _QUERY_SECRET_RE.sub(r"\1[REDACTED]", cleaned)
     return cleaned
 
 
@@ -158,6 +160,18 @@ class JsonlFormatter(logging.Formatter):
         error_type: str | None = getattr(record, "error_type", None)
         if error_type is None and record.exc_info and record.exc_info[0] is not None:
             error_type = record.exc_info[0].__name__
+        if error_type is not None:
+            error_type = scrub_pii(error_type)
+
+        raw_client_meta: dict[str, Any] | None = getattr(record, "client_meta", None)
+        client_meta = (
+            {
+                k: scrub_pii(v) if isinstance(v, str) else v
+                for k, v in raw_client_meta.items()
+            }
+            if raw_client_meta is not None
+            else None
+        )
 
         req_id = getattr(record, "request_id", None)
         if req_id is None:
@@ -177,7 +191,7 @@ class JsonlFormatter(logging.Formatter):
             duration_ms=getattr(record, "duration_ms", None),
             error_type=error_type,
             traceback=tb_text,
-            client_meta=getattr(record, "client_meta", None),
+            client_meta=client_meta,
         )
         return json.dumps(event.model_dump(), ensure_ascii=False)
 
@@ -439,6 +453,7 @@ def emit_structured_log(
     source: LogSource,
     message: str,
     request_id: str | None = None,
+    error_id: str | None = None,
     member_id: int | None = None,
     path: str | None = None,
     method: str | None = None,
@@ -446,6 +461,7 @@ def emit_structured_log(
     duration_ms: float | None = None,
     error_type: str | None = None,
     traceback: str | None = None,
+    client_meta: dict[str, Any] | None = None,
 ) -> None:
     """Emit a structured LogEvent to the application logger."""
     py_level = getattr(logging, level, logging.INFO)
@@ -455,6 +471,7 @@ def emit_structured_log(
         extra={
             "log_source": source,
             "request_id": request_id,
+            "error_id": error_id,
             "member_id": member_id,
             "path": path,
             "method": method,
@@ -462,5 +479,6 @@ def emit_structured_log(
             "duration_ms": duration_ms,
             "error_type": error_type,
             "log_traceback": traceback,
+            "client_meta": client_meta,
         },
     )
