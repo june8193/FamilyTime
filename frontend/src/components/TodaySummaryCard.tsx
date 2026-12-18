@@ -45,16 +45,16 @@ export function TodaySummaryCard({
       data-testid="today-summary-card"
       className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm"
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h2 className="text-xs font-bold text-[var(--ft-text-secondary)]">오늘 요약</h2>
-          <span className="ft-text-xs font-medium text-[var(--ft-text-muted)] tabular-nums">{todayStr}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 className="shrink-0 text-xs font-bold text-[var(--ft-text-secondary)]">오늘 요약</h2>
+          <span className="truncate ft-text-xs font-medium text-[var(--ft-text-muted)] tabular-nums">{todayStr}</span>
         </div>
         {trackerId !== null && onOpenAiCopy && (
           <button
             type="button"
             onClick={onOpenAiCopy}
-            className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-accent-soft)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-accent-text)] hover:opacity-90"
+            className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-accent-soft)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-accent-text)] hover:opacity-90"
           >
             AI 일과 복사
           </button>
@@ -67,20 +67,20 @@ export function TodaySummaryCard({
         </p>
       ) : (
         <div className="mt-3 space-y-3">
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+          <div className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-3">
+            <div className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
               <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">총 수면</p>
               <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
                 {formatMinutesAsDuration(day.total_sleep_minutes)}
               </p>
             </div>
-            <div className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+            <div className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
               <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">분유 · 식사</p>
               <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
                 {day.formula_ml}ml · {day.meal_count}회
               </p>
             </div>
-            <div className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+            <div className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
               <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">기저귀</p>
               <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">{day.diaper_total_count}회</p>
             </div>

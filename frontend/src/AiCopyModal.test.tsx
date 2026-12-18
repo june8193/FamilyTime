@@ -216,4 +216,38 @@ describe('AI 상담용 하루 일과 구조화 마크다운 클립보드 복사 
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog', { name: 'AI 상담용 일과 복사' })).not.toBeInTheDocument()
   })
+
+  it('stacks custom start/end date inputs to 1 column on mobile (2 cols on sm+) and prevents action button wrapping', async () => {
+    const aiCopyRequests: string[] = []
+    mockFetchForAiCopy(aiCopyRequests)
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '요약·통계' }))
+
+    const summaryCard = await screen.findByTestId('today-summary-card')
+    await user.click(within(summaryCard).getByRole('button', { name: 'AI 일과 복사' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'AI 상담용 일과 복사' })
+    await user.click(within(dialog).getByRole('button', { name: '직접 선택' }))
+
+    const startInput = within(dialog).getByLabelText('시작일')
+    const endInput = within(dialog).getByLabelText('종료일')
+    expect(startInput.className).toContain('min-w-0')
+    expect(startInput.className).toContain('max-w-full')
+    expect(endInput.className).toContain('min-w-0')
+    expect(endInput.className).toContain('max-w-full')
+
+    const customGrid = startInput.closest('div.grid') as HTMLElement
+    expect(customGrid.className).toContain('grid-cols-1')
+    expect(customGrid.className).toContain('sm:grid-cols-2')
+
+    for (const label of ['닫기', '취소', '클립보드 복사']) {
+      const btn = within(dialog).getByRole('button', { name: label })
+      expect(btn.className).toContain('shrink-0')
+      expect(btn.className).toContain('whitespace-nowrap')
+    }
+  })
 })
