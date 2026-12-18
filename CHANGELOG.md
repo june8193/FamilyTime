@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [1.6.0] - 2026-12-18
+
+### Added
+- **드래그 앤 드랍 기반 순서 변경** ([상세 스펙](.backlog/done/drag-and-drop-reorder/spec.md))
+  - 외부 라이브러리 없이 Pointer Events 기반 공통 `SortableList` / `useSortableList` 정렬 프리미티브를 구축해 `QuickOrderModal`, `TrackerNoticesManager`, `TrackerPresetsSection`, `TrackerRoutineRulesSection` 4곳에 일괄 적용
+  - 전용 드래그 핸들(`⋮⋮`)을 통한 실시간 자리 이동 피드백, 스크롤 컨테이너 자동 스크롤, 키보드 `ArrowUp`/`ArrowDown` 이동 및 `role="status"` 라이브 리전 안내 지원
+  - 기존 `위로`/`아래로`(`↑`/`↓`, `▲`/`▼`) 버튼을 제거하고 `QuickOrderModal`은 드롭 시 즉시 저장, 서버 연동 3곳은 낙관적 UI 업데이트 및 실패 시 롤백 적용
+- **일과 가이드 `다음 규칙` 상시 표시 및 매일 시간대·제한 규칙 예정 안내** ([상세 스펙](.backlog/done/routine-guide-next-rules/spec.md))
+  - 기존 `다음 권장`을 `다음 규칙`으로 개편하여 활성 카드 유무와 관계없이 예정 규칙이 있으면 항상 표시하고, 요약 바와 펼침 목록에 `권장`/`제한` 배지를 추가
+  - 경과 시간(`elapsed_interval`) 제한 규칙과 매일 시간대(`daily_window`) 권장·제한 규칙의 `upcoming` 상태 전이 및 당일(`HH:MM 예정`)·익일(`내일 HH:MM 예정`)·다일(`M/D HH:MM 예정`)·`매일 HH:MM ~ HH:MM` 보조줄 포맷 지원
+- **기록 소요 시간 표시**: `EntryTimeline` 시간 범위 옆, `RoutineBlockStrip`, `EntryFieldsSection`(상세 모달)에 시작~종료 기준 소요 시간 표시 추가
+
+### Changed
+- **모바일 UI 레이아웃 및 세로 글자 깨짐 전반 개선** ([상세 스펙](.backlog/done/mobile-ui-layout/spec.md))
+  - 전역 한국어 어절 줄바꿈(`word-break: keep-all`)·`scroll-padding`·터치 타겟(`44px` checkbox/radio `<label>` 위임 및 24시간 블록·15색 스와치 보호) 규칙 정립
+  - `Tracker` 설정 및 앱 설정 하위 탭 바를 1줄 가로 스크롤 + 양끝 페이드 마스크(`@supports` + 공유 JS 폴백 훅) 및 활성 탭 자동 스크롤로 통일
+  - 설정 폼·모달·바텀 시트(이유식/투약/시각)의 2열 그리드를 모바일 1열 스택(`sm` 이상 2열)으로, 다중 버튼 관리 행을 모바일 2단 카드로 개선
+  - `StatsDashboard` 일별 추이 막대를 단일 DOM 기반 모바일 2줄 스택으로 개편하고, 모바일 헤더·하단 탭바·관리자 패널·토스트 알림의 오버플로우 및 버튼 줄바꿈 방지 적용
+- **일과 규칙 추천 프리셋 1클릭 추가 UI 정리** ([상세 스펙](.backlog/done/routine-rule-upcoming-window-and-preset-cleanup/spec.md)): `트래커 설정 > 일과 규칙`에서 미사용 1클릭 추천 프리셋 섹션과 관련 빌더 코드를 제거하고 `규칙 추가` 중심 안내 문구로 정리
+
+### Fixed
+- **일과 규칙 `upcoming` 활성 시간대 이탈 가드** ([상세 스펙](.backlog/done/routine-rule-upcoming-window-and-preset-cleanup/spec.md)): `elapsed_interval` 규칙의 계산된 예정 시각(`nextAtMs`)이 설정된 `active_window` 반개구간(`[start, end)`) 밖이면 `inactive`로 처리해 늦은 시간대 불필요한 예정 노출을 차단
+
 ## [1.5.0] - 2026-12-18
 
 ### Added
