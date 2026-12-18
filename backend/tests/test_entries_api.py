@@ -92,14 +92,13 @@ def test_entries_table_and_partial_unique_index_exist(db_engine: Engine) -> None
     assert "uq_entries_active_timer_per_tracker_type" in indexes
 
 
-def test_create_entry_rbac_and_9_builtin_babycare_validation(
+def test_create_entry_rbac_and_http_validation_contract(
     client: TestClient, db_session: Session
 ) -> None:
     tracker_id, activity_map, _owner, editor, viewer, outsider = _setup_tracker_with_roles(
         client, db_session
     )
     started = datetime(2026, 12, 17, 1, 0, tzinfo=UTC).isoformat()
-    ended = datetime(2026, 12, 17, 2, 0, tzinfo=UTC).isoformat()
 
     # Unauthenticated -> 401
     client.cookies.clear()
@@ -143,89 +142,35 @@ def test_create_entry_rbac_and_9_builtin_babycare_validation(
         == 403
     )
 
-    # Editor -> 201 for all 9 built-in babycare Activity Types
+    # Editor -> 201 with hydrated member names
     _login_as(client, db_session, editor)
-    valid_payloads = [
-        ("sleep", {"started_at": started, "ended_at": ended, "details": {"sleep_type": "밤잠"}}),
-        ("breastfeeding", {"started_at": started, "ended_at": ended, "details": {"side": "좌"}}),
-        ("formula", {"started_at": started, "details": {"amount_ml": 160}}),
-        ("baby_food", {"started_at": started, "details": {"menu": "소고기 미음", "amount_g": 80}}),
-        ("diaper", {"started_at": started, "details": {"diaper_type": "소변"}}),
-        (
-            "medication",
-            {
-                "started_at": started,
-                "details": {"medicine_name": "해열제", "dosage": "5ml", "temperature_c": 38.2},
-            },
-        ),
-        (
-            "hospital",
-            {
-                "started_at": started,
-                "details": {"hospital_name": "서울소아과", "diagnosis": "감기", "temperature_c": 37.8},
-            },
-        ),
-        ("bath", {"started_at": started, "details": {}}),
-        ("memo", {"started_at": started, "memo": "컨디션 양호", "details": {}}),
-        ("memo", {"started_at": started, "memo": None, "details": {}}),
-        ("memo", {"started_at": started, "memo": "   ", "details": {}}),
-    ]
-    for code, body in valid_payloads:
-        res = client.post(
-            f"/api/trackers/{tracker_id}/entries",
-            json={"activity_type_id": activity_map[code], **body},
-        )
-        assert res.status_code == 201, f"Failed for {code}: {res.text}"
-        data = res.json()
-        assert data["activity_type_code"] == code
-        assert data["created_by_name"] == "할머니"
-        assert data["updated_by_name"] == "할머니"
-        if code == "memo" and (body.get("memo") is None or not str(body.get("memo")).strip()):
-            assert data["memo"] is None
-
-    # PATCH memo entry to empty memo -> 200 with memo=None
-    memo_entry_res = client.post(
+    res = client.post(
         f"/api/trackers/{tracker_id}/entries",
-        json={"activity_type_id": activity_map["memo"], "started_at": started, "memo": "초기 메모", "details": {}},
+        json={
+            "activity_type_id": activity_map["formula"],
+            "started_at": started,
+            "details": {"amount_ml": 160},
+        },
     )
-    assert memo_entry_res.status_code == 201
-    memo_patch_res = client.patch(
-        f"/api/trackers/{tracker_id}/entries/{memo_entry_res.json()['id']}",
-        json={"memo": "   "},
+    assert res.status_code == 201
+    data = res.json()
+    assert data["activity_type_code"] == "formula"
+    assert data["created_by_name"] == "할머니"
+    assert data["updated_by_name"] == "할머니"
+
+    # Domain validation error maps to HTTP 422
+    invalid_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": activity_map["sleep"],
+            "started_at": started,
+            "details": {"sleep_type": "쪽잠"},
+        },
     )
-    assert memo_patch_res.status_code == 200
-    assert memo_patch_res.json()["memo"] is None
-
-    # Invalid payloads -> 422
-    invalid_payloads = [
-        ("sleep", {"started_at": started, "details": {"sleep_type": "쪽잠"}}),
-        ("breastfeeding", {"started_at": started, "details": {"side": "양쪽"}}),
-        ("formula", {"started_at": started, "details": {"amount_ml": -10}}),
-        ("formula", {"started_at": started, "details": {"amount_ml": 160, "extra": 1}}),
-        ("baby_food", {"started_at": started, "details": {"amount_g": 0}}),
-        ("diaper", {"started_at": started, "details": {"diaper_type": "unknown"}}),
-        ("medication", {"started_at": started, "details": {"temperature_c": 50.0}}),
-        ("hospital", {"started_at": started, "details": {"hospital_name": "a" * 121}}),
-        ("bath", {"started_at": started, "details": {"unexpected": True}}),
-        ("memo", {"started_at": started, "memo": "내용", "details": {"unexpected": True}}),
-        (
-            "sleep",
-            {
-                "started_at": ended,
-                "ended_at": started,
-                "details": {"sleep_type": "낮잠"},
-            },
-        ),
-    ]
-    for code, body in invalid_payloads:
-        res = client.post(
-            f"/api/trackers/{tracker_id}/entries",
-            json={"activity_type_id": activity_map[code], **body},
-        )
-        assert res.status_code == 422, f"Expected 422 for {code} with {body}, got {res.status_code}"
+    assert invalid_res.status_code == 422
 
 
-def test_entries_timeline_prefill_lww_soft_delete_and_restore(
+def test_entries_rbac_and_crud_http_contracts(
     client: TestClient, db_session: Session
 ) -> None:
     tracker_id, activity_map, owner, editor, viewer, outsider = _setup_tracker_with_roles(
@@ -234,7 +179,7 @@ def test_entries_timeline_prefill_lww_soft_delete_and_restore(
     t1 = datetime(2026, 12, 17, 8, 0, tzinfo=UTC)
     t2 = t1 + timedelta(hours=2)
 
-    # Editor logs breastfeeding (좌) and formula (160ml)
+    # Editor logs breastfeeding and formula
     _login_as(client, db_session, editor)
     bf_res = client.post(
         f"/api/trackers/{tracker_id}/entries",
@@ -259,7 +204,7 @@ def test_entries_timeline_prefill_lww_soft_delete_and_restore(
     assert formula_res.status_code == 201
     formula_id = formula_res.json()["id"]
 
-    # Viewer can read timeline and prefill, but cannot PATCH, DELETE, or restore
+    # Viewer can read timeline and prefill, but gets 403 on PATCH, DELETE, and restore
     _login_as(client, db_session, viewer)
     list_res = client.get(f"/api/trackers/{tracker_id}/entries")
     assert list_res.status_code == 200
@@ -272,227 +217,101 @@ def test_entries_timeline_prefill_lww_soft_delete_and_restore(
         "formula_last_amount_ml": 160,
     }
 
-    assert (
-        client.patch(
-            f"/api/trackers/{tracker_id}/entries/{formula_id}",
-            json={"details": {"amount_ml": 180}},
-        ).status_code
-        == 403
-    )
-    assert client.delete(f"/api/trackers/{tracker_id}/entries/{formula_id}").status_code == 403
+    # Viewer gets 403 and Outsider gets 404 on write endpoints
+    for member, expected_status in ((viewer, 403), (outsider, 404)):
+        _login_as(client, db_session, member)
+        assert (
+            client.patch(
+                f"/api/trackers/{tracker_id}/entries/{formula_id}",
+                json={"details": {"amount_ml": 180}},
+            ).status_code
+            == expected_status
+        )
+        assert (
+            client.delete(f"/api/trackers/{tracker_id}/entries/{formula_id}").status_code
+            == expected_status
+        )
+        assert (
+            client.post(f"/api/trackers/{tracker_id}/entries/{formula_id}/restore").status_code
+            == expected_status
+        )
 
-    # Outsider gets 404 on list and prefill
+    # Outsider gets 404 on read endpoints
     _login_as(client, db_session, outsider)
     assert client.get(f"/api/trackers/{tracker_id}/entries").status_code == 404
     assert client.get(f"/api/trackers/{tracker_id}/entries/prefill").status_code == 404
 
-    # Owner updates formula entry (LWW: created_by stays 할머니, updated_by becomes 아빠)
+    # Owner updates, soft-deletes, and restores -> 200 HTTP contracts
     _login_as(client, db_session, owner)
     patch_res = client.patch(
         f"/api/trackers/{tracker_id}/entries/{formula_id}",
-        json={
-            "started_at": (t2 + timedelta(minutes=5)).isoformat(),
-            "details": {"amount_ml": 180},
-            "memo": "다 먹음",
-        },
+        json={"details": {"amount_ml": 180}, "memo": "다 먹음"},
     )
     assert patch_res.status_code == 200
-    patched = patch_res.json()
-    assert patched["details"] == {"amount_ml": 180}
-    assert patched["memo"] == "다 먹음"
-    assert patched["created_by_name"] == "할머니"
-    assert patched["updated_by_name"] == "아빠"
+    assert patch_res.json()["updated_by_name"] == "아빠"
 
-    # Prefill reflects updated formula amount
-    assert client.get(f"/api/trackers/{tracker_id}/entries/prefill").json() == {
-        "breastfeeding_last_side": "좌",
-        "formula_last_amount_ml": 180,
-    }
-
-    # Soft delete formula entry
-    del_res = client.delete(f"/api/trackers/{tracker_id}/entries/{formula_id}")
-    assert del_res.status_code == 200
-    assert del_res.json()["deleted_at"] is not None
-    assert del_res.json()["deleted_by_name"] == "아빠"
-
-    # Deleted entry disappears from timeline & prefill
-    assert [e["id"] for e in client.get(f"/api/trackers/{tracker_id}/entries").json()] == [bf_id]
-    assert client.get(f"/api/trackers/{tracker_id}/entries/prefill").json() == {
-        "breastfeeding_last_side": "좌",
-        "formula_last_amount_ml": None,
-    }
-
-    # Viewer cannot restore
-    _login_as(client, db_session, viewer)
+    # Restoring non-deleted entry maps EntryNotDeleted -> 409
     assert (
-        client.post(f"/api/trackers/{tracker_id}/entries/{formula_id}/restore").status_code == 403
+        client.post(f"/api/trackers/{tracker_id}/entries/{formula_id}/restore").status_code == 409
     )
 
-    # Owner restores soft-deleted entry
-    _login_as(client, db_session, owner)
+    del_res = client.delete(f"/api/trackers/{tracker_id}/entries/{formula_id}")
+    assert del_res.status_code == 200
+    assert del_res.json()["deleted_by_name"] == "아빠"
+
+    # Deleting non-existent/already-deleted entry maps EntryNotFound -> 404
+    assert client.delete(f"/api/trackers/{tracker_id}/entries/{formula_id}").status_code == 404
+
     restore_res = client.post(f"/api/trackers/{tracker_id}/entries/{formula_id}/restore")
     assert restore_res.status_code == 200
     assert restore_res.json()["deleted_at"] is None
-    assert restore_res.json()["deleted_by"] is None
-    assert [e["id"] for e in client.get(f"/api/trackers/{tracker_id}/entries").json()] == [
-        formula_id,
-        bf_id,
-    ]
 
 
-def test_update_entry_clear_ended_at_and_active_timer_conflict(
+def test_patch_entry_active_timer_conflict_returns_structured_409(
     client: TestClient, db_session: Session
 ) -> None:
-    tracker_id, activity_map, owner, _editor, _viewer, _outsider = _setup_tracker_with_roles(
+    tracker_id, activity_map, owner, editor, _viewer, _outsider = _setup_tracker_with_roles(
         client, db_session
     )
-    _login_as(client, db_session, owner)
-
     base = datetime(2026, 12, 17, 1, 0, tzinfo=UTC)
 
-    # 1. Create a completed sleep entry (supports_timer=True)
+    _login_as(client, db_session, owner)
     sleep_1_res = client.post(
         f"/api/trackers/{tracker_id}/entries",
         json={
             "activity_type_id": activity_map["sleep"],
             "started_at": base.isoformat(),
-            "ended_at": (base + timedelta(hours=1)).isoformat(),
+            "ended_at": None,
             "details": {"sleep_type": "낮잠"},
         },
     )
     assert sleep_1_res.status_code == 201
     sleep_1_id = sleep_1_res.json()["id"]
 
-    # 2. Clear ended_at via PATCH -> reverts to active timer (ended_at=None)
-    clear_res = client.patch(
-        f"/api/trackers/{tracker_id}/entries/{sleep_1_id}",
-        json={"ended_at": None},
-    )
-    assert clear_res.status_code == 200
-    assert clear_res.json()["ended_at"] is None
-
-    active_timers = client.get(f"/api/trackers/{tracker_id}/timers").json()
-    assert any(timer["id"] == sleep_1_id for timer in active_timers)
-
-    # 3. Create a second completed sleep entry while sleep_1 is active
-    sleep_2_start = (base + timedelta(hours=2)).isoformat()
-    sleep_2_end = (base + timedelta(hours=3)).isoformat()
+    _login_as(client, db_session, editor)
     sleep_2_res = client.post(
         f"/api/trackers/{tracker_id}/entries",
         json={
             "activity_type_id": activity_map["sleep"],
-            "started_at": sleep_2_start,
-            "ended_at": sleep_2_end,
+            "started_at": (base + timedelta(hours=2)).isoformat(),
+            "ended_at": (base + timedelta(hours=3)).isoformat(),
             "details": {"sleep_type": "낮잠"},
         },
     )
     assert sleep_2_res.status_code == 201
     sleep_2_id = sleep_2_res.json()["id"]
 
-    # 4. Clearing ended_at on sleep_2 should return 409 ACTIVE_TIMER_CONFLICT
     conflict_res = client.patch(
         f"/api/trackers/{tracker_id}/entries/{sleep_2_id}",
         json={"ended_at": None},
     )
     assert conflict_res.status_code == 409
-    assert conflict_res.json()["detail"]["code"] == "ACTIVE_TIMER_CONFLICT"
-
-    entries = client.get(f"/api/trackers/{tracker_id}/entries").json()
-    sleep_2_row = next(item for item in entries if item["id"] == sleep_2_id)
-    assert sleep_2_row["ended_at"] is not None
-
-    # 5. Non-timer activity (formula) keeps ended_at == started_at when ended_at=None
-    formula_res = client.post(
-        f"/api/trackers/{tracker_id}/entries",
-        json={
-            "activity_type_id": activity_map["formula"],
-            "started_at": base.isoformat(),
-            "details": {"amount_ml": 160},
-        },
-    )
-    assert formula_res.status_code == 201
-    formula_id = formula_res.json()["id"]
-
-    formula_patch = client.patch(
-        f"/api/trackers/{tracker_id}/entries/{formula_id}",
-        json={"ended_at": None},
-    )
-    assert formula_patch.status_code == 200
-    assert formula_patch.json()["ended_at"] == formula_patch.json()["started_at"]
-
-
-def test_optional_details_for_formula_baby_food_medication_hospital(
-    client: TestClient, db_session: Session
-) -> None:
-    tracker_id, activity_map, _owner, editor, _viewer, _outsider = _setup_tracker_with_roles(
-        client, db_session
-    )
-    _login_as(client, db_session, editor)
-    t0 = datetime(2026, 12, 17, 9, 0, tzinfo=UTC)
-
-    cases = [
-        ("formula", {}, {}),
-        ("formula", {"amount_ml": None}, {}),
-        ("baby_food", {}, {}),
-        ("baby_food", {"menu": "   "}, {}),
-        ("medication", {}, {}),
-        ("medication", {"medicine_name": "해열제"}, {"medicine_name": "해열제"}),
-        (
-            "medication",
-            {"medicine_name": " ", "dosage": "  ", "temperature_c": 38.5},
-            {"temperature_c": 38.5},
-        ),
-        ("hospital", {}, {}),
-        ("hospital", {"hospital_name": "소아과", "diagnosis": ""}, {"hospital_name": "소아과"}),
-        ("hospital", {"diagnosis": "예방접종"}, {"diagnosis": "예방접종"}),
-    ]
-    created_ids: list[tuple[str, int]] = []
-    for idx, (code, details, expected_details) in enumerate(cases):
-        res = client.post(
-            f"/api/trackers/{tracker_id}/entries",
-            json={
-                "activity_type_id": activity_map[code],
-                "started_at": (t0 + timedelta(minutes=idx)).isoformat(),
-                "details": details,
-            },
-        )
-        assert res.status_code == 201, f"Failed for {code} with {details}: {res.text}"
-        assert res.json()["details"] == expected_details
-        created_ids.append((code, res.json()["id"]))
-
-    # PATCH clearing previously filled optional fields
-    med_id = next(eid for code, eid in created_ids if code == "medication")
-    patch_res = client.patch(
-        f"/api/trackers/{tracker_id}/entries/{med_id}",
-        json={"details": {}},
-    )
-    assert patch_res.status_code == 200
-    assert patch_res.json()["details"] == {}
-
-    # Prefill keeps most recent non-empty formula amount_ml even when newer formula entry has {}
-    f_with_amount = client.post(
-        f"/api/trackers/{tracker_id}/entries",
-        json={
-            "activity_type_id": activity_map["formula"],
-            "started_at": (t0 + timedelta(hours=1)).isoformat(),
-            "details": {"amount_ml": 180},
-        },
-    )
-    assert f_with_amount.status_code == 201
-
-    f_empty = client.post(
-        f"/api/trackers/{tracker_id}/entries",
-        json={
-            "activity_type_id": activity_map["formula"],
-            "started_at": (t0 + timedelta(hours=2)).isoformat(),
-            "details": {},
-        },
-    )
-    assert f_empty.status_code == 201
-
-    prefill_res = client.get(f"/api/trackers/{tracker_id}/entries/prefill")
-    assert prefill_res.status_code == 200
-    assert prefill_res.json()["formula_last_amount_ml"] == 180
+    detail = conflict_res.json()["detail"]
+    assert detail["code"] == "ACTIVE_TIMER_CONFLICT"
+    assert detail["entry_id"] == sleep_1_id
+    assert detail["display_name"] == "아빠"
+    assert detail["activity_type_name"] == "수면"
+    assert detail["started_at"].startswith("2026-12-17T01:00:00")
 
 
 def test_restore_active_timer_conflict_returns_structured_409(

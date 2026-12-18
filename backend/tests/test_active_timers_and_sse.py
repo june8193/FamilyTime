@@ -67,26 +67,14 @@ def _setup_tracker(
     return tracker_id, activity_map, owner, editor, viewer, outsider
 
 
-def test_active_timer_lifecycle_conflict_and_soft_delete_unblocks(
+def test_timers_rbac_409_conflict_and_http_error_contracts(
     client: TestClient, db_session: Session
 ) -> None:
     tracker_id, activity_map, owner, editor, viewer, outsider = _setup_tracker(client, db_session)
     t0 = datetime(2026, 12, 17, 10, 0, tzinfo=UTC)
 
-    # Multiple point-in-time formula entries must not collide with active-timer partial unique index
-    _login_as(client, db_session, editor)
-    for offset_min in (0, 180):
-        res = client.post(
-            f"/api/trackers/{tracker_id}/entries",
-            json={
-                "activity_type_id": activity_map["formula"],
-                "started_at": (t0 + timedelta(minutes=offset_min)).isoformat(),
-                "details": {"amount_ml": 160},
-            },
-        )
-        assert res.status_code == 201
-
     # Non-timer activity type cannot start an active timer -> 422
+    _login_as(client, db_session, editor)
     assert (
         client.post(
             f"/api/trackers/{tracker_id}/timers/start",
@@ -95,25 +83,7 @@ def test_active_timer_lifecycle_conflict_and_soft_delete_unblocks(
         == 422
     )
 
-    # Viewer cannot start timer -> 403; outsider -> 404
-    _login_as(client, db_session, viewer)
-    assert (
-        client.post(
-            f"/api/trackers/{tracker_id}/timers/start",
-            json={"activity_type_id": activity_map["sleep"], "details": {"sleep_type": "낮잠"}},
-        ).status_code
-        == 403
-    )
-    _login_as(client, db_session, outsider)
-    assert (
-        client.post(
-            f"/api/trackers/{tracker_id}/timers/start",
-            json={"activity_type_id": activity_map["sleep"], "details": {"sleep_type": "낮잠"}},
-        ).status_code
-        == 404
-    )
-
-    # Owner starts sleep timer
+    # Owner starts sleep timer -> 201
     _login_as(client, db_session, owner)
     start_res = client.post(
         f"/api/trackers/{tracker_id}/timers/start",
@@ -128,7 +98,42 @@ def test_active_timer_lifecycle_conflict_and_soft_delete_unblocks(
     assert sleep_timer["ended_at"] is None
     assert sleep_timer["created_by_name"] == "아빠"
 
-    # Editor tries to start duplicate sleep timer -> 409 Conflict with active timer metadata
+    # Viewer can list active timers (200); Outsider gets 404
+    _login_as(client, db_session, viewer)
+    list_res = client.get(f"/api/trackers/{tracker_id}/timers")
+    assert list_res.status_code == 200
+    assert [t["id"] for t in list_res.json()] == [sleep_timer["id"]]
+
+    _login_as(client, db_session, outsider)
+    assert client.get(f"/api/trackers/{tracker_id}/timers").status_code == 404
+
+    # Viewer gets 403 and Outsider gets 404 on all timer mutation endpoints
+    for member, expected_status in ((viewer, 403), (outsider, 404)):
+        _login_as(client, db_session, member)
+        assert (
+            client.post(
+                f"/api/trackers/{tracker_id}/timers/start",
+                json={"activity_type_id": activity_map["sleep"], "details": {"sleep_type": "낮잠"}},
+            ).status_code
+            == expected_status
+        )
+        assert (
+            client.patch(
+                f"/api/trackers/{tracker_id}/timers/{sleep_timer['id']}",
+                json={"memo": "rbac"},
+            ).status_code
+            == expected_status
+        )
+        assert (
+            client.post(f"/api/trackers/{tracker_id}/timers/{sleep_timer['id']}/stop").status_code
+            == expected_status
+        )
+        assert (
+            client.delete(f"/api/trackers/{tracker_id}/timers/{sleep_timer['id']}").status_code
+            == expected_status
+        )
+
+    # Editor tries to start duplicate sleep timer -> 409 ACTIVE_TIMER_CONFLICT JSON contract
     _login_as(client, db_session, editor)
     dup_res = client.post(
         f"/api/trackers/{tracker_id}/timers/start",
@@ -140,81 +145,58 @@ def test_active_timer_lifecycle_conflict_and_soft_delete_unblocks(
     )
     assert dup_res.status_code == 409
     detail = dup_res.json()["detail"]
+    assert detail["code"] == "ACTIVE_TIMER_CONFLICT"
     assert detail["entry_id"] == sleep_timer["id"]
     assert detail["display_name"] == "아빠"
+    assert detail["activity_type_name"] == "수면"
     assert detail["started_at"].startswith("2026-12-17T10:00:00")
+    assert "아빠" in detail["message"]
 
-    # Different timer type (breastfeeding) can run concurrently
-    bf_res = client.post(
-        f"/api/trackers/{tracker_id}/timers/start",
-        json={
-            "activity_type_id": activity_map["breastfeeding"],
-            "started_at": (t0 + timedelta(minutes=10)).isoformat(),
-            "details": {"side": "좌"},
-        },
-    )
-    assert bf_res.status_code == 201
-    bf_timer = bf_res.json()
-
-    # Viewer can list active timers
-    _login_as(client, db_session, viewer)
-    list_res = client.get(f"/api/trackers/{tracker_id}/timers")
-    assert list_res.status_code == 200
-    assert {t["id"] for t in list_res.json()} == {sleep_timer["id"], bf_timer["id"]}
-
-    # Editor cancels sleep timer via soft delete -> frees partial unique index
-    _login_as(client, db_session, editor)
-    cancel_res = client.delete(f"/api/trackers/{tracker_id}/timers/{sleep_timer['id']}")
-    assert cancel_res.status_code == 200
-    assert cancel_res.json()["deleted_at"] is not None
-
-    # Cancelling already-cancelled timer -> 404
-    assert client.delete(f"/api/trackers/{tracker_id}/timers/{sleep_timer['id']}").status_code == 404
-
-    # Starting a new sleep timer now succeeds
-    new_sleep_res = client.post(
-        f"/api/trackers/{tracker_id}/timers/start",
-        json={
-            "activity_type_id": activity_map["sleep"],
-            "started_at": (t0 + timedelta(minutes=15)).isoformat(),
-            "details": {"sleep_type": "낮잠"},
-        },
-    )
-    assert new_sleep_res.status_code == 201
-    new_sleep_id = new_sleep_res.json()["id"]
-
-    # Update active timer start time / details / memo
+    # Editor updates, stops, and hits 409 TIMER_ALREADY_ENDED on duplicate stop
     patch_res = client.patch(
-        f"/api/trackers/{tracker_id}/timers/{new_sleep_id}",
+        f"/api/trackers/{tracker_id}/timers/{sleep_timer['id']}",
         json={"details": {"sleep_type": "밤잠"}, "memo": "뒤척임"},
     )
     assert patch_res.status_code == 200
-    assert patch_res.json()["details"] == {"sleep_type": "밤잠"}
     assert patch_res.json()["memo"] == "뒤척임"
 
-    # Stop active timer with explicit ended_at
     stop_res = client.post(
-        f"/api/trackers/{tracker_id}/timers/{new_sleep_id}/stop",
+        f"/api/trackers/{tracker_id}/timers/{sleep_timer['id']}/stop",
         json={"ended_at": (t0 + timedelta(hours=1)).isoformat()},
     )
     assert stop_res.status_code == 200
     assert stop_res.json()["ended_at"] is not None
 
-    # Duplicate stop -> 409 Conflict
     dup_stop_res = client.post(
-        f"/api/trackers/{tracker_id}/timers/{new_sleep_id}/stop",
+        f"/api/trackers/{tracker_id}/timers/{sleep_timer['id']}/stop",
         json={"ended_at": (t0 + timedelta(hours=1, minutes=5)).isoformat()},
     )
     assert dup_stop_res.status_code == 409
+    assert dup_stop_res.json()["detail"]["code"] == "TIMER_ALREADY_ENDED"
 
-    # Stopping cancelled timer -> 404
-    assert (
-        client.post(
-            f"/api/trackers/{tracker_id}/timers/{sleep_timer['id']}/stop",
-            json={"ended_at": (t0 + timedelta(hours=1)).isoformat()},
-        ).status_code
-        == 404
+    # Cancel timer -> 200; subsequent cancel/stop -> 404 TIMER_CANCELLED
+    bf_res = client.post(
+        f"/api/trackers/{tracker_id}/timers/start",
+        json={
+            "activity_type_id": activity_map["breastfeeding"],
+            "started_at": (t0 + timedelta(hours=2)).isoformat(),
+            "details": {"side": "좌"},
+        },
     )
+    assert bf_res.status_code == 201
+    bf_id = bf_res.json()["id"]
+
+    cancel_res = client.delete(f"/api/trackers/{tracker_id}/timers/{bf_id}")
+    assert cancel_res.status_code == 200
+    assert cancel_res.json()["deleted_at"] is not None
+
+    recancel_res = client.delete(f"/api/trackers/{tracker_id}/timers/{bf_id}")
+    assert recancel_res.status_code == 404
+    assert recancel_res.json()["detail"]["code"] == "TIMER_CANCELLED"
+
+    stop_cancelled_res = client.post(f"/api/trackers/{tracker_id}/timers/{bf_id}/stop")
+    assert stop_cancelled_res.status_code == 404
+    assert stop_cancelled_res.json()["detail"]["code"] == "TIMER_CANCELLED"
 
 
 def test_sse_broadcasts_timer_updates_and_closes_on_member_deactivation(
@@ -245,13 +227,28 @@ def test_sse_broadcasts_timer_updates_and_closes_on_member_deactivation(
         future = pool.submit(_consume_sse)
         assert connected_event.wait(timeout=3.0), "SSE stream did not emit connected event"
 
-        # Editor starts a timer -> viewer SSE receives tracker_updated event
+        # Editor creates an entry, starts a timer, and stops it -> viewer SSE receives tracker_updated events
         _login_as(client, db_session, editor)
+        entry_res = client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["formula"],
+                "started_at": datetime(2026, 12, 17, 11, 0, tzinfo=UTC).isoformat(),
+                "details": {"amount_ml": 160},
+            },
+        )
+        assert entry_res.status_code == 201
+        created_entry_id = entry_res.json()["id"]
+
         start_res = client.post(
             f"/api/trackers/{tracker_id}/timers/start",
             json={"activity_type_id": activity_map["sleep"], "details": {"sleep_type": "낮잠"}},
         )
         assert start_res.status_code == 201
+        started_timer_id = start_res.json()["id"]
+
+        stop_res = client.post(f"/api/trackers/{tracker_id}/timers/{started_timer_id}/stop")
+        assert stop_res.status_code == 200
 
         # Owner (System Admin) deactivates viewer -> SSE stream must close immediately
         _login_as(client, db_session, owner)
@@ -268,5 +265,19 @@ def test_sse_broadcasts_timer_updates_and_closes_on_member_deactivation(
     assert "event: tracker_updated" in joined
     data_lines = [line[len("data: ") :] for line in received_lines if line.startswith("data: ")]
     payloads = [json.loads(dl) for dl in data_lines if dl.strip()]
-    assert any(p.get("tracker_id") == tracker_id and p.get("reason") == "timer_started" for p in payloads)
+    assert {
+        "tracker_id": tracker_id,
+        "reason": "entry_created",
+        "entry_id": created_entry_id,
+    } in payloads
+    assert {
+        "tracker_id": tracker_id,
+        "reason": "timer_started",
+        "entry_id": started_timer_id,
+    } in payloads
+    assert {
+        "tracker_id": tracker_id,
+        "reason": "timer_stopped",
+        "entry_id": started_timer_id,
+    } in payloads
 

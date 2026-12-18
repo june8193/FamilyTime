@@ -451,3 +451,263 @@ def test_get_prefill_uses_latest_non_deleted_breastfeeding_and_non_empty_formula
     prefill = ledger.get_prefill(tracker.id)
     assert prefill.breastfeeding_last_side == "좌"
     assert prefill.formula_last_amount_ml == 180
+
+
+def test_cross_tracker_isolation_concurrent_timers_and_restore_completed_entry(
+    db_session: Session,
+) -> None:
+    tracker_a, activity_map, owner, editor = _seed_tracker(db_session)
+    subject_b = Subject(name="장준")
+    db_session.add(subject_b)
+    db_session.flush()
+    tracker_b = Tracker(subject_id=subject_b.id, category="babycare", name="장준 육아")
+    db_session.add(tracker_b)
+    db_session.commit()
+    db_session.refresh(tracker_b)
+
+    ledger = EntryLedger(db_session)
+    t0 = datetime(2026, 12, 17, 15, 0, tzinfo=UTC)
+
+    # Same Activity Type can run concurrently across different Trackers
+    timer_a_sleep = ledger.start_timer(
+        tracker_a,
+        owner.id,
+        TimerStartRequest(
+            activity_type_id=activity_map["sleep"].id,
+            started_at=t0 + timedelta(minutes=10),
+            details={"sleep_type": "낮잠"},
+        ),
+    )
+    timer_b_sleep = ledger.start_timer(
+        tracker_b,
+        owner.id,
+        TimerStartRequest(
+            activity_type_id=activity_map["sleep"].id,
+            started_at=t0,
+            details={"sleep_type": "낮잠"},
+        ),
+    )
+
+    # Different timer-capable Activity Type runs concurrently in tracker_a;
+    # list_active_timers returns oldest first (started_at.asc(), id.asc())
+    timer_a_bf = ledger.start_timer(
+        tracker_a,
+        editor.id,
+        TimerStartRequest(
+            activity_type_id=activity_map["breastfeeding"].id,
+            started_at=t0,
+            details={"side": "우"},
+        ),
+    )
+    assert [t.id for t in ledger.list_active_timers(tracker_a.id)] == [
+        timer_a_bf.id,
+        timer_a_sleep.id,
+    ]
+    assert [t.id for t in ledger.list_active_timers(tracker_b.id)] == [timer_b_sleep.id]
+
+    # Tracker B cannot mutate or read Tracker A's entries/timers
+    with pytest.raises(EntryNotFound):
+        ledger.update_entry(tracker_b.id, timer_a_sleep.id, owner.id, EntryUpdateRequest(memo="x"))
+    with pytest.raises(EntryNotFound):
+        ledger.delete_entry(tracker_b.id, timer_a_sleep.id, owner.id)
+    with pytest.raises(EntryNotFound):
+        ledger.restore_entry(tracker_b.id, timer_a_sleep.id, owner.id)
+    with pytest.raises(EntryNotFound):
+        ledger.stop_timer(tracker_b.id, timer_a_sleep.id, owner.id)
+    with pytest.raises(EntryNotFound):
+        ledger.update_timer(tracker_b.id, timer_a_sleep.id, owner.id, TimerUpdateRequest(memo="x"))
+    with pytest.raises(EntryNotFound):
+        ledger.cancel_timer(tracker_b.id, timer_a_sleep.id, owner.id)
+
+    assert ledger.get_prefill(tracker_b.id).breastfeeding_last_side is None
+    assert ledger.get_prefill(tracker_a.id).breastfeeding_last_side == "우"
+
+    # Soft-deleting an Active Timer via delete_entry frees the slot for a new timer
+    ledger.delete_entry(tracker_a.id, timer_a_sleep.id, owner.id)
+    restarted = ledger.create_entry(
+        tracker_a,
+        editor.id,
+        EntryCreateRequest(
+            activity_type_id=activity_map["sleep"].id,
+            started_at=t0 + timedelta(minutes=20),
+            ended_at=None,
+            details={"sleep_type": "밤잠"},
+        ),
+    )
+    assert restarted.ended_at is None
+
+    # Restoring a completed (non-active) entry succeeds even while an Active Timer is running
+    completed = ledger.create_entry(
+        tracker_a,
+        owner.id,
+        EntryCreateRequest(
+            activity_type_id=activity_map["sleep"].id,
+            started_at=t0 - timedelta(hours=2),
+            ended_at=t0 - timedelta(hours=1),
+            details={"sleep_type": "낮잠"},
+        ),
+    )
+    ledger.delete_entry(tracker_a.id, completed.id, owner.id)
+    restored_completed = ledger.restore_entry(tracker_a.id, completed.id, owner.id)
+    assert restored_completed.deleted_at is None
+    assert restored_completed.ended_at == t0 - timedelta(hours=1)
+
+
+def test_lww_and_timer_edge_cases_and_tie_breaking(db_session: Session) -> None:
+    tracker, activity_map, owner, editor = _seed_tracker(db_session)
+    ledger = EntryLedger(db_session)
+    t0 = datetime(2026, 12, 17, 16, 0, tzinfo=UTC)
+
+    # Tie-breaking on equal started_at -> id.desc()
+    e1 = ledger.create_entry(
+        tracker,
+        owner.id,
+        EntryCreateRequest(
+            activity_type_id=activity_map["bath"].id,
+            started_at=t0,
+            details={},
+        ),
+    )
+    e2 = ledger.create_entry(
+        tracker,
+        owner.id,
+        EntryCreateRequest(
+            activity_type_id=activity_map["memo"].id,
+            started_at=t0,
+            memo="목욕 후",
+            details={},
+        ),
+    )
+    assert [e.id for e in ledger.list_entries(tracker.id)] == [e2.id, e1.id]
+
+    # Moving point-in-time started_at forward without ended_at shifts ended_at == new started_at
+    shifted = ledger.update_entry(
+        tracker.id,
+        e1.id,
+        editor.id,
+        EntryUpdateRequest(started_at=t0 + timedelta(hours=1)),
+    )
+    assert shifted.started_at == t0 + timedelta(hours=1)
+    assert shifted.ended_at == t0 + timedelta(hours=1)
+
+    # Moving timer-capable started_at past existing ended_at -> EntryValidationError
+    sleep_entry = ledger.create_entry(
+        tracker,
+        owner.id,
+        EntryCreateRequest(
+            activity_type_id=activity_map["sleep"].id,
+            started_at=t0,
+            ended_at=t0 + timedelta(minutes=30),
+            memo="  초기  ",
+            details={"sleep_type": "낮잠"},
+        ),
+    )
+    with pytest.raises(EntryValidationError, match="ended_at"):
+        ledger.update_entry(
+            tracker.id,
+            sleep_entry.id,
+            owner.id,
+            EntryUpdateRequest(started_at=t0 + timedelta(hours=1)),
+        )
+
+    # Whitespace-only memo normalizes to None; invalid details raises EntryValidationError without mutating
+    memo_cleared = ledger.update_entry(
+        tracker.id,
+        sleep_entry.id,
+        editor.id,
+        EntryUpdateRequest(memo="   "),
+    )
+    assert memo_cleared.memo is None
+
+    with pytest.raises(EntryValidationError):
+        ledger.update_entry(
+            tracker.id,
+            sleep_entry.id,
+            editor.id,
+            EntryUpdateRequest(details={"sleep_type": "쪽잠"}),
+        )
+
+    # start_timer with started_at=None defaults to UTC; stop_timer with payload=None sets ended_at
+    auto_timer = ledger.start_timer(
+        tracker,
+        owner.id,
+        TimerStartRequest(
+            activity_type_id=activity_map["sleep"].id,
+            memo="  자동 시작  ",
+            details={"sleep_type": "낮잠"},
+        ),
+    )
+    assert auto_timer.started_at.tzinfo is not None
+    assert auto_timer.memo == "자동 시작"
+
+    # update_timer updates details & clears memo while remaining active
+    updated_timer = ledger.update_timer(
+        tracker.id,
+        auto_timer.id,
+        editor.id,
+        TimerUpdateRequest(details={"sleep_type": "밤잠"}, memo=None),
+    )
+    assert updated_timer.details == {"sleep_type": "밤잠"}
+    assert updated_timer.memo is None
+    assert updated_timer.ended_at is None
+
+    # stop_timer with ended_at < started_at -> EntryValidationError and timer stays active
+    with pytest.raises(EntryValidationError, match="ended_at"):
+        ledger.stop_timer(
+            tracker.id,
+            auto_timer.id,
+            editor.id,
+            TimerStopRequest(ended_at=updated_timer.started_at - timedelta(minutes=5)),
+        )
+    assert [t.id for t in ledger.list_active_timers(tracker.id)] == [auto_timer.id]
+
+    # stop_timer with payload=None stops the timer and preserves details
+    stopped = ledger.stop_timer(tracker.id, auto_timer.id, owner.id)
+    assert stopped.ended_at is not None
+    assert stopped.ended_at >= stopped.started_at
+    assert stopped.details == {"sleep_type": "밤잠"}
+    assert ledger.list_active_timers(tracker.id) == []
+
+
+def test_get_prefill_skips_deleted_formula_and_respects_20_entry_window(
+    db_session: Session,
+) -> None:
+    tracker, activity_map, owner, _editor = _seed_tracker(db_session)
+    ledger = EntryLedger(db_session)
+    t0 = datetime(2026, 12, 17, 7, 0, tzinfo=UTC)
+
+    # Older formula with amount_ml, then 20 newer empty formula entries -> outside 20-entry window
+    ledger.create_entry(
+        tracker,
+        owner.id,
+        EntryCreateRequest(
+            activity_type_id=activity_map["formula"].id,
+            started_at=t0,
+            details={"amount_ml": 150},
+        ),
+    )
+    for idx in range(1, 21):
+        ledger.create_entry(
+            tracker,
+            owner.id,
+            EntryCreateRequest(
+                activity_type_id=activity_map["formula"].id,
+                started_at=t0 + timedelta(minutes=idx),
+                details={},
+            ),
+        )
+    assert ledger.get_prefill(tracker.id).formula_last_amount_ml is None
+
+    # Adding a valid amount_ml and soft-deleting it still returns None
+    recent_formula = ledger.create_entry(
+        tracker,
+        owner.id,
+        EntryCreateRequest(
+            activity_type_id=activity_map["formula"].id,
+            started_at=t0 + timedelta(hours=1),
+            details={"amount_ml": 200},
+        ),
+    )
+    assert ledger.get_prefill(tracker.id).formula_last_amount_ml == 200
+    ledger.delete_entry(tracker.id, recent_formula.id, owner.id)
+    assert ledger.get_prefill(tracker.id).formula_last_amount_ml is None
