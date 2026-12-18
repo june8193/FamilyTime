@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [1.3.0] - 2026-12-18
+
+### Added
+- **앱 설정 통합 및 버전·릴리즈 정보 표시** ([상세 스펙](.backlog/done/app-settings-and-version/spec.md))
+  - 모든 `Member` 대상 `앱 설정` 주 메뉴와 접근성 기반 세그먼트 서브탭(`화면 · 계정` / `가족 계정` / `시스템 로그` / `앱 정보`) 신설
+  - 빌드 타임 메타데이터 자동 주입으로 `앱 설정 > 앱 정보` 내 버전·릴리즈 날짜·`CHANGELOG` 아코디언·법적 고지 링크 제공 및 사이드바·로그인 푸터 버전 노출
+- **오류 대응 로깅 시스템 및 관리자 시스템 로그 뷰어** ([상세 스펙](.backlog/done/error-logging-system/spec.md))
+  - 백엔드·프론트엔드·운영 이벤트 통합 구조화 JSONL 로깅, 일별 로테이션(`app.log.YYYY-MM-DD`), `X-Request-ID` 요청 추적, 노이즈 필터링 및 엄격한 PII 스크러빙 구현
+  - 클라이언트 오류 수집 API(`POST /api/client-errors`), PWA `ErrorBoundary` 복구 화면, 전역 오류 수집기 및 오프라인 `localStorage` 큐(최대 20건) 자동 재전송 구현
+  - `System Admin` 전용 `앱 설정 > 시스템 로그` 뷰어(미확인 오류 배지·모두 확인·필터·스택트레이스 펼침·`request_id` 연관 추적) 및 재시작 없는 보관 경로·보관 일수 런타임 설정(쓰기 실패 시 자동 폴백 배너) UI 추가
+- **원탭 즉시 기록 및 타이머 바로 시작** ([상세 스펙](.backlog/done/direct-entry-timeline-modal/spec.md))
+  - 빠른 기록 바에서 비타이머 활동 원탭 즉시 `Entry` 생성(자연 기본값 적용) 및 타이머 지원 활동 원탭 즉시 `Active Timer` 시작·재클릭 시 보정/종료 시트 열기 지원
+
+### Changed
+- **개인 화면 설정 위치 통합**: 사이드바·모바일 프로필 팝오버의 테마 토글과 기록 바의 `큰 글씨` 버튼을 제거하고 `앱 설정 > 화면 · 계정`으로 일원화
+- **기록 편집 흐름 일원화 및 필수 입력 완화**: 신규 입력 시트(`EntryFormSheet`)를 제거하고 타임라인 행 클릭으로 상세 모달/진행 중 타이머 시트 편집을 통합했으며, `memo` 및 커스텀 활동의 `required` 필드 빈 상태 생성·부분 수정을 허용
+
 ## [1.2.0] - 2026-12-18
 
 ### Added
