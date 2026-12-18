@@ -2,14 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ActivityTypeItem, RoutineRuleItem } from '../types/tracker'
 import { formatSourceActivityLabel } from '../utils/routineRuleFilters'
 import {
-  RECOMMENDED_ROUTINE_PRESETS,
-  buildRecommendedPresetPayload,
   createRoutineRule,
   deleteRoutineRule,
   fetchRoutineRulesList,
   reorderRoutineRules,
   updateRoutineRule,
-  type RecommendedRoutinePreset,
   type RoutineRulePayload,
 } from '../utils/routineRulesApi'
 import { formatMinutesAsDuration } from '../utils/stats'
@@ -83,27 +80,6 @@ export function TrackerRoutineRulesSection({
     }
     return map
   }, [activityTypes])
-
-  const handleAddPreset = async (preset: RecommendedRoutinePreset) => {
-    const payload = buildRecommendedPresetPayload(preset.key, activityTypes)
-    if (payload.rule_type === 'elapsed_interval' && payload.source_activity_type_ids.length === 0) {
-      onError('이 트래커에 일치하는 기준 활동 유형이 없어 프리셋을 바로 추가할 수 없습니다.')
-      return
-    }
-    onError(null)
-    setBusy(true)
-    try {
-      const result = await createRoutineRule(trackerId, payload)
-      if (!result.rule) {
-        onError(result.error ?? '추천 프리셋 추가에 실패했습니다.')
-        return
-      }
-      setRules((prev) => [...prev, result.rule!])
-      onRulesChanged?.()
-    } finally {
-      setBusy(false)
-    }
-  }
 
   const handleToggleEnabled = async (rule: RoutineRuleItem) => {
     onError(null)
@@ -203,37 +179,13 @@ export function TrackerRoutineRulesSection({
         </button>
       </div>
 
-      <div className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3">
-        <p className="text-xs font-semibold text-[var(--ft-text-primary)]">추천 프리셋 1클릭 추가</p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {RECOMMENDED_ROUTINE_PRESETS.map((preset) => (
-            <button
-              key={preset.key}
-              type="button"
-              disabled={busy}
-              aria-label={`+ ${preset.name}`}
-              onClick={() => void handleAddPreset(preset)}
-              className={`rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition disabled:opacity-50 ${
-                preset.intent === 'restricted'
-                  ? 'border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] text-[var(--ft-danger-text)] hover:opacity-90'
-                  : 'border-[var(--ft-accent)]/40 bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)] hover:opacity-90'
-              }`}
-              title={preset.description}
-            >
-              <span className="block font-semibold">+ {preset.name}</span>
-              <span className="mt-0.5 block ft-text-2xs font-normal opacity-80">{preset.description}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
       {!loading && rules.length === 0 ? (
         <div className="rounded-xl border border-dashed border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-4 py-6 text-center">
           <p className="text-xs font-semibold text-[var(--ft-text-primary)]">
             아직 등록된 일과 규칙이 없습니다.
           </p>
           <p className="mt-1 ft-text-xs text-[var(--ft-text-muted)]">
-            위의 추천 프리셋을 1클릭으로 추가하거나, 직접 새 규칙을 만들어 보세요.
+            상단의 &apos;규칙 추가&apos; 버튼을 눌러 새 규칙을 만들어 보세요.
           </p>
         </div>
       ) : (

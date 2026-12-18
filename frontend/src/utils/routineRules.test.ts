@@ -549,4 +549,118 @@ describe('routineRules evaluation engine', () => {
     expect(evaluated[4]?.referenceActivityName).toBeNull()
     expect(evaluated[4]?.referenceAnchor).toBeNull()
   })
+
+  it('returns inactive when elapsed_interval recommended nextAtMs falls outside active_window [start, end)', () => {
+    const napRule = makeRule({
+      name: '낮잠 권장',
+      intent: 'recommended',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [1],
+      anchor: 'end_or_start',
+      min_minutes: 185,
+      max_minutes: 240,
+      active_window_start: '07:00',
+      active_window_end: '17:00',
+    })
+    const noWindowRule = makeRule({
+      id: 2,
+      name: '상시 권장',
+      intent: 'recommended',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [1],
+      anchor: 'end_or_start',
+      min_minutes: 185,
+      max_minutes: 240,
+      active_window_start: null,
+      active_window_end: null,
+    })
+
+    // Wake up at 14:10 -> nextAtMs = 17:15 (after 17:00)
+    const wakeAt1410 = makeEntry({
+      id: 20,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      started_at: '2026-12-18T13:00:00',
+      ended_at: '2026-12-18T14:10:00',
+    })
+    const afterEnd = evaluateRoutineRules([napRule, noWindowRule], {
+      entries: [wakeAt1410],
+      activeTimers: [],
+      nowMs: new Date('2026-12-18T14:30:00').getTime(),
+    })
+    expect(afterEnd[0]?.status).toBe('inactive')
+    expect(afterEnd[0]?.referenceTimeMs).toBeNull()
+    expect(afterEnd[0]?.nextAtMs).toBeNull()
+    expect(afterEnd[0]?.maxAtMs).toBeNull()
+    expect(afterEnd[0]?.elapsedMinutes).toBeNull()
+    expect(afterEnd[1]?.status).toBe('upcoming')
+
+    // Wake up at 13:55 -> nextAtMs = 17:00 (exactly at active_window_end -> inactive)
+    const wakeAt1355 = makeEntry({
+      id: 21,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      started_at: '2026-12-18T13:00:00',
+      ended_at: '2026-12-18T13:55:00',
+    })
+    const atExactEnd = evaluateRoutineRules([napRule], {
+      entries: [wakeAt1355],
+      activeTimers: [],
+      nowMs: new Date('2026-12-18T14:30:00').getTime(),
+    })
+    expect(atExactEnd[0]?.status).toBe('inactive')
+
+    // Wake up at 13:54 -> nextAtMs = 16:59 (1 minute before active_window_end -> upcoming)
+    const wakeAt1354 = makeEntry({
+      id: 22,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      started_at: '2026-12-18T13:00:00',
+      ended_at: '2026-12-18T13:54:00',
+    })
+    const beforeEnd = evaluateRoutineRules([napRule], {
+      entries: [wakeAt1354],
+      activeTimers: [],
+      nowMs: new Date('2026-12-18T14:30:00').getTime(),
+    })
+    expect(beforeEnd[0]?.status).toBe('upcoming')
+  })
+
+  it('validates nextAtMs against midnight-wraparound active_window', () => {
+    const nightRule = makeRule({
+      name: '야간 권장',
+      intent: 'recommended',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [3],
+      anchor: 'start',
+      min_minutes: 120,
+      max_minutes: 180,
+      active_window_start: '21:00',
+      active_window_end: '06:00',
+    })
+
+    // 03:59 + 120m = 05:59 (inside 21:00~06:00 -> upcoming)
+    const entryInside = makeEntry({
+      id: 30,
+      started_at: '2026-12-19T03:59:00',
+    })
+    const insideEval = evaluateRoutineRules([nightRule], {
+      entries: [entryInside],
+      activeTimers: [],
+      nowMs: new Date('2026-12-19T04:30:00').getTime(),
+    })
+    expect(insideEval[0]?.status).toBe('upcoming')
+
+    // 04:00 + 120m = 06:00 (outside [21:00, 06:00) -> inactive)
+    const entryAtEnd = makeEntry({
+      id: 31,
+      started_at: '2026-12-19T04:00:00',
+    })
+    const outsideEval = evaluateRoutineRules([nightRule], {
+      entries: [entryAtEnd],
+      activeTimers: [],
+      nowMs: new Date('2026-12-19T04:30:00').getTime(),
+    })
+    expect(outsideEval[0]?.status).toBe('inactive')
+  })
 })
