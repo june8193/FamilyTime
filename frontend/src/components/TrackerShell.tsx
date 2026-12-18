@@ -16,7 +16,6 @@ import { AiCopyModal } from './AiCopyModal'
 import { CreateSubjectTrackerModal } from './CreateSubjectTrackerModal'
 import { ElapsedSummaryBanner } from './ElapsedSummaryBanner'
 import { EntryDetailModal } from './EntryDetailModal'
-import { EntryFormSheet } from './EntryFormSheet'
 import { EntryTimeline } from './EntryTimeline'
 import { NavigationShell, type PrimaryNavItem } from './NavigationChrome'
 import type { PrimaryView } from './PrimaryNavIcon'
@@ -85,7 +84,6 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   const {
     entries,
     activeTimers,
-    prefill,
     quickSubmitting,
     undoToast,
     statusToast,
@@ -101,8 +99,8 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
     handleUndoDelete,
     handleStopTimer,
     createDirectEntry,
+    startDirectTimer,
   } = useTrackerEntries(selectedTrackerId)
-  const [activeSheetType, setActiveSheetType] = useState<ActivityTypeItem | null>(null)
   const [selectedEntry, setSelectedEntry] = useState<EntryItem | null>(null)
   const [selectedActiveTimer, setSelectedActiveTimer] = useState<EntryItem | null>(null)
   const [reorderModalOpen, setReorderModalOpen] = useState(false)
@@ -230,10 +228,24 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
 
   const handleSelectActivityType = (activityType: ActivityTypeItem) => {
     if (activityType.supports_timer) {
-      setActiveSheetType(activityType)
+      const runningTimer = activeTimers.find((t) => t.activity_type_id === activityType.id)
+      if (runningTimer) {
+        setSelectedActiveTimer(runningTimer)
+        return
+      }
+      void startDirectTimer(activityType)
       return
     }
     void createDirectEntry(activityType)
+  }
+
+  const handleSelectTimelineEntry = (entry: EntryItem) => {
+    const matchedType = activeTracker?.activity_types.find((a) => a.id === entry.activity_type_id)
+    if (entry.ended_at === null && matchedType?.supports_timer) {
+      setSelectedActiveTimer(entry)
+      return
+    }
+    setSelectedEntry(entry)
   }
 
   const isBabycareTracker = activeTracker?.category === 'babycare'
@@ -372,7 +384,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                     entries={entries}
                     activityTypes={activeTracker.activity_types}
                     largeTextMode={largeTextMode}
-                    onSelectEntry={setSelectedEntry}
+                    onSelectEntry={handleSelectTimelineEntry}
                   />
                 </div>
               </>
@@ -427,17 +439,6 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
           trackerId={activeTracker.id}
           onClose={() => setAiCopyModalOpen(false)}
           onCopied={() => showToast('클립보드에 복사되었습니다.', 'status')}
-        />
-      )}
-
-      {activeSheetType && activeTracker && (
-        <EntryFormSheet
-          trackerId={activeTracker.id}
-          activityType={activeSheetType}
-          prefill={prefill}
-          onClose={() => setActiveSheetType(null)}
-          onSaved={refreshTrackerData}
-          onConflict={(msg) => showToast(msg, 'alert')}
         />
       )}
 

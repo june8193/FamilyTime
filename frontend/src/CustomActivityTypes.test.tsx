@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -241,7 +241,8 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
       },
     ]
 
-    let postedDetails: Record<string, unknown> | null = null
+    let patchedDetails: Record<string, unknown> | null = null
+    let startedTimerDetails: Record<string, unknown> | null = null
 
     vi.stubGlobal(
       'fetch',
@@ -277,10 +278,15 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
           })
         }
         if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
-        if (url === '/api/trackers/100/entries' && method === 'POST') {
+        if (url === '/api/trackers/100/entries/201' && method === 'PATCH') {
           const body = JSON.parse(String(init?.body)) as { details: Record<string, unknown> }
-          postedDetails = body.details
-          return jsonResponse({ ...entries[0], id: 203, details: body.details }, 201)
+          patchedDetails = body.details
+          return jsonResponse({ ...entries[0], details: body.details }, 200)
+        }
+        if (url === '/api/trackers/100/timers/start' && method === 'POST') {
+          const body = JSON.parse(String(init?.body)) as { details: Record<string, unknown> }
+          startedTimerDetails = body.details
+          return jsonResponse({ ...timers[0], id: 203, details: body.details }, 201)
         }
         if (url === '/api/trackers/100/entries/prefill') {
           return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
@@ -309,10 +315,31 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
     const timeline = screen.getByTestId('entries-timeline')
     expect(within(timeline).getByText(/7\.2kg/)).toBeInTheDocument()
 
-    // Open custom Activity Type bottom sheet and submit 4 dynamic field types
+    // Re-clicking active custom timer in quick-action-bar opens ActiveTimerSheet
     await user.click(within(screen.getByTestId('quick-action-bar')).getByRole('button', { name: /터미타임/ }))
-    const sheet = await screen.findByRole('dialog', { name: '터미타임 기록' })
-    await user.type(within(sheet).getByLabelText(/체중/), '7.5')
+    const reclickSheet = await screen.findByRole('dialog', { name: '터미타임 타이머 보정' })
+    await user.click(within(reclickSheet).getByRole('button', { name: '닫기' }))
+
+    // When no timer is running, tapping custom timer starts it immediately with details: {}
+    timers.length = 0
+    act(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await waitFor(() => {
+      expect(screen.queryByTestId('active-timer-202')).not.toBeInTheDocument()
+    })
+    await user.click(within(screen.getByTestId('quick-action-bar')).getByRole('button', { name: /터미타임/ }))
+    await waitFor(() => {
+      expect(startedTimerDetails).toEqual({})
+    })
+
+    // Open custom Activity Type detail modal from timeline and submit 4 dynamic field types
+    await user.click(within(timeline).getByTestId('entry-row-201'))
+    const sheet = await screen.findByRole('dialog', { name: '터미타임 상세' })
+    const weightInput = within(sheet).getByLabelText(/체중/)
+    await user.clear(weightInput)
+    await user.type(weightInput, '7.5')
     await user.type(within(sheet).getByLabelText(/관찰/), '활발함')
     const moodGroup = within(sheet).getByRole('group', { name: /기분/ })
     await user.click(within(moodGroup).getByRole('radio', { name: '좋음' }))
@@ -321,7 +348,7 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
     await user.click(within(sheet).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
-      expect(postedDetails).toEqual({
+      expect(patchedDetails).toEqual({
         weight: 7.5,
         note: '활발함',
         mood: '좋음',

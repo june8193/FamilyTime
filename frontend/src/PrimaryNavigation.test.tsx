@@ -277,7 +277,7 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     expect(document.querySelector('[hidden="until-found"]')).toBeNull()
 
     await user.click(screen.getByRole('button', { name: '수면' }))
-    expect(await screen.findByRole('dialog', { name: '수면 기록' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: '수면 타이머 보정' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '닫기' }))
 
     await user.click(screen.getByRole('button', { name: /160ml/ }))

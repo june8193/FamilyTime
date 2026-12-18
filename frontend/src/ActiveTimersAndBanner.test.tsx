@@ -183,14 +183,17 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     const quickBar = await screen.findByTestId('quick-action-bar')
     expect(MockEventSource.instances[0]?.url).toBe('/api/trackers/100/events')
 
-    // Try starting sleep timer -> 409 conflict toast + auto sync shows 아빠's timer
+    // Try starting sleep timer directly -> 409 conflict toast + auto sync shows 아빠's timer
     await user.click(within(quickBar).getByRole('button', { name: /수면/ }))
-    const sleepSheet = screen.getByRole('dialog', { name: /수면 기록/ })
-    await user.click(within(sleepSheet).getByRole('button', { name: '타이머 시작' }))
 
     expect(await screen.findByText(/이미 아빠님이 수면 타이머를 진행 중입니다/)).toBeInTheDocument()
     const timerBanner = await screen.findByTestId('active-timer-50')
     expect(timerBanner).toHaveTextContent('아빠')
+
+    // Re-clicking active sleep in quick bar opens ActiveTimerSheet directly instead of POST timers/start
+    await user.click(within(quickBar).getByRole('button', { name: /수면/ }))
+    const reclickSheet = await screen.findByRole('dialog', { name: '수면 타이머 보정' })
+    await user.click(within(reclickSheet).getByRole('button', { name: '닫기' }))
 
     // Duplicate stop (409) -> toast + snapshot resync removes banner
     stopStatus = 409
@@ -639,5 +642,61 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
       await vi.advanceTimersByTimeAsync(60_000)
     })
     expect(within(banner).getByText('32분 전')).toBeInTheDocument()
+  })
+
+  it('opens ActiveTimerSheet for ongoing timer row in timeline and EntryDetailModal for completed entry row', async () => {
+    const ongoingSleep: EntryItem = {
+      id: 701,
+      tracker_id: 100,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      activity_type_name: '수면',
+      started_at: '2026-12-17T10:00:00Z',
+      ended_at: null,
+      memo: null,
+      details: { sleep_type: '낮잠' },
+      created_by: 1,
+      created_by_name: '아빠',
+      updated_by: 1,
+      updated_by_name: '아빠',
+      deleted_at: null,
+      deleted_by: null,
+      deleted_by_name: null,
+      created_at: '2026-12-17T10:00:00Z',
+      updated_at: '2026-12-17T10:00:00Z',
+    }
+    const completedSleep: EntryItem = {
+      ...ongoingSleep,
+      id: 702,
+      started_at: '2026-12-17T06:00:00Z',
+      ended_at: '2026-12-17T08:00:00Z',
+      details: { sleep_type: '밤잠' },
+    }
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      const base = handleBaseTrackerRoutes(url, method)
+      if (base) return base
+      if (url === '/api/trackers/100/entries' && method === 'GET') {
+        return jsonResponse([ongoingSleep, completedSleep])
+      }
+      if (url === '/api/trackers/100/timers' && method === 'GET') {
+        return jsonResponse([ongoingSleep])
+      }
+      return jsonResponse({}, 404)
+    })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const timeline = await screen.findByTestId('entries-timeline')
+    await user.click(within(timeline).getByTestId('entry-row-701'))
+    const timerSheet = await screen.findByRole('dialog', { name: '수면 타이머 보정' })
+    await user.click(within(timerSheet).getByRole('button', { name: '닫기' }))
+
+    await user.click(within(timeline).getByTestId('entry-row-702'))
+    const detailModal = await screen.findByRole('dialog', { name: '수면 상세' })
+    await user.click(within(detailModal).getAllByRole('button', { name: '닫기' })[0])
   })
 })

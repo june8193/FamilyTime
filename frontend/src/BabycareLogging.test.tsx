@@ -92,7 +92,9 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     vi.setSystemTime(new Date('2026-12-17T21:30:00'))
 
     const createdPayloads: Array<{ activity_type_id: number; details: Record<string, unknown> }> = []
+    const startedTimers: Array<{ activity_type_id: number; details: Record<string, unknown>; memo: string | null }> = []
     let entries: Array<Record<string, unknown>> = []
+    let activeTimers: Array<Record<string, unknown>> = []
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
@@ -126,6 +128,46 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
       }
       if (url === '/api/trackers/100/entries' && method === 'GET') {
         return jsonResponse(entries)
+      }
+      if (url === '/api/trackers/100/timers' && method === 'GET') {
+        return jsonResponse(activeTimers)
+      }
+      if (url === '/api/trackers/100/timers/start' && method === 'POST') {
+        const body = JSON.parse(String(init?.body)) as {
+          activity_type_id: number
+          started_at: string
+          memo: string | null
+          details: Record<string, unknown>
+        }
+        startedTimers.push({
+          activity_type_id: body.activity_type_id,
+          details: body.details,
+          memo: body.memo,
+        })
+        const at = NINE_ACTIVITY_TYPES.find((a) => a.id === body.activity_type_id)!
+        const created = {
+          id: 500 + startedTimers.length,
+          tracker_id: 100,
+          activity_type_id: at.id,
+          activity_type_code: at.code,
+          activity_type_name: at.name,
+          started_at: body.started_at,
+          ended_at: null,
+          memo: body.memo ?? null,
+          details: body.details,
+          created_by: 1,
+          created_by_name: '아빠',
+          updated_by: 1,
+          updated_by_name: '아빠',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: body.started_at,
+          updated_at: body.started_at,
+        }
+        activeTimers = [created, ...activeTimers]
+        entries = [created, ...entries]
+        return jsonResponse(created, 201)
       }
       if (url === '/api/trackers/100/entries/prefill' && method === 'GET') {
         return jsonResponse({ breastfeeding_last_side: '좌', formula_last_amount_ml: 160 })
@@ -217,32 +259,29 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     const buttonsAfterReorder = within(quickBar).getAllByRole('button').map((b) => b.textContent)
     expect(buttonsAfterReorder[1]).toContain('분유')
 
-    // Sleep at 21:30 auto-suggests 밤잠 and allows 1-tap toggle & arrow-key navigation to 낮잠
+    // Sleep at 21:30 immediately starts Active Timer with night sleep_type ('밤잠') and no modal/toast
     await user.click(within(quickBar).getByRole('button', { name: /수면/ }))
-    const sleepSheet = screen.getByRole('dialog', { name: /수면 기록/ })
-    expectNativeDialog(sleepSheet)
-    const sleepGroup = within(sleepSheet).getByRole('group', { name: /수면 구분/ })
-    const nightRadio = within(sleepGroup).getByRole('radio', { name: '밤잠' })
-    const napRadio = within(sleepGroup).getByRole('radio', { name: '낮잠' })
-    expect(nightRadio).toBeChecked()
-    nightRadio.focus()
-    await user.keyboard('{ArrowRight}')
-    expect(napRadio).toBeChecked()
-    await user.click(within(sleepSheet).getByRole('button', { name: '저장' }))
     await waitFor(() => {
-      expect(createdPayloads).toContainEqual({ activity_type_id: 1, details: { sleep_type: '낮잠' } })
+      expect(startedTimers).toContainEqual({
+        activity_type_id: 1,
+        details: { sleep_type: '밤잠' },
+        memo: null,
+      })
     })
+    expect(screen.queryByRole('dialog', { name: /수면 기록/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
 
-    // Breastfeeding remembers last side (좌) and recommends opposite side (우)
+    // Breastfeeding remembers last side (좌) and immediately starts Active Timer with opposite side (우)
     await user.click(within(quickBar).getByRole('button', { name: /모유수유/ }))
-    const bfSheet = screen.getByRole('dialog', { name: /모유수유 기록/ })
-    expect(within(bfSheet).getByText(/반대편.*우/)).toBeInTheDocument()
-    const bfGroup = within(bfSheet).getByRole('group', { name: /수유 방향/ })
-    expect(within(bfGroup).getByRole('radio', { name: '우' })).toBeChecked()
-    await user.click(within(bfSheet).getByRole('button', { name: '저장' }))
     await waitFor(() => {
-      expect(createdPayloads).toContainEqual({ activity_type_id: 2, details: { side: '우' } })
+      expect(startedTimers).toContainEqual({
+        activity_type_id: 2,
+        details: { side: '우' },
+        memo: null,
+      })
     })
+    expect(screen.queryByRole('dialog', { name: /모유수유 기록/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
 
     // Formula (non-timer) creates an Entry immediately with details: {} and no modal or status toast
     await user.click(within(quickBar).getByRole('button', { name: /분유/ }))
@@ -686,11 +725,10 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     expect(patchBodies.at(-1)?.ended_at).toBeNull()
   })
 
-  it('hides end-time clear button for Viewer and does not show transition warning in EntryFormSheet', async () => {
+  it('hides end-time clear button for Viewer in EntryDetailModal', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date('2026-12-17T15:00:00'))
 
-    let myRole: 'Viewer' | 'Editor' = 'Viewer'
     const sleepEntry = {
       id: 31,
       tracker_id: 100,
@@ -716,7 +754,7 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
       const url = String(input)
       const method = init?.method ?? 'GET'
       const base = handleCommonTrackerFetch(url, method, {
-        myRole,
+        myRole: 'Viewer',
         member: { id: 3, email: 'aunt@family.org', display_name: '고모' },
         entries: [sleepEntry],
       })
@@ -724,32 +762,12 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     })
 
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    const { unmount } = render(<App />)
+    render(<App />)
 
     const timeline = await screen.findByTestId('entries-timeline')
     await user.click(within(timeline).getByTestId('entry-row-31'))
     const viewerModal = screen.getByRole('dialog', { name: /수면 상세/ })
     expect(within(viewerModal).queryByRole('button', { name: '종료 시각 삭제' })).not.toBeInTheDocument()
-
-    unmount()
-    myRole = 'Editor'
-    render(<App />)
-
-    let quickBar = await screen.findByTestId('quick-action-bar')
-    await user.click(within(quickBar).getByRole('button', { name: /수면/ }))
-
-    const sheet = screen.getByRole('dialog', { name: /수면 기록/ })
-    const endedInput = within(sheet).getByLabelText('종료 시각 (선택)') as HTMLInputElement
-    expect(within(sheet).queryByRole('button', { name: '종료 시각 삭제' })).not.toBeInTheDocument()
-
-    await user.type(endedInput, '2026-12-17T16:00')
-    const clearBtn = within(sheet).getByRole('button', { name: '종료 시각 삭제' })
-    await user.click(clearBtn)
-
-    expect(endedInput.value).toBe('')
-    expect(
-      within(sheet).queryByText('종료 시각을 비우고 저장하면 진행 중 타이머로 전환됩니다.'),
-    ).not.toBeInTheDocument()
   })
 
   it('allows saving formula, baby_food, medication, and hospital with empty optional fields and formats partial summaries cleanly', async () => {

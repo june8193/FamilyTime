@@ -216,26 +216,28 @@ export function useTrackerEntries(trackerId: number | null) {
     [trackerId, refreshTrackerData, showToast],
   )
 
-  const createDirectEntry = useCallback(
-    async (activityType: ActivityTypeItem) => {
+  const runQuickAction = useCallback(
+    async (params: {
+      url: string
+      body: Record<string, unknown>
+      fallbackError: string
+      refreshOn409?: boolean
+    }) => {
       if (trackerId === null || quickSubmittingRef.current) return
       quickSubmittingRef.current = true
       setQuickSubmitting(true)
       try {
-        const res = await fetch(`/api/trackers/${trackerId}/entries`, {
+        const res = await fetch(params.url, {
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            activity_type_id: activityType.id,
-            started_at: new Date().toISOString(),
-            ended_at: null,
-            memo: null,
-            details: buildDirectEntryDetails(activityType),
-          }),
+          body: JSON.stringify(params.body),
         })
         if (!res.ok) {
-          showToast(await readErrorDetail(res, '기록 추가에 실패했습니다.'), 'alert')
+          showToast(await readErrorDetail(res, params.fallbackError), 'alert')
+          if (params.refreshOn409 && res.status === 409) {
+            await refreshTrackerData()
+          }
           return
         }
         await refreshTrackerData()
@@ -247,6 +249,42 @@ export function useTrackerEntries(trackerId: number | null) {
       }
     },
     [trackerId, refreshTrackerData, showToast],
+  )
+
+  const createDirectEntry = useCallback(
+    async (activityType: ActivityTypeItem) => {
+      if (trackerId === null) return
+      await runQuickAction({
+        url: `/api/trackers/${trackerId}/entries`,
+        body: {
+          activity_type_id: activityType.id,
+          started_at: new Date().toISOString(),
+          ended_at: null,
+          memo: null,
+          details: buildDirectEntryDetails(activityType),
+        },
+        fallbackError: '기록 추가에 실패했습니다.',
+      })
+    },
+    [trackerId, runQuickAction],
+  )
+
+  const startDirectTimer = useCallback(
+    async (activityType: ActivityTypeItem) => {
+      if (trackerId === null) return
+      await runQuickAction({
+        url: `/api/trackers/${trackerId}/timers/start`,
+        body: {
+          activity_type_id: activityType.id,
+          started_at: new Date().toISOString(),
+          memo: null,
+          details: buildDirectEntryDetails(activityType, prefill),
+        },
+        fallbackError: '타이머 시작에 실패했습니다.',
+        refreshOn409: true,
+      })
+    },
+    [trackerId, prefill, runQuickAction],
   )
 
   return {
@@ -268,5 +306,6 @@ export function useTrackerEntries(trackerId: number | null) {
     handleUndoDelete,
     handleStopTimer,
     createDirectEntry,
+    startDirectTimer,
   }
 }
