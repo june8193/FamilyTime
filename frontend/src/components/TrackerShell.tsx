@@ -86,6 +86,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
     entries,
     activeTimers,
     prefill,
+    quickSubmitting,
     undoToast,
     statusToast,
     alertToast,
@@ -99,6 +100,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
     handleSoftDeleted,
     handleUndoDelete,
     handleStopTimer,
+    createDirectEntry,
   } = useTrackerEntries(selectedTrackerId)
   const [activeSheetType, setActiveSheetType] = useState<ActivityTypeItem | null>(null)
   const [selectedEntry, setSelectedEntry] = useState<EntryItem | null>(null)
@@ -224,6 +226,14 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
       setAppSettingsInitialSubTab('general')
     }
     setPrimaryView(view)
+  }
+
+  const handleSelectActivityType = (activityType: ActivityTypeItem) => {
+    if (activityType.supports_timer) {
+      setActiveSheetType(activityType)
+      return
+    }
+    void createDirectEntry(activityType)
   }
 
   const isBabycareTracker = activeTracker?.category === 'babycare'
@@ -353,8 +363,9 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                     activityTypes={orderedActivityTypes}
                     myRole={activeTracker.my_role}
                     largeTextMode={largeTextMode}
+                    submitting={quickSubmitting}
                     onOpenReorder={() => setReorderModalOpen(true)}
-                    onSelectActivityType={setActiveSheetType}
+                    onSelectActivityType={handleSelectActivityType}
                   />
 
                   <EntryTimeline

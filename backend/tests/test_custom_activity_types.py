@@ -190,18 +190,38 @@ def test_dynamic_field_schema_validation_and_custom_timer_lifecycle(
     _login_as(client, db_session, editor)
     base_time = "2026-12-17T01:00:00Z"
 
-    # Missing required field -> 422
-    assert (
-        client.post(
-            f"/api/trackers/{tracker_id}/entries",
-            json={
-                "activity_type_id": custom_id,
-                "started_at": base_time,
-                "details": {"weight": 7.2, "mat": "거실"},
-            },
-        ).status_code
-        == 422
+    # Empty details and partial details omitting required fields -> 201 (relaxed validation)
+    empty_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": custom_id,
+            "started_at": base_time,
+            "ended_at": base_time,
+            "details": {},
+        },
     )
+    assert empty_res.status_code == 201
+    assert empty_res.json()["details"] == {}
+
+    partial_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": custom_id,
+            "started_at": base_time,
+            "ended_at": base_time,
+            "details": {"weight": 7.2, "mat": "거실"},
+        },
+    )
+    assert partial_res.status_code == 201
+    assert partial_res.json()["details"] == {"weight": 7.2, "mat": "거실"}
+
+    # PATCH clearing required fields to empty -> 200
+    patch_empty_res = client.patch(
+        f"/api/trackers/{tracker_id}/entries/{partial_res.json()['id']}",
+        json={"details": {}},
+    )
+    assert patch_empty_res.status_code == 200
+    assert patch_empty_res.json()["details"] == {}
 
     # Bool passed as number -> 422
     assert (
@@ -300,5 +320,5 @@ def test_dynamic_field_schema_validation_and_custom_timer_lifecycle(
     )
     entries_res = client.get(f"/api/trackers/{tracker_id}/entries")
     assert entries_res.status_code == 200
-    assert len(entries_res.json()) == 2
+    assert len(entries_res.json()) == 4
 

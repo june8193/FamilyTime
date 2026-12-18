@@ -100,9 +100,6 @@ def validate_builtin_entry_payload(
         raise ValueError(str(exc)) from exc
 
     normalized_memo = _normalize_memo(memo)
-    if code == "memo" and normalized_memo is None:
-        raise ValueError("memo is required for memo Activity Type")
-
     return parsed.model_dump(exclude_none=True), normalized_memo
 
 
@@ -152,13 +149,9 @@ def validate_custom_entry_payload(
 
     normalized: dict[str, Any] = {}
     for key, field in schema_by_key.items():
-        label = field.get("label", key)
-        required = bool(field.get("required", False))
         raw = details.get(key)
         validated_val = None if raw is None else _validate_custom_field_value(field, raw)
         if validated_val is None:
-            if required:
-                raise ValueError(f"{label} is required")
             continue
         normalized[key] = validated_val
 

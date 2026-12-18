@@ -57,6 +57,15 @@ export function toCustomDetailsFormState(
 
 export type ActivityTypeDescriptor = Pick<ActivityTypeItem, 'code' | 'field_schema'>
 
+export function buildDirectEntryDetails(
+  activityType: ActivityTypeDescriptor,
+): Record<string, unknown> {
+  if (!Array.isArray(activityType.field_schema) && activityType.code === 'diaper') {
+    return { diaper_type: '소변' }
+  }
+  return {}
+}
+
 export async function saveEntryRequest(params: {
   url: string
   method: 'POST' | 'PATCH'

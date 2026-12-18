@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import type { EntryItem } from './types/tracker'
+import type { ActivityTypeItem, EntryItem } from './types/tracker'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -17,7 +17,8 @@ function handleCommonTrackerFetch(
   options: {
     myRole: 'Owner' | 'Editor' | 'Viewer'
     member?: { id: number; email: string; display_name: string }
-    entries: Array<Record<string, unknown>>
+    entries: ReadonlyArray<EntryItem | Record<string, unknown>>
+    activityTypes?: ReadonlyArray<ActivityTypeItem | Record<string, unknown>>
   },
 ): Response | null {
   const member = options.member ?? { id: 1, email: 'dad@family.org', display_name: '아빠' }
@@ -45,7 +46,7 @@ function handleCommonTrackerFetch(
       subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
       created_at: '2026-06-15T00:00:00Z',
       updated_at: '2026-12-17T05:30:00Z',
-      activity_types: NINE_ACTIVITY_TYPES,
+      activity_types: options.activityTypes ?? NINE_ACTIVITY_TYPES,
     })
   }
   if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(options.entries)
@@ -161,6 +162,12 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
         entries = [created, ...entries]
         return jsonResponse(created, 201)
       }
+      if (url.startsWith('/api/trackers/100/entries/') && method === 'PATCH') {
+        const id = Number(url.split('/').pop())
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+        entries = entries.map((e) => (e.id === id ? { ...e, ...body } : e))
+        return jsonResponse(entries.find((e) => e.id === id))
+      }
       return jsonResponse({}, 404)
     })
 
@@ -237,17 +244,27 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
       expect(createdPayloads).toContainEqual({ activity_type_id: 2, details: { side: '우' } })
     })
 
-    // Formula prefills 160ml for 1-tap save & syncs :user-invalid / aria-invalid after interaction
+    // Formula (non-timer) creates an Entry immediately with details: {} and no modal or status toast
     await user.click(within(quickBar).getByRole('button', { name: /분유/ }))
-    const formulaSheet = screen.getByRole('dialog', { name: /분유 기록/ })
-    const formulaInput = within(formulaSheet).getByLabelText(/수유량/)
-    expect(formulaInput).toHaveValue(160)
+    await waitFor(() => {
+      expect(createdPayloads).toContainEqual({ activity_type_id: 3, details: {} })
+    })
+    expect(screen.queryByRole('dialog', { name: /분유 기록/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+    // Clicking the newly created formula entry on timeline opens EntryDetailModal;
+    // out-of-range value syncs aria-invalid="true" + aria-describedby
+    const timeline = await screen.findByTestId('entries-timeline')
+    const formulaTimelineRow = within(timeline).getByText('분유').closest('li')!
+    await user.click(within(formulaTimelineRow).getByRole('button'))
+    const formulaDetail = screen.getByRole('dialog', { name: /분유 상세/ })
+    const formulaInput = within(formulaDetail).getByLabelText(/수유량/)
+    expect(formulaInput).toHaveValue(null)
     expect(formulaInput).toHaveAttribute('inputmode', 'numeric')
     expect(formulaInput).toHaveAttribute('aria-invalid', 'false')
     expect(formulaInput).not.toHaveAttribute('aria-describedby')
 
     // Out-of-range value and blurring triggers aria-invalid="true" + aria-describedby
-    await user.clear(formulaInput)
     await user.type(formulaInput, '0')
     await user.tab()
     expect(formulaInput).toHaveAttribute('aria-invalid', 'true')
@@ -261,10 +278,10 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     expect(formulaInput).toHaveAttribute('aria-invalid', 'false')
     expect(formulaInput).not.toHaveAttribute('aria-describedby')
 
-    expect(within(formulaSheet).getByLabelText(/메모/)).toHaveClass('ft-textarea-autosize')
-    await user.click(within(formulaSheet).getByRole('button', { name: '저장' }))
+    expect(within(formulaDetail).getByLabelText(/메모/)).toHaveClass('ft-textarea-autosize')
+    await user.click(within(formulaDetail).getByRole('button', { name: '저장' }))
     await waitFor(() => {
-      expect(createdPayloads).toContainEqual({ activity_type_id: 3, details: { amount_ml: 160 } })
+      expect(screen.queryByRole('dialog', { name: /분유 상세/ })).not.toBeInTheDocument()
     })
   })
 
@@ -851,6 +868,12 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
         entries = [created, ...entries]
         return jsonResponse(created, 201)
       }
+      if (url.startsWith('/api/trackers/100/entries/') && method === 'PATCH') {
+        const id = Number(url.split('/').pop())
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+        entries = entries.map((e) => (e.id === id ? { ...e, ...body } : e))
+        return jsonResponse(entries.find((e) => e.id === id))
+      }
       return jsonResponse({}, 404)
     })
 
@@ -866,16 +889,27 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
 
     const quickBar = screen.getByTestId('quick-action-bar')
 
-    // Formula: clear prefilled 160 and save -> details: {}
-    await user.click(within(quickBar).getByRole('button', { name: /분유/ }))
-    const formulaSheet = screen.getByRole('dialog', { name: /분유 기록/ })
-    const formulaInput = within(formulaSheet).getByLabelText(/수유량/)
-    expect(formulaInput).toHaveValue(160)
-    await user.clear(formulaInput)
-    await user.click(within(formulaSheet).getByRole('button', { name: '저장' }))
+    // Formula, baby_food, medication, hospital, memo: 1-tap immediate creation with details: {}
+    for (const [label, activityTypeId] of [
+      ['분유', 3],
+      ['이유식', 4],
+      ['투약', 6],
+      ['병원', 7],
+      ['메모', 9],
+    ] as const) {
+      await user.click(within(quickBar).getByRole('button', { name: new RegExp(label) }))
+      await waitFor(() => {
+        expect(createdPayloads).toContainEqual({ activity_type_id: activityTypeId, details: {} })
+      })
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    }
+
+    // Diaper: 1-tap immediate creation with default diaper_type: '소변'
+    await user.click(within(quickBar).getByRole('button', { name: /기저귀/ }))
     await waitFor(() => {
-      expect(createdPayloads).toContainEqual({ activity_type_id: 3, details: {} })
+      expect(createdPayloads).toContainEqual({ activity_type_id: 5, details: { diaper_type: '소변' } })
     })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
 
     // Re-open the empty-amount formula entry -> input must be empty, not 160
     const createdFormulaId = entries.find((e) => e.activity_type_code === 'formula')!.id
@@ -883,19 +917,175 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     const detailModal = screen.getByRole('dialog', { name: /분유 상세/ })
     expect(within(detailModal).getByLabelText(/수유량/)).toHaveValue(null)
     await user.click(within(detailModal).getAllByRole('button', { name: '닫기' })[0])
+  })
 
-    // Baby food, medication, hospital: save with all detail inputs empty -> details: {}
-    for (const [label, activityTypeId] of [
-      ['이유식', 4],
-      ['투약', 6],
-      ['병원', 7],
-    ] as const) {
-      await user.click(within(quickBar).getByRole('button', { name: new RegExp(label) }))
-      const sheet = screen.getByRole('dialog', { name: new RegExp(`${label} 기록`) })
-      await user.click(within(sheet).getByRole('button', { name: '저장' }))
-      await waitFor(() => {
-        expect(createdPayloads).toContainEqual({ activity_type_id: activityTypeId, details: {} })
-      })
+  it('prevents duplicate quick-action submissions while in-flight, alerts on failure, and allows partial detail edits without required blocking', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-17T15:00:00'))
+
+    const customActivity: ActivityTypeItem = {
+      id: 99,
+      tracker_id: 100,
+      category: 'babycare',
+      code: 'custom_check',
+      name: '체크',
+      source_type: 'custom',
+      supports_timer: false,
+      field_schema: [
+        { key: 'weight', label: '체중', type: 'number', required: true, unit: 'kg' },
+        { key: 'note', label: '비고', type: 'text', required: true },
+        { key: 'mood', label: '기분', type: 'select', required: true, options: ['좋음', '보통'], display_mode: 'dropdown' },
+        { key: 'ok', label: '정상', type: 'boolean', required: true },
+      ],
+      display_order: 10,
+      is_active: true,
     }
+
+    let entries: EntryItem[] = [
+      {
+        id: 70,
+        tracker_id: 100,
+        activity_type_id: 9,
+        activity_type_code: 'memo',
+        activity_type_name: '메모',
+        started_at: new Date('2026-12-17T11:00:00').toISOString(),
+        ended_at: new Date('2026-12-17T11:00:00').toISOString(),
+        memo: null,
+        details: {},
+        created_by: 1,
+        created_by_name: '아빠',
+        updated_by: 1,
+        updated_by_name: '아빠',
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: new Date('2026-12-17T11:00:00').toISOString(),
+        updated_at: new Date('2026-12-17T11:00:00').toISOString(),
+      },
+      {
+        id: 71,
+        tracker_id: 100,
+        activity_type_id: 99,
+        activity_type_code: 'custom_check',
+        activity_type_name: '체크',
+        started_at: new Date('2026-12-17T12:00:00').toISOString(),
+        ended_at: new Date('2026-12-17T12:00:00').toISOString(),
+        memo: null,
+        details: {},
+        created_by: 1,
+        created_by_name: '아빠',
+        updated_by: 1,
+        updated_by_name: '아빠',
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: new Date('2026-12-17T12:00:00').toISOString(),
+        updated_at: new Date('2026-12-17T12:00:00').toISOString(),
+      },
+    ]
+
+    let resolvePendingPost: ((res: Response) => void) | null = null
+    let postCallCount = 0
+    let failNextPost = false
+    const patchCalls: Array<{ id: number; body: Record<string, unknown> }> = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      const base = handleCommonTrackerFetch(url, method, {
+        myRole: 'Editor',
+        entries,
+        activityTypes: [...NINE_ACTIVITY_TYPES, customActivity],
+      })
+      if (base) return base
+
+      if (url === '/api/trackers/100/entries' && method === 'POST') {
+        postCallCount += 1
+        if (failNextPost) {
+          return jsonResponse({ detail: '서버 오류로 기록하지 못했습니다.' }, 500)
+        }
+        return new Promise<Response>((resolve) => {
+          resolvePendingPost = (res) => resolve(res)
+        })
+      }
+      if (url.startsWith('/api/trackers/100/entries/') && method === 'PATCH') {
+        const id = Number(url.split('/').pop())
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+        patchCalls.push({ id, body })
+        entries = entries.map((e) => (e.id === id ? { ...e, ...body } : e))
+        return jsonResponse(entries.find((e) => e.id === id))
+      }
+      return jsonResponse({}, 404)
+    })
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<App />)
+
+    const quickBar = await screen.findByTestId('quick-action-bar')
+    const bathBtn = within(quickBar).getByRole('button', { name: /목욕/ })
+
+    // Rapid double click while POST is in-flight sends only 1 POST
+    await user.click(bathBtn)
+    expect(bathBtn).toBeDisabled()
+    await user.click(bathBtn)
+    expect(postCallCount).toBe(1)
+
+    resolvePendingPost!(
+      jsonResponse(
+        {
+          id: 72,
+          tracker_id: 100,
+          activity_type_id: 8,
+          activity_type_code: 'bath',
+          activity_type_name: '목욕',
+          started_at: '2026-12-17T06:00:00Z',
+          ended_at: '2026-12-17T06:00:00Z',
+          memo: null,
+          details: {},
+          created_by: 1,
+          created_by_name: '아빠',
+          updated_by: 1,
+          updated_by_name: '아빠',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-17T06:00:00Z',
+          updated_at: '2026-12-17T06:00:00Z',
+        },
+        201,
+      ),
+    )
+
+    await waitFor(() => {
+      expect(bathBtn).not.toBeDisabled()
+    })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+    // Failure shows alert toast
+    failNextPost = true
+    await user.click(bathBtn)
+    expect(await screen.findByRole('alert')).toHaveTextContent('서버 오류로 기록하지 못했습니다.')
+
+    // Partial edit in EntryDetailModal for empty memo & custom required fields succeeds without HTML required blocking
+    const timeline = screen.getByTestId('entries-timeline')
+    await user.click(within(timeline).getByTestId('entry-row-70'))
+    const memoModal = screen.getByRole('dialog', { name: /메모 상세/ })
+    expect(within(memoModal).getByLabelText(/메모 내용/)).not.toHaveAttribute('required')
+    await user.click(within(memoModal).getByRole('button', { name: '저장' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /메모 상세/ })).not.toBeInTheDocument()
+    })
+    expect(patchCalls.some((c) => c.id === 70)).toBe(true)
+
+    await user.click(within(timeline).getByTestId('entry-row-71'))
+    const customModal = screen.getByRole('dialog', { name: /체크 상세/ })
+    expect(within(customModal).getByLabelText(/체중/)).not.toHaveAttribute('required')
+    expect(within(customModal).getByLabelText(/비고/)).not.toHaveAttribute('required')
+    expect(within(customModal).getByLabelText(/기분/)).not.toHaveAttribute('required')
+    await user.click(within(customModal).getByRole('button', { name: '저장' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /체크 상세/ })).not.toBeInTheDocument()
+    })
+    expect(patchCalls.some((c) => c.id === 71)).toBe(true)
   })
 })

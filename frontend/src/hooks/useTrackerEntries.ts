@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
-import type { EntryItem, EntryPrefillHints } from '../types/tracker'
+import type { ActivityTypeItem, EntryItem, EntryPrefillHints } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
+import { buildDirectEntryDetails } from '../utils/babycare'
 
 function clearTimerRef(timerRef: MutableRefObject<number | null>) {
   if (timerRef.current !== null) {
@@ -74,6 +75,8 @@ export function useTrackerEntries(trackerId: number | null) {
   const [undoToast, setUndoToast] = useState<{ entryId: number; name: string } | null>(null)
   const [statusToast, setStatusToast] = useState<string | null>(null)
   const [alertToast, setAlertToast] = useState<string | null>(null)
+  const [quickSubmitting, setQuickSubmitting] = useState(false)
+  const quickSubmittingRef = useRef(false)
   const undoTimerRef = useRef<number | null>(null)
   const statusTimerRef = useRef<number | null>(null)
   const alertTimerRef = useRef<number | null>(null)
@@ -213,10 +216,44 @@ export function useTrackerEntries(trackerId: number | null) {
     [trackerId, refreshTrackerData, showToast],
   )
 
+  const createDirectEntry = useCallback(
+    async (activityType: ActivityTypeItem) => {
+      if (trackerId === null || quickSubmittingRef.current) return
+      quickSubmittingRef.current = true
+      setQuickSubmitting(true)
+      try {
+        const res = await fetch(`/api/trackers/${trackerId}/entries`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            activity_type_id: activityType.id,
+            started_at: new Date().toISOString(),
+            ended_at: null,
+            memo: null,
+            details: buildDirectEntryDetails(activityType),
+          }),
+        })
+        if (!res.ok) {
+          showToast(await readErrorDetail(res, '기록 추가에 실패했습니다.'), 'alert')
+          return
+        }
+        await refreshTrackerData()
+      } catch {
+        showToast('네트워크 오류가 발생했습니다.', 'alert')
+      } finally {
+        quickSubmittingRef.current = false
+        setQuickSubmitting(false)
+      }
+    },
+    [trackerId, refreshTrackerData, showToast],
+  )
+
   return {
     entries,
     activeTimers,
     prefill,
+    quickSubmitting,
     undoToast,
     statusToast,
     alertToast,
@@ -230,5 +267,6 @@ export function useTrackerEntries(trackerId: number | null) {
     handleSoftDeleted,
     handleUndoDelete,
     handleStopTimer,
+    createDirectEntry,
   }
 }
