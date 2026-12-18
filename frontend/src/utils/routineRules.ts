@@ -39,19 +39,38 @@ function parseHhmmToMinutes(hhmm: string): number | null {
   return Number(match[1]) * 60 + Number(match[2])
 }
 
-/** Checks whether the local time at `nowMs` falls within `[startHHMM, endHHMM)` (supports midnight wraparound). */
-export function isWithinDailyWindow(startHHMM: string, endHHMM: string, nowMs: number): boolean {
+function evaluateDailyWindow(
+  startHHMM: string,
+  endHHMM: string,
+  nowMs: number,
+): { inWindow: boolean; nextAtMs: number } | null {
   const startMin = parseHhmmToMinutes(startHHMM)
   const endMin = parseHhmmToMinutes(endHHMM)
   if (startMin === null || endMin === null || startMin === endMin) {
-    return false
+    return null
   }
   const now = new Date(nowMs)
   const currentMin = now.getHours() * 60 + now.getMinutes()
-  if (startMin < endMin) {
-    return currentMin >= startMin && currentMin < endMin
-  }
-  return currentMin >= startMin || currentMin < endMin
+  const inWindow =
+    startMin < endMin
+      ? currentMin >= startMin && currentMin < endMin
+      : currentMin >= startMin || currentMin < endMin
+  const dayOffset = currentMin < startMin ? 0 : 1
+  const nextAtMs = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + dayOffset,
+    Math.floor(startMin / 60),
+    startMin % 60,
+    0,
+    0,
+  ).getTime()
+  return { inWindow, nextAtMs }
+}
+
+/** Checks whether the local time at `nowMs` falls within `[startHHMM, endHHMM)` (supports midnight wraparound). */
+export function isWithinDailyWindow(startHHMM: string, endHHMM: string, nowMs: number): boolean {
+  return evaluateDailyWindow(startHHMM, endHHMM, nowMs)?.inWindow ?? false
 }
 
 function resolveRuleActivityIds(
@@ -185,10 +204,20 @@ export function evaluateRoutineRule(
     if (!rule.daily_start || !rule.daily_end || hasOrphanedExplicitTargets) {
       return inactiveResult(rule, targetIds)
     }
-    const inWindow = isWithinDailyWindow(rule.daily_start, rule.daily_end, context.nowMs)
+    const windowState = evaluateDailyWindow(rule.daily_start, rule.daily_end, context.nowMs)
+    if (!windowState) {
+      return inactiveResult(rule, targetIds)
+    }
+    if (windowState.inWindow) {
+      return {
+        ...inactiveResult(rule, targetIds),
+        status: rule.intent === 'restricted' ? 'restricted' : 'active',
+      }
+    }
     return {
       ...inactiveResult(rule, targetIds),
-      status: inWindow ? (rule.intent === 'restricted' ? 'restricted' : 'active') : 'inactive',
+      status: 'upcoming',
+      nextAtMs: windowState.nextAtMs,
     }
   }
 
@@ -220,14 +249,13 @@ export function evaluateRoutineRule(
   let status: RoutineRuleStatus
   if (elapsedMinutes < rule.min_minutes) {
     if (
-      rule.intent === 'recommended' &&
       rule.active_window_start &&
       rule.active_window_end &&
       !isWithinDailyWindow(rule.active_window_start, rule.active_window_end, nextAtMs)
     ) {
       return inactiveResult(rule, targetIds)
     }
-    status = rule.intent === 'recommended' ? 'upcoming' : 'inactive'
+    status = 'upcoming'
   } else if (rule.max_minutes !== null && elapsedMinutes > rule.max_minutes) {
     status = rule.intent === 'recommended' ? 'overdue' : 'inactive'
   } else {
