@@ -1,0 +1,119 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { EntryItem } from '../types/tracker'
+import { EntryDetailModal } from './EntryDetailModal'
+
+function makeEntry(overrides: Partial<EntryItem> = {}): EntryItem {
+  return {
+    id: 1,
+    tracker_id: 1,
+    activity_type_id: 1,
+    activity_type_code: 'sleep',
+    activity_type_name: '수면',
+    started_at: '2026-04-10T13:00:00',
+    ended_at: '2026-04-10T14:20:00',
+    memo: null,
+    details: { sleep_type: '낮잠' },
+    created_by: 1,
+    created_by_name: '엄마',
+    updated_by: null,
+    updated_by_name: null,
+    deleted_at: null,
+    deleted_by: null,
+    deleted_by_name: null,
+    created_at: '2026-04-10T13:00:00',
+    updated_at: '2026-04-10T14:20:00',
+    ...overrides,
+  }
+}
+
+describe('EntryDetailModal duration display', () => {
+  beforeEach(() => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('displays duration for a completed entry and updates live when endedAt changes', () => {
+    render(
+      <EntryDetailModal
+        trackerId={1}
+        entry={makeEntry()}
+        canEdit={true}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onUpdated={vi.fn(async () => {})}
+        onSoftDeleted={vi.fn(async () => {})}
+      />,
+    )
+
+    const durationEl = screen.getByTestId('entry-duration-display')
+    expect(durationEl).toHaveTextContent('소요 시간: 1시간 20분')
+
+    const endInput = screen.getByLabelText('종료 시각 (선택)')
+    fireEvent.change(endInput, { target: { value: '2026-04-10T15:00' } })
+    expect(screen.getByTestId('entry-duration-display')).toHaveTextContent('소요 시간: 2시간')
+
+    fireEvent.change(endInput, { target: { value: '' } })
+    expect(screen.queryByTestId('entry-duration-display')).not.toBeInTheDocument()
+  })
+
+  it('hides duration when endedAt is earlier than or equal to startedAt', () => {
+    render(
+      <EntryDetailModal
+        trackerId={1}
+        entry={makeEntry()}
+        canEdit={true}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onUpdated={vi.fn(async () => {})}
+        onSoftDeleted={vi.fn(async () => {})}
+      />,
+    )
+
+    const endInput = screen.getByLabelText('종료 시각 (선택)')
+    fireEvent.change(endInput, { target: { value: '2026-04-10T12:30' } })
+    expect(screen.queryByTestId('entry-duration-display')).not.toBeInTheDocument()
+
+    fireEvent.change(endInput, { target: { value: '2026-04-10T13:00' } })
+    expect(screen.queryByTestId('entry-duration-display')).not.toBeInTheDocument()
+  })
+
+  it('displays duration in read-only mode when completed and hides when ended_at is null', () => {
+    const { rerender } = render(
+      <EntryDetailModal
+        trackerId={1}
+        entry={makeEntry()}
+        canEdit={false}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onUpdated={vi.fn(async () => {})}
+        onSoftDeleted={vi.fn(async () => {})}
+      />,
+    )
+
+    expect(screen.getByTestId('entry-duration-display')).toHaveTextContent('소요 시간: 1시간 20분')
+
+    rerender(
+      <EntryDetailModal
+        key="no-end"
+        trackerId={1}
+        entry={makeEntry({ id: 2, ended_at: null })}
+        canEdit={false}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onUpdated={vi.fn(async () => {})}
+        onSoftDeleted={vi.fn(async () => {})}
+      />,
+    )
+
+    expect(screen.queryByTestId('entry-duration-display')).not.toBeInTheDocument()
+  })
+})

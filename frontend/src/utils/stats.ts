@@ -57,7 +57,11 @@ export function formatRoutineBlockTimeRange(
   if (block.is_point || block.end_minute <= block.start_minute) {
     return start
   }
-  return `${start} ~ ${formatMinuteOfDay(block.end_minute)}`
+  const range = `${start} ~ ${formatMinuteOfDay(block.end_minute)}`
+  const durationMinutes = Math.round(block.end_minute - block.start_minute)
+  return durationMinutes > 0
+    ? `${range} (${formatMinutesAsDuration(durationMinutes)})`
+    : range
 }
 
 export function getLocalDateString(date?: Date): string {

@@ -274,16 +274,16 @@ describe('Statistics tab 5-chart dashboard and desktop right summary', () => {
 
     // 24h routine block strip exposes keyboard/touch buttons with label + time range
     const nightSleepButtons = within(dashboard).getAllByRole('button', {
-      name: '밤잠 (00:00 ~ 06:30)',
+      name: '밤잠 · 00:00 ~ 06:30 (6시간 30분)',
     })
     expect(nightSleepButtons.length).toBeGreaterThanOrEqual(1)
     await user.click(nightSleepButtons[0])
-    expect(within(dashboard).getByText('밤잠 · 00:00 ~ 06:30')).toBeInTheDocument()
+    expect(within(dashboard).getByText('밤잠 · 00:00 ~ 06:30 (6시간 30분)')).toBeInTheDocument()
     expect(nightSleepButtons[0]).toHaveAttribute('aria-pressed', 'true')
 
     // Point event (formula) formats single timestamp
     const formulaButtons = within(dashboard).getAllByRole('button', {
-      name: '분유 160ml (08:00)',
+      name: '분유 160ml · 08:00',
     })
     expect(formulaButtons.length).toBeGreaterThanOrEqual(1)
   })
@@ -356,11 +356,11 @@ describe('Statistics tab 5-chart dashboard and desktop right summary', () => {
       />,
     )
 
-    expect(screen.getByRole('button', { name: '밤잠 (00:00 ~ 06:00)' })).toHaveAttribute('data-activity-color', 'pink')
-    expect(screen.getByRole('button', { name: '낮잠 (13:00 ~ 14:30)' })).toHaveAttribute('data-activity-color', 'yellow')
-    expect(screen.getByRole('button', { name: '분유 160ml (08:00)' })).toHaveAttribute('data-activity-color', 'cyan')
-    expect(screen.getByRole('button', { name: '모유수유 (10:00 ~ 10:20)' })).toHaveAttribute('data-activity-color', 'sky')
-    expect(screen.getByRole('button', { name: '기저귀(대변) (15:00)' })).toHaveAttribute('data-activity-color', 'brown')
+    expect(screen.getByRole('button', { name: '밤잠 · 00:00 ~ 06:00 (6시간)' })).toHaveAttribute('data-activity-color', 'pink')
+    expect(screen.getByRole('button', { name: '낮잠 · 13:00 ~ 14:30 (1시간 30분)' })).toHaveAttribute('data-activity-color', 'yellow')
+    expect(screen.getByRole('button', { name: '분유 160ml · 08:00' })).toHaveAttribute('data-activity-color', 'cyan')
+    expect(screen.getByRole('button', { name: '모유수유 · 10:00 ~ 10:20 (20분)' })).toHaveAttribute('data-activity-color', 'sky')
+    expect(screen.getByRole('button', { name: '기저귀(대변) · 15:00' })).toHaveAttribute('data-activity-color', 'brown')
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
       jsonResponse({
@@ -387,7 +387,7 @@ describe('Statistics tab 5-chart dashboard and desktop right summary', () => {
 
     const summaryCard = await screen.findByTestId('today-summary-card')
     expect(
-      await within(summaryCard).findByRole('button', { name: '기저귀(대변) (15:00)' }),
+      await within(summaryCard).findByRole('button', { name: '기저귀(대변) · 15:00' }),
     ).toHaveAttribute('data-activity-color', 'brown')
   })
 
@@ -481,10 +481,10 @@ describe('Statistics tab 5-chart dashboard and desktop right summary', () => {
     // RoutineBlockStrip inside TodaySummaryCard & StatsDashboard receives activityTypes
     const summaryCard = screen.getByTestId('today-summary-card')
     expect(
-      await within(summaryCard).findByRole('button', { name: '기저귀(대변) (15:00)' }),
+      await within(summaryCard).findByRole('button', { name: '기저귀(대변) · 15:00' }),
     ).toHaveAttribute('data-activity-color', 'brown')
     expect(
-      within(dashboard).getAllByRole('button', { name: '기저귀(대변) (15:00)' })[0],
+      within(dashboard).getAllByRole('button', { name: '기저귀(대변) · 15:00' })[0],
     ).toHaveAttribute('data-activity-color', 'brown')
 
     // Daily sleep & formula bars use customized colors

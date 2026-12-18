@@ -7,6 +7,7 @@ import type {
   SleepType,
 } from '../types/tracker'
 import {
+  formatDurationBetween,
   getOppositeBreastfeedingSide,
   type ActivityTypeDescriptor,
   type EntryFormState,
@@ -553,6 +554,22 @@ export function EntryFieldsSection({
           </div>
         )}
       </div>
+
+      {(() => {
+        const durationText =
+          form.startedAt && form.endedAt
+            ? formatDurationBetween(form.startedAt, form.endedAt)
+            : null
+        return durationText ? (
+          <p
+            data-testid="entry-duration-display"
+            className="text-xs font-medium text-[var(--ft-text-secondary)] tabular-nums"
+          >
+            소요 시간:{' '}
+            <span className="font-bold text-[var(--ft-text-primary)]">{durationText}</span>
+          </p>
+        ) : null
+      })()}
 
       {supportsTimer && !readOnly && hadSavedEndedAt && form.endedAt === '' && (
         <p
