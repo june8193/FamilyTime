@@ -6,9 +6,9 @@
 
 **Blocked by:** `01-activity-type-spec-module`
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `entries` 및 `presets` 라우터가 중복된 `_resolve_activity_type` 함수 대신 명세 모듈의 `Tracker` 조회를 사용한다.
-- [ ] `presets` 스키마·라우터가 독자적 `PresetFieldKind` 검증 대신 명세 모듈의 통합 프리셋 검증을 사용한다.
-- [ ] `routine_rules` 라우터가 `Activity Type` ID 및 `source_activity_filters` 검증 시 명세 모듈의 조회 및 필터 도출을 사용한다.
-- [ ] 기존 `test_entries_api`, `test_presets_api`, `test_routine_rules` 계약 테스트가 모두 통과한다.
+- [x] `entries` 및 `presets` 라우터가 중복된 `_resolve_activity_type` 함수 대신 명세 모듈의 `Tracker` 조회를 사용한다.
+- [x] `presets` 스키마·라우터가 독자적 `PresetFieldKind` 검증 대신 명세 모듈의 통합 프리셋 검증을 사용한다.
+- [x] `routine_rules` 라우터가 `Activity Type` ID 및 `source_activity_filters` 검증 시 명세 모듈의 조회 및 필터 도출을 사용한다.
+- [x] 기존 `test_entries_api`, `test_presets_api`, `test_routine_rules` 계약 테스트가 모두 통과한다.
