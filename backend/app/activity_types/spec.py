@@ -1,0 +1,310 @@
+import math
+from dataclasses import dataclass
+from typing import Any, Literal
+
+FieldKind = Literal["text", "number", "select", "boolean"]
+
+
+def _normalize_memo(memo: str | None) -> str | None:
+    normalized = memo.strip() if memo is not None else None
+    return None if normalized == "" else normalized
+
+
+@dataclass(frozen=True)
+class FieldSpec:
+    """Unified field specification for built-in and custom Activity Types."""
+
+    key: str
+    label: str
+    field_type: FieldKind
+    required: bool = False
+    integer_only: bool = False
+    min_value: float | None = None
+    max_value: float | None = None
+    max_length: int | None = None
+    options: tuple[str, ...] = ()
+
+    def _validate_number_bounds(self, value: float) -> None:
+        if self.min_value is not None and value < self.min_value:
+            raise ValueError(f"{self.label} must be >= {self.min_value}")
+        if self.max_value is not None and value > self.max_value:
+            raise ValueError(f"{self.label} must be <= {self.max_value}")
+
+    def validate_entry_value(self, raw: Any) -> Any:
+        """Validate and normalize a single Entry detail value against this field spec."""
+        if self.field_type == "text":
+            if not isinstance(raw, str):
+                raise ValueError(f"{self.label} must be a string")
+            stripped = raw.strip()
+            if not stripped:
+                return None
+            if self.max_length is not None and len(stripped) > self.max_length:
+                raise ValueError(f"{self.label} must be at most {self.max_length} characters")
+            return stripped
+
+        if self.field_type == "number":
+            if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw):
+                raise ValueError(f"{self.label} must be a finite number")
+            val: int | float = raw
+            if self.integer_only and isinstance(raw, float):
+                if not raw.is_integer():
+                    raise ValueError(f"{self.label} must be an integer")
+                val = int(raw)
+            self._validate_number_bounds(val)
+            return val
+
+        if self.field_type == "select":
+            if not isinstance(raw, str):
+                raise ValueError(f"{self.label} must be a string")
+            if raw not in self.options:
+                raise ValueError(f"{self.label} must be one of {list(self.options)}")
+            return raw
+
+        if self.field_type == "boolean":
+            if not isinstance(raw, bool):
+                raise ValueError(f"{self.label} must be a boolean")
+            return raw
+
+        raise ValueError(f"Unsupported field type: {self.field_type}")
+
+    def validate_preset_value(self, raw_value: str) -> str:
+        """Validate and normalize a preset string value against this field's constraints."""
+        stripped = raw_value.strip()
+        if not stripped:
+            raise ValueError(f"{self.label} preset value must not be blank")
+
+        if self.field_type == "text":
+            if self.max_length is not None and len(stripped) > self.max_length:
+                raise ValueError(f"{self.label} must be at most {self.max_length} characters")
+            return stripped
+
+        if self.field_type == "number":
+            if self.integer_only:
+                try:
+                    num = int(stripped)
+                except ValueError as exc:
+                    raise ValueError(f"{self.label} must be an integer") from exc
+                self._validate_number_bounds(num)
+                return str(num)
+
+            try:
+                num_f = float(stripped)
+            except ValueError as exc:
+                raise ValueError(f"{self.label} must be a finite number") from exc
+            if not math.isfinite(num_f):
+                raise ValueError(f"{self.label} must be a finite number")
+            self._validate_number_bounds(num_f)
+            return stripped
+
+        raise ValueError(f"Unsupported preset field type: {self.field_type}")
+
+
+_MEMO_PRESET_FIELD = FieldSpec(key="memo", label="memo", field_type="text")
+
+
+@dataclass(frozen=True)
+class ActivityTypeSpec:
+    """Compiled specification for a built-in or custom Activity Type."""
+
+    fields: tuple[FieldSpec, ...]
+
+    def supported_preset_fields(self) -> dict[str, FieldSpec]:
+        """Return mapping of field_key -> FieldSpec for preset-capable fields."""
+        supported: dict[str, FieldSpec] = {"memo": _MEMO_PRESET_FIELD}
+        for field in self.fields:
+            if field.field_type in ("text", "number"):
+                supported[field.key] = field
+        return supported
+
+    def validate_preset_value(self, field_key: str, raw_value: str) -> str:
+        """Validate and normalize a preset value for the given field_key."""
+        field = self.supported_preset_fields().get(field_key)
+        if field is None:
+            raise ValueError(f"Unsupported field_key for this Activity Type: {field_key}")
+        return field.validate_preset_value(raw_value)
+
+    def allowed_select_filters(self) -> dict[str, frozenset[str]]:
+        """Return allowed select filter keys and option sets derived from this spec."""
+        allowed: dict[str, frozenset[str]] = {}
+        for field in self.fields:
+            if field.field_type == "select" and field.options:
+                allowed[field.key] = frozenset(field.options)
+        return allowed
+
+    def allowed_subtype_color_keys(self) -> frozenset[str]:
+        """Return allowed subtype color keys (all select options) derived from this spec."""
+        filters = self.allowed_select_filters()
+        if not filters:
+            return frozenset()
+        return frozenset().union(*filters.values())
+
+    def validate_entry_payload(
+        self, details: dict[str, Any], memo: str | None
+    ) -> tuple[dict[str, Any], str | None]:
+        """Validate and normalize Entry details and memo."""
+        if not isinstance(details, dict):
+            raise TypeError("details must be an object")
+
+        fields_by_key = {field.key: field for field in self.fields}
+        unknown_keys = set(details.keys()) - set(fields_by_key.keys())
+        if unknown_keys:
+            raise ValueError(f"Unknown detail fields: {sorted(unknown_keys)}")
+
+        normalized: dict[str, Any] = {}
+        for field in self.fields:
+            raw = details.get(field.key)
+            validated = None if raw is None else field.validate_entry_value(raw)
+            if validated is None:
+                if field.required:
+                    raise ValueError(f"{field.label} is required")
+                continue
+            normalized[field.key] = validated
+
+        return normalized, _normalize_memo(memo)
+
+
+BUILTIN_BABYCARE_SPECS: dict[str, ActivityTypeSpec] = {
+    "sleep": ActivityTypeSpec(
+        fields=(
+            FieldSpec(
+                key="sleep_type",
+                label="sleep_type",
+                field_type="select",
+                required=True,
+                options=("낮잠", "밤잠"),
+            ),
+        )
+    ),
+    "breastfeeding": ActivityTypeSpec(
+        fields=(
+            FieldSpec(
+                key="side",
+                label="side",
+                field_type="select",
+                required=True,
+                options=("좌", "우"),
+            ),
+        )
+    ),
+    "formula": ActivityTypeSpec(
+        fields=(
+            FieldSpec(
+                key="amount_ml",
+                label="amount_ml",
+                field_type="number",
+                integer_only=True,
+                min_value=1,
+                max_value=2000,
+            ),
+        )
+    ),
+    "baby_food": ActivityTypeSpec(
+        fields=(
+            FieldSpec(key="menu", label="menu", field_type="text", max_length=120),
+            FieldSpec(
+                key="amount_g",
+                label="amount_g",
+                field_type="number",
+                integer_only=True,
+                min_value=1,
+                max_value=2000,
+            ),
+        )
+    ),
+    "diaper": ActivityTypeSpec(
+        fields=(
+            FieldSpec(
+                key="diaper_type",
+                label="diaper_type",
+                field_type="select",
+                required=True,
+                options=("소변", "대변", "혼합"),
+            ),
+        )
+    ),
+    "medication": ActivityTypeSpec(
+        fields=(
+            FieldSpec(key="medicine_name", label="medicine_name", field_type="text", max_length=120),
+            FieldSpec(key="dosage", label="dosage", field_type="text", max_length=120),
+            FieldSpec(
+                key="temperature_c",
+                label="temperature_c",
+                field_type="number",
+                min_value=30.0,
+                max_value=45.0,
+            ),
+        )
+    ),
+    "hospital": ActivityTypeSpec(
+        fields=(
+            FieldSpec(key="hospital_name", label="hospital_name", field_type="text", max_length=120),
+            FieldSpec(key="diagnosis", label="diagnosis", field_type="text", max_length=500),
+            FieldSpec(
+                key="temperature_c",
+                label="temperature_c",
+                field_type="number",
+                min_value=30.0,
+                max_value=45.0,
+            ),
+        )
+    ),
+    "bath": ActivityTypeSpec(fields=()),
+    "memo": ActivityTypeSpec(fields=()),
+}
+
+
+def _build_custom_spec(
+    field_schema: list[dict[str, Any]] | dict[str, Any] | None,
+) -> ActivityTypeSpec:
+    if not isinstance(field_schema, list):
+        return ActivityTypeSpec(fields=())
+
+    fields: list[FieldSpec] = []
+    for raw_field in field_schema:
+        if not isinstance(raw_field, dict):
+            continue
+        key = raw_field.get("key")
+        ftype = raw_field.get("type")
+        if not isinstance(key, str) or ftype not in ("text", "number", "select", "boolean"):
+            continue
+        label = raw_field.get("label")
+        label_str = label if isinstance(label, str) and label else key
+        raw_options = raw_field.get("options")
+        options = (
+            tuple(opt for opt in raw_options if isinstance(opt, str))
+            if ftype == "select" and isinstance(raw_options, list)
+            else ()
+        )
+        fields.append(
+            FieldSpec(
+                key=key,
+                label=label_str,
+                field_type=ftype,
+                required=False,  # Custom Activity Types use relaxed required validation on Entry
+                options=options,
+            )
+        )
+    return ActivityTypeSpec(fields=tuple(fields))
+
+
+def get_activity_type_spec(
+    source_type: str,
+    code: str,
+    field_schema: list[dict[str, Any]] | dict[str, Any] | None,
+) -> ActivityTypeSpec:
+    """Resolve an ActivityTypeSpec from source_type, code, and optional custom field_schema."""
+    if source_type == "custom":
+        return _build_custom_spec(field_schema)
+    spec = BUILTIN_BABYCARE_SPECS.get(code)
+    if spec is None:
+        raise ValueError(f"Unsupported built-in Activity Type: {code}")
+    return spec
+
+
+def resolve_activity_type_spec(activity_type: Any) -> ActivityTypeSpec:
+    """Resolve an ActivityTypeSpec from an ActivityType ORM instance or compatible object."""
+    return get_activity_type_spec(
+        activity_type.source_type,
+        activity_type.code,
+        activity_type.field_schema,
+    )
