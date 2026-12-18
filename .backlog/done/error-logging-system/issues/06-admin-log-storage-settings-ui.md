@@ -6,7 +6,7 @@
 
 **Blocked by:** 05-admin-log-viewer-and-unread-badge
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `시스템 로그` 서브탭에서 현재 적용 중인 보관 경로, 최대 보관 일수, 그리고 현재 폴백 상태(대상 경로 쓰기 실패로 기본 경로 사용 중 여부)를 확인할 수 있다.
 - [ ] `System Admin`이 보관 경로(절대 경로 자유 입력)와 최대 보관 일수(1 이상 정수)를 수정해 저장하면 설정 API를 호출해 서버 재시작 없이 즉시 반영하고 성공 피드백을 표시한다.

@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-structured-logging-and-request-tracing
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `POST /api/client-errors`가 `error_id`, `message`, `error_type`, `traceback`, `request_id`, `client_meta`(`url`, `app_version`, `platform`, `is_standalone_pwa`, `online`) 등을 수신해 `source="frontend"`, `level="ERROR"` JSONL 이벤트로 기록한다.
 - [ ] 로그인 세션이 있는 경우 서버 세션에서 `member_id`를 자동 추출해 기록하고, 미로그인 상태에서도 앱 크래시·로그인 화면 오류 수집이 가능하도록 `member_id=null`로 허용한다.

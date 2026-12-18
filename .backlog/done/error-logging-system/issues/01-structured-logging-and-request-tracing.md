@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 운영 환경 파일 출력은 표준 `LogEvent` 스키마의 1줄 1 JSON(JSONL) 포맷으로 기록되고, 개발 환경 콘솔 출력은 읽기 쉬운 텍스트 포맷으로 출력된다.
 - [ ] 일별 로테이션(`app.log.YYYY-MM-DD`)과 최대 보관 일수(`LOG_RETENTION_DAYS`, 기본 30일) 기준 정리가 동작하며, 정리 시 오직 `app.log.YYYY-MM-DD` 정규식 패턴에 일치하는 파일만 삭제하고 같은 디렉토리의 다른 파일은 보존한다.

@@ -6,7 +6,7 @@
 
 **Blocked by:** 02-runtime-log-settings-and-admin-query-api
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `AppSettingsSubTab`에 `'logs'`가 추가되어 `System Admin`에게만 `시스템 로그` 서브탭과 사이드바·탭 내 미확인 오류 배지가 노출되고, 비관리자 `Member`에게는 완전히 숨겨진다(직접 상태/URL 폴백 포함).
 - [ ] 미확인 오류가 1건 이상일 때 배지에 건수가 표시되며, `모두 확인` 버튼 클릭 시 확인 API 호출 후 배지가 즉시 초기화된다.

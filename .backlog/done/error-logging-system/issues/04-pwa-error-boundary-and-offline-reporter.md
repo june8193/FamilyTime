@@ -6,7 +6,7 @@
 
 **Blocked by:** 03-client-error-ingestion-api
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `ErrorBoundary`가 렌더링 중 치명적 오류를 포착해 사용자 친화적인 복구 화면(새로고침 버튼 및 짧은 `error_id` 표시)을 렌더링하고 `POST /api/client-errors`로 오류를 전송한다.
 - [ ] `window.error`, `unhandledrejection`, 그리고 API 5xx 응답(응답 헤더 `X-Request-ID` 포함) 및 네트워크 단절 실패를 자동 수집하며, 동일 오류의 반복 폭주를 막는 클라이언트 측 throttle이 동작한다.

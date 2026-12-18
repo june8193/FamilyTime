@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-structured-logging-and-request-tracing
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 런타임 로그 설정(`log_dir`, `retention_days`, `last_acknowledged_at`)이 DB에 의존하지 않는 로컬 JSON 설정 파일에 영속화되며, 서버 재기동 시 `.env` 기본값보다 저장된 설정을 우선 복원한다.
 - [ ] `System Admin` 전용 로그 설정 조회·변경 API가 절대 경로 자유 입력과 보관 일수(1 이상 정수)를 검증하고, 대상 경로에 실제 쓰기 테스트를 통과한 뒤 서버 재시작 없이 활성 파일 핸들러를 즉시 전환하며 설정 변경 `INFO` 이벤트를 기록한다.
