@@ -9,6 +9,7 @@ import {
 } from '../types/tracker'
 import { BottomSheetDialog } from './NativeDialog'
 import { PrimaryNavIcon, type PrimaryView } from './PrimaryNavIcon'
+import { UnreadErrorBadge } from './UnreadErrorBadge'
 
 export interface PrimaryNavItem {
   view: PrimaryView
@@ -138,6 +139,7 @@ interface NavigationShellProps {
   onSelectView: (view: PrimaryView) => void
   onOpenCreateTracker: () => void
   onLogout: () => Promise<void>
+  unacknowledgedErrorCount?: number
   children: ReactNode
 }
 
@@ -159,6 +161,7 @@ export function NavigationShell({
   onSelectView,
   onOpenCreateTracker,
   onLogout,
+  unacknowledgedErrorCount = 0,
   children,
 }: NavigationShellProps) {
   const mobileTrackerSheetId = useId()
@@ -378,6 +381,9 @@ export function NavigationShell({
                 <span className="flex items-center gap-2">
                   <PrimaryNavIcon view="app-settings" />
                   <span>앱 설정</span>
+                  {member.is_system_admin && (
+                    <UnreadErrorBadge count={unacknowledgedErrorCount} />
+                  )}
                 </span>
                 <span className="ft-text-2xs tabular-nums text-[var(--ft-text-muted)]">
                   v{appMetadata.version}
