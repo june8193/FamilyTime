@@ -11,6 +11,7 @@ import {
   updateNotice,
 } from '../utils/noticesApi'
 import { NoticeLevelBadge } from './TrackerNoticeSection'
+import { SortableList } from './SortableList'
 
 interface TrackerNoticesManagerProps {
   trackerId: number
@@ -120,6 +121,7 @@ export function TrackerNoticesManager({
 
   const isControlled = controlledNotices !== undefined
   const [localNotices, setLocalNotices] = useState<TrackerNoticeItem[]>([])
+  const [optimisticNotices, setOptimisticNotices] = useState<TrackerNoticeItem[] | null>(null)
   const [loadedTrackerId, setLoadedTrackerId] = useState<number | null>(null)
   const [newContent, setNewContent] = useState('')
   const [newLevel, setNewLevel] = useState<NoticeLevel>('normal')
@@ -146,7 +148,7 @@ export function TrackerNoticesManager({
     }
   }, [trackerId, isControlled, onError])
 
-  const notices = isControlled ? controlledNotices : localNotices
+  const notices = isControlled ? (optimisticNotices ?? controlledNotices) : localNotices
   const loading = !isControlled && loadedTrackerId !== trackerId
   const atLimit = notices.length >= MAX_NOTICES_PER_TRACKER
 
@@ -232,19 +234,23 @@ export function TrackerNoticesManager({
     }
   }
 
-  const handleMove = async (index: number, direction: -1 | 1) => {
-    const targetIndex = index + direction
-    if (targetIndex < 0 || targetIndex >= notices.length) return
-
-    const nextIds = notices.map((n) => n.id)
-    const [movedId] = nextIds.splice(index, 1)
-    nextIds.splice(targetIndex, 0, movedId)
+  const handleReorder = async (nextNotices: TrackerNoticeItem[]) => {
+    const previousNotices = [...notices]
+    const nextIds = nextNotices.map((n) => n.id)
 
     reportError(null)
+    if (isControlled) {
+      setOptimisticNotices(nextNotices)
+    } else {
+      setLocalNotices(nextNotices)
+    }
     setBusy(true)
     try {
       const result = await reorderNotices(trackerId, nextIds)
       if (!result.notices) {
+        if (!isControlled) {
+          setLocalNotices(previousNotices)
+        }
         reportError(result.error ?? '공지 순서를 변경하지 못했습니다.')
         return
       }
@@ -253,6 +259,9 @@ export function TrackerNoticesManager({
       }
       await onNoticesChanged?.()
     } finally {
+      if (isControlled) {
+        setOptimisticNotices(null)
+      }
       setBusy(false)
     }
   }
@@ -346,102 +355,85 @@ export function TrackerNoticesManager({
           등록된 공지가 없습니다. 위 입력란에서 첫 공지를 추가해 보세요.
         </p>
       ) : (
-        <ul className="space-y-2">
-          {notices.map((notice, index) => {
+        <SortableList
+          items={notices}
+          getItemKey={(notice) => notice.id}
+          getItemLabel={(notice) => notice.content.replace(/\s+/g, ' ').trim()}
+          onReorder={(nextNotices) => void handleReorder(nextNotices)}
+          disabled={busy || editingId !== null}
+          aria-label="트래커 공지 목록"
+          listClassName="space-y-2"
+          itemClassName="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3"
+          getItemProps={(notice) => ({ 'data-testid': `manage-notice-row-${notice.id}` })}
+          renderItem={(notice) => {
             const isEditing = editingId === notice.id
-            return (
-              <li
-                key={notice.id}
-                data-testid={`manage-notice-row-${notice.id}`}
-                className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3"
-              >
-                {isEditing ? (
-                  <form onSubmit={(e) => void handleSaveEdit(e, notice.id)} className="space-y-2.5">
-                    <NoticeContentField
-                      id={`${idPrefix}-edit-content-${notice.id}`}
-                      name="editContent"
-                      label="공지 내용 수정"
-                      value={editContent}
-                      onChange={(value) => {
-                        setEditContent(value)
-                        if (localError) reportError(null)
-                      }}
-                    />
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <NoticeLevelRadioGroup
-                        name={`${idPrefix}-edit-level-${notice.id}`}
-                        value={editLevel}
-                        onChange={setEditLevel}
-                      />
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={handleCancelEdit}
-                          disabled={busy}
-                          className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
-                        >
-                          취소
-                        </button>
-                        <button
-                          type="submit"
-                          disabled={busy}
-                          className="rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
-                        >
-                          저장
-                        </button>
-                      </div>
-                    </div>
-                  </form>
-                ) : (
-                  <div className="space-y-2">
-                    <div className="flex items-start gap-2">
-                      <NoticeLevelBadge level={notice.level} surface="subtle" />
-                      <p className="min-w-0 flex-1 whitespace-pre-line break-words text-sm text-[var(--ft-text-primary)]">
-                        {notice.content}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-end gap-1.5">
-                      <button
-                        type="button"
-                        aria-label="위로 이동"
-                        disabled={busy || index === 0}
-                        onClick={() => void handleMove(index, -1)}
-                        className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-40"
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="아래로 이동"
-                        disabled={busy || index === notices.length - 1}
-                        onClick={() => void handleMove(index, 1)}
-                        className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-40"
-                      >
-                        ↓
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleStartEdit(notice)}
-                        className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
-                      >
-                        수정
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleDelete(notice.id)}
-                        className="rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-50"
-                      >
-                        삭제
-                      </button>
-                    </div>
+            return isEditing ? (
+              <form onSubmit={(e) => void handleSaveEdit(e, notice.id)} className="space-y-2.5">
+                <NoticeContentField
+                  id={`${idPrefix}-edit-content-${notice.id}`}
+                  name="editContent"
+                  label="공지 내용 수정"
+                  value={editContent}
+                  onChange={(value) => {
+                    setEditContent(value)
+                    if (localError) reportError(null)
+                  }}
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <NoticeLevelRadioGroup
+                    name={`${idPrefix}-edit-level-${notice.id}`}
+                    value={editLevel}
+                    onChange={setEditLevel}
+                  />
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleCancelEdit}
+                      disabled={busy}
+                      className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+                    >
+                      취소
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                    >
+                      저장
+                    </button>
                   </div>
-                )}
-              </li>
+                </div>
+              </form>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex items-start gap-2">
+                  <NoticeLevelBadge level={notice.level} surface="subtle" />
+                  <p className="min-w-0 flex-1 whitespace-pre-line break-words text-sm text-[var(--ft-text-primary)]">
+                    {notice.content}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleStartEdit(notice)}
+                    className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+                  >
+                    수정
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleDelete(notice.id)}
+                    className="rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-50"
+                  >
+                    삭제
+                  </button>
+                </div>
+              </div>
             )
-          })}
-        </ul>
+          }}
+        />
       )}
     </section>
   )

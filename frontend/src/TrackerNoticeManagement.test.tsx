@@ -248,12 +248,13 @@ describe('Tracker notice management modal & settings sub-tab', () => {
     expect(within(dialog).getByRole('button', { name: '공지 추가' })).toBeDisabled()
   })
 
-  it('edits, reorders (↑/↓), deletes notices, and surfaces API errors', async () => {
+  it('edits, reorders via drag handle/keyboard, deletes notices, and surfaces API errors', async () => {
     let notices: TrackerNoticeItem[] = [
       makeNotice({ id: 1, content: '첫 번째 공지', level: 'normal', display_order: 0 }),
       makeNotice({ id: 2, content: '두 번째 공지', level: 'warn', display_order: 1 }),
     ]
     let failNextDelete = true
+    const reorderPayloads: number[][] = []
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
@@ -274,6 +275,7 @@ describe('Tracker notice management modal & settings sub-tab', () => {
       }
       if (url === '/api/trackers/100/notices/reorder' && method === 'PUT') {
         const body = JSON.parse(String(init?.body ?? '{}')) as { notice_ids: number[] }
+        reorderPayloads.push(body.notice_ids)
         notices = body.notice_ids.map((id, idx) => ({
           ...notices.find((n) => n.id === id)!,
           display_order: idx,
@@ -298,16 +300,17 @@ describe('Tracker notice management modal & settings sub-tab', () => {
     await user.click(within(noticeSection).getByRole('button', { name: '관리' }))
     const dialog = await screen.findByRole('dialog', { name: '공지 관리' })
 
-    // Verify ↑/↓ disabled boundaries
-    const row1 = within(dialog).getByTestId('manage-notice-row-1')
-    const row2 = within(dialog).getByTestId('manage-notice-row-2')
-    expect(within(row1).getByRole('button', { name: '위로 이동' })).toBeDisabled()
-    expect(within(row1).getByRole('button', { name: '아래로 이동' })).toBeEnabled()
-    expect(within(row2).getByRole('button', { name: '위로 이동' })).toBeEnabled()
-    expect(within(row2).getByRole('button', { name: '아래로 이동' })).toBeDisabled()
+    // Legacy ↑/↓ buttons are removed; dedicated drag handles are rendered
+    expect(within(dialog).queryByRole('button', { name: '위로 이동' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: '아래로 이동' })).not.toBeInTheDocument()
 
-    // Reorder: move item 1 down -> order becomes [2, 1]
-    await user.click(within(row1).getByRole('button', { name: '아래로 이동' }))
+    const row1 = within(dialog).getByTestId('manage-notice-row-1')
+    const handle1 = within(row1).getByRole('button', { name: /첫 번째 공지.*순서 변경/ })
+
+    // Reorder via keyboard ArrowDown: move item 1 down -> order becomes [2, 1]
+    handle1.focus()
+    await user.keyboard('{ArrowDown}')
+
     await waitFor(() => {
       const items = within(dialog).getAllByTestId(/^manage-notice-row-/)
       expect(items.map((el) => el.getAttribute('data-testid'))).toEqual([
@@ -315,6 +318,8 @@ describe('Tracker notice management modal & settings sub-tab', () => {
         'manage-notice-row-1',
       ])
     })
+    expect(reorderPayloads).toEqual([[2, 1]])
+    expect(within(dialog).getByRole('status')).toHaveTextContent('첫 번째 공지 항목을 2번째로 이동했습니다.')
 
     // Edit item 1
     await user.click(within(within(dialog).getByTestId('manage-notice-row-1')).getByRole('button', { name: '수정' }))
@@ -406,5 +411,156 @@ describe('Tracker notice management modal & settings sub-tab', () => {
     const editorTablist = within(editorSettings).getByRole('tablist', { name: '트래커 설정 영역' })
     expect(within(editorTablist).getAllByRole('tab')).toHaveLength(4)
     expect(within(editorTablist).getByRole('tab', { name: '공지' })).toBeInTheDocument()
+  })
+
+  it('updates notice order optimistically while saving and rolls back on reorder API failure', async () => {
+    const notices: TrackerNoticeItem[] = [
+      makeNotice({ id: 1, content: '첫 번째 공지', display_order: 0 }),
+      makeNotice({ id: 2, content: '두 번째 공지', display_order: 1 }),
+    ]
+    let resolveReorder!: (res: Response) => void
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      const base = handleBaseRoutes(url, 'Owner')
+      if (base) return Promise.resolve(base)
+      if (url === '/api/trackers/100/notices' && method === 'GET') {
+        return Promise.resolve(jsonResponse([...notices]))
+      }
+      if (url === '/api/trackers/100/notices/reorder' && method === 'PUT') {
+        return new Promise<Response>((resolve) => {
+          resolveReorder = resolve
+        })
+      }
+      return Promise.resolve(jsonResponse({}, 404))
+    })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const noticeSection = await screen.findByTestId('tracker-notice-section')
+    await user.click(within(noticeSection).getByRole('button', { name: '관리' }))
+    const dialog = await screen.findByRole('dialog', { name: '공지 관리' })
+
+    const handle1 = within(within(dialog).getByTestId('manage-notice-row-1')).getByRole('button', {
+      name: /첫 번째 공지.*순서 변경/,
+    })
+    handle1.focus()
+    await user.keyboard('{ArrowDown}')
+
+    // Optimistic UI updates order immediately before PUT resolves, and handles are disabled while busy
+    expect(
+      within(dialog)
+        .getAllByTestId(/^manage-notice-row-/)
+        .map((el) => el.getAttribute('data-testid')),
+    ).toEqual(['manage-notice-row-2', 'manage-notice-row-1'])
+    expect(
+      within(within(dialog).getByTestId('manage-notice-row-1')).getByRole('button', {
+        name: /첫 번째 공지.*순서 변경/,
+      }),
+    ).toBeDisabled()
+
+    // Reject PUT -> rolls back to original order and displays error
+    resolveReorder(jsonResponse({ detail: '순서 저장 실패' }, 500))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('순서 저장 실패')
+    expect(
+      within(dialog)
+        .getAllByTestId(/^manage-notice-row-/)
+        .map((el) => el.getAttribute('data-testid')),
+    ).toEqual(['manage-notice-row-1', 'manage-notice-row-2'])
+    expect(
+      within(within(dialog).getByTestId('manage-notice-row-1')).getByRole('button', {
+        name: /첫 번째 공지.*순서 변경/,
+      }),
+    ).toBeEnabled()
+  })
+
+  it('reorders via pointer drag on handle, ignores body pointerdown, and disables reordering while editing', async () => {
+    let notices: TrackerNoticeItem[] = [
+      makeNotice({ id: 1, content: '첫 번째 공지', display_order: 0 }),
+      makeNotice({ id: 2, content: '두 번째 공지', display_order: 1 }),
+      makeNotice({ id: 3, content: '세 번째 공지', display_order: 2 }),
+    ]
+    const reorderPayloads: number[][] = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      const base = handleBaseRoutes(url, 'Owner')
+      if (base) return base
+      if (url === '/api/trackers/100/notices' && method === 'GET') {
+        return jsonResponse([...notices])
+      }
+      if (url === '/api/trackers/100/notices/reorder' && method === 'PUT') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { notice_ids: number[] }
+        reorderPayloads.push(body.notice_ids)
+        notices = body.notice_ids.map((id, idx) => ({
+          ...notices.find((n) => n.id === id)!,
+          display_order: idx,
+        }))
+        return jsonResponse(notices)
+      }
+      return jsonResponse({}, 404)
+    })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const noticeSection = await screen.findByTestId('tracker-notice-section')
+    await user.click(within(noticeSection).getByRole('button', { name: '관리' }))
+    const dialog = await screen.findByRole('dialog', { name: '공지 관리' })
+
+    // Mock bounding rects for pointer drag calculation
+    within(dialog)
+      .getAllByTestId(/^manage-notice-row-/)
+      .forEach((row, index) => {
+        const top = index * 60
+        vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({
+          x: 0,
+          y: top,
+          top,
+          left: 0,
+          right: 300,
+          bottom: top + 52,
+          width: 300,
+          height: 52,
+          toJSON: () => ({}),
+        })
+      })
+
+    // Pointerdown on item body does NOT trigger drag
+    fireEvent.pointerDown(within(dialog).getByText('세 번째 공지'), { pointerId: 1, button: 0, clientY: 140 })
+    fireEvent.pointerMove(document, { pointerId: 1, clientY: 10 })
+    fireEvent.pointerUp(document, { pointerId: 1, clientY: 10 })
+    expect(reorderPayloads).toEqual([])
+
+    // Pointer drag on handle of item 3 to top -> order becomes [3, 1, 2]
+    const handle3 = within(within(dialog).getByTestId('manage-notice-row-3')).getByRole('button', {
+      name: /세 번째 공지.*순서 변경/,
+    })
+    fireEvent.pointerDown(handle3, { pointerId: 2, button: 0, clientY: 140 })
+    fireEvent.pointerMove(document, { pointerId: 2, clientY: 10 })
+    fireEvent.pointerUp(document, { pointerId: 2, clientY: 10 })
+
+    await waitFor(() => {
+      expect(reorderPayloads).toEqual([[3, 1, 2]])
+    })
+    expect(
+      within(dialog)
+        .getAllByTestId(/^manage-notice-row-/)
+        .map((el) => el.getAttribute('data-testid')),
+    ).toEqual(['manage-notice-row-3', 'manage-notice-row-1', 'manage-notice-row-2'])
+
+    // Inline editing locks all drag handles
+    await user.click(within(within(dialog).getByTestId('manage-notice-row-1')).getByRole('button', { name: '수정' }))
+    const handle3DuringEdit = within(within(dialog).getByTestId('manage-notice-row-3')).getByRole('button', {
+      name: /세 번째 공지.*순서 변경/,
+    })
+    expect(handle3DuringEdit).toBeDisabled()
+
+    await user.click(within(within(dialog).getByTestId('manage-notice-row-1')).getByRole('button', { name: '취소' }))
+    expect(handle3DuringEdit).toBeEnabled()
   })
 })
