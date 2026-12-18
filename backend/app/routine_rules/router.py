@@ -1,0 +1,263 @@
+from dataclasses import fields as dataclass_fields
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.auth.sessions import get_current_member
+from app.db import get_db
+from app.entries.sse import TrackerEventBroker, get_sse_broker
+from app.models import ActivityType, Member, RoutineRule, Tracker
+from app.routine_rules.schemas import (
+    MAX_ROUTINE_RULES_PER_TRACKER,
+    RoutineRuleCreateRequest,
+    RoutineRuleReorderRequest,
+    RoutineRuleResponse,
+    RoutineRuleState,
+    RoutineRuleUpdateRequest,
+)
+from app.trackers.rbac import EDITOR_TRACKER_ROLES, get_tracker_access
+from app.trackers.router import tracker_activity_types_filter
+
+routine_rules_router = APIRouter(
+    prefix="/api/trackers/{tracker_id}/routine-rules",
+    tags=["routine-rules"],
+)
+
+
+def _validate_activity_type_ids(
+    db: Session, tracker: Tracker, activity_type_ids: list[int]
+) -> None:
+    if not activity_type_ids:
+        return
+    requested = set(activity_type_ids)
+    valid_ids = set(
+        db.scalars(
+            select(ActivityType.id).where(
+                ActivityType.id.in_(requested),
+                ActivityType.is_active.is_(True),
+                tracker_activity_types_filter(tracker),
+            )
+        )
+    )
+    if valid_ids != requested:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="One or more Activity Types are inactive or do not belong to this Tracker",
+        )
+
+
+def _get_routine_rule_or_404(db: Session, tracker_id: int, rule_id: int) -> RoutineRule:
+    rule = db.scalar(
+        select(RoutineRule).where(
+            RoutineRule.id == rule_id,
+            RoutineRule.tracker_id == tracker_id,
+        )
+    )
+    if rule is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Routine rule not found")
+    return rule
+
+
+def _publish_routine_rules_update(
+    broker: TrackerEventBroker,
+    tracker_id: int,
+    reason: str,
+    rule_id: int | None = None,
+) -> None:
+    payload: dict[str, int | str] = {"tracker_id": tracker_id, "reason": reason}
+    if rule_id is not None:
+        payload["rule_id"] = rule_id
+    broker.publish(tracker_id, "routine_rules_updated", payload)
+
+
+@routine_rules_router.get("", response_model=list[RoutineRuleResponse])
+def list_routine_rules(
+    tracker_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    current_member: Annotated[Member, Depends(get_current_member)],
+) -> list[RoutineRule]:
+    """List routine rules for a Tracker ordered by (display_order, id)."""
+    get_tracker_access(db, tracker_id, current_member)
+    return list(
+        db.scalars(
+            select(RoutineRule)
+            .where(RoutineRule.tracker_id == tracker_id)
+            .order_by(RoutineRule.display_order.asc(), RoutineRule.id.asc())
+        )
+    )
+
+
+@routine_rules_router.post(
+    "", response_model=RoutineRuleResponse, status_code=status.HTTP_201_CREATED
+)
+def create_routine_rule(
+    tracker_id: int,
+    payload: RoutineRuleCreateRequest,
+    db: Annotated[Session, Depends(get_db)],
+    current_member: Annotated[Member, Depends(get_current_member)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+) -> RoutineRule:
+    """Create a routine rule for a Tracker (Editor or Owner only)."""
+    access = get_tracker_access(
+        db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES
+    )
+    _validate_activity_type_ids(
+        db,
+        access.tracker,
+        [*payload.source_activity_type_ids, *payload.target_activity_type_ids],
+    )
+
+    current_count, max_order = db.execute(
+        select(
+            func.count(RoutineRule.id),
+            func.max(RoutineRule.display_order),
+        ).where(RoutineRule.tracker_id == tracker_id)
+    ).one()
+    if (current_count or 0) >= MAX_ROUTINE_RULES_PER_TRACKER:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Maximum of {MAX_ROUTINE_RULES_PER_TRACKER} routine rules per Tracker reached",
+        )
+    next_order = 0 if max_order is None else max_order + 1
+
+    rule = RoutineRule(
+        tracker_id=tracker_id,
+        name=payload.name,
+        intent=payload.intent,
+        rule_type=payload.rule_type,
+        source_activity_type_ids=payload.source_activity_type_ids,
+        target_activity_type_ids=payload.target_activity_type_ids,
+        anchor=payload.anchor,
+        min_minutes=payload.min_minutes,
+        max_minutes=payload.max_minutes,
+        active_window_start=payload.active_window_start,
+        active_window_end=payload.active_window_end,
+        daily_start=payload.daily_start,
+        daily_end=payload.daily_end,
+        message=payload.message,
+        is_enabled=payload.is_enabled,
+        display_order=next_order,
+        created_by=current_member.id,
+        updated_by=current_member.id,
+    )
+    db.add(rule)
+    db.commit()
+    db.refresh(rule)
+    _publish_routine_rules_update(broker, tracker_id, "rule_created", rule.id)
+    return rule
+
+
+@routine_rules_router.put("/reorder", response_model=list[RoutineRuleResponse])
+def reorder_routine_rules(
+    tracker_id: int,
+    payload: RoutineRuleReorderRequest,
+    db: Annotated[Session, Depends(get_db)],
+    current_member: Annotated[Member, Depends(get_current_member)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+) -> list[RoutineRule]:
+    """Reorder all routine rules for a Tracker (Editor or Owner only)."""
+    get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
+
+    existing_rules = list(
+        db.scalars(select(RoutineRule).where(RoutineRule.tracker_id == tracker_id))
+    )
+    existing_by_id = {rule.id: rule for rule in existing_rules}
+    if len(payload.rule_ids) != len(set(payload.rule_ids)) or set(payload.rule_ids) != set(
+        existing_by_id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="rule_ids must match the exact set of routine rules for this Tracker",
+        )
+
+    reordered: list[RoutineRule] = []
+    for order, rule_id in enumerate(payload.rule_ids):
+        rule = existing_by_id[rule_id]
+        rule.display_order = order
+        rule.updated_by = current_member.id
+        reordered.append(rule)
+
+    db.commit()
+    for rule in reordered:
+        db.refresh(rule)
+    _publish_routine_rules_update(broker, tracker_id, "rules_reordered")
+    return reordered
+
+
+@routine_rules_router.patch("/{rule_id}", response_model=RoutineRuleResponse)
+def update_routine_rule(
+    tracker_id: int,
+    rule_id: int,
+    payload: RoutineRuleUpdateRequest,
+    db: Annotated[Session, Depends(get_db)],
+    current_member: Annotated[Member, Depends(get_current_member)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+) -> RoutineRule:
+    """Partially update a routine rule (Editor or Owner only)."""
+    access = get_tracker_access(
+        db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES
+    )
+    rule = _get_routine_rule_or_404(db, tracker_id, rule_id)
+
+    updates = payload.model_dump(exclude_unset=True)
+    for required_field in (
+        "name",
+        "intent",
+        "rule_type",
+        "source_activity_type_ids",
+        "target_activity_type_ids",
+        "is_enabled",
+    ):
+        if required_field in updates and updates[required_field] is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"{required_field} cannot be null",
+            )
+
+    ids_to_validate: list[int] = []
+    if "source_activity_type_ids" in updates:
+        ids_to_validate.extend(updates["source_activity_type_ids"])
+    if "target_activity_type_ids" in updates:
+        ids_to_validate.extend(updates["target_activity_type_ids"])
+    _validate_activity_type_ids(db, access.tracker, ids_to_validate)
+
+    state_kwargs = {
+        f.name: updates.get(f.name, getattr(rule, f.name))
+        for f in dataclass_fields(RoutineRuleState)
+    }
+    try:
+        RoutineRuleState(**state_kwargs).validate()
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+    for field, value in updates.items():
+        setattr(rule, field, value)
+    rule.updated_by = current_member.id
+
+    db.commit()
+    db.refresh(rule)
+    _publish_routine_rules_update(broker, tracker_id, "rule_updated", rule.id)
+    return rule
+
+
+@routine_rules_router.delete("/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_routine_rule(
+    tracker_id: int,
+    rule_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    current_member: Annotated[Member, Depends(get_current_member)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+) -> Response:
+    """Delete a routine rule belonging to a Tracker (Editor or Owner only)."""
+    get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
+    rule = _get_routine_rule_or_404(db, tracker_id, rule_id)
+
+    db.delete(rule)
+    db.commit()
+    _publish_routine_rules_update(broker, tracker_id, "rule_deleted", rule_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

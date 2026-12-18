@@ -288,3 +288,45 @@ class EntryFieldPreset(Base):
 
     tracker: Mapped[Tracker] = relationship()
     activity_type: Mapped[ActivityType] = relationship()
+
+
+class RoutineRule(Base):
+    """Per-Tracker routine guidance or restriction rule."""
+
+    __tablename__ = "routine_rules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tracker_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("trackers.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    intent: Mapped[str] = mapped_column(String(20), nullable=False)
+    rule_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    source_activity_type_ids: Mapped[list[int]] = mapped_column(JSON, default=list, nullable=False)
+    target_activity_type_ids: Mapped[list[int]] = mapped_column(JSON, default=list, nullable=False)
+    anchor: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    min_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    active_window_start: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    active_window_end: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    daily_start: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    daily_end: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    message: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    is_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("1"), nullable=False
+    )
+    display_order: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
+    )
+    created_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("members.id", ondelete="SET NULL"), nullable=True
+    )
+    updated_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("members.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    tracker: Mapped[Tracker] = relationship()
