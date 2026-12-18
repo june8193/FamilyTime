@@ -6,8 +6,8 @@
 
 **Blocked by:** `03-settings-views-single-store`
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 기존 얇은 HTTP 패스스루 모듈과 불필요해진 중복 fetch 헬퍼가 코드베이스에서 제거된다.
-- [ ] 주요 `Tracker` 통합 테스트들이 수동 `globalThis.fetch` URL 분기 및 개별 `MockEventSource` 클래스 대신 공통 인메모리 어댑터를 사용한다.
-- [ ] 프론트엔드 전체 테스트 스위트와 타입 체크/빌드가 모두 통과한다.
+- [x] 기존 얇은 HTTP 패스스루 모듈과 불필요해진 중복 fetch 헬퍼가 코드베이스에서 제거된다.
+- [x] 주요 `Tracker` 통합 테스트들이 수동 `globalThis.fetch` URL 분기 및 개별 `MockEventSource` 클래스 대신 공통 인메모리 어댑터를 사용한다.
+- [x] 프론트엔드 전체 테스트 스위트와 타입 체크/빌드가 모두 통과한다.
