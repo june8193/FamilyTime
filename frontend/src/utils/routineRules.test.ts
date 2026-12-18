@@ -1083,6 +1083,25 @@ describe('createRoutineRuleDraft & routineRuleDraftReducer', () => {
     })
     expect(draft.sourceFilters).toEqual({})
 
+    draft = routineRuleDraftReducer(draft, {
+      type: 'toggle_source_filter',
+      activityTypeId: 1,
+      fieldKey: 'sleep_type',
+      option: '낮잠',
+      allOptions: ['낮잠', '밤잠'],
+    })
+    expect(draft.sourceFilters).toEqual({ '1': { sleep_type: ['낮잠'] } })
+
+    // Selecting null ('전체') clears the field filter
+    draft = routineRuleDraftReducer(draft, {
+      type: 'toggle_source_filter',
+      activityTypeId: 1,
+      fieldKey: 'sleep_type',
+      option: null,
+      allOptions: ['낮잠', '밤잠'],
+    })
+    expect(draft.sourceFilters).toEqual({})
+
     // Re-select '낮잠', then uncheck sourceId 1 -> removes filter for 1
     draft = routineRuleDraftReducer(draft, {
       type: 'toggle_source_filter',
@@ -1140,6 +1159,10 @@ describe('compileRoutineRuleDraft & projectRoutineRulePreview', () => {
       error: '최소 경과의 시간은 0~48 사이의 정수여야 합니다.',
     })
     expect(compileRoutineRuleDraft({ ...base, minHours: '1', minMinutes: '60' })).toEqual({
+      ok: false,
+      error: '최소 경과의 분은 0~59 사이의 정수여야 합니다.',
+    })
+    expect(compileRoutineRuleDraft({ ...base, minHours: '1', minMinutes: '-1' })).toEqual({
       ok: false,
       error: '최소 경과의 분은 0~59 사이의 정수여야 합니다.',
     })
@@ -1256,6 +1279,18 @@ describe('compileRoutineRuleDraft & projectRoutineRulePreview', () => {
         is_enabled: true,
       },
     })
+
+    const partialMaxCompiled = compileRoutineRuleDraft(
+      { ...elapsedDraft, maxHours: '4', maxMinutes: '' },
+      activityTypes,
+    )
+    expect(partialMaxCompiled.ok && partialMaxCompiled.payload.max_minutes).toBe(240)
+
+    const clearedMaxCompiled = compileRoutineRuleDraft(
+      { ...elapsedDraft, maxHours: '', maxMinutes: '' },
+      activityTypes,
+    )
+    expect(clearedMaxCompiled.ok && clearedMaxCompiled.payload.max_minutes).toBeNull()
 
     const dailyDraft = {
       ...elapsedDraft,

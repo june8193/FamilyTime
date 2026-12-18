@@ -1,0 +1,263 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import type { ActivityTypeItem, RoutineRuleItem } from '../types/tracker'
+import { RoutineRuleModal } from './RoutineRuleModal'
+
+const ACTIVITY_TYPES: ActivityTypeItem[] = [
+  {
+    id: 1,
+    tracker_id: null,
+    category: 'babycare',
+    code: 'sleep',
+    name: '수면',
+    source_type: 'built-in',
+    supports_timer: true,
+    is_active: true,
+    display_order: 1,
+    field_schema: null,
+  },
+  {
+    id: 3,
+    tracker_id: null,
+    category: 'babycare',
+    code: 'formula',
+    name: '분유',
+    source_type: 'built-in',
+    supports_timer: false,
+    is_active: true,
+    display_order: 2,
+    field_schema: null,
+  },
+  {
+    id: 101,
+    tracker_id: 100,
+    category: 'babycare',
+    code: 'custom_snack',
+    name: '간식',
+    source_type: 'custom',
+    supports_timer: false,
+    is_active: true,
+    display_order: 3,
+    field_schema: [],
+  },
+  {
+    id: 102,
+    tracker_id: 100,
+    category: 'babycare',
+    code: 'custom_play',
+    name: '놀이',
+    source_type: 'custom',
+    supports_timer: false,
+    is_active: true,
+    display_order: 4,
+    field_schema: [
+      { key: 'place', label: '장소', type: 'select', required: false, options: ['실내', '야외'] },
+    ],
+  },
+  {
+    id: 99,
+    tracker_id: 100,
+    category: 'babycare',
+    code: 'old_activity',
+    name: '구활동',
+    source_type: 'custom',
+    supports_timer: false,
+    is_active: false,
+    display_order: 5,
+    field_schema: null,
+  },
+]
+
+function makeRule(overrides: Partial<RoutineRuleItem> = {}): RoutineRuleItem {
+  return {
+    id: 7,
+    tracker_id: 100,
+    name: '밤잠 후 첫 낮잠',
+    intent: 'recommended',
+    rule_type: 'elapsed_interval',
+    source_activity_type_ids: [1, 102],
+    source_activity_filters: {
+      '1': { sleep_type: ['밤잠'] },
+      '102': { place: ['삭제된옵션', '실내'] },
+    },
+    target_activity_type_ids: [],
+    anchor: 'end_or_start',
+    min_minutes: 120,
+    max_minutes: 180,
+    active_window_start: null,
+    active_window_end: null,
+    daily_start: null,
+    daily_end: null,
+    message: '낮잠 시간이에요',
+    is_enabled: true,
+    display_order: 0,
+    created_by: 2,
+    updated_by: 2,
+    created_at: '2026-12-18T00:00:00Z',
+    updated_at: '2026-12-18T00:00:00Z',
+    ...overrides,
+  }
+}
+
+describe('RoutineRuleModal', () => {
+  it('binds user inputs, rule-type toggles, and live preview card to compiled create submission', async () => {
+    const onSave = vi.fn(async () => null)
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+
+    render(
+      <RoutineRuleModal
+        open
+        initialRule={null}
+        activityTypes={ACTIVITY_TYPES}
+        onClose={onClose}
+        onSave={onSave}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '일과 규칙 추가' })
+
+    // Inactive activity is excluded from checkbox groups
+    expect(within(dialog).queryByRole('checkbox', { name: '구활동' })).not.toBeInTheDocument()
+
+    await user.type(within(dialog).getByLabelText('규칙 이름'), '식사 후 간식 제한')
+    await user.click(within(dialog).getByRole('radio', { name: '제한' }))
+    await user.type(within(dialog).getByLabelText('안내 문구 (선택)'), '조금만 기다려요')
+
+    // Live preview updates via shared RoutineGuideCard
+    const preview = within(dialog).getByTestId('routine-rule-preview')
+    expect(within(preview).getByText('제한')).toBeInTheDocument()
+    expect(within(preview).getByText('식사 후 간식 제한')).toBeInTheDocument()
+    expect(within(preview).getByText('조금만 기다려요')).toBeInTheDocument()
+
+    const sourceGroup = within(dialog).getByRole('group', { name: '기준 활동' })
+    await user.click(within(sourceGroup).getByRole('checkbox', { name: '분유' }))
+    expect(within(preview).getByText('기준: 분유 (예시 10:00)')).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('checkbox', { name: '강조할 버튼 따로 지정' }))
+    const targetGroup = within(dialog).getByRole('group', { name: '강조할 버튼 활동' })
+    await user.click(within(targetGroup).getByRole('checkbox', { name: '간식' }))
+
+    // Toggle ruleType to daily_window and back, ensuring elapsed inputs persist
+    const minGroup = within(dialog).getByRole('group', { name: '최소 경과' })
+    await user.clear(within(minGroup).getByLabelText('시간'))
+    await user.type(within(minGroup).getByLabelText('시간'), '2')
+    await user.clear(within(minGroup).getByLabelText('분'))
+    await user.type(within(minGroup).getByLabelText('분'), '15')
+
+    await user.click(within(dialog).getByRole('radio', { name: '하루 고정 시간대' }))
+    expect(within(dialog).queryByRole('group', { name: '최소 경과' })).not.toBeInTheDocument()
+    expect(within(dialog).getByLabelText('시작 시각')).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('radio', { name: '경과 시간 기반' }))
+    const minGroupAgain = within(dialog).getByRole('group', { name: '최소 경과' })
+    expect(within(minGroupAgain).getByLabelText('시간')).toHaveValue(2)
+    expect(within(minGroupAgain).getByLabelText('분')).toHaveValue(15)
+
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledTimes(1)
+    })
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: '식사 후 간식 제한',
+        intent: 'restricted',
+        rule_type: 'elapsed_interval',
+        source_activity_type_ids: [3],
+        target_activity_type_ids: [101],
+        min_minutes: 135,
+        message: '조금만 기다려요',
+      }),
+      null,
+    )
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows sanitization notices, restores detail filter aria-pressed state, and submits edit payload', async () => {
+    const onSave = vi.fn(async () => null)
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+
+    render(
+      <RoutineRuleModal
+        open
+        initialRule={makeRule({
+          source_activity_type_ids: [1, 102, 99],
+          target_activity_type_ids: [99],
+        })}
+        activityTypes={ACTIVITY_TYPES}
+        onClose={onClose}
+        onSave={onSave}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '일과 규칙 편집' })
+    expect(within(dialog).getByText(/비활성화된 활동 유형은 선택에서 제외되었습니다/)).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(/변경되거나 삭제된 세부 옵션 필터는 선택에서 제외되었습니다/),
+    ).toBeInTheDocument()
+
+    const sleepFilters = within(dialog).getByRole('group', { name: '수면 세부 필터' })
+    expect(within(sleepFilters).getByRole('button', { name: '밤잠' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(sleepFilters).getByRole('button', { name: '전체' })).toHaveAttribute('aria-pressed', 'false')
+
+    const playFilters = within(dialog).getByRole('group', { name: '놀이 · 장소 세부 필터' })
+    expect(within(playFilters).getByRole('button', { name: '실내' })).toHaveAttribute('aria-pressed', 'true')
+
+    // Switch play filter to '전체'
+    await user.click(within(playFilters).getByRole('button', { name: '전체' }))
+    expect(within(playFilters).getByRole('button', { name: '전체' })).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          source_activity_type_ids: [1, 102],
+          source_activity_filters: { '1': { sleep_type: ['밤잠'] } },
+          target_activity_type_ids: [],
+        }),
+        7,
+      )
+    })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('announces validation and server errors via role="alert" and supports cancel/close', async () => {
+    const onSave = vi.fn(async () => '서버 저장 오류')
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+
+    render(
+      <RoutineRuleModal
+        open
+        initialRule={null}
+        activityTypes={ACTIVITY_TYPES}
+        onClose={onClose}
+        onSave={onSave}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '일과 규칙 추가' })
+
+    // Client validation error blocks onSave
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('규칙 이름을 입력해 주세요.')
+    expect(onSave).not.toHaveBeenCalled()
+
+    // Valid inputs -> server error displays role="alert" and keeps dialog open
+    await user.type(within(dialog).getByLabelText('규칙 이름'), '수유 권장')
+    await user.click(
+      within(within(dialog).getByRole('group', { name: '기준 활동' })).getByRole('checkbox', { name: '분유' }),
+    )
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('서버 저장 오류')
+    expect(onClose).not.toHaveBeenCalled()
+
+    await user.click(within(dialog).getByRole('button', { name: '취소' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})
