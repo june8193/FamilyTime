@@ -364,3 +364,74 @@ def test_restore_active_timer_conflict_returns_structured_409(
     assert "할머니" in detail["message"]
 
 
+def test_bath_entry_requires_valid_bath_type_and_preserves_legacy_empty_details(
+    client: TestClient, db_session: Session
+) -> None:
+    from app.models import Entry
+
+    tracker_id, activity_map, owner, _editor, _viewer, _outsider = _setup_tracker_with_roles(
+        client, db_session
+    )
+    t0 = datetime(2026, 12, 17, 19, 0, tzinfo=UTC)
+    _login_as(client, db_session, owner)
+
+    # Missing or invalid bath_type -> 422
+    for bad_details in ({}, {"bath_type": "사우나"}, {"bath_type": "물목욕", "extra": 1}):
+        res = client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["bath"],
+                "started_at": t0.isoformat(),
+                "details": bad_details,
+            },
+        )
+        assert res.status_code == 422
+
+    # Valid create with 물목욕 -> 201
+    create_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": activity_map["bath"],
+            "started_at": t0.isoformat(),
+            "details": {"bath_type": "물목욕"},
+        },
+    )
+    assert create_res.status_code == 201
+    entry_id = create_res.json()["id"]
+    assert create_res.json()["details"] == {"bath_type": "물목욕"}
+
+    # Update to invalid bath_type -> 422
+    bad_patch = client.patch(
+        f"/api/trackers/{tracker_id}/entries/{entry_id}",
+        json={"details": {"bath_type": "스파"}},
+    )
+    assert bad_patch.status_code == 422
+
+    # Update to 거품목욕 -> 200
+    patch_res = client.patch(
+        f"/api/trackers/{tracker_id}/entries/{entry_id}",
+        json={"details": {"bath_type": "거품목욕"}},
+    )
+    assert patch_res.status_code == 200
+    assert patch_res.json()["details"] == {"bath_type": "거품목욕"}
+
+    # Legacy DB row with empty details={} stays intact when listed
+    legacy = Entry(
+        tracker_id=tracker_id,
+        activity_type_id=activity_map["bath"],
+        started_at=t0 - timedelta(days=1),
+        ended_at=t0 - timedelta(days=1),
+        details={},
+        created_by=owner.id,
+        updated_by=owner.id,
+    )
+    db_session.add(legacy)
+    db_session.commit()
+
+    list_res = client.get(f"/api/trackers/{tracker_id}/entries")
+    assert list_res.status_code == 200
+    by_id = {item["id"]: item for item in list_res.json()}
+    assert by_id[legacy.id]["details"] == {}
+    assert by_id[entry_id]["details"] == {"bath_type": "거품목욕"}
+
+

@@ -124,10 +124,18 @@ def _format_baby_food_bullet(entry: WindowEntry) -> str:
     return f"{entry.start_local.strftime('%H:%M')} 이유식{suffix}"
 
 
-def _format_diaper_bullet(entry: WindowEntry) -> str:
-    dtype = entry.details.get("diaper_type")
+def _format_subtype_bullet(entry: WindowEntry, detail_key: str, label: str) -> str:
+    subtype = entry.details.get(detail_key)
     start_str = entry.start_local.strftime("%H:%M")
-    return f"{start_str} 기저귀 ({dtype})" if dtype else f"{start_str} 기저귀"
+    return f"{start_str} {label} ({subtype})" if subtype else f"{start_str} {label}"
+
+
+def _format_diaper_bullet(entry: WindowEntry) -> str:
+    return _format_subtype_bullet(entry, "diaper_type", "기저귀")
+
+
+def _format_bath_bullet(entry: WindowEntry) -> str:
+    return _format_subtype_bullet(entry, "bath_type", "목욕")
 
 
 _NON_SLEEP_FORMATTERS: dict[str, Callable[[WindowEntry], str]] = {
@@ -135,6 +143,7 @@ _NON_SLEEP_FORMATTERS: dict[str, Callable[[WindowEntry], str]] = {
     "breastfeeding": _format_breastfeeding_bullet,
     "baby_food": _format_baby_food_bullet,
     "diaper": _format_diaper_bullet,
+    "bath": _format_bath_bullet,
 }
 
 

@@ -565,7 +565,7 @@ def test_lww_and_timer_edge_cases_and_tie_breaking(db_session: Session) -> None:
         EntryCreateRequest(
             activity_type_id=activity_map["bath"].id,
             started_at=t0,
-            details={},
+            details={"bath_type": "물목욕"},
         ),
     )
     e2 = ledger.create_entry(

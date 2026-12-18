@@ -328,11 +328,36 @@ const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
   },
   bath: {
     code: 'bath',
-    fields: [],
+    fields: [
+      {
+        key: 'bath_type',
+        label: '목욕 구분',
+        filterLabel: '종류',
+        type: 'select',
+        required: true,
+        options: ['물목욕', '거품목욕'],
+        display_mode: 'chip',
+        tone: 'teal',
+        layout: 'grid-2',
+        supportsPreset: false,
+        subtypeColorKey: true,
+        subtypeResetLabels: { 물목욕: '대표색 따름', 거품목욕: '대표색 따름' },
+        directDefault: true,
+      },
+    ],
     overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
     defaultColor: 'cyan',
+    recommendedColorPreset: {
+      color: 'cyan',
+      subtype_colors: { 물목욕: 'cyan', 거품목욕: 'violet' },
+    },
     memoLabel: '메모 (선택)',
-    staticSummary: '목욕 완료',
+    resolveDefaultFieldValue: (key) => (key === 'bath_type' ? '물목욕' : undefined),
+    formatDetailsSummary: (entry) => {
+      const bathType =
+        typeof entry.details.bath_type === 'string' ? entry.details.bath_type.trim() : ''
+      return bathType || '목욕 완료'
+    },
   },
   memo: {
     code: 'memo',

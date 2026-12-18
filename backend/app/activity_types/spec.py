@@ -248,7 +248,17 @@ BUILTIN_BABYCARE_SPECS: dict[str, ActivityTypeSpec] = {
             ),
         )
     ),
-    "bath": ActivityTypeSpec(fields=()),
+    "bath": ActivityTypeSpec(
+        fields=(
+            FieldSpec(
+                key="bath_type",
+                label="bath_type",
+                field_type="select",
+                required=True,
+                options=("물목욕", "거품목욕"),
+            ),
+        )
+    ),
     "memo": ActivityTypeSpec(fields=()),
 }
 

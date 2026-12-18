@@ -150,6 +150,21 @@ describe('activityColor', () => {
         breastfeedingType,
       ),
     ).toBe('sky')
+
+    const bathType = {
+      code: 'bath',
+      color: 'cyan',
+      subtype_colors: { 물목욕: 'sky', 거품목욕: 'violet' },
+    }
+    expect(
+      resolveEntryColor({ activity_type_code: 'bath', details: { bath_type: '물목욕' } }, bathType),
+    ).toBe('sky')
+    expect(
+      resolveEntryColor({ activity_type_code: 'bath', details: { bath_type: '거품목욕' } }, bathType),
+    ).toBe('violet')
+    expect(
+      resolveEntryColor({ activity_type_code: 'bath', details: {} }, bathType),
+    ).toBe('cyan')
     expect(
       resolveEntryColor(
         { activity_type_code: 'breastfeeding', details: { side: '우' } },

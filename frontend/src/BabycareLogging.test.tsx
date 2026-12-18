@@ -1098,4 +1098,112 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     })
     expect(patchCalls.some((c) => c.id === 71)).toBe(true)
   })
+
+  it('logs bath as 물목욕 on 1-tap, preserves legacy 목욕 완료 display, and switches to 거품목욕 in edit modal', async () => {
+    let entries: Array<{ id: number } & Record<string, unknown>> = [
+      {
+        id: 80,
+        tracker_id: 100,
+        activity_type_id: 8,
+        activity_type_code: 'bath',
+        activity_type_name: '목욕',
+        started_at: new Date('2026-12-17T09:00:00').toISOString(),
+        ended_at: new Date('2026-12-17T09:00:00').toISOString(),
+        memo: null,
+        details: {},
+        created_by: 1,
+        created_by_name: '아빠',
+        updated_by: 1,
+        updated_by_name: '아빠',
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: new Date('2026-12-17T09:00:00').toISOString(),
+        updated_at: new Date('2026-12-17T09:00:00').toISOString(),
+      },
+    ]
+
+    const postPayloads: Array<Record<string, unknown>> = []
+    const patchPayloads: Array<{ id: number; body: Record<string, unknown> }> = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      const base = handleCommonTrackerFetch(url, method, {
+        myRole: 'Editor',
+        entries,
+      })
+      if (base) return base
+
+      if (url === '/api/trackers/100/entries' && method === 'POST') {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+        postPayloads.push(body)
+        const created = {
+          id: 81,
+          tracker_id: 100,
+          activity_type_id: 8,
+          activity_type_code: 'bath',
+          activity_type_name: '목욕',
+          started_at: String(body.started_at),
+          ended_at: String(body.started_at),
+          memo: (body.memo as string | null) ?? null,
+          details: (body.details as Record<string, unknown>) ?? {},
+          created_by: 1,
+          created_by_name: '아빠',
+          updated_by: 1,
+          updated_by_name: '아빠',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: String(body.started_at),
+          updated_at: String(body.started_at),
+        }
+        entries = [created, ...entries]
+        return jsonResponse(created, 201)
+      }
+
+      if (url.startsWith('/api/trackers/100/entries/') && method === 'PATCH') {
+        const id = Number(url.split('/').pop())
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+        patchPayloads.push({ id, body })
+        entries = entries.map((e) => (e.id === id ? { ...e, ...body } : e))
+        return jsonResponse(entries.find((e) => e.id === id))
+      }
+
+      return jsonResponse({}, 404)
+    })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const timeline = await screen.findByTestId('entries-timeline')
+    expect(within(timeline).getByTestId('entry-row-80')).toHaveTextContent('목욕 완료')
+
+    // 1-tap bath quick action -> defaults to 물목욕
+    const quickBar = screen.getByTestId('quick-action-bar')
+    await user.click(within(quickBar).getByRole('button', { name: /목욕/ }))
+    await waitFor(() => {
+      expect(postPayloads).toHaveLength(1)
+    })
+    expect(postPayloads[0].details).toEqual({ bath_type: '물목욕' })
+    expect(await within(timeline).findByTestId('entry-row-81')).toHaveTextContent('물목욕')
+
+    // Edit newly created bath entry -> switch to 거품목욕
+    await user.click(within(timeline).getByTestId('entry-row-81'))
+    const bathModal = screen.getByRole('dialog', { name: /목욕 상세/ })
+    expect(within(bathModal).getByRole('radio', { name: '물목욕' })).toBeChecked()
+    await user.click(within(bathModal).getByRole('radio', { name: '거품목욕' }))
+    await user.click(within(bathModal).getByRole('button', { name: '저장' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /목욕 상세/ })).not.toBeInTheDocument()
+    })
+    expect(patchPayloads.some((p) => p.id === 81)).toBe(true)
+    expect(patchPayloads.find((p) => p.id === 81)?.body.details).toEqual({ bath_type: '거품목욕' })
+    expect(within(timeline).getByTestId('entry-row-81')).toHaveTextContent('거품목욕')
+
+    // Opening legacy empty-details bath entry pre-selects 물목욕 in edit modal
+    await user.click(within(timeline).getByTestId('entry-row-80'))
+    const legacyModal = screen.getByRole('dialog', { name: /목욕 상세/ })
+    expect(within(legacyModal).getByRole('radio', { name: '물목욕' })).toBeChecked()
+  })
 })

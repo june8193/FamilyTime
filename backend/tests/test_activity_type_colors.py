@@ -143,6 +143,14 @@ def test_patch_activity_type_colors_overrides_isolation_reset_and_validation(
     assert bf_res.json()["color"] == "rose"
     assert bf_res.json()["subtype_colors"] == {"좌": "orange", "우": "pink"}
 
+    bath_id = by_code["bath"]["id"]
+    bath_res = client.patch(
+        f"/api/trackers/{tracker_id}/activity-types/{bath_id}/colors",
+        json={"color": "cyan", "subtype_colors": {"물목욕": "cyan", "거품목욕": "violet"}},
+    )
+    assert bath_res.status_code == 200
+    assert bath_res.json()["subtype_colors"] == {"물목욕": "cyan", "거품목욕": "violet"}
+
     # 3. Verify GET endpoints reflect merged overrides
     list_res = client.get(f"/api/trackers/{tracker_id}/activity-types")
     assert list_res.status_code == 200

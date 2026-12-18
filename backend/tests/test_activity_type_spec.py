@@ -42,9 +42,21 @@ def test_builtin_entry_payload_validation_and_normalization():
             med_spec.validate_entry_payload({"temperature_c": bad_temp}, None)
 
     bath_spec = get_activity_type_spec("built-in", "bath", None)
-    assert bath_spec.validate_entry_payload({}, None) == ({}, None)
-    with pytest.raises(ValueError):
-        bath_spec.validate_entry_payload({"unexpected": True}, None)
+    assert bath_spec.validate_entry_payload({"bath_type": "물목욕"}, None) == (
+        {"bath_type": "물목욕"},
+        None,
+    )
+    assert bath_spec.validate_entry_payload({"bath_type": "거품목욕"}, "  거품 놀이 ") == (
+        {"bath_type": "거품목욕"},
+        "거품 놀이",
+    )
+    assert bath_spec.allowed_select_filters() == {
+        "bath_type": frozenset({"물목욕", "거품목욕"}),
+    }
+    assert bath_spec.allowed_subtype_color_keys() == frozenset({"물목욕", "거품목욕"})
+    for bad_bath in ({}, {"bath_type": "사우나"}, {"bath_type": "물목욕", "unexpected": True}):
+        with pytest.raises(ValueError):
+            bath_spec.validate_entry_payload(bad_bath, None)
 
 
 def test_custom_entry_payload_validation_and_normalization():

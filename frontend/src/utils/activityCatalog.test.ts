@@ -79,7 +79,9 @@ describe('activityCatalog', () => {
         'diagnosis',
         'temperature_c',
       ])
-      expect(resolveActivityCatalog(makeBuiltIn('bath')).fields).toEqual([])
+      expect(resolveActivityCatalog(makeBuiltIn('bath')).fields.map((f) => f.key)).toEqual([
+        'bath_type',
+      ])
       expect(resolveActivityCatalog(makeBuiltIn('memo')).fields).toEqual([])
       expect(resolveActivityCatalog(makeBuiltIn('memo')).memoLabel).toBe('메모 내용')
     })
@@ -156,7 +158,7 @@ describe('activityCatalog', () => {
           code: 'hospital',
           details: { hospital_name: '서울소아과', diagnosis: '감기', temperature_c: 37.5 },
         },
-        { code: 'bath', details: {} },
+        { code: 'bath', details: { bath_type: '거품목욕' } },
         { code: 'memo', details: {}, memo: '컨디션 좋음' },
       ]
 
@@ -251,6 +253,22 @@ describe('activityCatalog', () => {
         },
       })
       expect(serializeEntryDraftDetails(diaperType, diaperDraft)).toEqual({ diaper_type: '대변' })
+
+      const bathType = makeBuiltIn('bath')
+      const legacyBathDraft = hydrateEntryDraft({
+        activityType: bathType,
+        now,
+        entry: {
+          started_at: '2026-04-10T05:00:00.000Z',
+          ended_at: '2026-04-10T05:00:00.000Z',
+          memo: null,
+          details: {},
+        },
+      })
+      expect(legacyBathDraft.details).toEqual({ bath_type: '물목욕' })
+      expect(serializeEntryDraftDetails(bathType, legacyBathDraft)).toEqual({
+        bath_type: '물목욕',
+      })
     })
 
     it('hydrates new drafts from prefill hints and builds direct entry details', () => {
@@ -288,6 +306,9 @@ describe('activityCatalog', () => {
       ).toEqual({ side: '좌' })
       expect(buildDirectEntryDetails(makeBuiltIn('diaper'), undefined, nightNow)).toEqual({
         diaper_type: '소변',
+      })
+      expect(buildDirectEntryDetails(makeBuiltIn('bath'), undefined, nightNow)).toEqual({
+        bath_type: '물목욕',
       })
       expect(
         buildDirectEntryDetails(
@@ -347,6 +368,8 @@ describe('activityCatalog', () => {
           makeEntry('hospital', { hospital_name: '서울소아과', diagnosis: '감기', temperature_c: 37.5 }),
         ),
       ).toBe('서울소아과 · 감기 · 37.5℃')
+      expect(formatEntrySummary(makeEntry('bath', { bath_type: '물목욕' }))).toBe('물목욕')
+      expect(formatEntrySummary(makeEntry('bath', { bath_type: '거품목욕' }))).toBe('거품목욕')
       expect(formatEntrySummary(makeEntry('bath', {}))).toBe('목욕 완료')
       expect(formatEntrySummary(makeEntry('memo', {}, '잘 놀았음'))).toBe('잘 놀았음')
       expect(formatEntrySummary(makeEntry('formula', {}, '메모만 있음'))).toBe('')
@@ -414,6 +437,9 @@ describe('activityCatalog', () => {
       expect(getActivitySelectFilterFields(makeBuiltIn('diaper'))).toEqual([
         { key: 'diaper_type', label: '종류', options: ['소변', '대변', '혼합'] },
       ])
+      expect(getActivitySelectFilterFields(makeBuiltIn('bath'))).toEqual([
+        { key: 'bath_type', label: '종류', options: ['물목욕', '거품목욕'] },
+      ])
       expect(getActivitySelectFilterFields(makeBuiltIn('breastfeeding'))).toEqual([
         { key: 'side', label: '방향', options: ['좌', '우'] },
       ])
@@ -442,6 +468,7 @@ describe('activityCatalog', () => {
       expect(getEntrySubtypeDetailKey('sleep')).toBe('sleep_type')
       expect(getEntrySubtypeDetailKey('diaper')).toBe('diaper_type')
       expect(getEntrySubtypeDetailKey('breastfeeding')).toBe('side')
+      expect(getEntrySubtypeDetailKey('bath')).toBe('bath_type')
       expect(getEntrySubtypeDetailKey('formula')).toBeNull()
 
       expect(getSubtypeColorOptions('sleep')).toEqual([
@@ -450,12 +477,16 @@ describe('activityCatalog', () => {
       ])
       expect(getSubtypeColorOptions('diaper')).toHaveLength(3)
       expect(getSubtypeColorOptions('breastfeeding')).toHaveLength(2)
-      expect(getSubtypeColorOptions('bath')).toEqual([])
+      expect(getSubtypeColorOptions('bath')).toEqual([
+        { key: '물목욕', label: '물목욕', resetLabel: '대표색 따름' },
+        { key: '거품목욕', label: '거품목욕', resetLabel: '대표색 따름' },
+      ])
 
       expect(getBuiltInRecommendedColorPresets()).toEqual({
         sleep: { color: 'indigo', subtype_colors: { 밤잠: 'indigo', 낮잠: 'sky' } },
         breastfeeding: { color: 'orange', subtype_colors: { 좌: 'orange', 우: 'pink' } },
         diaper: { color: 'yellow', subtype_colors: { 소변: 'yellow', 대변: 'brown', 혼합: 'olive' } },
+        bath: { color: 'cyan', subtype_colors: { 물목욕: 'cyan', 거품목욕: 'violet' } },
       })
 
       expect(getBuiltInDefaultColor('sleep')).toBe('indigo')

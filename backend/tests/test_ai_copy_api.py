@@ -455,3 +455,68 @@ def test_stats_and_ai_copy_parity_across_boundaries_and_10_metrics(
     assert "총 수면시간: 16시간 20분 (밤잠 15시간 / 낮잠 1시간 20분)" in md
     assert "기저귀: 총 3회 (소변 1, 대변 1, 혼합 1)" in md
     assert "999ml" not in md
+
+
+def test_ai_copy_formats_bath_type_and_legacy_empty_details(
+    client: TestClient, db_session: Session
+) -> None:
+    from datetime import UTC, datetime
+
+    from app.models import Entry
+
+    tracker_id, activity_map, owner, _viewer, _outsider = _setup_tracker_with_roles(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    # New bath entries with bath_type
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["bath"],
+                "started_at": "2026-12-16T19:00:00+09:00",
+                "ended_at": "2026-12-16T19:00:00+09:00",
+                "details": {"bath_type": "물목욕"},
+            },
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["bath"],
+                "started_at": "2026-12-16T20:00:00+09:00",
+                "ended_at": "2026-12-16T20:00:00+09:00",
+                "memo": "거품 놀이",
+                "details": {"bath_type": "거품목욕"},
+            },
+        ).status_code
+        == 201
+    )
+
+    # Legacy bath entry with empty details={}
+    db_session.add(
+        Entry(
+            tracker_id=tracker_id,
+            activity_type_id=activity_map["bath"],
+            started_at=datetime(2026, 12, 16, 9, 0, tzinfo=UTC),  # 18:00 KST
+            ended_at=datetime(2026, 12, 16, 9, 0, tzinfo=UTC),
+            details={},
+            created_by=owner.id,
+            updated_by=owner.id,
+        )
+    )
+    db_session.commit()
+
+    res = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={"tz_offset_minutes": 540, "now_iso": "2026-12-17T11:00:00+09:00"},
+    )
+    assert res.status_code == 200
+    md = res.json()["markdown"]
+    assert "- 18:00 목욕\n" in md
+    assert "- 19:00 목욕 (물목욕)\n" in md
+    assert "- 20:00 목욕 (거품목욕) — 거품 놀이" in md
+
