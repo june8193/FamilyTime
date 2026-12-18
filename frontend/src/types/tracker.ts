@@ -58,6 +58,7 @@ export interface ActivityTypeItem {
   supports_timer: boolean
   is_active?: boolean
   display_order: number
+  color?: string | null
   field_schema: CustomFieldDefinition[] | null
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { ActivityTypeItem, QuickActionRuleBadgeStatus, TrackerRole } from '../types/tracker'
+import { resolveActivityTypeColor } from '../utils/activityColor'
 import { ROUTINE_BADGE_META } from '../utils/routineBadgeMeta'
 import { ActivityIcon } from './ActivityIcon'
 
@@ -12,6 +13,8 @@ interface QuickActionBarProps {
   onOpenReorder: () => void
   onSelectActivityType: (activityType: ActivityTypeItem) => void
 }
+
+const SCROLL_FADE_DEADZONE_PX = 4
 
 export function QuickActionBar({
   activityTypes,
@@ -31,37 +34,40 @@ export function QuickActionBar({
       typeof CSS !== 'undefined' &&
       typeof CSS.supports === 'function' &&
       CSS.supports('animation-timeline', 'scroll()')
-    if (supportsScrollTimeline || typeof IntersectionObserver === 'undefined') {
+    if (supportsScrollTimeline) {
+      scroller.classList.remove('more-start', 'more-end')
       return
     }
 
-    const first = scroller.firstElementChild
-    const last = scroller.lastElementChild
-    if (!first || !last) return
+    const updateFadeClasses = () => {
+      const { scrollLeft, clientWidth, scrollWidth } = scroller
+      scroller.classList.toggle('more-start', scrollLeft > SCROLL_FADE_DEADZONE_PX)
+      scroller.classList.toggle(
+        'more-end',
+        scrollLeft + clientWidth < scrollWidth - SCROLL_FADE_DEADZONE_PX,
+      )
+    }
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const { target, intersectionRatio } of entries) {
-          if (target === first) {
-            scroller.classList.toggle('more-start', intersectionRatio < 1)
-          }
-          if (target === last) {
-            scroller.classList.toggle('more-end', intersectionRatio < 1)
-          }
-        }
-      },
-      { root: scroller, threshold: 1, rootMargin: '1px' },
-    )
+    updateFadeClasses()
+    scroller.addEventListener('scroll', updateFadeClasses, { passive: true })
 
-    observer.observe(first)
-    if (last !== first) {
-      observer.observe(last)
+    let resizeObserver: ResizeObserver | undefined
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(updateFadeClasses)
+      resizeObserver.observe(scroller)
+    } else {
+      window.addEventListener('resize', updateFadeClasses)
     }
 
     return () => {
-      observer.disconnect()
+      scroller.removeEventListener('scroll', updateFadeClasses)
+      if (resizeObserver) {
+        resizeObserver.disconnect()
+      } else {
+        window.removeEventListener('resize', updateFadeClasses)
+      }
     }
-  }, [activityTypes])
+  }, [activityTypes, largeTextMode])
 
   return (
     <section className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm">
@@ -85,18 +91,20 @@ export function QuickActionBar({
       <div
         ref={scrollerRef}
         data-testid="quick-action-bar"
-        className="ft-quick-scroller flex flex-nowrap gap-2 overflow-x-auto pb-1"
+        className="ft-quick-scroller flex flex-nowrap gap-2 overflow-x-auto px-1 pb-1 pt-0.5"
       >
         {activityTypes.map((at) => {
           const ruleStatus = ruleStatusByActivityTypeId[at.id]
           const badge = ruleStatus ? ROUTINE_BADGE_META[ruleStatus] : null
+          const colorKey = resolveActivityTypeColor(at)
           return (
             <button
               key={at.id}
               type="button"
+              data-activity-color={colorKey}
               disabled={myRole === 'Viewer' || submitting}
               onClick={() => onSelectActivityType(at)}
-              className={`relative flex shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border px-3.5 py-2.5 font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] disabled:cursor-not-allowed disabled:opacity-60 ${
+              className={`relative flex shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border px-3.5 py-2.5 font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-at-bar)] hover:bg-[var(--ft-at-bg)] disabled:cursor-not-allowed disabled:opacity-60 ${
                 badge
                   ? badge.buttonClass
                   : 'border-[var(--ft-border)] bg-[var(--ft-bg-subtle)]'
@@ -109,8 +117,13 @@ export function QuickActionBar({
                   {badge.label}
                 </span>
               )}
-              <span className="text-[var(--ft-text-secondary)]">
-                <ActivityIcon code={at.code} className={largeTextMode ? 'h-6 w-6' : 'h-5 w-5'} />
+              <span
+                data-testid="quick-action-icon-badge"
+                className={`flex items-center justify-center rounded-full bg-[var(--ft-at-bg)] text-[var(--ft-at-fg)] ${
+                  largeTextMode ? 'h-9 w-9' : 'h-8 w-8'
+                }`}
+              >
+                <ActivityIcon code={at.code} className={largeTextMode ? 'h-5 w-5' : 'h-4 w-4'} />
               </span>
               <span className="whitespace-nowrap">{at.name}</span>
             </button>

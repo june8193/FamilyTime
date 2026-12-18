@@ -413,6 +413,7 @@ def create_custom_activity_type(
         supports_timer=payload.supports_timer,
         is_active=True,
         display_order=next_order,
+        color=payload.color,
         field_schema=[field.model_dump() for field in payload.field_schema],
     )
     db.add(activity_type)
@@ -442,6 +443,8 @@ def update_custom_activity_type(
         activity_type.supports_timer = payload.supports_timer
     if "is_active" in payload.model_fields_set and payload.is_active is not None:
         activity_type.is_active = payload.is_active
+    if "color" in payload.model_fields_set:
+        activity_type.color = payload.color
     if "field_schema" in payload.model_fields_set and payload.field_schema is not None:
         activity_type.field_schema = [field.model_dump() for field in payload.field_schema]
 

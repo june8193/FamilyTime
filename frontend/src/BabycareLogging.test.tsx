@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -537,31 +537,21 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     })
   })
 
-  it('applies horizontal scroll fade affordance and IntersectionObserver fallback to QuickActionBar', async () => {
-    const observers: Array<{
-      cb: (entries: Array<{ target: Element; intersectionRatio: number }>) => void
-      targets: Element[]
-    }> = []
+  it('applies horizontal scroll fade affordance and scrollLeft/ResizeObserver fallback to QuickActionBar', async () => {
+    const resizeCallbacks: Array<() => void> = []
     const disconnectSpy = vi.fn()
 
-    class MockIntersectionObserver {
-      private record: {
-        cb: (entries: Array<{ target: Element; intersectionRatio: number }>) => void
-        targets: Element[]
+    class MockResizeObserver {
+      constructor(cb: () => void) {
+        resizeCallbacks.push(cb)
       }
-      constructor(cb: (entries: Array<{ target: Element; intersectionRatio: number }>) => void) {
-        this.record = { cb, targets: [] }
-        observers.push(this.record)
-      }
-      observe(target: Element) {
-        this.record.targets.push(target)
-      }
+      observe() {}
       disconnect() {
         disconnectSpy()
       }
     }
 
-    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver)
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
     const supportsSpy = vi.spyOn(CSS, 'supports').mockReturnValue(false)
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -569,66 +559,66 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
       if (url === '/api/me') {
         return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
       }
-        if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-        if (url === '/api/subjects') {
-          return jsonResponse([
-            {
-              id: 10,
-              name: '장현',
-              birth_date: '2026-06-15',
-              trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Editor' }],
-            },
-          ])
-        }
-        if (url === '/api/trackers/100') {
-          return jsonResponse({
-            id: 100,
-            subject_id: 10,
-            category: 'babycare',
-            name: '장현 육아',
-            my_role: 'Editor',
-            subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
-            created_at: '2026-12-17T00:00:00Z',
-            updated_at: '2026-12-17T00:00:00Z',
-            activity_types: NINE_ACTIVITY_TYPES,
-          })
-        }
-        if (url === '/api/trackers/100/entries') return jsonResponse([])
-        if (url === '/api/trackers/100/entries/prefill') {
-          return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
-        }
-        if (url === '/api/trackers/100/timers') return jsonResponse([])
-        return jsonResponse({ detail: 'Not Found' }, 404)
+      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+      if (url === '/api/subjects') {
+        return jsonResponse([
+          {
+            id: 10,
+            name: '장현',
+            birth_date: '2026-06-15',
+            trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Editor' }],
+          },
+        ])
+      }
+      if (url === '/api/trackers/100') {
+        return jsonResponse({
+          id: 100,
+          subject_id: 10,
+          category: 'babycare',
+          name: '장현 육아',
+          my_role: 'Editor',
+          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+          created_at: '2026-12-17T00:00:00Z',
+          updated_at: '2026-12-17T00:00:00Z',
+          activity_types: NINE_ACTIVITY_TYPES,
+        })
+      }
+      if (url === '/api/trackers/100/entries') return jsonResponse([])
+      if (url === '/api/trackers/100/entries/prefill') {
+        return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
+      }
+      if (url === '/api/trackers/100/timers') return jsonResponse([])
+      return jsonResponse({ detail: 'Not Found' }, 404)
     })
 
     const { unmount } = render(<App />)
-    let quickBar = await screen.findByTestId('quick-action-bar')
+    const quickBar = await screen.findByTestId('quick-action-bar')
     expect(quickBar).toHaveClass('ft-quick-scroller')
-    let quickBarObserver: (typeof observers)[number] | undefined
-    await waitFor(() => {
-      quickBarObserver = observers.find((o) =>
-        o.targets.includes(quickBar.firstElementChild!),
-      )
-      expect(quickBarObserver).toBeDefined()
-    })
-    expect(quickBarObserver!.targets).toEqual([
-      quickBar.firstElementChild,
-      quickBar.lastElementChild,
-    ])
 
-    quickBarObserver!.cb([
-      { target: quickBar.firstElementChild!, intersectionRatio: 1 },
-      { target: quickBar.lastElementChild!, intersectionRatio: 0.5 },
-    ])
+    Object.defineProperty(quickBar, 'scrollLeft', { configurable: true, writable: true, value: 0 })
+    Object.defineProperty(quickBar, 'clientWidth', { configurable: true, value: 320 })
+    Object.defineProperty(quickBar, 'scrollWidth', { configurable: true, value: 640 })
+
+    act(() => {
+      for (const cb of resizeCallbacks) cb()
+    })
     expect(quickBar).not.toHaveClass('more-start')
     expect(quickBar).toHaveClass('more-end')
 
-    quickBarObserver!.cb([
-      { target: quickBar.firstElementChild!, intersectionRatio: 0.4 },
-      { target: quickBar.lastElementChild!, intersectionRatio: 1 },
-    ])
+    quickBar.scrollLeft = 24
+    fireEvent.scroll(quickBar)
+    expect(quickBar).toHaveClass('more-start')
+    expect(quickBar).toHaveClass('more-end')
+
+    quickBar.scrollLeft = 320
+    fireEvent.scroll(quickBar)
     expect(quickBar).toHaveClass('more-start')
     expect(quickBar).not.toHaveClass('more-end')
+
+    quickBar.scrollLeft = 0
+    fireEvent.scroll(quickBar)
+    expect(quickBar).not.toHaveClass('more-start')
+    expect(quickBar).toHaveClass('more-end')
 
     unmount()
     expect(disconnectSpy).toHaveBeenCalled()

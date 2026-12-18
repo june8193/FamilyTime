@@ -322,3 +322,92 @@ def test_dynamic_field_schema_validation_and_custom_timer_lifecycle(
     assert entries_res.status_code == 200
     assert len(entries_res.json()) == 4
 
+
+def test_custom_activity_type_color_validation_persistence_and_rbac(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, owner, editor, viewer = _setup_tracker_with_roles(client, db_session)
+
+    # Built-in activity type color cannot be modified even by Owner
+    _login_as(client, db_session, owner)
+    builtin_types = client.get(f"/api/trackers/{tracker_id}/activity-types").json()
+    sleep_id = next(t["id"] for t in builtin_types if t["code"] == "sleep")
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/activity-types/{sleep_id}",
+            json={"color": "rose"},
+        ).status_code
+        == 403
+    )
+
+    # Invalid color value (e.g. arbitrary hex or unknown key) is rejected with 422
+    for invalid_color in ("#ff0000", "neon", ""):
+        res = client.post(
+            f"/api/trackers/{tracker_id}/activity-types",
+            json={"name": "잘못된 색상", "color": invalid_color},
+        )
+        assert res.status_code == 422
+
+    # Create with explicit preset color
+    create_res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={"name": "체온 측정", "color": "rose"},
+    )
+    assert create_res.status_code == 201
+    created = create_res.json()
+    assert created["color"] == "rose"
+    custom_id = created["id"]
+
+    # Create without color -> defaults to None (auto)
+    auto_res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={"name": "자동 색상", "color": None},
+    )
+    assert auto_res.status_code == 201
+    assert auto_res.json()["color"] is None
+
+    # Editor and Viewer cannot update custom activity type color
+    for non_owner in (editor, viewer):
+        _login_as(client, db_session, non_owner)
+        assert (
+            client.patch(
+                f"/api/trackers/{tracker_id}/activity-types/{custom_id}",
+                json={"color": "emerald"},
+            ).status_code
+            == 403
+        )
+
+    # Owner updates color to another valid preset
+    _login_as(client, db_session, owner)
+    patch_res = client.patch(
+        f"/api/trackers/{tracker_id}/activity-types/{custom_id}",
+        json={"color": "emerald"},
+    )
+    assert patch_res.status_code == 200
+    assert patch_res.json()["color"] == "emerald"
+
+    # Invalid color on PATCH -> 422
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/activity-types/{custom_id}",
+            json={"color": "#123456"},
+        ).status_code
+        == 422
+    )
+
+    # Owner resets color to null (auto)
+    reset_res = client.patch(
+        f"/api/trackers/{tracker_id}/activity-types/{custom_id}",
+        json={"color": None},
+    )
+    assert reset_res.status_code == 200
+    assert reset_res.json()["color"] is None
+
+    # Verify via tracker detail endpoint
+    detail_res = client.get(f"/api/trackers/{tracker_id}")
+    assert detail_res.status_code == 200
+    custom_item = next(
+        t for t in detail_res.json()["activity_types"] if t["id"] == custom_id
+    )
+    assert custom_item["color"] is None
+

@@ -6,6 +6,7 @@ import {
   formatTimelineDateHeader,
   getLocalDateKey,
 } from '../utils/babycare'
+import { resolveEntryColor } from '../utils/activityColor'
 import { ActivityIcon } from './ActivityIcon'
 
 interface EntryTimelineProps {
@@ -21,6 +22,16 @@ export function EntryTimeline({
   largeTextMode,
   onSelectEntry,
 }: EntryTimelineProps) {
+  const activityTypeById = useMemo(() => {
+    const map = new Map<number, ActivityTypeItem>()
+    if (activityTypes) {
+      for (const at of activityTypes) {
+        map.set(at.id, at)
+      }
+    }
+    return map
+  }, [activityTypes])
+
   const groupedDays = useMemo(() => {
     const groups: Array<{ dateKey: string; label: string; items: EntryItem[] }> = []
     const byKey = new Map<string, { dateKey: string; label: string; items: EntryItem[] }>()
@@ -67,6 +78,7 @@ export function EntryTimeline({
               <ul className="divide-y divide-[var(--ft-border)]">
                 {group.items.map((entry) => {
                   const summary = formatEntrySummary(entry, activityTypes)
+                  const colorKey = resolveEntryColor(entry, activityTypeById.get(entry.activity_type_id))
                   const timeText =
                     entry.ended_at && entry.ended_at !== entry.started_at
                       ? `${formatTimeHHmm(entry.started_at)} ~ ${formatTimeHHmm(entry.ended_at)}`
@@ -77,11 +89,20 @@ export function EntryTimeline({
                       <button
                         type="button"
                         data-testid={`entry-row-${entry.id}`}
+                        data-activity-color={colorKey}
                         onClick={() => onSelectEntry(entry)}
                         className="flex w-full items-center justify-between gap-3 px-1.5 py-3 text-left transition hover:bg-[var(--ft-bg-subtle)]/70 focus-visible:outline-2 focus-visible:outline-[var(--ft-accent)]"
                       >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)]">
+                        <div className="flex min-w-0 items-center gap-3 self-stretch">
+                          <span
+                            aria-hidden="true"
+                            data-testid="entry-color-bar"
+                            className="w-1 shrink-0 self-stretch rounded-full bg-[var(--ft-at-bar)]"
+                          />
+                          <span
+                            data-testid="entry-icon-badge"
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--ft-at-bg)] text-[var(--ft-at-fg)]"
+                          >
                             <ActivityIcon code={entry.activity_type_code} className="h-4 w-4" />
                           </span>
                           <div className="min-w-0">

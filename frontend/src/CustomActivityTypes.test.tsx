@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import type { ActivityTypeItem, EntryItem } from './types/tracker'
+import { getFallbackColorForCode } from './utils/activityColor'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -355,5 +356,179 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
         head_up: true,
       })
     })
+  })
+
+  it('allows Owner to select, edit, and reset custom Activity Type color and reflects it in QuickActionBar and EntryTimeline', async () => {
+    const customTypes: ActivityTypeItem[] = []
+    const entries: EntryItem[] = []
+    const postPayloads: Array<Record<string, unknown>> = []
+    const patchPayloads: Array<Record<string, unknown>> = []
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input.toString()
+        const method = init?.method ?? 'GET'
+
+        if (url === '/api/me') {
+          return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
+        }
+        if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+        if (url === '/api/subjects') {
+          return jsonResponse([
+            {
+              id: 10,
+              name: '장현',
+              birth_date: '2026-06-15',
+              trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' }],
+            },
+          ])
+        }
+        if (url === '/api/trackers/100') {
+          return jsonResponse({
+            id: 100,
+            subject_id: 10,
+            category: 'babycare',
+            name: '장현 육아',
+            my_role: 'Owner',
+            subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+            created_at: '2026-12-17T00:00:00Z',
+            updated_at: '2026-12-17T00:00:00Z',
+            activity_types: [...NINE_ACTIVITY_TYPES, ...customTypes.filter((t) => t.is_active)],
+          })
+        }
+        if (url === '/api/trackers/100/activity-types?include_inactive=true') {
+          return jsonResponse([...NINE_ACTIVITY_TYPES, ...customTypes])
+        }
+        if (url === '/api/trackers/100/activity-types' && method === 'POST') {
+          const body = JSON.parse(String(init?.body)) as {
+            name: string
+            supports_timer: boolean
+            color?: string | null
+            field_schema: ActivityTypeItem['field_schema']
+          }
+          postPayloads.push(body)
+          const created: ActivityTypeItem = {
+            id: 101,
+            tracker_id: 100,
+            category: 'babycare',
+            code: 'custom_1',
+            name: body.name,
+            source_type: 'custom',
+            supports_timer: body.supports_timer,
+            is_active: true,
+            display_order: 10,
+            color: body.color ?? null,
+            field_schema: body.field_schema,
+          }
+          customTypes.push(created)
+          return jsonResponse(created, 201)
+        }
+        if (url === '/api/trackers/100/entries' && method === 'POST') {
+          const entry: EntryItem = {
+            id: 301,
+            tracker_id: 100,
+            activity_type_id: 101,
+            activity_type_code: 'custom_1',
+            activity_type_name: '체온 측정',
+            started_at: '2026-12-17T09:00:00Z',
+            ended_at: '2026-12-17T09:00:00Z',
+            memo: null,
+            details: {},
+            created_by: 1,
+            created_by_name: '아빠',
+            updated_by: null,
+            updated_by_name: null,
+            deleted_at: null,
+            deleted_by: null,
+            deleted_by_name: null,
+            created_at: '2026-12-17T09:00:00Z',
+            updated_at: '2026-12-17T09:00:00Z',
+          }
+          entries.push(entry)
+          return jsonResponse(entry, 201)
+        }
+        if (url === '/api/trackers/100/activity-types/101' && method === 'PATCH') {
+          const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+          patchPayloads.push(body)
+          const target = customTypes[0]
+          if ('color' in body) {
+            target.color = (body.color as string | null) ?? null
+          }
+          return jsonResponse(target)
+        }
+        if (url === '/api/trackers/100/members') return jsonResponse([])
+        if (url === '/api/members/directory') return jsonResponse([])
+        if (url === '/api/trackers/100/entries') return jsonResponse(entries)
+        if (url === '/api/trackers/100/entries/prefill') {
+          return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
+        }
+        if (url === '/api/trackers/100/timers') return jsonResponse([])
+
+        return jsonResponse({ detail: `Unhandled ${method} ${url}` }, 404)
+      }),
+    )
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    await screen.findByTestId('quick-action-bar')
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+    const settingsView = await screen.findByTestId('tracker-settings-view')
+    await user.click(within(settingsView).getByRole('tab', { name: '커스텀 활동' }))
+
+    // Default color option is 자동, select 로즈 (rose)
+    const colorGroup = within(settingsView).getByRole('group', { name: '색상' })
+    expect(within(colorGroup).getByRole('radio', { name: '자동' })).toBeChecked()
+    await user.click(within(colorGroup).getByRole('radio', { name: '로즈' }))
+
+    await user.type(within(settingsView).getByLabelText('활동 유형 이름'), '체온 측정')
+    await user.click(within(settingsView).getByRole('button', { name: '커스텀 활동 저장' }))
+
+    await waitFor(() => {
+      expect(postPayloads).toHaveLength(1)
+      expect(postPayloads[0]?.color).toBe('rose')
+    })
+
+    // Custom list item displays rose color dot
+    const listItem = within(settingsView).getByText('체온 측정').closest('li')
+    expect(listItem).not.toBeNull()
+    expect(listItem?.querySelector('[data-activity-color="rose"]')).not.toBeNull()
+
+    // QuickActionBar and EntryTimeline reflect rose
+    await user.click(within(sidebar).getByRole('button', { name: '기록' }))
+    const quickBtn = within(screen.getByTestId('quick-action-bar')).getByRole('button', { name: /체온 측정/ })
+    expect(quickBtn).toHaveAttribute('data-activity-color', 'rose')
+    await user.click(quickBtn)
+    const timelineRow = await within(screen.getByTestId('entries-timeline')).findByTestId('entry-row-301')
+    expect(timelineRow).toHaveAttribute('data-activity-color', 'rose')
+
+    // Edit and reset to 자동 (null)
+    await user.click(within(sidebar).getByRole('button', { name: '트래커 설정' }))
+    const settingsAgain = await screen.findByTestId('tracker-settings-view')
+    await user.click(within(settingsAgain).getByRole('tab', { name: '커스텀 활동' }))
+    await user.click(within(settingsAgain).getByRole('button', { name: '수정' }))
+
+    const editColorGroup = within(settingsAgain).getByRole('group', { name: '색상' })
+    expect(within(editColorGroup).getByRole('radio', { name: '로즈' })).toBeChecked()
+    await user.click(within(editColorGroup).getByRole('radio', { name: '자동' }))
+    await user.click(within(settingsAgain).getByRole('button', { name: '커스텀 활동 수정' }))
+
+    await waitFor(() => {
+      expect(patchPayloads).toHaveLength(1)
+      expect(patchPayloads[0]?.color).toBeNull()
+    })
+
+    const expectedFallback = getFallbackColorForCode('custom_1')
+    await user.click(within(sidebar).getByRole('button', { name: '기록' }))
+    expect(within(screen.getByTestId('quick-action-bar')).getByRole('button', { name: /체온 측정/ })).toHaveAttribute(
+      'data-activity-color',
+      expectedFallback,
+    )
+    expect(within(screen.getByTestId('entries-timeline')).getByTestId('entry-row-301')).toHaveAttribute(
+      'data-activity-color',
+      expectedFallback,
+    )
   })
 })

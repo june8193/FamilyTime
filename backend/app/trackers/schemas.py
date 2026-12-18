@@ -7,6 +7,20 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from app.models import TrackerRole
 
 TrackerCategoryLiteral = Literal["babycare"]
+ActivityColorLiteral = Literal[
+    "indigo",
+    "sky",
+    "amber",
+    "orange",
+    "emerald",
+    "teal",
+    "rose",
+    "red",
+    "cyan",
+    "violet",
+    "olive",
+    "slate",
+]
 
 
 class SubjectCreateRequest(BaseModel):
@@ -158,6 +172,7 @@ class CustomActivityTypeCreateRequest(BaseModel):
 
     name: str = Field(min_length=1, max_length=120)
     supports_timer: bool = False
+    color: ActivityColorLiteral | None = None
     field_schema: list[CustomFieldDefinition] = Field(default_factory=list, max_length=30)
 
     @field_validator("field_schema")
@@ -172,6 +187,7 @@ class CustomActivityTypeUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     supports_timer: bool | None = None
     is_active: bool | None = None
+    color: ActivityColorLiteral | None = None
     field_schema: list[CustomFieldDefinition] | None = Field(default=None, max_length=30)
 
     @field_validator("field_schema")
@@ -196,6 +212,7 @@ class ActivityTypeResponse(BaseModel):
     supports_timer: bool
     is_active: bool
     display_order: int
+    color: ActivityColorLiteral | None = None
     field_schema: dict[str, Any] | list[dict[str, Any]] | None
 
 
