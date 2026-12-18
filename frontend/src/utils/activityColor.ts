@@ -17,6 +17,21 @@ export const ACTIVITY_COLOR_KEYS = [
 
 export type ActivityColorKey = (typeof ACTIVITY_COLOR_KEYS)[number]
 
+export const ACTIVITY_COLOR_LABELS: Readonly<Record<ActivityColorKey, string>> = {
+  indigo: '인디고',
+  sky: '하늘',
+  amber: '앰버',
+  orange: '주황',
+  emerald: '에메랄드',
+  teal: '청록',
+  rose: '로즈',
+  red: '레드',
+  cyan: '시안',
+  violet: '바이올렛',
+  olive: '올리브',
+  slate: '슬레이트',
+}
+
 const ACTIVITY_COLOR_KEY_SET: ReadonlySet<string> = new Set(ACTIVITY_COLOR_KEYS)
 
 const BUILT_IN_ACTIVITY_COLORS: Readonly<Record<string, ActivityColorKey>> = {

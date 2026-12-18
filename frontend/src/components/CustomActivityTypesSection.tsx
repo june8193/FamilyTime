@@ -6,6 +6,13 @@ import type {
   CustomFieldType,
 } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
+import {
+  ACTIVITY_COLOR_KEYS,
+  ACTIVITY_COLOR_LABELS,
+  isActivityColorKey,
+  resolveActivityTypeColor,
+  type ActivityColorKey,
+} from '../utils/activityColor'
 
 interface DraftField {
   uid: string
@@ -80,6 +87,21 @@ async function fetchAllTrackerActivityTypes(trackerId: number): Promise<Activity
   return res.ok ? ((await res.json()) as ActivityTypeItem[]) : []
 }
 
+function ColorCheckIcon({ className }: { className: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.3"
+    >
+      <path d="M3.5 8.5 6.5 11.5 12.5 5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 export function CustomActivityTypesSection({
   trackerId,
   onUpdated,
@@ -96,6 +118,7 @@ export function CustomActivityTypesSection({
   const [editingId, setEditingId] = useState<number | null>(null)
   const [name, setName] = useState('')
   const [supportsTimer, setSupportsTimer] = useState(false)
+  const [color, setColor] = useState<ActivityColorKey | null>(null)
   const [fields, setFields] = useState<DraftField[]>([])
   const [saving, setSaving] = useState(false)
 
@@ -121,6 +144,7 @@ export function CustomActivityTypesSection({
     setEditingId(null)
     setName('')
     setSupportsTimer(false)
+    setColor(null)
     setFields([])
   }
 
@@ -128,6 +152,7 @@ export function CustomActivityTypesSection({
     setEditingId(activityType.id)
     setName(activityType.name)
     setSupportsTimer(activityType.supports_timer)
+    setColor(isActivityColorKey(activityType.color) ? activityType.color : null)
     setFields(toDraftFields(activityType.field_schema, makeUid))
     onError(null)
   }
@@ -153,6 +178,7 @@ export function CustomActivityTypesSection({
         body: JSON.stringify({
           name: name.trim(),
           supports_timer: supportsTimer,
+          color,
           field_schema: toFieldSchemaPayload(fields),
         }),
       })
@@ -224,6 +250,55 @@ export function CustomActivityTypesSection({
             <span>타이머 지원</span>
           </label>
         </div>
+
+        <fieldset className="space-y-1.5">
+          <legend className="text-xs font-medium text-[var(--ft-text-secondary)]">색상</legend>
+          <div className="flex flex-wrap items-center gap-2">
+            <div>
+              <input
+                id={`${idPrefix}-color-auto`}
+                type="radio"
+                name={`${idPrefix}-color`}
+                value=""
+                checked={color === null}
+                onChange={() => setColor(null)}
+                className="sr-only peer"
+              />
+              <label
+                htmlFor={`${idPrefix}-color-auto`}
+                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 ft-text-xs font-medium text-[var(--ft-text-secondary)] transition-colors hover:bg-[var(--ft-bg-muted)] peer-checked:border-[var(--ft-accent)] peer-checked:bg-[var(--ft-bg-surface)] peer-checked:text-[var(--ft-accent-text)] peer-checked:ring-2 peer-checked:ring-[var(--ft-accent)]/30 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--ft-accent)]"
+              >
+                {color === null && <ColorCheckIcon className="h-3 w-3 shrink-0" />}
+                <span>자동</span>
+              </label>
+            </div>
+            {ACTIVITY_COLOR_KEYS.map((key) => {
+              const radioId = `${idPrefix}-color-${key}`
+              const selected = color === key
+              return (
+                <div key={key}>
+                  <input
+                    id={radioId}
+                    type="radio"
+                    name={`${idPrefix}-color`}
+                    value={key}
+                    checked={selected}
+                    onChange={() => setColor(key)}
+                    className="sr-only peer"
+                  />
+                  <label
+                    htmlFor={radioId}
+                    data-activity-color={key}
+                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[var(--ft-at-border)] bg-[var(--ft-at-bar)] text-white transition-transform hover:scale-105 peer-checked:ring-2 peer-checked:ring-[var(--ft-text-primary)] peer-checked:ring-offset-2 peer-checked:ring-offset-[var(--ft-bg-subtle)] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--ft-accent)]"
+                  >
+                    <span className="sr-only">{ACTIVITY_COLOR_LABELS[key]}</span>
+                    {selected && <ColorCheckIcon className="h-3.5 w-3.5" />}
+                  </label>
+                </div>
+              )
+            })}
+          </div>
+        </fieldset>
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
@@ -392,18 +467,25 @@ export function CustomActivityTypesSection({
                 key={activityType.id}
                 className="flex items-center justify-between gap-2 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs"
               >
-                <div>
-                  <span className={`font-semibold ${active ? 'text-[var(--ft-text-primary)]' : 'text-[var(--ft-text-muted)] line-through'}`}>
-                    {activityType.name}
-                  </span>
-                  <span className="ml-2 ft-text-xs text-[var(--ft-text-muted)] tabular-nums">
-                    {activityType.supports_timer ? '타이머' : '시점'} · 필드 {activityType.field_schema?.length ?? 0}개
-                  </span>
-                  {!active && (
-                    <span className="ml-1.5 rounded bg-[var(--ft-bg-muted)] px-1.5 py-0.5 ft-text-2xs text-[var(--ft-text-muted)]">
-                      비활성
+                <div className="flex items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    data-activity-color={resolveActivityTypeColor(activityType)}
+                    className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--ft-at-bar)]"
+                  />
+                  <div>
+                    <span className={`font-semibold ${active ? 'text-[var(--ft-text-primary)]' : 'text-[var(--ft-text-muted)] line-through'}`}>
+                      {activityType.name}
                     </span>
-                  )}
+                    <span className="ml-2 ft-text-xs text-[var(--ft-text-muted)] tabular-nums">
+                      {activityType.supports_timer ? '타이머' : '시점'} · 필드 {activityType.field_schema?.length ?? 0}개
+                    </span>
+                    {!active && (
+                      <span className="ml-1.5 rounded bg-[var(--ft-bg-muted)] px-1.5 py-0.5 ft-text-2xs text-[var(--ft-text-muted)]">
+                        비활성
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <button
