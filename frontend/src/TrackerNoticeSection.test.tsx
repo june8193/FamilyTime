@@ -1,65 +1,47 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
-import type { TrackerNoticeItem, TrackerRole } from './types/tracker'
+import { TrackerShell } from './components/TrackerShell'
+import { createInMemoryTrackerTransport } from './transport/inMemoryTrackerTransport'
+import type {
+  ActivityTypeItem,
+  MemberProfile,
+  SubjectWithTrackers,
+  TrackerDetail,
+  TrackerNoticeItem,
+  TrackerRole,
+} from './types/tracker'
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
+const MEMBER: MemberProfile = {
+  id: 2,
+  email: 'mom@family.org',
+  display_name: '엄마',
+  is_system_admin: false,
 }
 
-class MockEventSource {
-  static instances: MockEventSource[] = []
-  url: string
-  listeners = new Map<string, Set<(ev: MessageEvent) => void>>()
-  closed = false
-
-  constructor(url: string) {
-    this.url = url
-    MockEventSource.instances.push(this)
-  }
-
-  addEventListener(type: string, cb: (ev: MessageEvent) => void) {
-    if (!this.listeners.has(type)) this.listeners.set(type, new Set())
-    this.listeners.get(type)!.add(cb)
-  }
-
-  removeEventListener(type: string, cb: (ev: MessageEvent) => void) {
-    this.listeners.get(type)?.delete(cb)
-  }
-
-  emit(type: string, data: unknown) {
-    const ev = new MessageEvent(type, { data: JSON.stringify(data) })
-    for (const cb of this.listeners.get(type) ?? []) {
-      cb(ev)
-    }
-  }
-
-  close() {
-    this.closed = true
-  }
+const SLEEP_TYPE: ActivityTypeItem = {
+  id: 1,
+  tracker_id: null,
+  category: 'babycare',
+  code: 'sleep',
+  name: '수면',
+  source_type: 'built-in',
+  supports_timer: true,
+  display_order: 1,
+  field_schema: null,
 }
 
-function handleBaseRoutes(url: string, role: TrackerRole = 'Editor'): Response | null {
-  if (url === '/api/me') {
-    return jsonResponse({ id: 2, email: 'mom@family.org', display_name: '엄마', is_system_admin: false })
-  }
-  if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-  if (url === '/api/subjects') {
-    return jsonResponse([
-      {
-        id: 10,
-        name: '장현',
-        birth_date: '2026-06-15',
-        trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: role }],
-      },
-    ])
-  }
-  if (url === '/api/trackers/100') {
-    return jsonResponse({
+function makeSeed(notices: TrackerNoticeItem[], role: TrackerRole = 'Editor') {
+  const subjects: SubjectWithTrackers[] = [
+    {
+      id: 10,
+      name: '장현',
+      birth_date: '2026-06-15',
+      trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: role }],
+    },
+  ]
+  const trackers: TrackerDetail[] = [
+    {
       id: 100,
       subject_id: 10,
       category: 'babycare',
@@ -68,41 +50,10 @@ function handleBaseRoutes(url: string, role: TrackerRole = 'Editor'): Response |
       subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
       created_at: '2026-06-15T00:00:00Z',
       updated_at: '2026-06-15T00:00:00Z',
-      activity_types: [
-        {
-          id: 1,
-          tracker_id: null,
-          category: 'babycare',
-          code: 'sleep',
-          name: '수면',
-          source_type: 'built-in',
-          supports_timer: true,
-          display_order: 1,
-          field_schema: null,
-        },
-      ],
-    })
-  }
-  if (url === '/api/trackers/100/entries') return jsonResponse([])
-  if (url === '/api/trackers/100/timers') return jsonResponse([])
-  if (url === '/api/trackers/100/routine-rules') return jsonResponse([])
-  if (url === '/api/trackers/100/entries/prefill') {
-    return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
-  }
-  return null
-}
-
-function mockTrackerFetch(
-  getNotices: () => TrackerNoticeItem[],
-  role: TrackerRole = 'Editor',
-) {
-  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-    const url = String(input)
-    const base = handleBaseRoutes(url, role)
-    if (base) return base
-    if (url === '/api/trackers/100/notices') return jsonResponse(getNotices())
-    return jsonResponse({}, 404)
-  })
+      activity_types: [SLEEP_TYPE],
+    },
+  ]
+  return { subjects, trackers, notices }
 }
 
 function makeNotice(overrides: Partial<TrackerNoticeItem> = {}): TrackerNoticeItem {
@@ -123,36 +74,42 @@ function makeNotice(overrides: Partial<TrackerNoticeItem> = {}): TrackerNoticeIt
 describe('Tracker Notice Section (Option A)', () => {
   beforeEach(() => {
     localStorage.clear()
-    MockEventSource.instances = []
-    vi.stubGlobal('EventSource', MockEventSource)
   })
 
   afterEach(() => {
-    vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
 
   it('renders Option A notice box directly below tracker header and above elapsed summary with badges and preserved line breaks', async () => {
-    mockTrackerFetch(() => [
-      makeNotice({
-        id: 1,
-        content: '식사 2시간 전 간식 금지\n물만 소량 허용 <b>주의</b>',
-        level: 'warn',
-        display_order: 0,
-      }),
-      makeNotice({
-        id: 2,
-        content: '식사량은 밥 100g, 반찬 100g 기준',
-        level: 'normal',
-        display_order: 1,
-        created_by: 2,
-        updated_by: 2,
-        created_at: '2026-12-18T00:10:00Z',
-        updated_at: '2026-12-18T00:10:00Z',
-      }),
-    ])
+    const transport = createInMemoryTrackerTransport(
+      makeSeed([
+        makeNotice({
+          id: 1,
+          content: '식사 2시간 전 간식 금지\n물만 소량 허용 <b>주의</b>',
+          level: 'warn',
+          display_order: 0,
+        }),
+        makeNotice({
+          id: 2,
+          content: '식사량은 밥 100g, 반찬 100g 기준',
+          level: 'normal',
+          display_order: 1,
+          created_by: 2,
+          updated_by: 2,
+          created_at: '2026-12-18T00:10:00Z',
+          updated_at: '2026-12-18T00:10:00Z',
+        }),
+      ]),
+    )
 
-    render(<App />)
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
 
     const noticeSection = await screen.findByTestId('tracker-notice-section')
     const mainColumn = screen.getByTestId('main-column')
@@ -179,9 +136,16 @@ describe('Tracker Notice Section (Option A)', () => {
   })
 
   it('hides notice box when 0 notices exist and shows + 공지 button in tracker header only for Owner/Editor', async () => {
-    mockTrackerFetch(() => [], 'Editor')
+    const editorTransport = createInMemoryTrackerTransport(makeSeed([], 'Editor'))
 
-    const { unmount } = render(<App />)
+    const { unmount } = render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={editorTransport}
+      />,
+    )
 
     const mainColumn = await screen.findByTestId('main-column')
     await within(mainColumn).findByRole('heading', { name: '장현 육아' })
@@ -190,9 +154,16 @@ describe('Tracker Notice Section (Option A)', () => {
 
     unmount()
 
-    mockTrackerFetch(() => [], 'Viewer')
+    const viewerTransport = createInMemoryTrackerTransport(makeSeed([], 'Viewer'))
 
-    render(<App />)
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={viewerTransport}
+      />,
+    )
 
     const viewerMain = await screen.findByTestId('main-column')
     await within(viewerMain).findByRole('heading', { name: '장현 육아' })
@@ -203,7 +174,7 @@ describe('Tracker Notice Section (Option A)', () => {
 
   it('toggles collapse/expand with 1-line summary and persists collapsed state per tracker in localStorage', async () => {
     const user = userEvent.setup()
-    let notices: TrackerNoticeItem[] = [
+    const notices: TrackerNoticeItem[] = [
       makeNotice({
         id: 1,
         content: '식사 2시간 전 간식 금지\n물만 소량 허용',
@@ -222,9 +193,16 @@ describe('Tracker Notice Section (Option A)', () => {
       }),
     ]
 
-    mockTrackerFetch(() => notices)
+    const transport = createInMemoryTrackerTransport(makeSeed(notices))
 
-    const { unmount } = render(<App />)
+    const { unmount } = render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
     const noticeSection = await screen.findByTestId('tracker-notice-section')
     const toggleBtn = within(noticeSection).getByRole('button', { name: /공지/ })
 
@@ -240,7 +218,14 @@ describe('Tracker Notice Section (Option A)', () => {
 
     // Remount persists collapsed state
     unmount()
-    const { unmount: unmountSecond } = render(<App />)
+    const { unmount: unmountSecond } = render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
     const remountedSection = await screen.findByTestId('tracker-notice-section')
     const remountedToggle = within(remountedSection).getByRole('button', { name: /공지/ })
     expect(remountedToggle).toHaveAttribute('aria-expanded', 'false')
@@ -253,8 +238,15 @@ describe('Tracker Notice Section (Option A)', () => {
 
     // Single notice collapsed state omits '외 0건'
     unmountSecond()
-    notices = [notices[0]]
-    render(<App />)
+    const singleTransport = createInMemoryTrackerTransport(makeSeed([notices[0]]))
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={singleTransport}
+      />,
+    )
     const singleSection = await screen.findByTestId('tracker-notice-section')
     const singleToggle = within(singleSection).getByRole('button', { name: /공지/ })
     await user.click(singleToggle)
@@ -263,26 +255,33 @@ describe('Tracker Notice Section (Option A)', () => {
 
   it('refreshes notices on SSE notices_updated and auto-expands collapsed box when added or modified, but stays collapsed on delete only', async () => {
     const user = userEvent.setup()
-    let notices: TrackerNoticeItem[] = [
-      makeNotice({
-        id: 1,
-        content: '기존 공지 1',
-        level: 'normal',
-        display_order: 0,
-      }),
-      makeNotice({
-        id: 2,
-        content: '기존 공지 2',
-        level: 'warn',
-        display_order: 1,
-        created_at: '2026-12-18T00:05:00Z',
-        updated_at: '2026-12-18T00:05:00Z',
-      }),
-    ]
+    const transport = createInMemoryTrackerTransport(
+      makeSeed([
+        makeNotice({
+          id: 1,
+          content: '기존 공지 1',
+          level: 'normal',
+          display_order: 0,
+        }),
+        makeNotice({
+          id: 2,
+          content: '기존 공지 2',
+          level: 'warn',
+          display_order: 1,
+          created_at: '2026-12-18T00:05:00Z',
+          updated_at: '2026-12-18T00:05:00Z',
+        }),
+      ]),
+    )
 
-    mockTrackerFetch(() => notices)
-
-    render(<App />)
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
     const noticeSection = await screen.findByTestId('tracker-notice-section')
     const toggleBtn = within(noticeSection).getByRole('button', { name: /공지/ })
 
@@ -292,13 +291,9 @@ describe('Tracker Notice Section (Option A)', () => {
     expect(localStorage.getItem('familytime:notice-collapsed:100')).not.toBeNull()
 
     // 1. Delete-only SSE event -> stays collapsed
-    notices = [notices[0]]
+    await transport.deleteNotice(100, 2)
     await act(async () => {
-      MockEventSource.instances[0]?.emit('notices_updated', {
-        tracker_id: 100,
-        reason: 'deleted',
-        notice_id: 2,
-      })
+      transport.emitEvent(100, 'notices_updated')
     })
     await waitFor(() => {
       expect(within(noticeSection).getByText('공지 (1)')).toBeInTheDocument()
@@ -306,23 +301,9 @@ describe('Tracker Notice Section (Option A)', () => {
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'false')
 
     // 2. New notice added via SSE -> auto-expands & clears localStorage
-    notices = [
-      ...notices,
-      makeNotice({
-        id: 3,
-        content: '새로 추가된 공지',
-        level: 'warn',
-        display_order: 1,
-        created_at: '2026-12-18T01:00:00Z',
-        updated_at: '2026-12-18T01:00:00Z',
-      }),
-    ]
+    const added = await transport.createNotice(100, { content: '새로 추가된 공지', level: 'warn' })
     await act(async () => {
-      MockEventSource.instances[0]?.emit('notices_updated', {
-        tracker_id: 100,
-        reason: 'created',
-        notice_id: 3,
-      })
+      transport.emitEvent(100, 'notices_updated')
     })
     await waitFor(() => {
       expect(toggleBtn).toHaveAttribute('aria-expanded', 'true')
@@ -331,13 +312,9 @@ describe('Tracker Notice Section (Option A)', () => {
     expect(localStorage.getItem('familytime:notice-collapsed:100')).toBeNull()
 
     // 2b. Deleting that newly added notice afterwards keeps the box expanded
-    notices = [notices[0]]
+    await transport.deleteNotice(100, added.id)
     await act(async () => {
-      MockEventSource.instances[0]?.emit('notices_updated', {
-        tracker_id: 100,
-        reason: 'deleted',
-        notice_id: 3,
-      })
+      transport.emitEvent(100, 'notices_updated')
     })
     await waitFor(() => {
       expect(within(noticeSection).queryByText('새로 추가된 공지')).not.toBeInTheDocument()
@@ -345,23 +322,9 @@ describe('Tracker Notice Section (Option A)', () => {
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'true')
 
     // 3. Collapse again, then modify existing notice via foreground online resync -> auto-expands
-    notices = [
-      notices[0],
-      makeNotice({
-        id: 2,
-        content: '기존 공지 2',
-        level: 'warn',
-        display_order: 1,
-        created_at: '2026-12-18T00:05:00Z',
-        updated_at: '2026-12-18T00:05:00Z',
-      }),
-    ]
+    await transport.createNotice(100, { content: '기존 공지 2', level: 'warn' })
     await act(async () => {
-      MockEventSource.instances[0]?.emit('notices_updated', {
-        tracker_id: 100,
-        reason: 'created',
-        notice_id: 2,
-      })
+      transport.emitEvent(100, 'notices_updated')
     })
     await waitFor(() => {
       expect(within(noticeSection).getByText('기존 공지 2')).toBeInTheDocument()
@@ -369,14 +332,7 @@ describe('Tracker Notice Section (Option A)', () => {
     await user.click(toggleBtn)
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'false')
 
-    notices = [
-      {
-        ...notices[0],
-        content: '수정된 기존 공지 1',
-        updated_at: '2026-12-18T02:00:00Z',
-      },
-      notices[1],
-    ]
+    await transport.updateNotice(100, 1, { content: '수정된 기존 공지 1' })
     await act(async () => {
       window.dispatchEvent(new Event('online'))
     })
@@ -388,16 +344,25 @@ describe('Tracker Notice Section (Option A)', () => {
 
   it('applies largeTextMode typography and overflow-safe wrapping for mobile viewports', async () => {
     localStorage.setItem('familytime:large-text', 'true')
-    mockTrackerFetch(() => [
-      makeNotice({
-        id: 1,
-        content: '큰글씨모드공지사항테스트텍스트',
-        level: 'normal',
-        display_order: 0,
-      }),
-    ])
+    const transport = createInMemoryTrackerTransport(
+      makeSeed([
+        makeNotice({
+          id: 1,
+          content: '큰글씨모드공지사항테스트텍스트',
+          level: 'normal',
+          display_order: 0,
+        }),
+      ]),
+    )
 
-    render(<App />)
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
     const noticeSection = await screen.findByTestId('tracker-notice-section')
     const contentEl = within(noticeSection).getByText('큰글씨모드공지사항테스트텍스트')
     expect(contentEl).toHaveClass('text-base', 'break-words', 'whitespace-pre-line')

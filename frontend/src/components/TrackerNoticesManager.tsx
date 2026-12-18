@@ -2,9 +2,11 @@ import { useId, useRef, useState, useSyncExternalStore, type FormEvent } from 'r
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import type { TrackerLiveStore } from '../stores/trackerLiveStore'
 import type { NoticeLevel } from '../types/tracker'
-import { MAX_NOTICES_PER_TRACKER, MAX_NOTICE_CONTENT_LENGTH } from '../utils/noticesApi'
 import { NoticeLevelBadge } from './TrackerNoticeSection'
 import { SortableList } from './SortableList'
+
+const MAX_NOTICES_PER_TRACKER = 20
+const MAX_NOTICE_CONTENT_LENGTH = 300
 
 interface TrackerNoticesManagerProps {
   store: TrackerLiveStore

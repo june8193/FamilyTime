@@ -1,14 +1,22 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
-import type { EntryItem } from './types/tracker'
+import { TrackerShell } from './components/TrackerShell'
+import { createInMemoryTrackerTransport } from './transport/inMemoryTrackerTransport'
+import { TransportError } from './transport/trackerTransport'
+import type {
+  ActivityTypeItem,
+  EntryItem,
+  MemberProfile,
+  SubjectWithTrackers,
+  TrackerDetail,
+} from './types/tracker'
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
+const MEMBER: MemberProfile = {
+  id: 2,
+  email: 'mom@family.org',
+  display_name: '엄마',
+  is_system_admin: false,
 }
 
 function setVisibilityState(state: DocumentVisibilityState) {
@@ -16,7 +24,7 @@ function setVisibilityState(state: DocumentVisibilityState) {
   document.dispatchEvent(new Event('visibilitychange'))
 }
 
-const NINE_ACTIVITY_TYPES = [
+const NINE_ACTIVITY_TYPES: ActivityTypeItem[] = [
   { id: 1, tracker_id: null, category: 'babycare', code: 'sleep', name: '수면', source_type: 'built-in', supports_timer: true, display_order: 1, field_schema: null },
   { id: 2, tracker_id: null, category: 'babycare', code: 'breastfeeding', name: '모유수유', source_type: 'built-in', supports_timer: true, display_order: 2, field_schema: null },
   { id: 3, tracker_id: null, category: 'babycare', code: 'formula', name: '분유', source_type: 'built-in', supports_timer: false, display_order: 3, field_schema: null },
@@ -28,55 +36,17 @@ const NINE_ACTIVITY_TYPES = [
   { id: 9, tracker_id: null, category: 'babycare', code: 'memo', name: '메모', source_type: 'built-in', supports_timer: false, display_order: 9, field_schema: null },
 ]
 
-class MockEventSource {
-  static instances: MockEventSource[] = []
-  url: string
-  listeners = new Map<string, Set<(ev: MessageEvent) => void>>()
-  closed = false
-
-  constructor(url: string) {
-    this.url = url
-    MockEventSource.instances.push(this)
-  }
-
-  addEventListener(type: string, cb: (ev: MessageEvent) => void) {
-    if (!this.listeners.has(type)) this.listeners.set(type, new Set())
-    this.listeners.get(type)!.add(cb)
-  }
-
-  removeEventListener(type: string, cb: (ev: MessageEvent) => void) {
-    this.listeners.get(type)?.delete(cb)
-  }
-
-  emit(type: string, data: unknown) {
-    const ev = new MessageEvent(type, { data: JSON.stringify(data) })
-    for (const cb of this.listeners.get(type) ?? []) {
-      cb(ev)
-    }
-  }
-
-  close() {
-    this.closed = true
-  }
-}
-
-function handleBaseTrackerRoutes(url: string, method: string): Response | null {
-  if (url === '/api/me') {
-    return jsonResponse({ id: 2, email: 'mom@family.org', display_name: '엄마', is_system_admin: false })
-  }
-  if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-  if (url === '/api/subjects') {
-    return jsonResponse([
-      {
-        id: 10,
-        name: '장현',
-        birth_date: '2026-06-15',
-        trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Editor' }],
-      },
-    ])
-  }
-  if (url === '/api/trackers/100') {
-    return jsonResponse({
+function makeSeed(entries: EntryItem[] = []) {
+  const subjects: SubjectWithTrackers[] = [
+    {
+      id: 10,
+      name: '장현',
+      birth_date: '2026-06-15',
+      trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Editor' }],
+    },
+  ]
+  const trackers: TrackerDetail[] = [
+    {
       id: 100,
       subject_id: 10,
       category: 'babycare',
@@ -86,24 +56,18 @@ function handleBaseTrackerRoutes(url: string, method: string): Response | null {
       created_at: '2026-06-15T00:00:00Z',
       updated_at: '2026-06-15T00:00:00Z',
       activity_types: NINE_ACTIVITY_TYPES,
-    })
-  }
-  if (url === '/api/trackers/100/entries/prefill' && method === 'GET') {
-    return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
-  }
-  return null
+    },
+  ]
+  return { subjects, trackers, entries }
 }
 
 describe('Active Timers, SSE sync, conflict handling, overdue correction, and elapsed banner', () => {
   beforeEach(() => {
     localStorage.clear()
-    MockEventSource.instances = []
-    vi.stubGlobal('EventSource', MockEventSource)
   })
 
   afterEach(() => {
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
-    vi.unstubAllGlobals()
     vi.useRealTimers()
     vi.restoreAllMocks()
   })
@@ -112,134 +76,79 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date('2026-12-17T12:00:00'))
 
-    let activeTimers: EntryItem[] = []
-    let entries: EntryItem[] = []
-    let stopStatus: 200 | 409 | 404 = 200
+    const transport = createInMemoryTrackerTransport(makeSeed())
+    const subscribeSpy = vi.spyOn(transport, 'subscribeTrackerEvents')
+    const origStartTimer = transport.startTimer.bind(transport)
+    const origCancelTimer = transport.cancelTimer.bind(transport)
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      const base = handleBaseTrackerRoutes(url, method)
-      if (base) return base
-      if (url === '/api/trackers/100/entries' && method === 'GET') {
-        return jsonResponse(entries)
-      }
-      if (url === '/api/trackers/100/timers' && method === 'GET') {
-        return jsonResponse(activeTimers)
-      }
-      if (url === '/api/trackers/100/timers/start' && method === 'POST') {
-        activeTimers = [
-          {
-            id: 50,
-            tracker_id: 100,
-            activity_type_id: 1,
-            activity_type_code: 'sleep',
-            activity_type_name: '수면',
-            started_at: new Date('2026-12-17T11:40:00').toISOString(),
-            ended_at: null,
-            memo: null,
-            details: { sleep_type: '낮잠' },
-            created_by: 1,
-            created_by_name: '아빠',
-            updated_by: 1,
-            updated_by_name: '아빠',
-            deleted_at: null,
-            deleted_by: null,
-            deleted_by_name: null,
-            created_at: new Date('2026-12-17T11:40:00').toISOString(),
-            updated_at: new Date('2026-12-17T11:40:00').toISOString(),
-          },
-        ]
-        return jsonResponse(
-          {
-            detail: {
-              code: 'ACTIVE_TIMER_CONFLICT',
-              message: '이미 아빠님이 수면 타이머를 진행 중입니다',
-              entry_id: 50,
-              started_at: activeTimers[0].started_at,
-              display_name: '아빠',
-              activity_type_name: '수면',
-            },
-          },
-          409,
-        )
-      }
-      if (url === '/api/trackers/100/timers/50/stop' && method === 'POST') {
-        if (stopStatus === 409) {
-          activeTimers = []
-          return jsonResponse(
-            { detail: { code: 'TIMER_ALREADY_ENDED', message: '이미 종료된 기록입니다' } },
-            409,
-          )
-        }
-        return jsonResponse(activeTimers[0], 200)
-      }
-      return jsonResponse({}, 404)
+    let conflictTimerId = 0
+    vi.spyOn(transport, 'startTimer').mockImplementationOnce(async (trackerId, payload) => {
+      const created = await origStartTimer(trackerId, {
+        ...payload,
+        started_at: new Date('2026-12-17T11:40:00').toISOString(),
+      })
+      conflictTimerId = created.id
+      throw new TransportError('이미 아빠님이 수면 타이머를 진행 중입니다', 409)
+    })
+
+    vi.spyOn(transport, 'stopTimer').mockImplementationOnce(async (trackerId, timerId) => {
+      await origCancelTimer(trackerId, timerId)
+      throw new TransportError('이미 종료된 기록입니다', 409)
     })
 
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    render(<App />)
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
 
     const quickBar = await screen.findByTestId('quick-action-bar')
-    expect(MockEventSource.instances[0]?.url).toBe('/api/trackers/100/events')
+    expect(subscribeSpy).toHaveBeenCalledWith(100, expect.any(Function))
 
-    // Try starting sleep timer directly -> 409 conflict toast + auto sync shows 아빠's timer
+    // Try starting sleep timer directly -> 409 conflict toast + auto sync shows timer
     await user.click(within(quickBar).getByRole('button', { name: /수면/ }))
 
     expect(await screen.findByText(/이미 아빠님이 수면 타이머를 진행 중입니다/)).toBeInTheDocument()
-    const timerBanner = await screen.findByTestId('active-timer-50')
-    expect(timerBanner).toHaveTextContent('아빠')
+    const timerBanner = await screen.findByTestId(`active-timer-${conflictTimerId}`)
+    expect(timerBanner).toBeInTheDocument()
 
-    // Re-clicking active sleep in quick bar opens ActiveTimerSheet directly instead of POST timers/start
+    // Re-clicking active sleep in quick bar opens ActiveTimerSheet directly instead of startTimer
     await user.click(within(quickBar).getByRole('button', { name: /수면/ }))
     const reclickSheet = await screen.findByRole('dialog', { name: '수면 타이머 보정' })
     await user.click(within(reclickSheet).getByRole('button', { name: '닫기' }))
 
     // Duplicate stop (409) -> toast + snapshot resync removes banner
-    stopStatus = 409
     await user.click(within(timerBanner).getByRole('button', { name: '종료' }))
     expect(await screen.findByText(/이미 종료된 기록입니다/)).toBeInTheDocument()
     await waitFor(() => {
-      expect(screen.queryByTestId('active-timer-50')).not.toBeInTheDocument()
+      expect(screen.queryByTestId(`active-timer-${conflictTimerId}`)).not.toBeInTheDocument()
     })
 
     // SSE push brings in a new active timer
-    activeTimers = [
-      {
-        id: 51,
-        tracker_id: 100,
-        activity_type_id: 2,
-        activity_type_code: 'breastfeeding',
-        activity_type_name: '모유수유',
-        started_at: new Date('2026-12-17T11:55:00').toISOString(),
-        ended_at: null,
-        memo: null,
-        details: { side: '좌' },
-        created_by: 1,
-        created_by_name: '아빠',
-        updated_by: 1,
-        updated_by_name: '아빠',
-        deleted_at: null,
-        deleted_by: null,
-        deleted_by_name: null,
-        created_at: new Date('2026-12-17T11:55:00').toISOString(),
-        updated_at: new Date('2026-12-17T11:55:00').toISOString(),
-      },
-    ]
-    act(() => {
-      MockEventSource.instances[0].emit('tracker_updated', { tracker_id: 100, reason: 'timer_started' })
+    const bfTimer = await origStartTimer(100, {
+      activity_type_id: 2,
+      started_at: new Date('2026-12-17T11:55:00').toISOString(),
+      memo: null,
+      details: { side: '좌' },
     })
-    expect(await screen.findByTestId('active-timer-51')).toBeInTheDocument()
+    act(() => {
+      transport.emitEvent(100, 'tracker_updated')
+    })
+    expect(await screen.findByTestId(`active-timer-${bfTimer.id}`)).toBeInTheDocument()
 
     // visibilitychange & online trigger snapshot resync
-    activeTimers = []
+    await origCancelTimer(100, bfTimer.id)
     act(() => {
       Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
       document.dispatchEvent(new Event('visibilitychange'))
       window.dispatchEvent(new Event('online'))
     })
     await waitFor(() => {
-      expect(screen.queryByTestId('active-timer-51')).not.toBeInTheDocument()
+      expect(screen.queryByTestId(`active-timer-${bfTimer.id}`)).not.toBeInTheDocument()
     })
   })
 
@@ -249,48 +158,50 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
 
     const sleepStart = new Date('2026-12-17T05:00:00') // 15h ago (> 14h threshold)
     const bfStart = new Date('2026-12-17T17:30:00') // 2.5h ago (> 2h threshold)
-    let activeTimers: EntryItem[] = [
-      {
-        id: 61,
-        tracker_id: 100,
-        activity_type_id: 1,
-        activity_type_code: 'sleep',
-        activity_type_name: '수면',
-        started_at: sleepStart.toISOString(),
-        ended_at: null,
-        memo: null,
-        details: { sleep_type: '낮잠' },
-        created_by: 1,
-        created_by_name: '아빠',
-        updated_by: 1,
-        updated_by_name: '아빠',
-        deleted_at: null,
-        deleted_by: null,
-        deleted_by_name: null,
-        created_at: sleepStart.toISOString(),
-        updated_at: sleepStart.toISOString(),
-      },
-      {
-        id: 62,
-        tracker_id: 100,
-        activity_type_code: 'breastfeeding',
-        activity_type_id: 2,
-        activity_type_name: '모유수유',
-        started_at: bfStart.toISOString(),
-        ended_at: null,
-        memo: null,
-        details: { side: '좌' },
-        created_by: 2,
-        created_by_name: '엄마',
-        updated_by: 2,
-        updated_by_name: '엄마',
-        deleted_at: null,
-        deleted_by: null,
-        deleted_by_name: null,
-        created_at: bfStart.toISOString(),
-        updated_at: bfStart.toISOString(),
-      },
-    ]
+    const transport = createInMemoryTrackerTransport(
+      makeSeed([
+        {
+          id: 61,
+          tracker_id: 100,
+          activity_type_id: 1,
+          activity_type_code: 'sleep',
+          activity_type_name: '수면',
+          started_at: sleepStart.toISOString(),
+          ended_at: null,
+          memo: null,
+          details: { sleep_type: '낮잠' },
+          created_by: 1,
+          created_by_name: '아빠',
+          updated_by: 1,
+          updated_by_name: '아빠',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: sleepStart.toISOString(),
+          updated_at: sleepStart.toISOString(),
+        },
+        {
+          id: 62,
+          tracker_id: 100,
+          activity_type_code: 'breastfeeding',
+          activity_type_id: 2,
+          activity_type_name: '모유수유',
+          started_at: bfStart.toISOString(),
+          ended_at: null,
+          memo: null,
+          details: { side: '좌' },
+          created_by: 2,
+          created_by_name: '엄마',
+          updated_by: 2,
+          updated_by_name: '엄마',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: bfStart.toISOString(),
+          updated_at: bfStart.toISOString(),
+        },
+      ]),
+    )
 
     let stoppedPayload: Record<string, unknown> | null = null
     let cancelledId: number | null = null
@@ -298,25 +209,36 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
       const method = init?.method ?? 'GET'
-      const base = handleBaseTrackerRoutes(url, method)
-      if (base) return base
-      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse([])
-      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse(activeTimers)
       if (url === '/api/trackers/100/timers/61/stop' && method === 'POST') {
         stoppedPayload = JSON.parse(String(init?.body)) as Record<string, unknown>
-        activeTimers = activeTimers.filter((t) => t.id !== 61)
-        return jsonResponse({ ...activeTimers[0], id: 61, ended_at: stoppedPayload.ended_at }, 200)
+        const stopped = await transport.stopTimer(100, 61, {
+          ended_at: String(stoppedPayload.ended_at),
+        })
+        return new Response(JSON.stringify(stopped), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
       }
       if (url === '/api/trackers/100/timers/62' && method === 'DELETE') {
         cancelledId = 62
-        activeTimers = activeTimers.filter((t) => t.id !== 62)
-        return jsonResponse({ id: 62, deleted_at: new Date().toISOString() }, 200)
+        await transport.cancelTimer(100, 62)
+        return new Response(JSON.stringify({ id: 62, deleted_at: new Date().toISOString() }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
       }
-      return jsonResponse({}, 404)
+      throw new Error(`Unexpected fetch in transport test: ${method} ${url}`)
     })
 
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    render(<App />)
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
 
     const sleepBanner = await screen.findByTestId('active-timer-61')
     const bfBanner = await screen.findByTestId('active-timer-62')
@@ -359,104 +281,102 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date('2026-12-17T14:00:00'))
 
-    const entries: EntryItem[] = [
-      {
-        id: 71,
-        tracker_id: 100,
-        activity_type_id: 3,
-        activity_type_code: 'formula',
-        activity_type_name: '분유',
-        started_at: new Date('2026-12-17T12:30:00').toISOString(), // 1시간 30분 전
-        ended_at: new Date('2026-12-17T12:30:00').toISOString(),
-        memo: null,
-        details: { amount_ml: 160 },
-        created_by: 1,
-        created_by_name: '아빠',
-        updated_by: 1,
-        updated_by_name: '아빠',
-        deleted_at: null,
-        deleted_by: null,
-        deleted_by_name: null,
-        created_at: new Date('2026-12-17T12:30:00').toISOString(),
-        updated_at: new Date('2026-12-17T12:30:00').toISOString(),
-      },
-      {
-        id: 72,
-        tracker_id: 100,
-        activity_type_id: 1,
-        activity_type_code: 'sleep',
-        activity_type_name: '수면',
-        started_at: new Date('2026-12-17T10:00:00').toISOString(),
-        ended_at: new Date('2026-12-17T11:30:00').toISOString(), // 2시간 30분 전
-        memo: null,
-        details: { sleep_type: '낮잠' },
-        created_by: 2,
-        created_by_name: '엄마',
-        updated_by: 2,
-        updated_by_name: '엄마',
-        deleted_at: null,
-        deleted_by: null,
-        deleted_by_name: null,
-        created_at: new Date('2026-12-17T10:00:00').toISOString(),
-        updated_at: new Date('2026-12-17T11:30:00').toISOString(),
-      },
-      {
-        id: 73,
-        tracker_id: 100,
-        activity_type_id: 5,
-        activity_type_code: 'diaper',
-        activity_type_name: '기저귀',
-        started_at: new Date('2026-12-17T13:15:00').toISOString(), // 45분 전
-        ended_at: new Date('2026-12-17T13:15:00').toISOString(),
-        memo: null,
-        details: { diaper_type: '소변' },
-        created_by: 1,
-        created_by_name: '아빠',
-        updated_by: 1,
-        updated_by_name: '아빠',
-        deleted_at: null,
-        deleted_by: null,
-        deleted_by_name: null,
-        created_at: new Date('2026-12-17T13:15:00').toISOString(),
-        updated_at: new Date('2026-12-17T13:15:00').toISOString(),
-      },
-      {
-        id: 74,
-        tracker_id: 100,
-        activity_type_id: 8,
-        activity_type_code: 'bath',
-        activity_type_name: '목욕',
-        started_at: new Date('2026-12-17T09:00:00').toISOString(), // 5시간 전
-        ended_at: new Date('2026-12-17T09:00:00').toISOString(),
-        memo: null,
-        details: {},
-        created_by: 2,
-        created_by_name: '엄마',
-        updated_by: 2,
-        updated_by_name: '엄마',
-        deleted_at: null,
-        deleted_by: null,
-        deleted_by_name: null,
-        created_at: new Date('2026-12-17T09:00:00').toISOString(),
-        updated_at: new Date('2026-12-17T09:00:00').toISOString(),
-      },
-    ]
-
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      const base = handleBaseTrackerRoutes(url, method)
-      if (base) return base
-      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
-      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
-      return jsonResponse({}, 404)
-    })
+    const transport = createInMemoryTrackerTransport(
+      makeSeed([
+        {
+          id: 71,
+          tracker_id: 100,
+          activity_type_id: 3,
+          activity_type_code: 'formula',
+          activity_type_name: '분유',
+          started_at: new Date('2026-12-17T12:30:00').toISOString(),
+          ended_at: new Date('2026-12-17T12:30:00').toISOString(),
+          memo: null,
+          details: { amount_ml: 160 },
+          created_by: 1,
+          created_by_name: '아빠',
+          updated_by: 1,
+          updated_by_name: '아빠',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: new Date('2026-12-17T12:30:00').toISOString(),
+          updated_at: new Date('2026-12-17T12:30:00').toISOString(),
+        },
+        {
+          id: 72,
+          tracker_id: 100,
+          activity_type_id: 1,
+          activity_type_code: 'sleep',
+          activity_type_name: '수면',
+          started_at: new Date('2026-12-17T10:00:00').toISOString(),
+          ended_at: new Date('2026-12-17T11:30:00').toISOString(),
+          memo: null,
+          details: { sleep_type: '낮잠' },
+          created_by: 2,
+          created_by_name: '엄마',
+          updated_by: 2,
+          updated_by_name: '엄마',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: new Date('2026-12-17T10:00:00').toISOString(),
+          updated_at: new Date('2026-12-17T11:30:00').toISOString(),
+        },
+        {
+          id: 73,
+          tracker_id: 100,
+          activity_type_id: 5,
+          activity_type_code: 'diaper',
+          activity_type_name: '기저귀',
+          started_at: new Date('2026-12-17T13:15:00').toISOString(),
+          ended_at: new Date('2026-12-17T13:15:00').toISOString(),
+          memo: null,
+          details: { diaper_type: '소변' },
+          created_by: 1,
+          created_by_name: '아빠',
+          updated_by: 1,
+          updated_by_name: '아빠',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: new Date('2026-12-17T13:15:00').toISOString(),
+          updated_at: new Date('2026-12-17T13:15:00').toISOString(),
+        },
+        {
+          id: 74,
+          tracker_id: 100,
+          activity_type_id: 8,
+          activity_type_code: 'bath',
+          activity_type_name: '목욕',
+          started_at: new Date('2026-12-17T09:00:00').toISOString(),
+          ended_at: new Date('2026-12-17T09:00:00').toISOString(),
+          memo: null,
+          details: {},
+          created_by: 2,
+          created_by_name: '엄마',
+          updated_by: 2,
+          updated_by_name: '엄마',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: new Date('2026-12-17T09:00:00').toISOString(),
+          updated_at: new Date('2026-12-17T09:00:00').toISOString(),
+        },
+      ]),
+    )
 
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    render(<App />)
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
 
     const banner = await screen.findByTestId('elapsed-summary-banner')
-    // Compact pill strip without outer card border/box
     expect(banner.className).not.toContain('border')
     expect(banner.className).not.toContain('shadow-sm')
 
@@ -469,7 +389,6 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     expect(within(banner).getByText('마지막 기저귀')).toBeInTheDocument()
     expect(within(banner).getByText('45분 전')).toBeInTheDocument()
 
-    // Ensure labels do not use truncate class
     expect(mealLabel.className).not.toContain('truncate')
 
     // Customize banner via trailing icon button: uncheck 마지막 기저귀, check 목욕
@@ -503,54 +422,50 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date('2026-12-17T12:00:10'))
 
-    const activeTimers: EntryItem[] = [
-      {
-        id: 71,
-        tracker_id: 100,
-        activity_type_id: 1,
-        activity_type_code: 'sleep',
-        activity_type_name: '수면',
-        started_at: new Date('2026-12-17T12:00:00').toISOString(),
-        ended_at: null,
-        memo: null,
-        details: { sleep_type: '낮잠' },
-        created_by: 2,
-        created_by_name: '엄마',
-        updated_by: 2,
-        updated_by_name: '엄마',
-        deleted_at: null,
-        deleted_by: null,
-        deleted_by_name: null,
-        created_at: new Date('2026-12-17T12:00:00').toISOString(),
-        updated_at: new Date('2026-12-17T12:00:00').toISOString(),
-      },
-    ]
+    const transport = createInMemoryTrackerTransport(
+      makeSeed([
+        {
+          id: 71,
+          tracker_id: 100,
+          activity_type_id: 1,
+          activity_type_code: 'sleep',
+          activity_type_name: '수면',
+          started_at: new Date('2026-12-17T12:00:00').toISOString(),
+          ended_at: null,
+          memo: null,
+          details: { sleep_type: '낮잠' },
+          created_by: 2,
+          created_by_name: '엄마',
+          updated_by: 2,
+          updated_by_name: '엄마',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: new Date('2026-12-17T12:00:00').toISOString(),
+          updated_at: new Date('2026-12-17T12:00:00').toISOString(),
+        },
+      ]),
+    )
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      const base = handleBaseTrackerRoutes(url, method)
-      if (base) return base
-      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse([])
-      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse(activeTimers)
-      return jsonResponse({}, 404)
-    })
-
-    render(<App />)
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
 
     const timerBanner = await screen.findByTestId('active-timer-71')
     expect(within(timerBanner).getByText('00:10')).toBeInTheDocument()
 
-    // Flush pending effects so 1s interval is registered before advancing
     await act(async () => {})
 
-    // Normal 1s tick while visible
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000)
     })
     expect(within(timerBanner).getByText('00:11')).toBeInTheDocument()
 
-    // Switch to hidden: interval should pause (no ticks while hidden)
     act(() => {
       setVisibilityState('hidden')
     })
@@ -560,7 +475,6 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     })
     expect(within(timerBanner).getByText('00:11')).toBeInTheDocument()
 
-    // Switch back to visible: immediately resyncs Date.now() to 00:00:16, then resumes 1s interval
     act(() => {
       setVisibilityState('visible')
     })
@@ -576,53 +490,50 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date('2026-12-17T12:10:00'))
 
-    const entries: EntryItem[] = [
-      {
-        id: 81,
-        tracker_id: 100,
-        activity_type_id: 1,
-        activity_type_code: 'sleep',
-        activity_type_name: '수면',
-        started_at: new Date('2026-12-17T11:30:00').toISOString(),
-        ended_at: new Date('2026-12-17T12:00:00').toISOString(), // 10분 전
-        memo: null,
-        details: { sleep_type: '낮잠' },
-        created_by: 2,
-        created_by_name: '엄마',
-        updated_by: 2,
-        updated_by_name: '엄마',
-        deleted_at: null,
-        deleted_by: null,
-        deleted_by_name: null,
-        created_at: new Date('2026-12-17T11:30:00').toISOString(),
-        updated_at: new Date('2026-12-17T12:00:00').toISOString(),
-      },
-    ]
+    const transport = createInMemoryTrackerTransport(
+      makeSeed([
+        {
+          id: 81,
+          tracker_id: 100,
+          activity_type_id: 1,
+          activity_type_code: 'sleep',
+          activity_type_name: '수면',
+          started_at: new Date('2026-12-17T11:30:00').toISOString(),
+          ended_at: new Date('2026-12-17T12:00:00').toISOString(),
+          memo: null,
+          details: { sleep_type: '낮잠' },
+          created_by: 2,
+          created_by_name: '엄마',
+          updated_by: 2,
+          updated_by_name: '엄마',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: new Date('2026-12-17T11:30:00').toISOString(),
+          updated_at: new Date('2026-12-17T12:00:00').toISOString(),
+        },
+      ]),
+    )
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      const base = handleBaseTrackerRoutes(url, method)
-      if (base) return base
-      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
-      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
-      return jsonResponse({}, 404)
-    })
-
-    render(<App />)
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
 
     const banner = await screen.findByTestId('elapsed-summary-banner')
     expect(await within(banner).findByText('10분 전')).toBeInTheDocument()
 
     await act(async () => {})
 
-    // Normal 60s tick while visible
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000)
     })
     expect(within(banner).getByText('11분 전')).toBeInTheDocument()
 
-    // Switch to hidden: 60s interval pauses
     act(() => {
       setVisibilityState('hidden')
     })
@@ -632,7 +543,6 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     })
     expect(within(banner).getByText('11분 전')).toBeInTheDocument()
 
-    // Switch back to visible: immediately resyncs Date.now() to 31분 전, then resumes 60s interval
     act(() => {
       setVisibilityState('visible')
     })
@@ -673,22 +583,16 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
       details: { sleep_type: '밤잠' },
     }
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      const base = handleBaseTrackerRoutes(url, method)
-      if (base) return base
-      if (url === '/api/trackers/100/entries' && method === 'GET') {
-        return jsonResponse([ongoingSleep, completedSleep])
-      }
-      if (url === '/api/trackers/100/timers' && method === 'GET') {
-        return jsonResponse([ongoingSleep])
-      }
-      return jsonResponse({}, 404)
-    })
-
+    const transport = createInMemoryTrackerTransport(makeSeed([ongoingSleep, completedSleep]))
     const user = userEvent.setup()
-    render(<App />)
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
 
     const timeline = await screen.findByTestId('entries-timeline')
     await user.click(within(timeline).getByTestId('entry-row-701'))

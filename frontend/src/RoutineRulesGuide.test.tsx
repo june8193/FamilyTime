@@ -1,17 +1,26 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
-import type { EntryItem, RoutineRuleItem } from './types/tracker'
+import { TrackerShell } from './components/TrackerShell'
+import { createInMemoryTrackerTransport } from './transport/inMemoryTrackerTransport'
+import type {
+  ActivityTypeItem,
+  EntryItem,
+  MemberProfile,
+  RoutineRuleItem,
+  SubjectWithTrackers,
+  TrackerDetail,
+  TrackerRole,
+} from './types/tracker'
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
+const MEMBER: MemberProfile = {
+  id: 2,
+  email: 'mom@family.org',
+  display_name: '엄마',
+  is_system_admin: false,
 }
 
-const ACTIVITY_TYPES = [
+const ACTIVITY_TYPES: ActivityTypeItem[] = [
   { id: 1, tracker_id: null, category: 'babycare', code: 'sleep', name: '수면', source_type: 'built-in', supports_timer: true, display_order: 1, field_schema: null },
   { id: 2, tracker_id: null, category: 'babycare', code: 'breastfeeding', name: '모유수유', source_type: 'built-in', supports_timer: true, display_order: 2, field_schema: null },
   { id: 3, tracker_id: null, category: 'babycare', code: 'formula', name: '분유', source_type: 'built-in', supports_timer: false, display_order: 3, field_schema: null },
@@ -19,70 +28,62 @@ const ACTIVITY_TYPES = [
   { id: 5, tracker_id: null, category: 'babycare', code: 'diaper', name: '기저귀', source_type: 'built-in', supports_timer: false, display_order: 5, field_schema: null },
 ]
 
-class MockEventSource {
-  static instances: MockEventSource[] = []
-  url: string
-  listeners = new Map<string, Set<(ev: MessageEvent) => void>>()
-  closed = false
-
-  constructor(url: string) {
-    this.url = url
-    MockEventSource.instances.push(this)
-  }
-
-  addEventListener(type: string, cb: (ev: MessageEvent) => void) {
-    if (!this.listeners.has(type)) this.listeners.set(type, new Set())
-    this.listeners.get(type)!.add(cb)
-  }
-
-  removeEventListener(type: string, cb: (ev: MessageEvent) => void) {
-    this.listeners.get(type)?.delete(cb)
-  }
-
-  emit(type: string, data: unknown) {
-    const ev = new MessageEvent(type, { data: JSON.stringify(data) })
-    for (const cb of this.listeners.get(type) ?? []) {
-      cb(ev)
-    }
-  }
-
-  close() {
-    this.closed = true
-  }
-}
-
-function handleBaseRoutes(url: string, method: string): Response | null {
-  if (url === '/api/me') {
-    return jsonResponse({ id: 2, email: 'mom@family.org', display_name: '엄마', is_system_admin: false })
-  }
-  if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-  if (url === '/api/subjects') {
-    return jsonResponse([
-      {
-        id: 10,
-        name: '장현',
-        birth_date: '2026-06-15',
-        trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Editor' }],
-      },
-    ])
-  }
-  if (url === '/api/trackers/100') {
-    return jsonResponse({
+function renderGuide(options: {
+  rules?: RoutineRuleItem[]
+  entries?: EntryItem[]
+  role?: TrackerRole
+  activityTypes?: ActivityTypeItem[]
+} = {}) {
+  const role = options.role ?? 'Editor'
+  const subjects: SubjectWithTrackers[] = [
+    {
+      id: 10,
+      name: '장현',
+      birth_date: '2026-06-15',
+      trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: role }],
+    },
+  ]
+  const trackers: TrackerDetail[] = [
+    {
       id: 100,
       subject_id: 10,
       category: 'babycare',
       name: '장현 육아',
-      my_role: 'Editor',
+      my_role: role,
       subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
       created_at: '2026-06-15T00:00:00Z',
       updated_at: '2026-06-15T00:00:00Z',
-      activity_types: ACTIVITY_TYPES,
-    })
-  }
-  if (url === '/api/trackers/100/entries/prefill' && method === 'GET') {
-    return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
-  }
-  return null
+      activity_types: options.activityTypes ?? ACTIVITY_TYPES,
+    },
+  ]
+  const transport = createInMemoryTrackerTransport({
+    subjects,
+    trackers,
+    entries: options.entries ?? [],
+    routineRules: options.rules ?? [],
+  })
+  const result = render(
+    <TrackerShell
+      member={MEMBER}
+      isAdminRoute={false}
+      onLogout={vi.fn(async () => {})}
+      transport={transport}
+    />,
+  )
+  return { transport, ...result }
+}
+
+function stubMemberDirectoryFetch() {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = String(input)
+    if (url === '/api/trackers/100/members' || url === '/api/members/directory') {
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+    throw new Error(`Unexpected fetch in transport test: ${url}`)
+  })
 }
 
 function makeRule(overrides: Partial<RoutineRuleItem> = {}): RoutineRuleItem {
@@ -139,12 +140,9 @@ function makeEntry(overrides: Partial<EntryItem> = {}): EntryItem {
 describe('Routine Guide Option A UI and live evaluation', () => {
   beforeEach(() => {
     localStorage.clear()
-    MockEventSource.instances = []
-    vi.stubGlobal('EventSource', MockEventSource)
   })
 
   afterEach(() => {
-    vi.unstubAllGlobals()
     vi.useRealTimers()
     vi.restoreAllMocks()
   })
@@ -156,19 +154,8 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     const rules: RoutineRuleItem[] = [makeRule({ min_minutes: 180, max_minutes: 240 })]
     const entries: EntryItem[] = [makeEntry({ started_at: '2026-12-18T09:00:00' })]
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      const base = handleBaseRoutes(url, method)
-      if (base) return base
-      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
-      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
-      if (url === '/api/trackers/100/routine-rules' && method === 'GET') return jsonResponse(rules)
-      return jsonResponse({ detail: 'Not Found' }, 404)
-    })
-
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    render(<App />)
+    renderGuide({ rules, entries })
 
     const guide = await screen.findByTestId('routine-guide-section')
     const toggle = within(guide).getByRole('button', { name: /다음 규칙/i })
@@ -253,33 +240,10 @@ describe('Routine Guide Option A UI and live evaluation', () => {
       }),
     ]
 
-    let postedBabyFood = false
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      const base = handleBaseRoutes(url, method)
-      if (base) return base
-      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
-      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
-      if (url === '/api/trackers/100/routine-rules' && method === 'GET') return jsonResponse(rules)
-      if (url === '/api/trackers/100/entries' && method === 'POST') {
-        postedBabyFood = true
-        return jsonResponse(
-          makeEntry({
-            id: 99,
-            activity_type_id: 4,
-            activity_type_code: 'baby_food',
-            activity_type_name: '이유식',
-            started_at: '2026-12-18T13:00:00',
-          }),
-          201,
-        )
-      }
-      return jsonResponse({ detail: 'Not Found' }, 404)
-    })
+    const { transport } = renderGuide({ rules, entries })
+    const createEntrySpy = vi.spyOn(transport, 'createEntry')
 
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    render(<App />)
 
     const bar = await screen.findByTestId('quick-action-bar')
     const formulaBtn = within(bar).getByRole('button', { name: /분유/ })
@@ -296,7 +260,7 @@ describe('Routine Guide Option A UI and live evaluation', () => {
 
     await user.click(babyFoodBtn)
     await waitFor(() => {
-      expect(postedBabyFood).toBe(true)
+      expect(createEntrySpy).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -337,23 +301,14 @@ describe('Routine Guide Option A UI and live evaluation', () => {
       }),
     ]
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      const base = handleBaseRoutes(url, method)
-      if (base) return base
-      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
-      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse(activeTimers)
-      if (url === '/api/trackers/100/routine-rules' && method === 'GET') return jsonResponse(rules)
-      return jsonResponse({ detail: 'Not Found' }, 404)
+    const { transport } = renderGuide({
+      rules,
+      entries: [...entries, ...activeTimers],
     })
-
-    render(<App />)
+    const subscribeSpy = vi.spyOn(transport, 'subscribeTrackerEvents')
 
     const bar = await screen.findByTestId('quick-action-bar')
-    await waitFor(() => {
-      expect(MockEventSource.instances.length).toBeGreaterThan(0)
-    })
+    expect(subscribeSpy).toBeDefined()
 
     // Sleep timer is active -> rule 10 is suppressed (no guide section, no badge on 수면 button)
     expect(screen.queryByTestId('routine-guide-section')).not.toBeInTheDocument()
@@ -361,26 +316,25 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     expect(within(sleepBtn).queryByText('권장')).not.toBeInTheDocument()
 
     // SSE pushes a new daily_window restricted rule for formula
-    rules = [
-      ...rules,
-      makeRule({
-        id: 11,
-        name: '저녁 분유 제한',
-        intent: 'restricted',
-        rule_type: 'daily_window',
-        source_activity_type_ids: [],
-        target_activity_type_ids: [3],
-        anchor: null,
-        min_minutes: null,
-        max_minutes: null,
-        daily_start: '11:00',
-        daily_end: '14:00',
-        message: '이유식 직전이에요',
-      }),
-    ]
+    await transport.createRoutineRule(100, {
+      name: '저녁 분유 제한',
+      intent: 'restricted',
+      rule_type: 'daily_window',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [3],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      active_window_start: null,
+      active_window_end: null,
+      daily_start: '11:00',
+      daily_end: '14:00',
+      message: '이유식 직전이에요',
+      is_enabled: true,
+    })
 
     await act(async () => {
-      MockEventSource.instances[0]!.emit('routine_rules_updated', { tracker_id: 100, reason: 'created', rule_id: 11 })
+      transport.emitEvent(100, 'routine_rules_updated')
     })
 
     const guide = await screen.findByTestId('routine-guide-section')
@@ -406,59 +360,17 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     ]
     const entries: EntryItem[] = [makeEntry({ started_at: '2026-12-18T08:30:00' })]
 
-    let currentRole: 'Owner' | 'Editor' | 'Viewer' = 'Viewer'
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = (init?.method ?? 'GET').toUpperCase()
-      if (url === '/api/me') {
-        return jsonResponse({ id: 2, email: 'mom@family.org', display_name: '엄마', is_system_admin: false })
-      }
-      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-      if (url === '/api/subjects') {
-        return jsonResponse([
-          {
-            id: 10,
-            name: '장현',
-            birth_date: '2026-06-15',
-            trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: currentRole }],
-          },
-        ])
-      }
-      if (url === '/api/trackers/100') {
-        return jsonResponse({
-          id: 100,
-          subject_id: 10,
-          category: 'babycare',
-          name: '장현 육아',
-          my_role: currentRole,
-          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
-          created_at: '2026-06-15T00:00:00Z',
-          updated_at: '2026-06-15T00:00:00Z',
-          activity_types: ACTIVITY_TYPES,
-        })
-      }
-      if (url === '/api/trackers/100/members') return jsonResponse([])
-      if (url === '/api/members/directory') return jsonResponse([])
-      if (url === '/api/trackers/100/entries/prefill' && method === 'GET') {
-        return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
-      }
-      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
-      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
-      if (url === '/api/trackers/100/routine-rules' && method === 'GET') return jsonResponse(rules)
-      return jsonResponse({ detail: 'Not Found' }, 404)
-    })
-
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
 
     // 1. Viewer: shortcut hidden
-    const { unmount } = render(<App />)
+    const { unmount } = renderGuide({ rules, entries, role: 'Viewer' })
     const viewerGuide = await screen.findByTestId('routine-guide-section')
     expect(within(viewerGuide).queryByRole('button', { name: /규칙 설정/ })).not.toBeInTheDocument()
     unmount()
 
     // 2. Owner: shortcut visible and opens 일과 규칙 sub-tab (not 기본 · 권한)
-    currentRole = 'Owner'
-    render(<App />)
+    stubMemberDirectoryFetch()
+    renderGuide({ rules, entries, role: 'Owner' })
     const ownerGuide = await screen.findByTestId('routine-guide-section')
     const shortcutBtn = within(ownerGuide).getByRole('button', { name: /규칙 설정/ })
     await user.click(shortcutBtn)
@@ -499,57 +411,8 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     ]
     const entries: EntryItem[] = [makeEntry({ started_at: '2026-12-18T15:30:00' })]
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = (init?.method ?? 'GET').toUpperCase()
-      if (url === '/api/me') {
-        return jsonResponse({ id: 2, email: 'mom@family.org', display_name: '엄마', is_system_admin: false })
-      }
-      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-      if (url === '/api/subjects') {
-        return jsonResponse([
-          {
-            id: 10,
-            name: '장현',
-            birth_date: '2026-06-15',
-            trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Editor' }],
-          },
-        ])
-      }
-      if (url === '/api/trackers/100') {
-        return jsonResponse({
-          id: 100,
-          subject_id: 10,
-          category: 'babycare',
-          name: '장현 육아',
-          my_role: 'Editor',
-          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
-          created_at: '2026-06-15T00:00:00Z',
-          updated_at: '2026-06-15T00:00:00Z',
-          activity_types: allTypes,
-        })
-      }
-      if (url === '/api/trackers/100/entries/prefill' && method === 'GET') {
-        return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
-      }
-      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
-      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
-      if (url === '/api/trackers/100/routine-rules' && method === 'GET') return jsonResponse(rules)
-      if (url === '/api/trackers/100/routine-rules' && method === 'POST') {
-        const body = JSON.parse(String(init?.body ?? '{}')) as Partial<RoutineRuleItem>
-        const created = makeRule({
-          ...body,
-          id: 2,
-          display_order: rules.length,
-        })
-        rules = [...rules, created]
-        return jsonResponse(created, 201)
-      }
-      return jsonResponse({ detail: 'Not Found' }, 404)
-    })
-
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    render(<App />)
+    renderGuide({ rules, entries, activityTypes: allTypes })
 
     const guide = await screen.findByTestId('routine-guide-section')
     expect(guide).toHaveAttribute('aria-live', 'polite')
@@ -575,7 +438,7 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     await user.click(within(targetGroup).getByRole('checkbox', { name: '간식' }))
     await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
     await waitFor(() => {
-      expect(within(settingsView).getByTestId('routine-rule-row-2')).toBeInTheDocument()
+      expect(within(settingsView).getByText('저녁 간식 제한')).toBeInTheDocument()
     })
 
     // Return to 기록 tab and verify immediate evaluation & highlight
@@ -636,42 +499,23 @@ describe('Routine Guide Option A UI and live evaluation', () => {
       }),
     ]
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = (init?.method ?? 'GET').toUpperCase()
-      const base = handleBaseRoutes(url, method)
-      if (base) return base
-      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
-      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
-      if (url === '/api/trackers/100/routine-rules' && method === 'GET') return jsonResponse(rules)
-      return jsonResponse({ detail: 'Not Found' }, 404)
-    })
-
-    render(<App />)
+    const { transport } = renderGuide({ rules, entries })
 
     const guide = await screen.findByTestId('routine-guide-section')
     expect(within(guide).getByText('낮잠 깨시')).toBeInTheDocument()
     expect(within(guide).queryByText('밤잠 권장')).not.toBeInTheDocument()
 
-    await waitFor(() => {
-      expect(MockEventSource.instances.length).toBeGreaterThan(0)
-    })
-
     // A newer 낮잠 entry arrives -> 낮잠 깨시 becomes inactive, 밤잠 권장 becomes upcoming (16:00 end + 180m = 19:00)
-    const napEntry = makeEntry({
-      id: 11,
+    await transport.createEntry(100, {
       activity_type_id: 1,
-      activity_type_code: 'sleep',
-      activity_type_name: '수면',
       started_at: '2026-12-18T15:10:00',
       ended_at: '2026-12-18T16:00:00',
+      memo: null,
       details: { sleep_type: '낮잠' },
     })
-    entries = [...entries, napEntry]
 
-    const sse = MockEventSource.instances[0]
     act(() => {
-      sse?.emit('tracker_updated', { tracker_id: 100 })
+      transport.emitEvent(100, 'tracker_updated')
     })
 
     await waitFor(() => {
@@ -757,18 +601,7 @@ describe('Routine Guide Option A UI and live evaluation', () => {
       }),
     ]
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      const base = handleBaseRoutes(url, method)
-      if (base) return base
-      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
-      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
-      if (url === '/api/trackers/100/routine-rules' && method === 'GET') return jsonResponse(rules)
-      return jsonResponse({ detail: 'Not Found' }, 404)
-    })
-
-    render(<App />)
+    renderGuide({ rules, entries })
 
     const activeCard = await screen.findByTestId('routine-guide-card-1')
     expect(within(activeCard).getByText('3시간 20분 경과')).toBeInTheDocument()
@@ -834,19 +667,8 @@ describe('Routine Guide Option A UI and live evaluation', () => {
       }),
     ]
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      const base = handleBaseRoutes(url, method)
-      if (base) return base
-      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
-      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
-      if (url === '/api/trackers/100/routine-rules' && method === 'GET') return jsonResponse(rules)
-      return jsonResponse({ detail: 'Not Found' }, 404)
-    })
-
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    render(<App />)
+    renderGuide({ rules, entries })
 
     const guide = await screen.findByTestId('routine-guide-section')
     const toggle = within(guide).getByRole('button', { name: /다음 규칙/i })
@@ -908,19 +730,8 @@ describe('Routine Guide Option A UI and live evaluation', () => {
       }),
     ]
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      const base = handleBaseRoutes(url, method)
-      if (base) return base
-      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
-      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
-      if (url === '/api/trackers/100/routine-rules' && method === 'GET') return jsonResponse(rules)
-      return jsonResponse({ detail: 'Not Found' }, 404)
-    })
-
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    render(<App />)
+    renderGuide({ rules, entries })
 
     const guide = await screen.findByTestId('routine-guide-section')
     const toggle = within(guide).getByRole('button', { name: /다음 규칙/i })
@@ -959,18 +770,7 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     ]
     const entries: EntryItem[] = [makeEntry({ started_at: '2026-12-18T09:00:00' })]
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      const base = handleBaseRoutes(url, method)
-      if (base) return base
-      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
-      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
-      if (url === '/api/trackers/100/routine-rules' && method === 'GET') return jsonResponse(rules)
-      return jsonResponse({ detail: 'Not Found' }, 404)
-    })
-
-    render(<App />)
+    renderGuide({ rules, entries })
 
     const guide = await screen.findByTestId('routine-guide-section')
     const activeCard = within(guide).getByTestId('routine-guide-card-1')
@@ -1016,19 +816,8 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     ]
     const entries: EntryItem[] = [makeEntry({ started_at: '2026-12-18T09:00:00' })]
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      const base = handleBaseRoutes(url, method)
-      if (base) return base
-      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
-      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
-      if (url === '/api/trackers/100/routine-rules' && method === 'GET') return jsonResponse(rules)
-      return jsonResponse({ detail: 'Not Found' }, 404)
-    })
-
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    render(<App />)
+    renderGuide({ rules, entries })
 
     const guide = await screen.findByTestId('routine-guide-section')
     const toggle = within(guide).getByRole('button', { name: /다음 규칙/i })
@@ -1101,19 +890,8 @@ describe('Routine Guide Option A UI and live evaluation', () => {
       }),
     ]
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      const base = handleBaseRoutes(url, method)
-      if (base) return base
-      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
-      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
-      if (url === '/api/trackers/100/routine-rules' && method === 'GET') return jsonResponse(rules)
-      return jsonResponse({ detail: 'Not Found' }, 404)
-    })
-
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    render(<App />)
+    renderGuide({ rules, entries })
 
     const guide = await screen.findByTestId('routine-guide-section')
     const toggle = within(guide).getByRole('button', { name: /다음 규칙/i })

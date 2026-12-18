@@ -1,14 +1,76 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
-import type { ActivityTypeItem, EntryItem } from './types/tracker'
+import { TrackerShell } from './components/TrackerShell'
+import { createInMemoryTrackerTransport } from './transport/inMemoryTrackerTransport'
+import type {
+  ActivityTypeItem,
+  EntryItem,
+  MemberProfile,
+  SubjectWithTrackers,
+  TrackerDetail,
+  TrackerRole,
+} from './types/tracker'
 import { getFallbackColorForCode } from './utils/activityColor'
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
+const OWNER_MEMBER: MemberProfile = {
+  id: 1,
+  email: 'dad@family.org',
+  display_name: '아빠',
+  is_system_admin: false,
+}
+
+const EDITOR_MEMBER: MemberProfile = {
+  id: 2,
+  email: 'mom@family.org',
+  display_name: '엄마',
+  is_system_admin: false,
+}
+
+function makeTransport(options: {
+  role?: TrackerRole
+  activityTypes?: ActivityTypeItem[]
+  entries?: EntryItem[]
+} = {}) {
+  const role = options.role ?? 'Owner'
+  const subjects: SubjectWithTrackers[] = [
+    {
+      id: 10,
+      name: '장현',
+      birth_date: '2026-06-15',
+      trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: role }],
+    },
+  ]
+  const trackers: TrackerDetail[] = [
+    {
+      id: 100,
+      subject_id: 10,
+      category: 'babycare',
+      name: '장현 육아',
+      my_role: role,
+      subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+      created_at: '2026-12-17T00:00:00Z',
+      updated_at: '2026-12-17T00:00:00Z',
+      activity_types: options.activityTypes ?? [...NINE_ACTIVITY_TYPES],
+    },
+  ]
+  return createInMemoryTrackerTransport({
+    subjects,
+    trackers,
+    entries: options.entries ?? [],
+  })
+}
+
+function stubMemberDirectoryFetch() {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = String(input)
+    if (url === '/api/trackers/100/members' || url === '/api/members/directory') {
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+    throw new Error(`Unexpected fetch in transport test: ${url}`)
   })
 }
 
@@ -35,80 +97,18 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
   })
 
   it('allows Owner to create custom Activity Type and reflects it in quick actions and elapsed banner', async () => {
-    const customTypes: ActivityTypeItem[] = []
-    const entries: EntryItem[] = []
-
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = typeof input === 'string' ? input : input.toString()
-        const method = init?.method ?? 'GET'
-
-        if (url === '/api/me') {
-          return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
-        }
-        if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-        if (url === '/api/subjects') {
-          return jsonResponse([
-            {
-              id: 10,
-              name: '장현',
-              birth_date: '2026-06-15',
-              trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' }],
-            },
-          ])
-        }
-        if (url === '/api/trackers/100') {
-          return jsonResponse({
-            id: 100,
-            subject_id: 10,
-            category: 'babycare',
-            name: '장현 육아',
-            my_role: 'Owner',
-            subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
-            created_at: '2026-12-17T00:00:00Z',
-            updated_at: '2026-12-17T00:00:00Z',
-            activity_types: [...NINE_ACTIVITY_TYPES, ...customTypes.filter((t) => t.is_active)],
-          })
-        }
-        if (url === '/api/trackers/100/activity-types?include_inactive=true') {
-          return jsonResponse([...NINE_ACTIVITY_TYPES, ...customTypes])
-        }
-        if (url === '/api/trackers/100/activity-types' && method === 'POST') {
-          const body = JSON.parse(String(init?.body)) as {
-            name: string
-            supports_timer: boolean
-            field_schema: ActivityTypeItem['field_schema']
-          }
-          const created: ActivityTypeItem = {
-            id: 100 + customTypes.length + 1,
-            tracker_id: 100,
-            category: 'babycare',
-            code: `custom_${customTypes.length + 1}`,
-            name: body.name,
-            source_type: 'custom',
-            supports_timer: body.supports_timer,
-            is_active: true,
-            display_order: 10 + customTypes.length,
-            field_schema: body.field_schema,
-          }
-          customTypes.push(created)
-          return jsonResponse(created, 201)
-        }
-        if (url === '/api/trackers/100/members') return jsonResponse([])
-        if (url === '/api/members/directory') return jsonResponse([])
-        if (url === '/api/trackers/100/entries') return jsonResponse(entries)
-        if (url === '/api/trackers/100/entries/prefill') {
-          return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
-        }
-        if (url === '/api/trackers/100/timers') return jsonResponse([])
-
-        return jsonResponse({ detail: `Unhandled ${method} ${url}` }, 404)
-      }),
-    )
+    stubMemberDirectoryFetch()
+    const transport = makeTransport({ role: 'Owner' })
 
     const user = userEvent.setup()
-    render(<App />)
+    render(
+      <TrackerShell
+        member={OWNER_MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
 
     await screen.findByTestId('quick-action-bar')
     expect(screen.getByRole('heading', { name: '기록' })).toBeInTheDocument()
@@ -242,64 +242,44 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
       },
     ]
 
+    const transport = makeTransport({
+      role: 'Editor',
+      activityTypes: [...NINE_ACTIVITY_TYPES, customActivity],
+      entries: [...entries, ...timers],
+    })
     let patchedDetails: Record<string, unknown> | null = null
     let startedTimerDetails: Record<string, unknown> | null = null
 
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = typeof input === 'string' ? input : input.toString()
-        const method = init?.method ?? 'GET'
+    const origStartTimer = transport.startTimer.bind(transport)
+    vi.spyOn(transport, 'startTimer').mockImplementation(async (trackerId, payload) => {
+      startedTimerDetails = payload.details
+      return origStartTimer(trackerId, payload)
+    })
 
-        if (url === '/api/me') {
-          return jsonResponse({ id: 2, email: 'mom@family.org', display_name: '엄마', is_system_admin: false })
-        }
-        if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-        if (url === '/api/subjects') {
-          return jsonResponse([
-            {
-              id: 10,
-              name: '장현',
-              birth_date: '2026-06-15',
-              trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Editor' }],
-            },
-          ])
-        }
-        if (url === '/api/trackers/100') {
-          return jsonResponse({
-            id: 100,
-            subject_id: 10,
-            category: 'babycare',
-            name: '장현 육아',
-            my_role: 'Editor',
-            subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
-            created_at: '2026-12-17T00:00:00Z',
-            updated_at: '2026-12-17T00:00:00Z',
-            activity_types: [...NINE_ACTIVITY_TYPES, customActivity],
-          })
-        }
-        if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
-        if (url === '/api/trackers/100/entries/201' && method === 'PATCH') {
-          const body = JSON.parse(String(init?.body)) as { details: Record<string, unknown> }
-          patchedDetails = body.details
-          return jsonResponse({ ...entries[0], details: body.details }, 200)
-        }
-        if (url === '/api/trackers/100/timers/start' && method === 'POST') {
-          const body = JSON.parse(String(init?.body)) as { details: Record<string, unknown> }
-          startedTimerDetails = body.details
-          return jsonResponse({ ...timers[0], id: 203, details: body.details }, 201)
-        }
-        if (url === '/api/trackers/100/entries/prefill') {
-          return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
-        }
-        if (url === '/api/trackers/100/timers') return jsonResponse(timers)
-
-        return jsonResponse({ detail: `Unhandled ${method} ${url}` }, 404)
-      }),
-    )
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url === '/api/trackers/100/entries/201' && method === 'PATCH') {
+        const body = JSON.parse(String(init?.body)) as { details: Record<string, unknown> }
+        patchedDetails = body.details
+        const updated = await transport.updateEntry(100, 201, { details: body.details })
+        return new Response(JSON.stringify(updated), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      throw new Error(`Unexpected fetch in transport test: ${method} ${url}`)
+    })
 
     const user = userEvent.setup()
-    render(<App />)
+    render(
+      <TrackerShell
+        member={EDITOR_MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
 
     // Overdue 4h warning for custom timer
     const timerCard = await screen.findByTestId('active-timer-202')
@@ -322,7 +302,7 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
     await user.click(within(reclickSheet).getByRole('button', { name: '닫기' }))
 
     // When no timer is running, tapping custom timer starts it immediately with details: {}
-    timers.length = 0
+    await transport.cancelTimer(100, 202)
     act(() => {
       Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
       document.dispatchEvent(new Event('visibilitychange'))
@@ -359,118 +339,35 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
   })
 
   it('allows Owner to select, edit, and reset custom Activity Type color and reflects it in QuickActionBar and EntryTimeline', async () => {
-    const customTypes: ActivityTypeItem[] = []
-    const entries: EntryItem[] = []
+    stubMemberDirectoryFetch()
+    const transport = makeTransport({ role: 'Owner' })
     const postPayloads: Array<Record<string, unknown>> = []
     const patchPayloads: Array<Record<string, unknown>> = []
+    let createdCode = ''
 
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = typeof input === 'string' ? input : input.toString()
-        const method = init?.method ?? 'GET'
+    const origCreateType = transport.createActivityType.bind(transport)
+    vi.spyOn(transport, 'createActivityType').mockImplementation(async (trackerId, payload) => {
+      postPayloads.push(payload as unknown as Record<string, unknown>)
+      const created = await origCreateType(trackerId, payload)
+      createdCode = created.code
+      return created
+    })
 
-        if (url === '/api/me') {
-          return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
-        }
-        if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-        if (url === '/api/subjects') {
-          return jsonResponse([
-            {
-              id: 10,
-              name: '장현',
-              birth_date: '2026-06-15',
-              trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' }],
-            },
-          ])
-        }
-        if (url === '/api/trackers/100') {
-          return jsonResponse({
-            id: 100,
-            subject_id: 10,
-            category: 'babycare',
-            name: '장현 육아',
-            my_role: 'Owner',
-            subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
-            created_at: '2026-12-17T00:00:00Z',
-            updated_at: '2026-12-17T00:00:00Z',
-            activity_types: [...NINE_ACTIVITY_TYPES, ...customTypes.filter((t) => t.is_active)],
-          })
-        }
-        if (url === '/api/trackers/100/activity-types?include_inactive=true') {
-          return jsonResponse([...NINE_ACTIVITY_TYPES, ...customTypes])
-        }
-        if (url === '/api/trackers/100/activity-types' && method === 'POST') {
-          const body = JSON.parse(String(init?.body)) as {
-            name: string
-            supports_timer: boolean
-            color?: string | null
-            field_schema: ActivityTypeItem['field_schema']
-          }
-          postPayloads.push(body)
-          const created: ActivityTypeItem = {
-            id: 101,
-            tracker_id: 100,
-            category: 'babycare',
-            code: 'custom_1',
-            name: body.name,
-            source_type: 'custom',
-            supports_timer: body.supports_timer,
-            is_active: true,
-            display_order: 10,
-            color: body.color ?? null,
-            field_schema: body.field_schema,
-          }
-          customTypes.push(created)
-          return jsonResponse(created, 201)
-        }
-        if (url === '/api/trackers/100/entries' && method === 'POST') {
-          const entry: EntryItem = {
-            id: 301,
-            tracker_id: 100,
-            activity_type_id: 101,
-            activity_type_code: 'custom_1',
-            activity_type_name: '체온 측정',
-            started_at: '2026-12-17T09:00:00Z',
-            ended_at: '2026-12-17T09:00:00Z',
-            memo: null,
-            details: {},
-            created_by: 1,
-            created_by_name: '아빠',
-            updated_by: null,
-            updated_by_name: null,
-            deleted_at: null,
-            deleted_by: null,
-            deleted_by_name: null,
-            created_at: '2026-12-17T09:00:00Z',
-            updated_at: '2026-12-17T09:00:00Z',
-          }
-          entries.push(entry)
-          return jsonResponse(entry, 201)
-        }
-        if (url === '/api/trackers/100/activity-types/101' && method === 'PATCH') {
-          const body = JSON.parse(String(init?.body)) as Record<string, unknown>
-          patchPayloads.push(body)
-          const target = customTypes[0]
-          if ('color' in body) {
-            target.color = (body.color as string | null) ?? null
-          }
-          return jsonResponse(target)
-        }
-        if (url === '/api/trackers/100/members') return jsonResponse([])
-        if (url === '/api/members/directory') return jsonResponse([])
-        if (url === '/api/trackers/100/entries') return jsonResponse(entries)
-        if (url === '/api/trackers/100/entries/prefill') {
-          return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
-        }
-        if (url === '/api/trackers/100/timers') return jsonResponse([])
-
-        return jsonResponse({ detail: `Unhandled ${method} ${url}` }, 404)
-      }),
-    )
+    const origUpdateType = transport.updateActivityType.bind(transport)
+    vi.spyOn(transport, 'updateActivityType').mockImplementation(async (trackerId, id, payload) => {
+      patchPayloads.push(payload as unknown as Record<string, unknown>)
+      return origUpdateType(trackerId, id, payload)
+    })
 
     const user = userEvent.setup()
-    render(<App />)
+    render(
+      <TrackerShell
+        member={OWNER_MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
 
     await screen.findByTestId('quick-action-bar')
     const sidebar = await screen.findByTestId('desktop-sidebar')
@@ -501,7 +398,7 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
     const quickBtn = within(screen.getByTestId('quick-action-bar')).getByRole('button', { name: /체온 측정/ })
     expect(quickBtn).toHaveAttribute('data-activity-color', 'rose')
     await user.click(quickBtn)
-    const timelineRow = await within(screen.getByTestId('entries-timeline')).findByTestId('entry-row-301')
+    const timelineRow = await within(screen.getByTestId('entries-timeline')).findByTestId(/^entry-row-/)
     expect(timelineRow).toHaveAttribute('data-activity-color', 'rose')
 
     // Edit and reset to 자동 (null)
@@ -520,13 +417,13 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
       expect(patchPayloads[0]?.color).toBeNull()
     })
 
-    const expectedFallback = getFallbackColorForCode('custom_1')
+    const expectedFallback = getFallbackColorForCode(createdCode)
     await user.click(within(sidebar).getByRole('button', { name: '기록' }))
     expect(within(screen.getByTestId('quick-action-bar')).getByRole('button', { name: /체온 측정/ })).toHaveAttribute(
       'data-activity-color',
       expectedFallback,
     )
-    expect(within(screen.getByTestId('entries-timeline')).getByTestId('entry-row-301')).toHaveAttribute(
+    expect(within(screen.getByTestId('entries-timeline')).getByTestId(/^entry-row-/)).toHaveAttribute(
       'data-activity-color',
       expectedFallback,
     )

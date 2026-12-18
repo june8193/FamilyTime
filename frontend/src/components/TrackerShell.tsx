@@ -12,6 +12,7 @@ import type {
   MemberProfile,
 } from '../types/tracker'
 import { formatSubjectAgeLabel } from '../utils/age'
+import { buildFieldPresetsController } from '../utils/presets'
 import { buildQuickActionStatusMap, evaluateRoutineRules } from '../utils/routineRules'
 import { ActiveTimerBanner } from './ActiveTimerBanner'
 import { ActiveTimerSheet } from './ActiveTimerSheet'
@@ -74,6 +75,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout, transport }: Trac
     loadingSubjects,
     entries,
     activeTimers,
+    presets,
     routineRules,
     notices,
     quickSubmitting,
@@ -502,39 +504,52 @@ export function TrackerShell({ member, isAdminRoute, onLogout, transport }: Trac
         />
       )}
 
-      {selectedActiveTimer && activeTracker && (
-        <ActiveTimerSheet
-          trackerId={activeTracker.id}
-          timer={selectedActiveTimer}
-          canEdit={activeTracker.my_role !== 'Viewer'}
-          fieldSchema={
-            activeTracker.activity_types.find((a) => a.id === selectedActiveTimer.activity_type_id)
-              ?.field_schema
-          }
-          onClose={() => setSelectedActiveTimer(null)}
-          onUpdated={store.refreshTrackerData}
-          onConflict={(msg) => toastController.showToast(msg, 'alert')}
-        />
-      )}
+      {(() => {
+        const buildPresetsForActivity = (activityTypeId: number) =>
+          activeTracker && activeTracker.my_role !== 'Viewer'
+            ? buildFieldPresetsController(presets, activityTypeId, store)
+            : undefined
 
-      {selectedEntry && activeTracker && (
-        <EntryDetailModal
-          trackerId={activeTracker.id}
-          entry={selectedEntry}
-          canEdit={activeTracker.my_role !== 'Viewer'}
-          supportsTimer={
-            activeTracker.activity_types.find((a) => a.id === selectedEntry.activity_type_id)
-              ?.supports_timer ?? false
-          }
-          fieldSchema={
-            activeTracker.activity_types.find((a) => a.id === selectedEntry.activity_type_id)
-              ?.field_schema
-          }
-          onClose={() => setSelectedEntry(null)}
-          onUpdated={store.refreshTrackerData}
-          onSoftDeleted={store.handleSoftDeleted}
-        />
-      )}
+        return (
+          <>
+            {selectedActiveTimer && activeTracker && (
+              <ActiveTimerSheet
+                trackerId={activeTracker.id}
+                timer={selectedActiveTimer}
+                canEdit={activeTracker.my_role !== 'Viewer'}
+                fieldSchema={
+                  activeTracker.activity_types.find((a) => a.id === selectedActiveTimer.activity_type_id)
+                    ?.field_schema
+                }
+                fieldPresets={buildPresetsForActivity(selectedActiveTimer.activity_type_id)}
+                onClose={() => setSelectedActiveTimer(null)}
+                onUpdated={store.refreshTrackerData}
+                onConflict={(msg) => toastController.showToast(msg, 'alert')}
+              />
+            )}
+
+            {selectedEntry && activeTracker && (
+              <EntryDetailModal
+                trackerId={activeTracker.id}
+                entry={selectedEntry}
+                canEdit={activeTracker.my_role !== 'Viewer'}
+                supportsTimer={
+                  activeTracker.activity_types.find((a) => a.id === selectedEntry.activity_type_id)
+                    ?.supports_timer ?? false
+                }
+                fieldSchema={
+                  activeTracker.activity_types.find((a) => a.id === selectedEntry.activity_type_id)
+                    ?.field_schema
+                }
+                fieldPresets={buildPresetsForActivity(selectedEntry.activity_type_id)}
+                onClose={() => setSelectedEntry(null)}
+                onUpdated={store.refreshTrackerData}
+                onSoftDeleted={store.handleSoftDeleted}
+              />
+            )}
+          </>
+        )
+      })()}
 
       <ToastRegion
         statusToast={statusToast}

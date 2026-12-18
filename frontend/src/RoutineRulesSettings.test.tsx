@@ -1,14 +1,40 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
-import type { ActivityTypeItem, RoutineRuleItem } from './types/tracker'
+import { TrackerShell } from './components/TrackerShell'
+import { createInMemoryTrackerTransport } from './transport/inMemoryTrackerTransport'
+import { TransportError } from './transport/trackerTransport'
+import type {
+  ActivityTypeItem,
+  EntryItem,
+  MemberProfile,
+  RoutineRuleItem,
+  SubjectWithTrackers,
+  TrackerDetail,
+} from './types/tracker'
+import type { TrackerTransport } from './transport/trackerTransport'
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
+const MEMBER: MemberProfile = {
+  id: 2,
+  email: 'mom@family.org',
+  display_name: '엄마',
+  is_system_admin: false,
+}
+
+let activeTransport: TrackerTransport | null = null
+
+function renderTracker() {
+  if (!activeTransport) {
+    throw new Error('setupMockFetch must be called before renderTracker')
+  }
+  return render(
+    <TrackerShell
+      member={MEMBER}
+      isAdminRoute={false}
+      onLogout={vi.fn(async () => {})}
+      transport={activeTransport}
+    />,
+  )
 }
 
 const ACTIVITY_TYPES: ActivityTypeItem[] = [
@@ -66,8 +92,8 @@ interface MockOptions {
   initialRules?: RoutineRuleItem[]
   role?: 'Owner' | 'Editor'
   activityTypes?: ActivityTypeItem[]
-  entries?: unknown[]
-  onReorder?: (body: { rule_ids: number[] }) => Promise<Response>
+  entries?: EntryItem[]
+  onReorder?: (ruleIds: number[]) => Promise<RoutineRuleItem[]>
 }
 
 function setupMockFetch({
@@ -77,105 +103,67 @@ function setupMockFetch({
   entries = [],
   onReorder,
 }: MockOptions = {}) {
-  let rules = [...initialRules]
-  let nextId = rules.reduce((max, r) => Math.max(max, r.id), 0) + 1
+  const subjects: SubjectWithTrackers[] = [
+    {
+      id: 10,
+      name: '장현',
+      birth_date: '2026-06-15',
+      trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: role }],
+    },
+  ]
+  const trackers: TrackerDetail[] = [
+    {
+      id: 100,
+      subject_id: 10,
+      category: 'babycare',
+      name: '장현 육아',
+      my_role: role,
+      subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+      created_at: '2026-06-15T00:00:00Z',
+      updated_at: '2026-06-15T00:00:00Z',
+      activity_types: activityTypes,
+    },
+  ]
+  const transport = createInMemoryTrackerTransport({
+    subjects,
+    trackers,
+    entries,
+    routineRules: initialRules,
+  })
+
   const postBodies: unknown[] = []
   const patchCalls: Array<{ id: number; body: unknown }> = []
   const deleteIds: number[] = []
   const reorderBodies: unknown[] = []
 
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-    const url = String(input)
-    const method = (init?.method ?? 'GET').toUpperCase()
-
-    if (url === '/api/me') {
-      return jsonResponse({ id: 2, email: 'mom@family.org', display_name: '엄마', is_system_admin: false })
-    }
-    if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-    if (url === '/api/subjects') {
-      return jsonResponse([
-        {
-          id: 10,
-          name: '장현',
-          birth_date: '2026-06-15',
-          trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: role }],
-        },
-      ])
-    }
-    if (url === '/api/trackers/100') {
-      return jsonResponse({
-        id: 100,
-        subject_id: 10,
-        category: 'babycare',
-        name: '장현 육아',
-        my_role: role,
-        subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
-        created_at: '2026-06-15T00:00:00Z',
-        updated_at: '2026-06-15T00:00:00Z',
-        activity_types: activityTypes,
-      })
-    }
-    if (url === '/api/trackers/100/members') return jsonResponse([])
-    if (url === '/api/members/directory') return jsonResponse([])
-    if (url.startsWith('/api/trackers/100/activity-types')) return jsonResponse(activityTypes)
-    if (url.startsWith('/api/trackers/100/presets')) return jsonResponse([])
-    if (url === '/api/trackers/100/entries') return jsonResponse(entries)
-    if (url === '/api/trackers/100/timers') return jsonResponse([])
-    if (url === '/api/trackers/100/entries/prefill') {
-      return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
-    }
-
-    if (url === '/api/trackers/100/routine-rules' && method === 'GET') {
-      return jsonResponse(rules)
-    }
-
-    if (url === '/api/trackers/100/routine-rules' && method === 'POST') {
-      const body = JSON.parse(String(init?.body ?? '{}')) as Partial<RoutineRuleItem>
-      postBodies.push(body)
-      const created = makeRule({
-        ...body,
-        id: nextId++,
-        display_order: rules.length,
-      })
-      rules = [...rules, created]
-      return jsonResponse(created, 201)
-    }
-
-    if (url === '/api/trackers/100/routine-rules/reorder' && method === 'PUT') {
-      const body = JSON.parse(String(init?.body ?? '{}')) as { rule_ids: number[] }
-      reorderBodies.push(body)
-      if (onReorder) {
-        return onReorder(body)
-      }
-      const byId = new Map(rules.map((r) => [r.id, r]))
-      rules = body.rule_ids
-        .map((id, idx) => {
-          const item = byId.get(id)
-          return item ? { ...item, display_order: idx } : null
-        })
-        .filter((item): item is RoutineRuleItem => item !== null)
-      return jsonResponse(rules)
-    }
-
-    const patchMatch = url.match(/^\/api\/trackers\/100\/routine-rules\/(\d+)$/)
-    if (patchMatch && method === 'PATCH') {
-      const id = Number(patchMatch[1])
-      const body = JSON.parse(String(init?.body ?? '{}')) as Partial<RoutineRuleItem>
-      patchCalls.push({ id, body })
-      rules = rules.map((r) => (r.id === id ? { ...r, ...body } : r))
-      const updated = rules.find((r) => r.id === id)
-      return updated ? jsonResponse(updated) : jsonResponse({ detail: 'Not found' }, 404)
-    }
-
-    if (patchMatch && method === 'DELETE') {
-      const id = Number(patchMatch[1])
-      deleteIds.push(id)
-      rules = rules.filter((r) => r.id !== id)
-      return new Response(null, { status: 204 })
-    }
-
-    return jsonResponse({}, 404)
+  const origCreate = transport.createRoutineRule.bind(transport)
+  vi.spyOn(transport, 'createRoutineRule').mockImplementation(async (trackerId, payload) => {
+    postBodies.push(payload)
+    return origCreate(trackerId, payload)
   })
+
+  const origUpdate = transport.updateRoutineRule.bind(transport)
+  vi.spyOn(transport, 'updateRoutineRule').mockImplementation(async (trackerId, ruleId, payload) => {
+    patchCalls.push({ id: ruleId, body: payload })
+    return origUpdate(trackerId, ruleId, payload)
+  })
+
+  const origDelete = transport.deleteRoutineRule.bind(transport)
+  vi.spyOn(transport, 'deleteRoutineRule').mockImplementation(async (trackerId, ruleId) => {
+    deleteIds.push(ruleId)
+    return origDelete(trackerId, ruleId)
+  })
+
+  const origReorder = transport.reorderRoutineRules.bind(transport)
+  vi.spyOn(transport, 'reorderRoutineRules').mockImplementation(async (trackerId, ruleIds) => {
+    reorderBodies.push({ rule_ids: ruleIds })
+    if (onReorder) {
+      return onReorder(ruleIds)
+    }
+    return origReorder(trackerId, ruleIds)
+  })
+
+  activeTransport = transport
 
   return { postBodies, patchCalls, deleteIds, reorderBodies }
 }
@@ -197,7 +185,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
   it('shows empty state onboarding guiding to 규칙 추가 button without 1-click presets', async () => {
     setupMockFetch({ initialRules: [], role: 'Editor' })
     const user = userEvent.setup()
-    render(<App />)
+    renderTracker()
 
     const settingsView = await openRoutineRulesTab(user)
 
@@ -233,7 +221,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     ]
     const { patchCalls, reorderBodies, deleteIds } = setupMockFetch({ initialRules, role: 'Editor' })
     const user = userEvent.setup()
-    render(<App />)
+    renderTracker()
 
     const settingsView = await openRoutineRulesTab(user)
     const ruleList = await within(settingsView).findByTestId('routine-rules-list')
@@ -278,18 +266,18 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
       makeRule({ id: 1, name: '권장 식사', display_order: 0 }),
       makeRule({ id: 2, name: '밤잠 권장', display_order: 1 }),
     ]
-    let resolveReorder!: (res: Response) => void
+    let rejectReorder!: (err: Error) => void
     const { reorderBodies } = setupMockFetch({
       initialRules,
       role: 'Editor',
       onReorder: () =>
-        new Promise<Response>((resolve) => {
-          resolveReorder = resolve
+        new Promise<RoutineRuleItem[]>((_, reject) => {
+          rejectReorder = reject
         }),
     })
 
     const user = userEvent.setup()
-    render(<App />)
+    renderTracker()
 
     const settingsView = await openRoutineRulesTab(user)
     const ruleList = await within(settingsView).findByTestId('routine-rules-list')
@@ -307,7 +295,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     expect(within(ruleList).getByRole('button', { name: /권장 식사.*순서 변경/ })).toBeDisabled()
     expect(within(ruleList).getByRole('button', { name: /밤잠 권장.*순서 변경/ })).toBeDisabled()
 
-    resolveReorder(jsonResponse({ detail: '일과 규칙 순서 저장 실패' }, 500))
+    rejectReorder(new TransportError('일과 규칙 순서 저장 실패', 500))
 
     expect(await within(settingsView).findByRole('alert')).toHaveTextContent('일과 규칙 순서 저장 실패')
     expect(
@@ -326,7 +314,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     ]
     const { reorderBodies, patchCalls } = setupMockFetch({ initialRules, role: 'Editor' })
     const user = userEvent.setup()
-    render(<App />)
+    renderTracker()
 
     const settingsView = await openRoutineRulesTab(user)
     const ruleList = await within(settingsView).findByTestId('routine-rules-list')
@@ -383,7 +371,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
   it('creates an elapsed_interval rule with toggles and live preview, and switches dynamically to daily_window', async () => {
     const { postBodies } = setupMockFetch({ initialRules: [], role: 'Editor' })
     const user = userEvent.setup()
-    render(<App />)
+    renderTracker()
 
     const settingsView = await openRoutineRulesTab(user)
     await user.click(await within(settingsView).findByRole('button', { name: '규칙 추가' }))
@@ -487,7 +475,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     ]
     const { patchCalls } = setupMockFetch({ initialRules, role: 'Editor' })
     const user = userEvent.setup()
-    render(<App />)
+    renderTracker()
 
     const settingsView = await openRoutineRulesTab(user)
     const ruleList = await within(settingsView).findByTestId('routine-rules-list')
@@ -521,7 +509,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     try {
       setupMockFetch({ initialRules: [], role: 'Editor' })
       const user = userEvent.setup()
-      render(<App />)
+      renderTracker()
 
       const settingsView = await openRoutineRulesTab(user)
       await user.click(await within(settingsView).findByRole('button', { name: '규칙 추가' }))
@@ -565,7 +553,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     ]
     const { patchCalls } = setupMockFetch({ initialRules, role: 'Editor' })
     const user = userEvent.setup()
-    render(<App />)
+    renderTracker()
 
     const settingsView = await openRoutineRulesTab(user)
     const ruleList = await within(settingsView).findByTestId('routine-rules-list')
@@ -596,7 +584,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     })
 
     const user = userEvent.setup()
-    render(<App />)
+    renderTracker()
 
     const settingsView = await openRoutineRulesTab(user)
     await user.click(await within(settingsView).findByRole('button', { name: '규칙 추가' }))
@@ -661,7 +649,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     })
 
     const user = userEvent.setup()
-    render(<App />)
+    renderTracker()
 
     const settingsView = await openRoutineRulesTab(user)
     const ruleList = await within(settingsView).findByTestId('routine-rules-list')
@@ -715,7 +703,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     ]
     setupMockFetch({ initialRules, role: 'Editor' })
     const user = userEvent.setup()
-    render(<App />)
+    renderTracker()
 
     const settingsView = await openRoutineRulesTab(user)
 
@@ -778,7 +766,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
       })
 
       const user = userEvent.setup()
-      render(<App />)
+      renderTracker()
 
       const settingsView = await openRoutineRulesTab(user)
 
@@ -842,7 +830,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     ]
     const { patchCalls } = setupMockFetch({ initialRules, role: 'Editor' })
     const user = userEvent.setup()
-    render(<App />)
+    renderTracker()
 
     const settingsView = await openRoutineRulesTab(user)
     const ruleList = await within(settingsView).findByTestId('routine-rules-list')
@@ -893,7 +881,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
   it('blocks submission and shows Korean error messages for invalid duration inputs', async () => {
     const { postBodies } = setupMockFetch({ initialRules: [], role: 'Editor' })
     const user = userEvent.setup()
-    render(<App />)
+    renderTracker()
 
     const settingsView = await openRoutineRulesTab(user)
     await user.click(await within(settingsView).findByRole('button', { name: '규칙 추가' }))
@@ -961,7 +949,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
   it('renders Option A reference subtitle in live preview for elapsed_interval and hides it for daily_window', async () => {
     setupMockFetch({ initialRules: [], role: 'Editor' })
     const user = userEvent.setup()
-    render(<App />)
+    renderTracker()
 
     const settingsView = await openRoutineRulesTab(user)
     await user.click(await within(settingsView).findByRole('button', { name: '규칙 추가' }))

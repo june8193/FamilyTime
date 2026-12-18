@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
-import { useFieldPresets } from '../hooks/useFieldPresets'
+import type { FieldPresetsController } from '../utils/presets'
 import type { CustomFieldDefinition, EntryItem } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import {
@@ -19,6 +19,7 @@ interface EntryDetailModalProps {
   canEdit: boolean
   supportsTimer: boolean
   fieldSchema?: CustomFieldDefinition[] | null
+  fieldPresets?: FieldPresetsController
   onClose: () => void
   onUpdated: () => Promise<void>
   onSoftDeleted: (deletedEntry: EntryItem) => Promise<void>
@@ -56,6 +57,7 @@ export function EntryDetailModal({
   canEdit,
   supportsTimer,
   fieldSchema,
+  fieldPresets,
   onClose,
   onUpdated,
   onSoftDeleted,
@@ -68,11 +70,6 @@ export function EntryDetailModal({
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
-  const fieldPresets = useFieldPresets(
-    trackerId,
-    entry.activity_type_id,
-    canEdit,
-  )
 
   const activityType = { code: entry.activity_type_code, field_schema: fieldSchema ?? null }
 
@@ -155,7 +152,7 @@ export function EntryDetailModal({
             form={form}
             readOnly={!canEdit}
             hadSavedEndedAt={Boolean(entry.ended_at)}
-            presets={fieldPresets}
+            presets={canEdit ? fieldPresets : undefined}
             onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
             onStartedAtChange={(val) => setForm((prev) => ({ ...prev, startedAt: val }))}
           />

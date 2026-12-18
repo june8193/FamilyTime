@@ -1,14 +1,51 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { TrackerSettingsView } from './components/TrackerSettingsView'
-import type { ActivityTypeItem, TrackerDetail } from './types/tracker'
+import { TrackerSettingsView, type TrackerSettingsSubTab } from './components/TrackerSettingsView'
+import { createToastController } from './controllers/toastController'
+import { createTrackerLiveStore } from './stores/trackerLiveStore'
+import {
+  createInMemoryTrackerTransport,
+  type InMemoryTrackerSeed,
+} from './transport/inMemoryTrackerTransport'
+import type { ActivityTypeItem, TrackerDetail, TrackerMemberItem } from './types/tracker'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },
   })
+}
+
+function stubMemberFetch(members: TrackerMemberItem[] = []) {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = String(input)
+    if (url === '/api/trackers/100/members') return jsonResponse(members)
+    if (url === '/api/members/directory') return jsonResponse([])
+    throw new Error(`Unexpected fetch in transport test: ${url}`)
+  })
+}
+
+async function renderSettingsWithSeed(
+  seed: InMemoryTrackerSeed,
+  initialSubTab?: TrackerSettingsSubTab,
+  members: TrackerMemberItem[] = [],
+) {
+  stubMemberFetch(members)
+  const transport = createInMemoryTrackerTransport({
+    trackers: [TRACKER],
+    ...seed,
+  })
+  const store = createTrackerLiveStore(transport, createToastController())
+  await store.selectTracker(TRACKER.id)
+  return render(
+    <TrackerSettingsView
+      store={store}
+      tracker={TRACKER}
+      initialSubTab={initialSubTab}
+      onUpdated={async () => {}}
+    />,
+  )
 }
 
 const ACTIVITY_TYPES: ActivityTypeItem[] = [
@@ -109,31 +146,31 @@ describe('TrackerSettingsView mobile responsive forms & 2-tier management cards'
 
   it('protects built-in color header/summary, stacks custom activity field grids, and renders 2-tier custom activity rows', async () => {
     const user = userEvent.setup()
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url === '/api/trackers/100/members') return jsonResponse([])
-      if (url === '/api/members/directory') return jsonResponse([])
-      if (url.startsWith('/api/trackers/100/activity-types')) {
-        return jsonResponse([
-          ...ACTIVITY_TYPES,
+    await renderSettingsWithSeed(
+      {
+        trackers: [
           {
-            id: 201,
-            tracker_id: 100,
-            category: 'babycare',
-            code: 'custom_temp',
-            name: '체온 측정',
-            source_type: 'custom',
-            supports_timer: false,
-            is_active: true,
-            display_order: 10,
-            field_schema: [{ key: 'temp', label: '체온', type: 'number', required: true, unit: '℃' }],
+            ...TRACKER,
+            activity_types: [
+              ...ACTIVITY_TYPES,
+              {
+                id: 201,
+                tracker_id: 100,
+                category: 'babycare',
+                code: 'custom_temp',
+                name: '체온 측정',
+                source_type: 'custom',
+                supports_timer: false,
+                is_active: true,
+                display_order: 10,
+                field_schema: [{ key: 'temp', label: '체온', type: 'number', required: true, unit: '℃' }],
+              },
+            ],
           },
-        ])
-      }
-      return jsonResponse([])
-    })
-
-    render(<TrackerSettingsView tracker={TRACKER} initialSubTab="activities" onUpdated={async () => {}} />)
+        ],
+      },
+      'activities',
+    )
 
     const recommendedBtn = screen.getByRole('button', { name: '추천 조합' })
     const resetAllBtn = screen.getByRole('button', { name: '전체 초기화' })
@@ -183,12 +220,9 @@ describe('TrackerSettingsView mobile responsive forms & 2-tier management cards'
   })
 
   it('wraps long preset values cleanly and keeps preset action/add buttons non-shrinking', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url === '/api/trackers/100/members') return jsonResponse([])
-      if (url === '/api/members/directory') return jsonResponse([])
-      if (url.startsWith('/api/trackers/100/presets')) {
-        return jsonResponse([
+    await renderSettingsWithSeed(
+      {
+        presets: [
           {
             id: 301,
             tracker_id: 100,
@@ -196,13 +230,14 @@ describe('TrackerSettingsView mobile responsive forms & 2-tier management cards'
             field_key: 'amount_ml',
             value: '아주 긴 분유 프리셋 설명 텍스트가 모바일에서도 잘리지 않고 줄바꿈되어야 합니다',
             display_order: 0,
+            created_by: 1,
+            created_at: '2026-12-18T00:00:00Z',
+            updated_at: '2026-12-18T00:00:00Z',
           },
-        ])
-      }
-      return jsonResponse([])
-    })
-
-    render(<TrackerSettingsView tracker={TRACKER} initialSubTab="presets" onUpdated={async () => {}} />)
+        ],
+      },
+      'presets',
+    )
 
     const item = await screen.findByTestId('preset-manage-item')
     const valueSpan = within(item).getByText('아주 긴 분유 프리셋 설명 텍스트가 모바일에서도 잘리지 않고 줄바꿈되어야 합니다')
@@ -221,12 +256,9 @@ describe('TrackerSettingsView mobile responsive forms & 2-tier management cards'
 
   it('renders 2-tier routine rule cards with divider action bar and responsive modal time/radio/duration grids', async () => {
     const user = userEvent.setup()
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url === '/api/trackers/100/members') return jsonResponse([])
-      if (url === '/api/members/directory') return jsonResponse([])
-      if (url.startsWith('/api/trackers/100/routine-rules')) {
-        return jsonResponse([
+    await renderSettingsWithSeed(
+      {
+        routineRules: [
           {
             id: 401,
             tracker_id: 100,
@@ -250,12 +282,10 @@ describe('TrackerSettingsView mobile responsive forms & 2-tier management cards'
             created_at: '2026-12-18T00:00:00Z',
             updated_at: '2026-12-18T00:00:00Z',
           },
-        ])
-      }
-      return jsonResponse([])
-    })
-
-    render(<TrackerSettingsView tracker={TRACKER} initialSubTab="routine-rules" onUpdated={async () => {}} />)
+        ],
+      },
+      'routine-rules',
+    )
 
     const ruleRow = await screen.findByTestId('routine-rule-row-401')
     const switchBtn = within(ruleRow).getByRole('switch', { name: '권장 수유 간격 활성화' })
@@ -305,12 +335,9 @@ describe('TrackerSettingsView mobile responsive forms & 2-tier management cards'
 
   it('protects notice count, radio labels, and notice action buttons from vertical wrapping', async () => {
     const user = userEvent.setup()
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url === '/api/trackers/100/members') return jsonResponse([])
-      if (url === '/api/members/directory') return jsonResponse([])
-      if (url.startsWith('/api/trackers/100/notices')) {
-        return jsonResponse([
+    await renderSettingsWithSeed(
+      {
+        notices: [
           {
             id: 501,
             tracker_id: 100,
@@ -322,12 +349,10 @@ describe('TrackerSettingsView mobile responsive forms & 2-tier management cards'
             created_at: '2026-12-18T00:00:00Z',
             updated_at: '2026-12-18T00:00:00Z',
           },
-        ])
-      }
-      return jsonResponse([])
-    })
-
-    render(<TrackerSettingsView tracker={TRACKER} initialSubTab="notices" onUpdated={async () => {}} />)
+        ],
+      },
+      'notices',
+    )
 
     const countSpan = await screen.findByText('1 / 20건')
     expect(countSpan.className).toContain('shrink-0')

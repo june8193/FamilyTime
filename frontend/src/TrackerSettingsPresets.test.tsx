@@ -1,17 +1,25 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
-import type { EntryFieldPresetItem } from './types/tracker'
+import { TrackerShell } from './components/TrackerShell'
+import { createInMemoryTrackerTransport } from './transport/inMemoryTrackerTransport'
+import { TransportError } from './transport/trackerTransport'
+import type {
+  ActivityTypeItem,
+  EntryFieldPresetItem,
+  MemberProfile,
+  SubjectWithTrackers,
+  TrackerDetail,
+} from './types/tracker'
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
+const MEMBER: MemberProfile = {
+  id: 1,
+  email: 'dad@family.org',
+  display_name: '아빠',
+  is_system_admin: false,
 }
 
-const ACTIVITY_TYPES = [
+const ACTIVITY_TYPES: ActivityTypeItem[] = [
   {
     id: 3,
     tracker_id: null,
@@ -50,173 +58,59 @@ const ACTIVITY_TYPES = [
   },
 ]
 
-interface SetupFetchOptions {
-  onReorder?: (body: {
-    activity_type_id: number
-    field_key: string
-    preset_ids: number[]
-  }) => Promise<Response> | Response
+function makeSeed(presets: EntryFieldPresetItem[]) {
+  const subjects: SubjectWithTrackers[] = [
+    {
+      id: 10,
+      name: '장현',
+      birth_date: '2026-06-15',
+      trackers: [
+        { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
+      ],
+    },
+  ]
+  const trackers: TrackerDetail[] = [
+    {
+      id: 100,
+      subject_id: 10,
+      category: 'babycare',
+      name: '장현 육아',
+      my_role: 'Owner',
+      subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+      created_at: '2026-06-15T00:00:00Z',
+      updated_at: '2026-06-15T00:00:00Z',
+      activity_types: ACTIVITY_TYPES,
+    },
+  ]
+  return { subjects, trackers, presets }
 }
 
-function setupFetchMock(
-  initialPresets: EntryFieldPresetItem[],
-  options?: SetupFetchOptions,
-) {
-  let entries: Array<Record<string, unknown>> = []
-  let nextEntryId = 1000
-  let presets = [...initialPresets]
-  let nextPresetId = 200
-
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+function stubMemberDirectoryFetch() {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = String(input)
-    const method = init?.method ?? 'GET'
-
-    if (url === '/api/me') {
-      return jsonResponse({
-        id: 1,
-        email: 'dad@family.org',
-        display_name: '아빠',
-        is_system_admin: false,
+    if (url === '/api/trackers/100/members' || url === '/api/members/directory') {
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
       })
     }
-    if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-    if (url === '/api/subjects') {
-      return jsonResponse([
-        {
-          id: 10,
-          name: '장현',
-          birth_date: '2026-06-15',
-          trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' }],
-        },
-      ])
-    }
-    if (url === '/api/trackers/100') {
-      return jsonResponse({
-        id: 100,
-        subject_id: 10,
-        category: 'babycare',
-        name: '장현 육아',
-        my_role: 'Owner',
-        subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
-        created_at: '2026-06-15T00:00:00Z',
-        updated_at: '2026-06-15T00:00:00Z',
-        activity_types: ACTIVITY_TYPES,
-      })
-    }
-    if (url === '/api/trackers/100/members') return jsonResponse([])
-    if (url === '/api/members/directory') return jsonResponse([])
-    if (url.startsWith('/api/trackers/100/activity-types')) {
-      return jsonResponse(ACTIVITY_TYPES.filter((a) => a.source_type === 'custom'))
-    }
-    if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
-    if (url === '/api/trackers/100/entries' && method === 'POST') {
-      const body = JSON.parse(String(init?.body ?? '{}')) as {
-        activity_type_id: number
-        started_at: string
-        details: Record<string, unknown>
-      }
-      const at = ACTIVITY_TYPES.find((a) => a.id === body.activity_type_id) ?? ACTIVITY_TYPES[3]
-      const created = {
-        id: nextEntryId++,
-        tracker_id: 100,
-        activity_type_id: at.id,
-        activity_type_code: at.code,
-        activity_type_name: at.name,
-        started_at: body.started_at,
-        ended_at: body.started_at,
-        memo: null,
-        details: body.details,
-        created_by: 1,
-        created_by_name: '아빠',
-        updated_by: 1,
-        updated_by_name: '아빠',
-        deleted_at: null,
-        deleted_by: null,
-        deleted_by_name: null,
-        created_at: body.started_at,
-        updated_at: body.started_at,
-      }
-      entries = [created, ...entries]
-      return jsonResponse(created, 201)
-    }
-    if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
-    if (url.startsWith('/api/trackers/100/stats') && method === 'GET') {
-      return jsonResponse({
-        range: 'today',
-        date: '2026-06-20',
-        days: 1,
-        daily_summary: { total_entries: 0, sleep_minutes: 0, formula_ml: 0 },
-        by_activity_type: [],
-        daily_trend: [],
-      })
-    }
-    if (url.startsWith('/api/trackers/100/presets') && method === 'GET') {
-      const parsed = new URL(url, 'http://localhost')
-      const actParam = parsed.searchParams.get('activity_type_id')
-      const filtered = actParam
-        ? presets.filter((p) => p.activity_type_id === Number(actParam))
-        : presets
-      const sorted = [...filtered].sort(
-        (a, b) =>
-          a.activity_type_id - b.activity_type_id ||
-          a.field_key.localeCompare(b.field_key) ||
-          a.display_order - b.display_order ||
-          a.id - b.id,
-      )
-      return jsonResponse(sorted)
-    }
-    if (url === '/api/trackers/100/presets' && method === 'POST') {
-      const body = JSON.parse(String(init?.body ?? '{}')) as {
-        activity_type_id: number
-        field_key: string
-        value: string
-      }
-      const sameField = presets.filter(
-        (p) => p.activity_type_id === body.activity_type_id && p.field_key === body.field_key,
-      )
-      const created: EntryFieldPresetItem = {
-        id: nextPresetId++,
-        tracker_id: 100,
-        activity_type_id: body.activity_type_id,
-        field_key: body.field_key,
-        value: body.value.trim(),
-        display_order: sameField.length,
-        created_by: 1,
-        created_at: '2026-06-20T00:00:00Z',
-        updated_at: '2026-06-20T00:00:00Z',
-      }
-      presets.push(created)
-      return jsonResponse(created, 201)
-    }
-    if (url === '/api/trackers/100/presets/reorder' && method === 'PUT') {
-      const body = JSON.parse(String(init?.body ?? '{}')) as {
-        activity_type_id: number
-        field_key: string
-        preset_ids: number[]
-      }
-      if (options?.onReorder) {
-        return options.onReorder(body)
-      }
-      const orderMap = new Map(body.preset_ids.map((id, idx) => [id, idx]))
-      presets = presets.map((p) =>
-        p.activity_type_id === body.activity_type_id && p.field_key === body.field_key
-          ? { ...p, display_order: orderMap.get(p.id) ?? p.display_order }
-          : p,
-      )
-      const updated = presets
-        .filter(
-          (p) => p.activity_type_id === body.activity_type_id && p.field_key === body.field_key,
-        )
-        .sort((a, b) => a.display_order - b.display_order)
-      return jsonResponse(updated)
-    }
-    if (url.startsWith('/api/trackers/100/presets/') && method === 'DELETE') {
-      const id = Number(url.split('/').pop())
-      presets = presets.filter((p) => p.id !== id)
-      return new Response(null, { status: 204 })
-    }
-    return jsonResponse({})
+    throw new Error(`Unexpected fetch in transport test: ${url}`)
   })
+}
+
+function makePreset(
+  overrides: Partial<EntryFieldPresetItem> & { id: number; value: string },
+): EntryFieldPresetItem {
+  return {
+    tracker_id: 100,
+    activity_type_id: 4,
+    field_key: 'menu',
+    display_order: 0,
+    created_by: 1,
+    created_at: '2026-06-20T00:00:00Z',
+    updated_at: '2026-06-20T00:00:00Z',
+    ...overrides,
+  }
 }
 
 describe('TrackerSettingsView bulk preset management', () => {
@@ -225,44 +119,24 @@ describe('TrackerSettingsView bulk preset management', () => {
   })
 
   it('adds, deletes, and reorders presets in inline settings sub-tab and reflects immediately in entry sheet', async () => {
-    setupFetchMock([
-      {
-        id: 1,
-        tracker_id: 100,
-        activity_type_id: 4,
-        field_key: 'menu',
-        value: '소고기미음',
-        display_order: 0,
-        created_by: 1,
-        created_at: '2026-06-20T00:00:00Z',
-        updated_at: '2026-06-20T00:00:00Z',
-      },
-      {
-        id: 2,
-        tracker_id: 100,
-        activity_type_id: 4,
-        field_key: 'menu',
-        value: '단호박죽',
-        display_order: 1,
-        created_by: 1,
-        created_at: '2026-06-20T00:00:00Z',
-        updated_at: '2026-06-20T00:00:00Z',
-      },
-      {
-        id: 3,
-        tracker_id: 100,
-        activity_type_id: 4,
-        field_key: 'menu',
-        value: '쌀미음',
-        display_order: 2,
-        created_by: 1,
-        created_at: '2026-06-20T00:00:00Z',
-        updated_at: '2026-06-20T00:00:00Z',
-      },
-    ])
+    stubMemberDirectoryFetch()
+    const transport = createInMemoryTrackerTransport(
+      makeSeed([
+        makePreset({ id: 1, value: '소고기미음', display_order: 0 }),
+        makePreset({ id: 2, value: '단호박죽', display_order: 1 }),
+        makePreset({ id: 3, value: '쌀미음', display_order: 2 }),
+      ]),
+    )
 
     const user = userEvent.setup()
-    render(<App />)
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
 
     const sidebar = await screen.findByTestId('desktop-sidebar')
     await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
@@ -310,7 +184,7 @@ describe('TrackerSettingsView bulk preset management', () => {
     await user.click(screen.getByRole('button', { name: '이유식' }))
 
     const timeline = await screen.findByTestId('entries-timeline')
-    const babyFoodRow = await within(timeline).findByTestId('entry-row-1000')
+    const babyFoodRow = await within(timeline).findByTestId(/^entry-row-/)
     await user.click(babyFoodRow)
 
     const sheet = await screen.findByRole('dialog', { name: '이유식 상세' })
@@ -326,68 +200,32 @@ describe('TrackerSettingsView bulk preset management', () => {
   })
 
   it('optimistically reorders, disables busy field handles, and rolls back only failing field on API error', async () => {
-    let resolveReorder!: (res: Response) => void
-    const reorderPayloads: Array<{ activity_type_id: number; field_key: string; preset_ids: number[] }> = []
-
-    setupFetchMock(
-      [
-        {
-          id: 1,
-          tracker_id: 100,
-          activity_type_id: 4,
-          field_key: 'menu',
-          value: '소고기미음',
-          display_order: 0,
-          created_by: 1,
-          created_at: '2026-06-20T00:00:00Z',
-          updated_at: '2026-06-20T00:00:00Z',
-        },
-        {
-          id: 2,
-          tracker_id: 100,
-          activity_type_id: 4,
-          field_key: 'menu',
-          value: '단호박죽',
-          display_order: 1,
-          created_by: 1,
-          created_at: '2026-06-20T00:00:00Z',
-          updated_at: '2026-06-20T00:00:00Z',
-        },
-        {
-          id: 3,
-          tracker_id: 100,
-          activity_type_id: 4,
-          field_key: 'amount_g',
-          value: '120',
-          display_order: 0,
-          created_by: 1,
-          created_at: '2026-06-20T00:00:00Z',
-          updated_at: '2026-06-20T00:00:00Z',
-        },
-        {
-          id: 4,
-          tracker_id: 100,
-          activity_type_id: 4,
-          field_key: 'amount_g',
-          value: '150',
-          display_order: 1,
-          created_by: 1,
-          created_at: '2026-06-20T00:00:00Z',
-          updated_at: '2026-06-20T00:00:00Z',
-        },
-      ],
-      {
-        onReorder: (body) => {
-          reorderPayloads.push(body)
-          return new Promise<Response>((resolve) => {
-            resolveReorder = resolve
-          })
-        },
-      },
+    stubMemberDirectoryFetch()
+    const transport = createInMemoryTrackerTransport(
+      makeSeed([
+        makePreset({ id: 1, value: '소고기미음', display_order: 0 }),
+        makePreset({ id: 2, value: '단호박죽', display_order: 1 }),
+        makePreset({ id: 3, field_key: 'amount_g', value: '120', display_order: 0 }),
+        makePreset({ id: 4, field_key: 'amount_g', value: '150', display_order: 1 }),
+      ]),
+    )
+    let rejectReorder!: (err: Error) => void
+    const reorderSpy = vi.spyOn(transport, 'reorderPresets').mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          rejectReorder = reject
+        }),
     )
 
     const user = userEvent.setup()
-    render(<App />)
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
 
     const sidebar = await screen.findByTestId('desktop-sidebar')
     await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
@@ -409,10 +247,14 @@ describe('TrackerSettingsView bulk preset management', () => {
     ).toEqual(['단호박죽', '소고기미음'])
     expect(within(menuField).getByRole('button', { name: /소고기미음.*순서 변경/ })).toBeDisabled()
     expect(within(amountField).getByRole('button', { name: /120.*순서 변경/ })).toBeEnabled()
-    expect(reorderPayloads).toEqual([{ activity_type_id: 4, field_key: 'menu', preset_ids: [2, 1] }])
+    expect(reorderSpy).toHaveBeenCalledWith(100, {
+      activity_type_id: 4,
+      field_key: 'menu',
+      preset_ids: [2, 1],
+    })
 
-    // Reject PUT -> rolls back only menuField, leaves amountField intact, and shows alert
-    resolveReorder(jsonResponse({ detail: '프리셋 순서 저장 실패' }, 500))
+    // Reject -> rolls back only menuField, leaves amountField intact, and shows alert
+    rejectReorder(new TransportError('프리셋 순서 저장 실패', 500))
 
     expect(await within(settingsView).findByRole('alert')).toHaveTextContent('프리셋 순서 저장 실패')
     expect(
@@ -429,76 +271,26 @@ describe('TrackerSettingsView bulk preset management', () => {
   })
 
   it('reorders via pointer drag on handle, ignores body pointerdown, and isolates each field list', async () => {
-    const reorderPayloads: Array<{ activity_type_id: number; field_key: string; preset_ids: number[] }> = []
-
-    setupFetchMock(
-      [
-        {
-          id: 1,
-          tracker_id: 100,
-          activity_type_id: 4,
-          field_key: 'menu',
-          value: '소고기미음',
-          display_order: 0,
-          created_by: 1,
-          created_at: '2026-06-20T00:00:00Z',
-          updated_at: '2026-06-20T00:00:00Z',
-        },
-        {
-          id: 2,
-          tracker_id: 100,
-          activity_type_id: 4,
-          field_key: 'menu',
-          value: '단호박죽',
-          display_order: 1,
-          created_by: 1,
-          created_at: '2026-06-20T00:00:00Z',
-          updated_at: '2026-06-20T00:00:00Z',
-        },
-        {
-          id: 3,
-          tracker_id: 100,
-          activity_type_id: 4,
-          field_key: 'menu',
-          value: '쌀미음',
-          display_order: 2,
-          created_by: 1,
-          created_at: '2026-06-20T00:00:00Z',
-          updated_at: '2026-06-20T00:00:00Z',
-        },
-        {
-          id: 10,
-          tracker_id: 100,
-          activity_type_id: 11,
-          field_key: 'snack_item',
-          value: '사과퓨레',
-          display_order: 0,
-          created_by: 1,
-          created_at: '2026-06-20T00:00:00Z',
-          updated_at: '2026-06-20T00:00:00Z',
-        },
-      ],
-      {
-        onReorder: (body) => {
-          reorderPayloads.push(body)
-          const updated = body.preset_ids.map((id, idx) => ({
-            id,
-            tracker_id: 100,
-            activity_type_id: body.activity_type_id,
-            field_key: body.field_key,
-            value: id === 1 ? '소고기미음' : id === 2 ? '단호박죽' : '쌀미음',
-            display_order: idx,
-            created_by: 1,
-            created_at: '2026-06-20T00:00:00Z',
-            updated_at: '2026-06-20T00:00:00Z',
-          }))
-          return jsonResponse(updated)
-        },
-      },
+    stubMemberDirectoryFetch()
+    const transport = createInMemoryTrackerTransport(
+      makeSeed([
+        makePreset({ id: 1, value: '소고기미음', display_order: 0 }),
+        makePreset({ id: 2, value: '단호박죽', display_order: 1 }),
+        makePreset({ id: 3, value: '쌀미음', display_order: 2 }),
+        makePreset({ id: 10, activity_type_id: 11, field_key: 'snack_item', value: '사과퓨레', display_order: 0 }),
+      ]),
     )
+    const reorderSpy = vi.spyOn(transport, 'reorderPresets')
 
     const user = userEvent.setup()
-    render(<App />)
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
 
     const sidebar = await screen.findByTestId('desktop-sidebar')
     await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
@@ -529,7 +321,7 @@ describe('TrackerSettingsView bulk preset management', () => {
     fireEvent.pointerDown(within(menuField).getByText('쌀미음'), { pointerId: 1, button: 0, clientY: 100 })
     fireEvent.pointerMove(document, { pointerId: 1, clientY: 10 })
     fireEvent.pointerUp(document, { pointerId: 1, clientY: 10 })
-    expect(reorderPayloads).toEqual([])
+    expect(reorderSpy).not.toHaveBeenCalled()
 
     // Pointer drag on handle of "쌀미음" to top -> [3, 1, 2], other field lists remain isolated
     const riceHandle = within(menuField).getByRole('button', { name: /쌀미음.*순서 변경/ })
@@ -538,9 +330,11 @@ describe('TrackerSettingsView bulk preset management', () => {
     fireEvent.pointerUp(document, { pointerId: 2, clientY: 10 })
 
     await waitFor(() => {
-      expect(reorderPayloads).toEqual([
-        { activity_type_id: 4, field_key: 'menu', preset_ids: [3, 1, 2] },
-      ])
+      expect(reorderSpy).toHaveBeenCalledWith(100, {
+        activity_type_id: 4,
+        field_key: 'menu',
+        preset_ids: [3, 1, 2],
+      })
     })
     expect(
       within(menuField)

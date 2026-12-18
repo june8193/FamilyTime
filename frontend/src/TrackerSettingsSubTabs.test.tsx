@@ -1,17 +1,27 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
+import { TrackerShell } from './components/TrackerShell'
 import { TrackerSettingsView } from './components/TrackerSettingsView'
+import { createToastController } from './controllers/toastController'
+import { createTrackerLiveStore } from './stores/trackerLiveStore'
+import { createInMemoryTrackerTransport } from './transport/inMemoryTrackerTransport'
+import type {
+  ActivityTypeItem,
+  MemberProfile,
+  SubjectWithTrackers,
+  TrackerDetail,
+  TrackerRole,
+} from './types/tracker'
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
+const MEMBER: MemberProfile = {
+  id: 1,
+  email: 'dad@family.org',
+  display_name: '아빠',
+  is_system_admin: false,
 }
 
-const ACTIVITY_TYPES = [
+const ACTIVITY_TYPES: ActivityTypeItem[] = [
   {
     id: 3,
     tracker_id: null,
@@ -26,64 +36,70 @@ const ACTIVITY_TYPES = [
   },
 ]
 
-function setupMockFetch(role: 'Owner' | 'Editor' | 'Viewer' = 'Owner') {
+function makeTransport(role: TrackerRole = 'Owner') {
+  const subjects: SubjectWithTrackers[] = [
+    {
+      id: 10,
+      name: '장현',
+      birth_date: '2026-06-15',
+      trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: role }],
+    },
+  ]
+  const trackers: TrackerDetail[] = [
+    {
+      id: 100,
+      subject_id: 10,
+      category: 'babycare',
+      name: '장현 육아',
+      my_role: role,
+      subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+      created_at: '2026-06-15T00:00:00Z',
+      updated_at: '2026-06-15T00:00:00Z',
+      activity_types: ACTIVITY_TYPES,
+    },
+  ]
+  return createInMemoryTrackerTransport({ subjects, trackers })
+}
+
+function stubMemberFetch(role: TrackerRole) {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = String(input)
-    if (url === '/api/me') {
-      return jsonResponse({
-        id: 1,
-        email: 'dad@family.org',
-        display_name: '아빠',
-        is_system_admin: false,
-      })
-    }
-    if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-    if (url === '/api/subjects') {
-      return jsonResponse([
-        {
-          id: 10,
-          name: '장현',
-          birth_date: '2026-06-15',
-          trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: role }],
-        },
-      ])
-    }
-    if (url === '/api/trackers/100') {
-      return jsonResponse({
-        id: 100,
-        subject_id: 10,
-        category: 'babycare',
-        name: '장현 육아',
-        my_role: role,
-        subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
-        created_at: '2026-06-15T00:00:00Z',
-        updated_at: '2026-06-15T00:00:00Z',
-        activity_types: ACTIVITY_TYPES,
-      })
-    }
     if (url === '/api/trackers/100/members') {
-      return jsonResponse([
-        {
-          tracker_id: 100,
-          member_id: 1,
-          email: 'dad@family.org',
-          display_name: '아빠',
-          role,
-        },
-      ])
+      return new Response(
+        JSON.stringify([
+          {
+            tracker_id: 100,
+            member_id: 1,
+            email: 'dad@family.org',
+            display_name: '아빠',
+            role,
+          },
+        ]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
     }
-    if (url === '/api/members/directory') return jsonResponse([])
-    if (url.startsWith('/api/trackers/100/activity-types')) return jsonResponse(ACTIVITY_TYPES)
-    if (url.startsWith('/api/trackers/100/presets')) return jsonResponse([])
-    if (url.startsWith('/api/trackers/100/routine-rules')) return jsonResponse([])
-    if (url.startsWith('/api/trackers/100/notices')) return jsonResponse([])
-    if (url === '/api/trackers/100/entries') return jsonResponse([])
-    if (url === '/api/trackers/100/timers') return jsonResponse([])
-    if (url === '/api/trackers/100/entries/prefill') {
-      return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
+    if (url === '/api/members/directory') {
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
     }
-    return jsonResponse({}, 404)
+    throw new Error(`Unexpected fetch in transport test: ${url}`)
   })
+}
+
+function renderShell(role: TrackerRole = 'Owner') {
+  if (role === 'Owner') {
+    stubMemberFetch(role)
+  }
+  return render(
+    <TrackerShell
+      member={MEMBER}
+      isAdminRoute={false}
+      onLogout={vi.fn(async () => {})}
+      transport={makeTransport(role)}
+    />,
+  )
 }
 
 describe('TrackerSettingsView role-based inline sub-tabs', () => {
@@ -92,9 +108,8 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
   })
 
   it('renders 4 sub-tabs for Owner, defaults to 기본 · 권한, and switches exclusively with click and keyboard', async () => {
-    setupMockFetch('Owner')
     const user = userEvent.setup()
-    render(<App />)
+    renderShell('Owner')
 
     const sidebar = await screen.findByTestId('desktop-sidebar')
     await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
@@ -173,9 +188,8 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
   })
 
   it('renders 3 sub-tabs (활동 관리, 입력 프리셋, 일과 규칙) for Editor and defaults to 입력 프리셋', async () => {
-    setupMockFetch('Editor')
     const user = userEvent.setup()
-    render(<App />)
+    renderShell('Editor')
 
     const sidebar = await screen.findByTestId('desktop-sidebar')
     await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
@@ -204,8 +218,7 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
   })
 
   it('hides 트래커 설정 navigation for Viewer and hides 활동 관리 tab inside TrackerSettingsView for Viewer', async () => {
-    setupMockFetch('Viewer')
-    render(<App />)
+    renderShell('Viewer')
 
     const sidebar = await screen.findByTestId('desktop-sidebar')
     await within(sidebar).findByRole('button', { name: '기록' })
@@ -213,6 +226,7 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
 
     render(
       <TrackerSettingsView
+        store={createTrackerLiveStore(makeTransport('Viewer'), createToastController())}
         tracker={{
           id: 100,
           subject_id: 10,
@@ -236,7 +250,7 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
 
   it('toggles .more-start/.more-end fade classes with 4px deadzone and scrolls active tab into view', async () => {
     vi.spyOn(CSS, 'supports').mockReturnValue(false)
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => jsonResponse([]))
+    stubMemberFetch('Owner')
 
     const resizeCallbacks: Array<() => void> = []
     class MockResizeObserver {
@@ -263,6 +277,7 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
       const user = userEvent.setup()
     render(
       <TrackerSettingsView
+        store={createTrackerLiveStore(makeTransport('Owner'), createToastController())}
         tracker={{
           id: 100,
           subject_id: 10,

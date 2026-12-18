@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { EntryItem } from '../types/tracker'
 import { EntryDetailModal } from './EntryDetailModal'
 
@@ -28,19 +28,6 @@ function makeEntry(overrides: Partial<EntryItem> = {}): EntryItem {
 }
 
 describe('EntryDetailModal duration display', () => {
-  beforeEach(() => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify([]), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    )
-  })
-
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
   it('displays duration for a completed entry and updates live when endedAt changes', () => {
     render(
       <EntryDetailModal

@@ -15,7 +15,7 @@ import {
   sanitizeSourceActivityFilters,
   toggleSourceFilterOption,
 } from '../utils/routineRuleFilters'
-import type { RoutineRulePayload } from '../utils/routineRulesApi'
+import type { RoutineRulePayload } from '../transport/trackerTransport'
 import { formatMinutesAsDuration } from '../utils/stats'
 import { BottomSheetDialog } from './NativeDialog'
 

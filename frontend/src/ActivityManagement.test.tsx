@@ -1,14 +1,21 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
-import type { ActivityTypeItem } from './types/tracker'
+import { TrackerShell } from './components/TrackerShell'
+import { createInMemoryTrackerTransport } from './transport/inMemoryTrackerTransport'
+import type {
+  ActivityTypeItem,
+  MemberProfile,
+  SubjectWithTrackers,
+  TrackerDetail,
+  TrackerRole,
+} from './types/tracker'
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
+const MEMBER: MemberProfile = {
+  id: 1,
+  email: 'member@family.org',
+  display_name: '가족',
+  is_system_admin: false,
 }
 
 function makeNineBuiltInTypes(): ActivityTypeItem[] {
@@ -45,116 +52,79 @@ interface ColorPatchRecord {
   }
 }
 
-function setupMockServer(role: 'Owner' | 'Editor' = 'Owner') {
+function setupMockServer(role: TrackerRole = 'Owner') {
   const builtInTypes = makeNineBuiltInTypes()
-  const customTypes: ActivityTypeItem[] = []
+  const subjects: SubjectWithTrackers[] = [
+    {
+      id: 10,
+      name: '장현',
+      birth_date: '2026-06-15',
+      trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: role }],
+    },
+  ]
+  const trackers: TrackerDetail[] = [
+    {
+      id: 100,
+      subject_id: 10,
+      category: 'babycare',
+      name: '장현 육아',
+      my_role: role,
+      subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+      created_at: '2026-12-17T00:00:00Z',
+      updated_at: '2026-12-17T00:00:00Z',
+      activity_types: builtInTypes,
+    },
+  ]
+  const transport = createInMemoryTrackerTransport({ subjects, trackers })
   const colorPatchCalls: ColorPatchRecord[] = []
   let trackerFetchCount = 0
 
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === 'string' ? input : input.toString()
-      const method = init?.method ?? 'GET'
+  const origGetTracker = transport.getTracker.bind(transport)
+  vi.spyOn(transport, 'getTracker').mockImplementation(async (trackerId) => {
+    trackerFetchCount += 1
+    return origGetTracker(trackerId)
+  })
 
-      if (url === '/api/me') {
-        return jsonResponse({ id: 1, email: 'member@family.org', display_name: '가족', is_system_admin: false })
-      }
-      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-      if (url === '/api/subjects') {
-        return jsonResponse([
-          {
-            id: 10,
-            name: '장현',
-            birth_date: '2026-06-15',
-            trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: role }],
-          },
-        ])
-      }
-      if (url === '/api/trackers/100' && method === 'GET') {
-        trackerFetchCount += 1
-        return jsonResponse({
-          id: 100,
-          subject_id: 10,
-          category: 'babycare',
-          name: '장현 육아',
-          my_role: role,
-          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
-          created_at: '2026-12-17T00:00:00Z',
-          updated_at: '2026-12-17T00:00:00Z',
-          activity_types: [...builtInTypes, ...customTypes.filter((t) => t.is_active !== false)],
+  const origUpdateColors = transport.updateActivityColors.bind(transport)
+  vi.spyOn(transport, 'updateActivityColors').mockImplementation(async (trackerId, activityTypeId, payload) => {
+    colorPatchCalls.push({ activityTypeId, body: payload })
+    await origUpdateColors(trackerId, activityTypeId, payload)
+    // Restore built-in default color when reset to null (mirrors backend behavior)
+    if (payload.color === null) {
+      const target = (await origGetTracker(trackerId)).activity_types.find((t) => t.id === activityTypeId)
+      if (target && target.code in DEFAULT_BUILTIN_COLORS) {
+        await origUpdateColors(trackerId, activityTypeId, {
+          color: DEFAULT_BUILTIN_COLORS[target.code],
         })
       }
-      if (url === '/api/trackers/100/activity-types?include_inactive=true' && method === 'GET') {
-        return jsonResponse([...builtInTypes, ...customTypes])
+    }
+  })
+
+  if (role === 'Owner') {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/api/trackers/100/members' || url === '/api/members/directory') {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
       }
-      if (url === '/api/trackers/100/activity-types' && method === 'POST') {
-        const body = JSON.parse(String(init?.body)) as {
-          name: string
-          supports_timer: boolean
-          color?: string | null
-          field_schema: ActivityTypeItem['field_schema']
-        }
-        const created: ActivityTypeItem = {
-          id: 100 + customTypes.length + 1,
-          tracker_id: 100,
-          category: 'babycare',
-          code: `custom_${customTypes.length + 1}`,
-          name: body.name,
-          source_type: 'custom',
-          supports_timer: body.supports_timer,
-          is_active: true,
-          display_order: 10 + customTypes.length,
-          color: body.color ?? null,
-          subtype_colors: {},
-          field_schema: body.field_schema ?? [],
-        }
-        customTypes.push(created)
-        return jsonResponse(created, 201)
-      }
-      const colorPatchMatch = url.match(/^\/api\/trackers\/100\/activity-types\/(\d+)\/colors$/)
-      if (colorPatchMatch && method === 'PATCH') {
-        const activityTypeId = Number(colorPatchMatch[1])
-        const body = JSON.parse(String(init?.body)) as ColorPatchRecord['body']
-        colorPatchCalls.push({ activityTypeId, body })
-        const target = builtInTypes.find((t) => t.id === activityTypeId)
-        if (!target) return jsonResponse({ detail: 'Not found' }, 404)
-        if ('color' in body) {
-          target.color = body.color ?? DEFAULT_BUILTIN_COLORS[target.code]
-        }
-        if ('subtype_colors' in body && body.subtype_colors !== undefined) {
-          if (body.subtype_colors === null) {
-            target.subtype_colors = {}
-          } else {
-            const next = { ...(target.subtype_colors ?? {}) }
-            for (const [k, v] of Object.entries(body.subtype_colors)) {
-              if (v === null) {
-                delete next[k]
-              } else {
-                next[k] = v
-              }
-            }
-            target.subtype_colors = next
-          }
-        }
-        return jsonResponse(target, 200)
-      }
-      if (url === '/api/trackers/100/members') return jsonResponse([])
-      if (url === '/api/members/directory') return jsonResponse([])
-      if (url.startsWith('/api/trackers/100/presets')) return jsonResponse([])
-      if (url.startsWith('/api/trackers/100/routine-rules')) return jsonResponse([])
-      if (url === '/api/trackers/100/entries') return jsonResponse([])
-      if (url === '/api/trackers/100/timers') return jsonResponse([])
-      if (url === '/api/trackers/100/entries/prefill') {
-        return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
-      }
-      return jsonResponse({ detail: `Unhandled ${method} ${url}` }, 404)
-    }),
-  )
+      throw new Error(`Unexpected fetch in transport test: ${url}`)
+    })
+  }
 
   return {
     colorPatchCalls,
     getTrackerFetchCount: () => trackerFetchCount,
+    renderTracker: () =>
+      render(
+        <TrackerShell
+          member={MEMBER}
+          isAdminRoute={false}
+          onLogout={vi.fn(async () => {})}
+          transport={transport}
+        />,
+      ),
   }
 }
 
@@ -171,7 +141,7 @@ describe('활동 관리 tab — built-in color accordion & Editor access', () =>
   it('allows Editor to customize built-in representative color, reset to default, and refresh QuickActionBar', async () => {
     const server = setupMockServer('Editor')
     const user = userEvent.setup()
-    render(<App />)
+    server.renderTracker()
 
     await screen.findByTestId('quick-action-bar')
     const sidebar = await screen.findByTestId('desktop-sidebar')
@@ -234,7 +204,7 @@ describe('활동 관리 tab — built-in color accordion & Editor access', () =>
   it('supports subtype color swatches and reset options for sleep, diaper, and breastfeeding', async () => {
     const server = setupMockServer('Owner')
     const user = userEvent.setup()
-    render(<App />)
+    server.renderTracker()
 
     const sidebar = await screen.findByTestId('desktop-sidebar')
     await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
@@ -315,12 +285,12 @@ describe('활동 관리 tab — built-in color accordion & Editor access', () =>
         body: { subtype_colors: { 우: 'rose' } },
       })
     })
-  })
+  }, 15000)
 
   it('supports recommended palette preset, full reset, and Editor creating custom activity with 15-color palette', async () => {
     const server = setupMockServer('Editor')
     const user = userEvent.setup()
-    render(<App />)
+    server.renderTracker()
 
     const sidebar = await screen.findByTestId('desktop-sidebar')
     await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))

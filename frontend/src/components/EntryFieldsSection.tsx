@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react'
-import type { FieldPresetsController } from '../hooks/useFieldPresets'
+import type { FieldPresetsController, PresetApplyMode } from '../utils/presets'
 import type {
   BreastfeedingSide,
   DiaperType,
@@ -12,7 +12,6 @@ import {
   type ActivityTypeDescriptor,
   type EntryFormState,
 } from '../utils/babycare'
-import type { PresetApplyMode } from '../utils/presets'
 import { FieldPresetChips } from './FieldPresetChips'
 
 interface EntryFieldsSectionProps {

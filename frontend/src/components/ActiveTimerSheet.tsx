@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
-import { useFieldPresets } from '../hooks/useFieldPresets'
+import type { FieldPresetsController } from '../utils/presets'
 import type { CustomFieldDefinition, EntryItem } from '../types/tracker'
 import {
   buildEntryDetailsPayload,
@@ -20,6 +20,7 @@ interface ActiveTimerSheetProps {
   timer: EntryItem
   canEdit: boolean
   fieldSchema?: CustomFieldDefinition[] | null
+  fieldPresets?: FieldPresetsController
   onClose: () => void
   onUpdated: () => Promise<void>
   onConflict: (message: string) => void
@@ -59,6 +60,7 @@ export function ActiveTimerSheet({
   timer,
   canEdit,
   fieldSchema,
+  fieldPresets,
   onClose,
   onUpdated,
   onConflict,
@@ -69,11 +71,6 @@ export function ActiveTimerSheet({
   const [form, setForm] = useState<EntryFormState>(() => buildTimerFormState(timer, fieldSchema))
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const fieldPresets = useFieldPresets(
-    trackerId,
-    timer.activity_type_id,
-    canEdit,
-  )
 
   const patchForm = (patch: Partial<EntryFormState>) => {
     setForm((prev) => ({ ...prev, ...patch }))
@@ -163,7 +160,7 @@ export function ActiveTimerSheet({
             form={form}
             readOnly={!canEdit}
             allowClearEndedAt={false}
-            presets={fieldPresets}
+            presets={canEdit ? fieldPresets : undefined}
             onChange={patchForm}
             onStartedAtChange={(val) => patchForm({ startedAt: val })}
           />
