@@ -249,12 +249,14 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     quickBar = screen.getByTestId('quick-action-bar')
     expect(within(quickBar).getByRole('button', { name: /분유/ }).className).toContain('text-sm')
 
-    // Reorder quick actions: move 분유 up and save
+    // Reorder quick actions: move 분유 up via drag handle keyboard shortcut (immediately saved) and close
     await user.click(screen.getByRole('button', { name: /순서 변경/ }))
     const reorderModal = screen.getByRole('dialog', { name: /기록 순서 변경/ })
     const formulaRow = within(reorderModal).getByTestId('reorder-item-formula')
-    await user.click(within(formulaRow).getByRole('button', { name: /위로/ }))
-    await user.click(within(reorderModal).getByRole('button', { name: /저장/ }))
+    const formulaHandle = within(formulaRow).getByRole('button', { name: /분유.*순서 변경/ })
+    formulaHandle.focus()
+    await user.keyboard('{ArrowUp}')
+    await user.click(within(reorderModal).getByRole('button', { name: /닫기/ }))
 
     const buttonsAfterReorder = within(quickBar).getAllByRole('button').map((b) => b.textContent)
     expect(buttonsAfterReorder[1]).toContain('분유')
