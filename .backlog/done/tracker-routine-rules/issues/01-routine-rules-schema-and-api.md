@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `routine_rules` 테이블 및 Alembic 마이그레이션이 추가되어 `Tracker` 삭제 시 CASCADE로 함께 정리됩니다.
 - [ ] `GET /api/trackers/{tracker_id}/routine-rules`는 `Owner`/`Editor`/`Viewer`에게 `(display_order, id)` 순으로 규칙 목록을 반환하고 미할당 `Member`에게 `404`를 반환합니다.

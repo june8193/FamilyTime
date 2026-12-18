@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-routine-rules-schema-and-api
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 클라이언트 평가 로직이 경과 시간(`start` / `end_or_start` 기준 시각, `upcoming`·`active`·`overdue`·`restricted` 전이, 선택적 `active_window` 필터)과 하루 고정 시간대(자정 넘김 `start > end` 포함)를 로컬 타임존 기준으로 정확히 계산합니다.
 - [ ] 규칙이 비활성(`is_enabled === false`)이거나 대상 활동의 `Active Timer`가 진행 중이면 해당 규칙의 강조가 자동으로 억제(`inactive`)됩니다.

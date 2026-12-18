@@ -6,7 +6,7 @@
 
 **Blocked by:** 02-routine-rule-evaluation-and-main-guide-ui, 03-tracker-settings-routine-rules-tab
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 메인 화면 일과 가이드 영역의 규칙 설정 바로가기 버튼이 `Owner`/`Editor`에게만 노출되고(`Viewer` 숨김), 클릭 시 `Tracker` 설정의 `일과 규칙` 서브탭이 즉시 열립니다.
 - [ ] 규칙이 참조하던 커스텀 `Activity Type`이 비활성화된 경우에도 메인 화면 평가와 설정 화면 렌더링이 오류 없이 안전하게 폴백·안내됩니다.
