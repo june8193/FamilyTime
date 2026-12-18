@@ -5,6 +5,7 @@ interface TrackerNoticeSectionProps {
   trackerId: number | null
   notices: readonly TrackerNoticeItem[]
   largeTextMode?: boolean
+  onManageNotices?: () => void
 }
 
 interface NoticeSignature {
@@ -105,10 +106,37 @@ function getFirstNoticeSummary(notices: readonly TrackerNoticeItem[]): string {
   return firstLine || notices[0].content.trim()
 }
 
+export function NoticeLevelBadge({
+  level,
+  largeTextMode = false,
+  surface = 'surface',
+}: {
+  level: NoticeLevel
+  largeTextMode?: boolean
+  surface?: 'surface' | 'subtle'
+}) {
+  const isWarn = level === 'warn'
+  const normalBg = surface === 'subtle' ? 'bg-[var(--ft-bg-subtle)]' : 'bg-[var(--ft-bg-surface)]'
+  return (
+    <span
+      className={`mt-0.5 shrink-0 rounded-full border px-2 py-0.5 font-bold ${
+        largeTextMode ? 'text-xs' : 'text-[11px]'
+      } ${
+        isWarn
+          ? 'border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] text-[var(--ft-warn-text)]'
+          : `border-[var(--ft-border-strong)] ${normalBg} text-[var(--ft-text-secondary)]`
+      }`}
+    >
+      {isWarn ? '주의' : '안내'}
+    </span>
+  )
+}
+
 export function TrackerNoticeSection({
   trackerId,
   notices,
   largeTextMode = false,
+  onManageNotices,
 }: TrackerNoticeSectionProps) {
   const listId = useId()
   const [, setStorageRevision] = useState(0)
@@ -177,6 +205,17 @@ export function TrackerNoticeSection({
             </span>
           )}
         </button>
+        {onManageNotices && (
+          <button
+            type="button"
+            onClick={onManageNotices}
+            className={`shrink-0 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 font-semibold text-[var(--ft-text-secondary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] ${
+              largeTextMode ? 'text-sm' : 'text-xs'
+            }`}
+          >
+            관리
+          </button>
+        )}
       </div>
 
       {!isCollapsed && (
@@ -193,17 +232,7 @@ export function TrackerNoticeSection({
                     : 'border-[var(--ft-border)] bg-[var(--ft-bg-subtle)]'
                 }`}
               >
-                <span
-                  className={`mt-0.5 shrink-0 rounded-full border px-2 py-0.5 font-bold ${
-                    largeTextMode ? 'text-xs' : 'text-[11px]'
-                  } ${
-                    isWarn
-                      ? 'border-[var(--ft-warn-border)] bg-[var(--ft-bg-surface)] text-[var(--ft-warn-text)]'
-                      : 'border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] text-[var(--ft-text-secondary)]'
-                  }`}
-                >
-                  {isWarn ? '주의' : '안내'}
-                </span>
+                <NoticeLevelBadge level={notice.level} largeTextMode={largeTextMode} />
                 <p
                   className={`min-w-0 flex-1 whitespace-pre-line break-words leading-relaxed ${
                     largeTextMode ? 'text-base' : 'text-sm'

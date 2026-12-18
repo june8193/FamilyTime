@@ -17,16 +17,18 @@ import {
 } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import { CustomActivityTypesSection } from './CustomActivityTypesSection'
+import { TrackerNoticesManager } from './TrackerNoticesManager'
 import { TrackerPresetsSection } from './TrackerPresetsSection'
 import { TrackerRoutineRulesSection } from './TrackerRoutineRulesSection'
 
-export type TrackerSettingsSubTab = 'basic' | 'custom' | 'presets' | 'routine-rules'
+export type TrackerSettingsSubTab = 'basic' | 'custom' | 'presets' | 'routine-rules' | 'notices'
 
 const SETTINGS_SUB_TABS: readonly { id: TrackerSettingsSubTab; label: string }[] = [
   { id: 'basic', label: '기본 · 권한' },
   { id: 'custom', label: '커스텀 활동' },
   { id: 'presets', label: '입력 프리셋' },
   { id: 'routine-rules', label: '일과 규칙' },
+  { id: 'notices', label: '공지' },
 ]
 
 interface TrackerSettingsViewProps {
@@ -34,6 +36,7 @@ interface TrackerSettingsViewProps {
   initialSubTab?: TrackerSettingsSubTab
   onUpdated: () => Promise<void>
   onRoutineRulesChanged?: () => void
+  onNoticesChanged?: () => void
 }
 
 export function TrackerSettingsView({
@@ -41,6 +44,7 @@ export function TrackerSettingsView({
   initialSubTab,
   onUpdated,
   onRoutineRulesChanged,
+  onNoticesChanged,
 }: TrackerSettingsViewProps) {
   const titleId = useId()
   const trackerFormRef = useRef<HTMLFormElement>(null)
@@ -49,7 +53,9 @@ export function TrackerSettingsView({
   const isOwner = tracker.my_role === 'Owner'
   const visibleSubTabs = isOwner
     ? SETTINGS_SUB_TABS
-    : SETTINGS_SUB_TABS.filter((tab) => tab.id === 'presets' || tab.id === 'routine-rules')
+    : SETTINGS_SUB_TABS.filter(
+        (tab) => tab.id === 'presets' || tab.id === 'routine-rules' || tab.id === 'notices',
+      )
   const [activeSubTab, setActiveSubTab] = useState<TrackerSettingsSubTab>(
     initialSubTab ?? (isOwner ? 'basic' : 'presets'),
   )
@@ -419,6 +425,14 @@ export function TrackerSettingsView({
             activityTypes={tracker.activity_types}
             onError={setError}
             onRulesChanged={onRoutineRulesChanged}
+          />
+        )}
+
+        {effectiveSubTab === 'notices' && (
+          <TrackerNoticesManager
+            trackerId={tracker.id}
+            onError={setError}
+            onNoticesChanged={onNoticesChanged}
           />
         )}
       </div>
