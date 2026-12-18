@@ -38,12 +38,12 @@ describe('AppSettingsView', () => {
     vi.restoreAllMocks()
   })
 
-  it('renders 2 subtabs for Member and 3 subtabs for System Admin with roving keyboard focus and safe fallback', async () => {
+  it('renders 2 subtabs for Member and 4 subtabs for System Admin with roving keyboard focus and safe fallback', async () => {
     const user = userEvent.setup()
 
     const { unmount } = renderAppSettings({
       member: REGULAR_MEMBER,
-      initialSubTab: 'family',
+      initialSubTab: 'logs',
     })
 
     const view = screen.getByTestId('app-settings-view')
@@ -52,6 +52,7 @@ describe('AppSettingsView', () => {
     expect(memberTabs).toHaveLength(2)
     expect(within(tablist).getByRole('tab', { name: '화면 · 계정' })).toHaveAttribute('aria-selected', 'true')
     expect(within(tablist).queryByRole('tab', { name: '가족 계정' })).not.toBeInTheDocument()
+    expect(within(tablist).queryByRole('tab', { name: /시스템 로그/ })).not.toBeInTheDocument()
     expect(within(tablist).getByRole('tab', { name: '앱 정보' })).toHaveAttribute('aria-selected', 'false')
 
     unmount()
@@ -73,14 +74,20 @@ describe('AppSettingsView', () => {
     })
     const generalTab = within(adminTablist).getByRole('tab', { name: '화면 · 계정' })
     const familyTab = within(adminTablist).getByRole('tab', { name: '가족 계정' })
+    const logsTab = within(adminTablist).getByRole('tab', { name: /시스템 로그/ })
     const aboutTab = within(adminTablist).getByRole('tab', { name: '앱 정보' })
 
     expect(familyTab).toHaveAttribute('aria-selected', 'true')
     expect(familyTab).toHaveAttribute('tabindex', '0')
     expect(generalTab).toHaveAttribute('tabindex', '-1')
+    expect(logsTab).toHaveAttribute('tabindex', '-1')
     expect(aboutTab).toHaveAttribute('tabindex', '-1')
 
     familyTab.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(logsTab).toHaveFocus()
+    expect(logsTab).toHaveAttribute('aria-selected', 'true')
+
     await user.keyboard('{ArrowRight}')
     expect(aboutTab).toHaveFocus()
     expect(aboutTab).toHaveAttribute('aria-selected', 'true')
@@ -92,6 +99,10 @@ describe('AppSettingsView', () => {
     await user.keyboard('{End}')
     expect(aboutTab).toHaveFocus()
     expect(aboutTab).toHaveAttribute('aria-selected', 'true')
+
+    await user.keyboard('{ArrowLeft}')
+    expect(logsTab).toHaveFocus()
+    expect(logsTab).toHaveAttribute('aria-selected', 'true')
 
     await user.keyboard('{ArrowLeft}')
     expect(familyTab).toHaveFocus()

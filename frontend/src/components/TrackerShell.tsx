@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useThemePreference } from '../hooks/useThemePreference'
 import { useTrackerEntries } from '../hooks/useTrackerEntries'
+import type { LogSummaryResponse } from '../types/logs'
 import type {
   ActivityTypeItem,
   EntryItem,
@@ -81,6 +82,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   const [appSettingsInitialSubTab, setAppSettingsInitialSubTab] = useState<AppSettingsSubTab>(() =>
     isAdminRoute && member.is_system_admin ? 'family' : 'general',
   )
+  const [unacknowledgedErrorCount, setUnacknowledgedErrorCount] = useState(0)
   const {
     entries,
     activeTimers,
@@ -115,6 +117,27 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   })
   const { preference: themePreference, osScheme, setPreference: setThemePreference } =
     useThemePreference()
+
+  useEffect(() => {
+    if (!member.is_system_admin) return
+    let cancelled = false
+    async function loadLogSummary() {
+      try {
+        const res = await fetch('/api/admin/logs/summary', { credentials: 'include' })
+        if (!res.ok || cancelled) return
+        const data = (await res.json()) as LogSummaryResponse
+        if (!cancelled) {
+          setUnacknowledgedErrorCount(data.unacknowledged_error_count)
+        }
+      } catch {
+        // Non-blocking badge summary fetch
+      }
+    }
+    void loadLogSummary()
+    return () => {
+      cancelled = true
+    }
+  }, [member.is_system_admin])
 
   const syncSubjects = useCallback(async (preferredTrackerId?: number) => {
     const data = await fetchSubjectsList()
@@ -294,6 +317,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
         onSelectView={handleSelectView}
         onOpenCreateTracker={() => setCreateModalOpen(true)}
         onLogout={onLogout}
+        unacknowledgedErrorCount={unacknowledgedErrorCount}
       >
           {isAdminRoute && !member.is_system_admin && (
             <div className="rounded-2xl border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] p-4 text-center">
@@ -314,6 +338,8 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
               largeTextMode={largeTextMode}
               onToggleLargeText={toggleLargeText}
               onLogout={onLogout}
+              unacknowledgedErrorCount={unacknowledgedErrorCount}
+              onLogsAcknowledged={() => setUnacknowledgedErrorCount(0)}
             />
           ) : activeTracker ? (
             effectiveView === 'summary' && isBabycareTracker ? (

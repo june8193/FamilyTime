@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { appMetadata } from 'virtual:app-metadata'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { LegalPage, type LegalPageVariant } from './components/LegalPage'
 import { TrackerShell } from './components/TrackerShell'
 import type { MemberProfile } from './types/tracker'
 import { formatAppVersionLabel } from './utils/appMetadata'
+import { installClientErrorReporter } from './utils/clientErrorReporter'
 
 function getLegalRoute(pathname: string): LegalPageVariant | null {
   const normalized = pathname.replace(/\/+$/, '')
@@ -46,7 +48,7 @@ async function fetchAuthState(): Promise<AuthState> {
   }
 }
 
-export function App() {
+function AppContent() {
   const legalRoute = getLegalRoute(window.location.pathname)
   const [auth, setAuth] = useState<AuthState>({ status: 'loading' })
   const [devPersonas, setDevPersonas] = useState<DevPersona[]>([])
@@ -200,6 +202,18 @@ export function App() {
       isAdminRoute={isAdminRoute}
       onLogout={handleLogout}
     />
+  )
+}
+
+export function App() {
+  useLayoutEffect(() => {
+    return installClientErrorReporter()
+  }, [])
+
+  return (
+    <ErrorBoundary>
+      <AppContent />
+    </ErrorBoundary>
   )
 }
 

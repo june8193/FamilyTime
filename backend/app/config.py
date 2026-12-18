@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     backup_dir: Path = REPO_ROOT / "data" / "backups"
     backup_schedule_time: str = "04:00"
     backup_max_count: int = Field(default=30, ge=1)
+    log_dir: Path = REPO_ROOT / "data" / "logs"
+    log_retention_days: int = Field(default=30, ge=1)
+    logging_config_path: Path = REPO_ROOT / "data" / "logging_config.json"
+    slow_request_threshold_ms: float = Field(default=1000.0, gt=0)
 
     @field_validator("backup_schedule_time")
     @classmethod
@@ -53,6 +57,8 @@ class Settings(BaseSettings):
     dev_auth_bypass: bool = False
     auth_rate_limit_max_requests: int = 20
     auth_rate_limit_window_seconds: int = 60
+    client_error_rate_limit_max_requests: int = 30
+    client_error_rate_limit_window_seconds: int = 60
 
     def parsed_initial_admin_emails(self) -> list[str]:
         """Return normalized, deduplicated initial System Admin email addresses."""

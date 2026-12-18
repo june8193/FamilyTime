@@ -3,15 +3,18 @@ import { appMetadata } from 'virtual:app-metadata'
 import type { OsScheme, ThemePreference } from '../hooks/useThemePreference'
 import type { MemberProfile } from '../types/tracker'
 import type { AppMetadata } from '../utils/appMetadata'
+import { AdminSystemLogsPanel } from './AdminSystemLogsPanel'
 import { AdminWhitelistPanel } from './AdminWhitelistPanel'
 import { AppSettingsAboutSection } from './AppSettingsAboutSection'
 import { AppSettingsGeneralSection } from './AppSettingsGeneralSection'
+import { UnreadErrorBadge } from './UnreadErrorBadge'
 
-export type AppSettingsSubTab = 'general' | 'family' | 'about'
+export type AppSettingsSubTab = 'general' | 'family' | 'logs' | 'about'
 
 const ALL_SUB_TABS: readonly { id: AppSettingsSubTab; label: string; adminOnly?: boolean }[] = [
   { id: 'general', label: '화면 · 계정' },
   { id: 'family', label: '가족 계정', adminOnly: true },
+  { id: 'logs', label: '시스템 로그', adminOnly: true },
   { id: 'about', label: '앱 정보' },
 ]
 
@@ -40,6 +43,8 @@ export interface AppSettingsViewProps {
   onToggleLargeText: () => void
   onLogout: () => Promise<void>
   metadata?: AppMetadata
+  unacknowledgedErrorCount?: number
+  onLogsAcknowledged?: () => void
 }
 
 export function AppSettingsView({
@@ -52,6 +57,8 @@ export function AppSettingsView({
   onToggleLargeText,
   onLogout,
   metadata = appMetadata,
+  unacknowledgedErrorCount = 0,
+  onLogsAcknowledged,
 }: AppSettingsViewProps) {
   const titleId = useId()
   const tabRefs = useRef<Partial<Record<AppSettingsSubTab, HTMLButtonElement | null>>>({})
@@ -118,7 +125,12 @@ export function AppSettingsView({
                   : 'border-transparent text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]'
               }`}
             >
-              {tab.label}
+              <span className="inline-flex items-center justify-center gap-1.5">
+                <span>{tab.label}</span>
+                {tab.id === 'logs' && member.is_system_admin && (
+                  <UnreadErrorBadge count={unacknowledgedErrorCount} />
+                )}
+              </span>
             </button>
           )
         })}
@@ -144,6 +156,10 @@ export function AppSettingsView({
         )}
 
         {activeSubTab === 'family' && member.is_system_admin && <AdminWhitelistPanel />}
+
+        {activeSubTab === 'logs' && member.is_system_admin && (
+          <AdminSystemLogsPanel onLogsAcknowledged={onLogsAcknowledged} />
+        )}
 
         {activeSubTab === 'about' && (
           <AppSettingsAboutSection idPrefix={titleId} metadata={metadata} />

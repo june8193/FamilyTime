@@ -63,6 +63,17 @@ def clear_session_cookie(response: Response, settings: Settings) -> None:
     )
 
 
+def _load_session_by_cookie(
+    request: Request,
+    db: Session,
+    settings: Settings,
+) -> AuthSession | None:
+    session_id = request.cookies.get(settings.session_cookie_name)
+    if not session_id:
+        return None
+    return db.scalar(select(AuthSession).where(AuthSession.id == session_id))
+
+
 def get_current_member(
     request: Request,
     response: Response,
@@ -70,11 +81,7 @@ def get_current_member(
     settings: Annotated[Settings, Depends(get_settings_from_app)],
 ) -> Member:
     """Authenticate the current Member via DB session cookie with sliding expiration."""
-    session_id = request.cookies.get(settings.session_cookie_name)
-    if not session_id:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
-
-    auth_session = db.scalar(select(AuthSession).where(AuthSession.id == session_id))
+    auth_session = _load_session_by_cookie(request, db, settings)
     if auth_session is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
 
@@ -93,6 +100,7 @@ def get_current_member(
     auth_session.expires_at = now + timedelta(days=settings.session_ttl_days)
     db.commit()
     set_session_cookie(response, auth_session.id, settings)
+    request.state.member_id = member.id
     return member
 
 
@@ -106,3 +114,19 @@ def require_system_admin(
             detail="System Admin privileges required",
         )
     return member
+
+
+def get_optional_member_id(
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings_from_app)],
+) -> int | None:
+    """Return the active Member ID from the session cookie if valid, else None."""
+    auth_session = _load_session_by_cookie(request, db, settings)
+    if auth_session is None or ensure_utc(auth_session.expires_at) <= utcnow():
+        return None
+    member = auth_session.member
+    if member is None or not member.is_active:
+        return None
+    request.state.member_id = member.id
+    return member.id
