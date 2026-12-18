@@ -6,8 +6,8 @@
 
 **Blocked by:** `01-activity-catalog-and-codec`
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `Entry` 입력 필드 섹션에서 사전 정의 `Activity Type`별 230여 줄의 수동 JSX 분기가 제거되고 카탈로그 디스크립터 기반 단일 렌더러로 동작한다.
-- [ ] `Active Timer` 시트와 `Entry` 상세 모달이 각자 유지하던 로컬 폼 조립 함수를 제거하고 단일 초안 코덱을 사용한다.
-- [ ] `Active Timer`에 저장된 `details`(분유량, 기저귀 종류, 체온 등)가 시트를 열었을 때 유실되지 않고 그대로 표시·수정됨을 통합 테스트로 검증한다.
+- [x] `Entry` 입력 필드 섹션에서 사전 정의 `Activity Type`별 230여 줄의 수동 JSX 분기가 제거되고 카탈로그 디스크립터 기반 단일 렌더러로 동작한다.
+- [x] `Active Timer` 시트와 `Entry` 상세 모달이 각자 유지하던 로컬 폼 조립 함수를 제거하고 단일 초안 코덱을 사용한다.
+- [x] `Active Timer`에 저장된 `details`(분유량, 기저귀 종류, 체온 등)가 시트를 열었을 때 유실되지 않고 그대로 표시·수정됨을 통합 테스트로 검증한다.
