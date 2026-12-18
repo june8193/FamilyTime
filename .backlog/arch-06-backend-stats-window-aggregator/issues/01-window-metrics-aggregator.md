@@ -6,8 +6,8 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 기간 검증 실패(`start_date > end_date`, 90일 초과) 시 `HTTPException`이 아닌 순수 `ValueError`를 발생시킨다.
-- [ ] 단일 집계기가 10개 지표(`formula_ml`, `formula_count`, `breastfeeding_*`, `baby_food_count`, `night/nap_sleep_minutes`, `diaper_*`)와 자정 걸침 수면 클램핑·분할을 처리한다.
-- [ ] `in-process` `pytest` 테스트가 자정 경계, 기간 클램핑, 10개 지표 합산, 잘못된 기간 입력을 직접 검증한다.
+- [x] 기간 검증 실패(`start_date > end_date`, 90일 초과) 시 `HTTPException`이 아닌 순수 `ValueError`를 발생시킨다.
+- [x] 단일 집계기가 10개 지표(`formula_ml`, `formula_count`, `breastfeeding_*`, `baby_food_count`, `night/nap_sleep_minutes`, `diaper_*`)와 자정 걸침 수면 클램핑·분할을 처리한다.
+- [x] `in-process` `pytest` 테스트가 자정 경계, 기간 클램핑, 10개 지표 합산, 잘못된 기간 입력을 직접 검증한다.
