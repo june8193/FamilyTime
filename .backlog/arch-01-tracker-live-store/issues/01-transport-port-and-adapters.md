@@ -6,9 +6,9 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `Subject`, `Tracker`, `Entry`, `Active Timer`, `EntryFieldPreset`, 일과 규칙, `Notice`, 실시간 구독을 포함하는 도메인 수준 전송 포트 인터페이스가 정의되어 있다.
-- [ ] 프로덕션 HTTP + SSE 어댑터가 `credentials: 'include'`와 에러 메시지 파싱을 일관되게 처리하며 `!res.ok` 응답을 빈 배열로 삼키지 않고 오류를 전파한다.
-- [ ] 테스트용 인메모리 어댑터가 `Tracker` 상태 조회·변경, 충돌/실패 주입, SSE 푸시 시뮬레이션을 지원하며 자체 테스트로 검증된다.
-- [ ] 토스트 상태와 되돌리기 타이머(일시정지/재개 포함)를 관리하는 독립 토스트 컨트롤러 모듈이 구현되고 동작이 검증된다.
+- [x] `Subject`, `Tracker`, `Entry`, `Active Timer`, `EntryFieldPreset`, 일과 규칙, `Notice`, 실시간 구독을 포함하는 도메인 수준 전송 포트 인터페이스가 정의되어 있다.
+- [x] 프로덕션 HTTP + SSE 어댑터가 `credentials: 'include'`와 에러 메시지 파싱을 일관되게 처리하며 `!res.ok` 응답을 빈 배열로 삼키지 않고 오류를 전파한다.
+- [x] 테스트용 인메모리 어댑터가 `Tracker` 상태 조회·변경, 충돌/실패 주입, SSE 푸시 시뮬레이션을 지원하며 자체 테스트로 검증된다.
+- [x] 토스트 상태와 되돌리기 타이머(일시정지/재개 포함)를 관리하는 독립 토스트 컨트롤러 모듈이 구현되고 동작이 검증된다.
