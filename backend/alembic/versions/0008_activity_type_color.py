@@ -1,7 +1,7 @@
 """add color column to activity_types
 
-Revision ID: 0007_activity_type_color
-Revises: 0006_entry_field_presets
+Revision ID: 0008_activity_type_color
+Revises: 0007_routine_rules
 Create Date: 2026-12-18 02:00:00.000000
 
 """
@@ -13,8 +13,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "0007_activity_type_color"
-down_revision: str | Sequence[str] | None = "0006_entry_field_presets"
+revision: str = "0008_activity_type_color"
+down_revision: str | Sequence[str] | None = "0007_routine_rules"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
