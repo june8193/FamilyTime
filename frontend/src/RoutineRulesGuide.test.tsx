@@ -469,7 +469,7 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     expect(within(settingsView).getByText('일과 규칙 관리')).toBeInTheDocument()
   })
 
-  it('announces updates via aria-live="polite" and reflects preset added from shortcut back in main guide', async () => {
+  it('announces updates via aria-live="polite" and reflects rule added via modal from shortcut back in main guide', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date('2026-12-18T19:00:00'))
 
@@ -558,8 +558,22 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     await user.click(within(guide).getByRole('button', { name: /규칙 설정/ }))
     const settingsView = await screen.findByTestId('tracker-settings-view')
 
-    // Add 1-click preset (저녁 간식 제한: 18:00~21:00)
-    await user.click(within(settingsView).getByRole('button', { name: '+ 저녁 간식 제한' }))
+    // Add rule via 규칙 추가 modal (저녁 간식 제한: 18:00~21:00)
+    await user.click(await within(settingsView).findByRole('button', { name: '규칙 추가' }))
+    const dialog = await screen.findByRole('dialog', { name: '일과 규칙 추가' })
+    await user.type(within(dialog).getByLabelText('규칙 이름'), '저녁 간식 제한')
+    await user.click(within(dialog).getByRole('radio', { name: '제한' }))
+    await user.click(within(dialog).getByRole('radio', { name: '하루 고정 시간대' }))
+    const startInput = within(dialog).getByLabelText('시작 시각')
+    const endInput = within(dialog).getByLabelText('종료 시각')
+    await user.clear(startInput)
+    await user.type(startInput, '18:00')
+    await user.clear(endInput)
+    await user.type(endInput, '21:00')
+    await user.click(within(dialog).getByRole('checkbox', { name: '강조할 버튼 따로 지정' }))
+    const targetGroup = within(dialog).getByRole('group', { name: '강조할 버튼 활동' })
+    await user.click(within(targetGroup).getByRole('checkbox', { name: '간식' }))
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
     await waitFor(() => {
       expect(within(settingsView).getByTestId('routine-rule-row-2')).toBeInTheDocument()
     })

@@ -189,82 +189,20 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     vi.restoreAllMocks()
   })
 
-  it('shows empty state onboarding and adds 1-click recommended presets', async () => {
-    const { postBodies } = setupMockFetch({ initialRules: [], role: 'Editor' })
+  it('shows empty state onboarding guiding to 규칙 추가 button without 1-click presets', async () => {
+    setupMockFetch({ initialRules: [], role: 'Editor' })
     const user = userEvent.setup()
     render(<App />)
 
     const settingsView = await openRoutineRulesTab(user)
 
     expect(await within(settingsView).findByText(/아직 등록된 일과 규칙이 없습니다/)).toBeInTheDocument()
+    expect(within(settingsView).getByText(/상단의 '규칙 추가' 버튼을 눌러 새 규칙을 만들어 보세요/)).toBeInTheDocument()
+    expect(within(settingsView).queryByText('추천 프리셋 1클릭 추가')).not.toBeInTheDocument()
 
     for (const presetName of ['권장 식사', '낮잠 깨시', '밤잠 권장', '저녁 간식 제한', '식사 전 간식 제한']) {
-      expect(within(settingsView).getByRole('button', { name: new RegExp(presetName) })).toBeInTheDocument()
+      expect(within(settingsView).queryByRole('button', { name: new RegExp(presetName) })).not.toBeInTheDocument()
     }
-
-    await user.click(within(settingsView).getByRole('button', { name: /권장 식사/ }))
-
-    await waitFor(() => {
-      expect(postBodies).toHaveLength(1)
-    })
-
-    expect(postBodies[0]).toMatchObject({
-      name: '권장 식사',
-      intent: 'recommended',
-      rule_type: 'elapsed_interval',
-      source_activity_type_ids: [2, 3, 4],
-      anchor: 'start',
-      min_minutes: 180,
-      max_minutes: 240,
-      active_window_start: '07:00',
-      active_window_end: '21:00',
-    })
-
-    const ruleList = await within(settingsView).findByTestId('routine-rules-list')
-    expect(within(ruleList).getByText('권장 식사')).toBeInTheDocument()
-    expect(within(settingsView).queryByText(/아직 등록된 일과 규칙이 없습니다/)).not.toBeInTheDocument()
-  })
-
-  it('creates 낮잠 깨시 and 밤잠 권장 presets with sleep_type detail filters', async () => {
-    const { postBodies } = setupMockFetch({ initialRules: [], role: 'Editor' })
-    const user = userEvent.setup()
-    render(<App />)
-
-    const settingsView = await openRoutineRulesTab(user)
-
-    await user.click(await within(settingsView).findByRole('button', { name: /낮잠 깨시/ }))
-    await waitFor(() => {
-      expect(postBodies).toHaveLength(1)
-    })
-    expect(postBodies[0]).toMatchObject({
-      name: '낮잠 깨시',
-      intent: 'recommended',
-      rule_type: 'elapsed_interval',
-      source_activity_type_ids: [1],
-      source_activity_filters: { '1': { sleep_type: ['밤잠'] } },
-      anchor: 'end_or_start',
-      min_minutes: 120,
-      max_minutes: 180,
-      active_window_start: '07:00',
-      active_window_end: '19:00',
-    })
-
-    await user.click(within(settingsView).getByRole('button', { name: /밤잠 권장/ }))
-    await waitFor(() => {
-      expect(postBodies).toHaveLength(2)
-    })
-    expect(postBodies[1]).toMatchObject({
-      name: '밤잠 권장',
-      intent: 'recommended',
-      rule_type: 'elapsed_interval',
-      source_activity_type_ids: [1],
-      source_activity_filters: { '1': { sleep_type: ['낮잠'] } },
-      anchor: 'end_or_start',
-      min_minutes: 180,
-      max_minutes: 240,
-      active_window_start: '16:00',
-      active_window_end: '22:00',
-    })
   })
 
   it('toggles ON/OFF, reorders with up/down buttons, and deletes rules via API', async () => {
@@ -467,7 +405,23 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
       render(<App />)
 
       const settingsView = await openRoutineRulesTab(user)
-      await user.click(await within(settingsView).findByRole('button', { name: /저녁 간식 제한/ }))
+      await user.click(await within(settingsView).findByRole('button', { name: '규칙 추가' }))
+
+      const dialog = await screen.findByRole('dialog', { name: '일과 규칙 추가' })
+      await user.type(within(dialog).getByLabelText('규칙 이름'), '저녁 간식 제한')
+      await user.click(within(dialog).getByRole('radio', { name: '제한' }))
+      await user.click(within(dialog).getByRole('radio', { name: '하루 고정 시간대' }))
+      const startInput = within(dialog).getByLabelText('시작 시각')
+      const endInput = within(dialog).getByLabelText('종료 시각')
+      await user.clear(startInput)
+      await user.type(startInput, '18:00')
+      await user.clear(endInput)
+      await user.type(endInput, '21:00')
+      await user.click(within(dialog).getByRole('checkbox', { name: '강조할 버튼 따로 지정' }))
+      const targetGroup = within(dialog).getByRole('group', { name: '강조할 버튼 활동' })
+      await user.click(within(targetGroup).getByRole('checkbox', { name: '간식' }))
+      await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+
       const ruleList = await within(settingsView).findByTestId('routine-rules-list')
       expect(within(ruleList).getByText('저녁 간식 제한')).toBeInTheDocument()
 
@@ -619,7 +573,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     })
   })
 
-  it('displays detail filters in rule list summaries and exposes updated sleep preset descriptions', async () => {
+  it('displays detail filters in rule list summaries', async () => {
     const initialRules: RoutineRuleItem[] = [
       makeRule({
         id: 31,
@@ -645,9 +599,6 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     render(<App />)
 
     const settingsView = await openRoutineRulesTab(user)
-
-    expect(within(settingsView).getByText('수면(밤잠) 종료 후 2~3시간 (07:00~19:00)')).toBeInTheDocument()
-    expect(within(settingsView).getByText('수면(낮잠) 종료 후 3~4시간 (16:00~22:00)')).toBeInTheDocument()
 
     const ruleList = await within(settingsView).findByTestId('routine-rules-list')
     expect(within(ruleList).getByText(/수면\(밤잠\) 후 2시간 ~ 3시간/)).toBeInTheDocument()
