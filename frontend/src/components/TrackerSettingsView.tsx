@@ -8,6 +8,10 @@ import {
 } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import {
+  scrollElementIntoViewNearest,
+  useHorizontalScrollFade,
+} from '../hooks/useHorizontalScrollFade'
+import {
   TRACKER_ROLE_LABEL,
   TRACKER_ROLES,
   type MemberDirectoryItem,
@@ -64,6 +68,11 @@ export function TrackerSettingsView({
   const effectiveSubTab = visibleSubTabs.some((tab) => tab.id === activeSubTab)
     ? activeSubTab
     : visibleSubTabs[0].id
+  const tablistRef = useHorizontalScrollFade(visibleSubTabs.length)
+
+  useEffect(() => {
+    scrollElementIntoViewNearest(tabRefs.current[effectiveSubTab])
+  }, [effectiveSubTab])
   const [trackerName, setTrackerName] = useState(tracker.name)
   const [subjectName, setSubjectName] = useState(tracker.subject.name)
   const [birthDate, setBirthDate] = useState(tracker.subject.birth_date ?? '')
@@ -210,7 +219,7 @@ export function TrackerSettingsView({
     <section
       data-testid="tracker-settings-view"
       aria-labelledby={titleId}
-      className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-5 text-[var(--ft-text-primary)] shadow-sm sm:p-6"
+      className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 text-[var(--ft-text-primary)] shadow-sm sm:p-6"
     >
       <div className="border-b border-[var(--ft-border)] pb-3">
         <h2 id={titleId} className="text-lg font-semibold text-[var(--ft-text-primary)]">
@@ -219,9 +228,10 @@ export function TrackerSettingsView({
       </div>
 
       <div
+        ref={tablistRef}
         role="tablist"
         aria-label="트래커 설정 영역"
-        className="mt-4 flex flex-nowrap gap-1 overflow-x-auto rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-1"
+        className="ft-subtab-scroller mt-4 flex flex-nowrap gap-1 overflow-x-auto rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-1"
       >
         {visibleSubTabs.map((tab, idx) => {
           const isSelected = effectiveSubTab === tab.id
