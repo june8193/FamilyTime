@@ -83,13 +83,31 @@ export function resolveActivityTypeColor(
   return getFallbackColorForCode(activityType.code)
 }
 
+const ENTRY_SUBTYPE_DETAIL_KEY: Readonly<Record<string, string>> = {
+  sleep: 'sleep_type',
+  diaper: 'diaper_type',
+  breastfeeding: 'side',
+}
+
 export function resolveEntryColor(
   entry: Pick<EntryItem, 'activity_type_code' | 'details'>,
-  activityType?: (Pick<ActivityTypeItem, 'code'> & { color?: string | null }) | null,
+  activityType?:
+    | (Pick<ActivityTypeItem, 'code'> & {
+        color?: string | null
+        subtype_colors?: Record<string, string> | null
+      })
+    | null,
 ): ActivityColorKey {
-  if (entry.activity_type_code === 'sleep') {
-    const sleepType = entry.details?.sleep_type
-    return sleepType === '낮잠' ? 'sky' : 'indigo'
+  const detailKey = ENTRY_SUBTYPE_DETAIL_KEY[entry.activity_type_code]
+  const subtype = detailKey ? entry.details?.[detailKey] : undefined
+  if (typeof subtype === 'string' && subtype.length > 0) {
+    const subtypeColor = activityType?.subtype_colors?.[subtype]
+    if (isActivityColorKey(subtypeColor)) {
+      return subtypeColor
+    }
+  }
+  if (entry.activity_type_code === 'sleep' && entry.details?.sleep_type === '낮잠') {
+    return 'sky'
   }
   if (activityType) {
     return resolveActivityTypeColor(activityType)

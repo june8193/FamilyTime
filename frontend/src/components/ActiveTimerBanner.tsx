@@ -1,5 +1,7 @@
+import { useMemo } from 'react'
 import type { ActivityTypeItem, EntryItem, TrackerRole } from '../types/tracker'
 import { useVisibilityNow } from '../hooks/useVisibilityNow'
+import { resolveEntryColor } from '../utils/activityColor'
 import {
   formatEntrySummary,
   formatTimeHHmm,
@@ -26,6 +28,15 @@ export function ActiveTimerBanner({
   onSelectTimer,
 }: ActiveTimerBannerProps) {
   const nowMs = useVisibilityNow(1000, timers.length > 0)
+  const activityTypeById = useMemo(() => {
+    const map = new Map<number, ActivityTypeItem>()
+    if (activityTypes) {
+      for (const at of activityTypes) {
+        map.set(at.id, at)
+      }
+    }
+    return map
+  }, [activityTypes])
 
   if (timers.length === 0) return null
 
@@ -39,16 +50,18 @@ export function ActiveTimerBanner({
         const overdue = isTimerOverdue(timer, nowMs)
         const elapsed = formatTimerElapsed(timer.started_at, nowMs)
         const summary = formatEntrySummary(timer, activityTypes)
+        const colorKey = resolveEntryColor(timer, activityTypeById.get(timer.activity_type_id))
 
         return (
           <div
             key={timer.id}
             data-testid={`active-timer-${timer.id}`}
             data-overdue={overdue ? 'true' : 'false'}
+            data-activity-color={overdue ? undefined : colorKey}
             className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 shadow-sm transition ${
               overdue
                 ? 'border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] text-[var(--ft-warn-text)]'
-                : 'border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] text-[var(--ft-timer-text)]'
+                : 'border-[var(--ft-at-border)] bg-[var(--ft-at-bg)] text-[var(--ft-at-fg)]'
             }`}
           >
             <button
@@ -93,10 +106,10 @@ export function ActiveTimerBanner({
                     void onStopTimer(timer)
                   }
                 }}
-                className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold text-white transition hover:opacity-90 ${
+                className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition hover:opacity-90 ${
                   overdue
-                    ? 'bg-[var(--ft-accent)]'
-                    : 'bg-[var(--ft-timer-btn)]'
+                    ? 'bg-[var(--ft-accent)] text-white'
+                    : 'bg-[var(--ft-at-fg)] text-[var(--ft-at-bg)]'
                 }`}
               >
                 종료

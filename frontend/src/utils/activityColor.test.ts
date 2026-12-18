@@ -89,4 +89,91 @@ describe('activityColor', () => {
       getFallbackColorForCode('custom_play'),
     )
   })
+
+  it('prioritizes subtype_colors for sleep, diaper, and breastfeeding with proper fallbacks', () => {
+    const sleepType = {
+      code: 'sleep',
+      color: 'violet',
+      subtype_colors: { 밤잠: 'pink', 낮잠: 'yellow' },
+    }
+    expect(
+      resolveEntryColor({ activity_type_code: 'sleep', details: { sleep_type: '밤잠' } }, sleepType),
+    ).toBe('pink')
+    expect(
+      resolveEntryColor({ activity_type_code: 'sleep', details: { sleep_type: '낮잠' } }, sleepType),
+    ).toBe('yellow')
+    // When subtype_colors is unset: 낮잠 keeps sky default, 밤잠 falls back to representative color override
+    expect(
+      resolveEntryColor(
+        { activity_type_code: 'sleep', details: { sleep_type: '낮잠' } },
+        { code: 'sleep', color: 'violet', subtype_colors: {} },
+      ),
+    ).toBe('sky')
+    expect(
+      resolveEntryColor(
+        { activity_type_code: 'sleep', details: { sleep_type: '밤잠' } },
+        { code: 'sleep', color: 'violet', subtype_colors: {} },
+      ),
+    ).toBe('violet')
+
+    const diaperType = {
+      code: 'diaper',
+      color: 'emerald',
+      subtype_colors: { 소변: 'yellow', 대변: 'brown', 혼합: 'olive' },
+    }
+    expect(
+      resolveEntryColor({ activity_type_code: 'diaper', details: { diaper_type: '소변' } }, diaperType),
+    ).toBe('yellow')
+    expect(
+      resolveEntryColor({ activity_type_code: 'diaper', details: { diaper_type: '대변' } }, diaperType),
+    ).toBe('brown')
+    expect(
+      resolveEntryColor({ activity_type_code: 'diaper', details: { diaper_type: '혼합' } }, diaperType),
+    ).toBe('olive')
+    expect(
+      resolveEntryColor(
+        { activity_type_code: 'diaper', details: { diaper_type: '소변' } },
+        { code: 'diaper', color: 'emerald', subtype_colors: { 대변: 'brown' } },
+      ),
+    ).toBe('emerald')
+
+    const breastfeedingType = {
+      code: 'breastfeeding',
+      color: 'rose',
+      subtype_colors: { 좌: 'sky', 우: 'indigo' },
+    }
+    expect(
+      resolveEntryColor(
+        { activity_type_code: 'breastfeeding', details: { side: '좌' } },
+        breastfeedingType,
+      ),
+    ).toBe('sky')
+    expect(
+      resolveEntryColor(
+        { activity_type_code: 'breastfeeding', details: { side: '우' } },
+        breastfeedingType,
+      ),
+    ).toBe('indigo')
+    expect(
+      resolveEntryColor(
+        { activity_type_code: 'breastfeeding', details: {} },
+        breastfeedingType,
+      ),
+    ).toBe('rose')
+  })
+
+  it('ignores invalid subtype_colors values and falls back cleanly', () => {
+    expect(
+      resolveEntryColor(
+        { activity_type_code: 'sleep', details: { sleep_type: '낮잠' } },
+        { code: 'sleep', color: 'violet', subtype_colors: { 낮잠: 'not-a-color' } },
+      ),
+    ).toBe('sky')
+    expect(
+      resolveEntryColor(
+        { activity_type_code: 'diaper', details: { diaper_type: '소변' } },
+        { code: 'diaper', color: null, subtype_colors: { 소변: '#123456' } },
+      ),
+    ).toBe('teal')
+  })
 })

@@ -107,4 +107,75 @@ describe('EntryTimeline activity colors', () => {
       'text-[var(--ft-at-fg)]',
     )
   })
+
+  it('prioritizes subtype_colors on EntryTimeline rows and falls back to representative color or nap sky', () => {
+    const activityTypes: ActivityTypeItem[] = [
+      {
+        id: 1,
+        tracker_id: 1,
+        category: 'babycare',
+        code: 'sleep',
+        name: '수면',
+        source_type: 'built-in',
+        supports_timer: true,
+        display_order: 1,
+        color: 'violet',
+        subtype_colors: { 밤잠: 'pink' },
+        field_schema: null,
+      },
+      {
+        id: 2,
+        tracker_id: 1,
+        category: 'babycare',
+        code: 'diaper',
+        name: '기저귀',
+        source_type: 'built-in',
+        supports_timer: false,
+        display_order: 2,
+        color: 'emerald',
+        subtype_colors: { 소변: 'yellow', 대변: 'brown' },
+        field_schema: null,
+      },
+      {
+        id: 3,
+        tracker_id: 1,
+        category: 'babycare',
+        code: 'breastfeeding',
+        name: '모유수유',
+        source_type: 'built-in',
+        supports_timer: true,
+        display_order: 3,
+        color: 'rose',
+        subtype_colors: { 좌: 'sky' },
+        field_schema: null,
+      },
+    ]
+
+    const entries: EntryItem[] = [
+      makeEntry({ id: 101, activity_type_id: 1, activity_type_code: 'sleep', details: { sleep_type: '밤잠' } }),
+      makeEntry({ id: 102, activity_type_id: 1, activity_type_code: 'sleep', details: { sleep_type: '낮잠' } }),
+      makeEntry({ id: 103, activity_type_id: 2, activity_type_code: 'diaper', details: { diaper_type: '소변' } }),
+      makeEntry({ id: 104, activity_type_id: 2, activity_type_code: 'diaper', details: { diaper_type: '대변' } }),
+      makeEntry({ id: 105, activity_type_id: 2, activity_type_code: 'diaper', details: { diaper_type: '혼합' } }),
+      makeEntry({ id: 106, activity_type_id: 3, activity_type_code: 'breastfeeding', details: { side: '좌' } }),
+      makeEntry({ id: 107, activity_type_id: 3, activity_type_code: 'breastfeeding', details: { side: '우' } }),
+    ]
+
+    render(
+      <EntryTimeline
+        entries={entries}
+        activityTypes={activityTypes}
+        largeTextMode={false}
+        onSelectEntry={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByTestId('entry-row-101')).toHaveAttribute('data-activity-color', 'pink')
+    expect(screen.getByTestId('entry-row-102')).toHaveAttribute('data-activity-color', 'sky')
+    expect(screen.getByTestId('entry-row-103')).toHaveAttribute('data-activity-color', 'yellow')
+    expect(screen.getByTestId('entry-row-104')).toHaveAttribute('data-activity-color', 'brown')
+    expect(screen.getByTestId('entry-row-105')).toHaveAttribute('data-activity-color', 'emerald')
+    expect(screen.getByTestId('entry-row-106')).toHaveAttribute('data-activity-color', 'sky')
+    expect(screen.getByTestId('entry-row-107')).toHaveAttribute('data-activity-color', 'rose')
+  })
 })
