@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.models import SourceActivityFilters
+
 MAX_ROUTINE_RULES_PER_TRACKER = 30
 HHMM_PATTERN = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -47,6 +49,7 @@ class RoutineRuleState:
     name: str
     rule_type: RoutineRuleType
     source_activity_type_ids: list[int]
+    source_activity_filters: SourceActivityFilters
     anchor: RoutineRuleAnchor | None
     min_minutes: int | None
     max_minutes: int | None
@@ -63,6 +66,17 @@ class RoutineRuleState:
         if self.rule_type == "elapsed_interval":
             if not self.source_activity_type_ids:
                 raise ValueError("elapsed_interval requires at least one source_activity_type_ids")
+            allowed_source_keys = {str(aid) for aid in self.source_activity_type_ids}
+            for aid_key, field_map in self.source_activity_filters.items():
+                if aid_key not in allowed_source_keys:
+                    raise ValueError(
+                        "source_activity_filters keys must belong to source_activity_type_ids"
+                    )
+                for field_key, values in field_map.items():
+                    if not values:
+                        raise ValueError(
+                            f"source_activity_filters[{aid_key}][{field_key}] must not be empty"
+                        )
             if self.anchor is None:
                 raise ValueError("elapsed_interval requires anchor")
             if self.min_minutes is None or self.min_minutes < 1 or self.min_minutes > 2880:
@@ -83,6 +97,8 @@ class RoutineRuleState:
 
         if self.source_activity_type_ids:
             raise ValueError("daily_window requires empty source_activity_type_ids")
+        if self.source_activity_filters:
+            raise ValueError("daily_window requires empty source_activity_filters")
         _validate_time_window(
             self.daily_start,
             self.daily_end,
@@ -126,6 +142,23 @@ class _RoutineRuleValidatorsMixin(BaseModel):
             return None
         return list(dict.fromkeys(v))
 
+    @field_validator("source_activity_filters", check_fields=False)
+    @classmethod
+    def _normalize_source_activity_filters(
+        cls, v: SourceActivityFilters | None
+    ) -> SourceActivityFilters | None:
+        if v is None:
+            return None
+        normalized: dict[str, dict[str, list[str]]] = {}
+        for aid_key, field_map in v.items():
+            if not field_map:
+                continue
+            normalized[aid_key] = {
+                field_key: list(dict.fromkeys(values))
+                for field_key, values in field_map.items()
+            }
+        return normalized
+
 
 class RoutineRuleCreateRequest(_RoutineRuleValidatorsMixin):
     """Request body for creating a RoutineRule."""
@@ -134,6 +167,7 @@ class RoutineRuleCreateRequest(_RoutineRuleValidatorsMixin):
     intent: RoutineRuleIntent
     rule_type: RoutineRuleType
     source_activity_type_ids: list[int] = Field(default_factory=list)
+    source_activity_filters: SourceActivityFilters = Field(default_factory=dict)
     target_activity_type_ids: list[int] = Field(default_factory=list)
     anchor: RoutineRuleAnchor | None = None
     min_minutes: int | None = None
@@ -151,6 +185,7 @@ class RoutineRuleCreateRequest(_RoutineRuleValidatorsMixin):
             name=self.name,
             rule_type=self.rule_type,
             source_activity_type_ids=self.source_activity_type_ids,
+            source_activity_filters=self.source_activity_filters,
             anchor=self.anchor,
             min_minutes=self.min_minutes,
             max_minutes=self.max_minutes,
@@ -169,6 +204,7 @@ class RoutineRuleUpdateRequest(_RoutineRuleValidatorsMixin):
     intent: RoutineRuleIntent | None = None
     rule_type: RoutineRuleType | None = None
     source_activity_type_ids: list[int] | None = None
+    source_activity_filters: SourceActivityFilters | None = None
     target_activity_type_ids: list[int] | None = None
     anchor: RoutineRuleAnchor | None = None
     min_minutes: int | None = None
@@ -198,6 +234,7 @@ class RoutineRuleResponse(BaseModel):
     intent: RoutineRuleIntent
     rule_type: RoutineRuleType
     source_activity_type_ids: list[int]
+    source_activity_filters: SourceActivityFilters
     target_activity_type_ids: list[int]
     anchor: RoutineRuleAnchor | None
     min_minutes: int | None

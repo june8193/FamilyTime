@@ -3,7 +3,8 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import inspect, select
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from app.auth.sessions import create_db_session
@@ -432,4 +433,274 @@ def test_sse_broadcasts_routine_rules_updated_on_all_writes(
         "rules_reordered",
         "rule_deleted",
     ]
+
+
+def test_source_activity_filters_column_and_default_empty_dict(
+    client: TestClient, db_session: Session, db_engine: Engine
+) -> None:
+    columns = {col["name"]: col for col in inspect(db_engine).get_columns("routine_rules")}
+    assert "source_activity_filters" in columns
+    assert columns["source_activity_filters"]["nullable"] is False
+
+    tracker_id, activity_map, _, editor, _, _ = _setup_tracker(client, db_session)
+    _login_as(client, db_session, editor)
+
+    res = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "수면 규칙",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [activity_map["sleep"]],
+            "anchor": "end_or_start",
+            "min_minutes": 120,
+        },
+    )
+    assert res.status_code == 201
+    created = res.json()
+    assert created["source_activity_filters"] == {}
+
+    listed = client.get(f"/api/trackers/{tracker_id}/routine-rules")
+    assert listed.status_code == 200
+    assert listed.json()[0]["source_activity_filters"] == {}
+
+
+def test_source_activity_filters_normalization_and_structural_validation(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, _, editor, _, _ = _setup_tracker(client, db_session)
+    _login_as(client, db_session, editor)
+    sleep_id = activity_map["sleep"]
+    formula_id = activity_map["formula"]
+
+    # Deduplicates option values preserving order
+    res1 = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "낮잠 깨시",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [sleep_id],
+            "source_activity_filters": {str(sleep_id): {"sleep_type": ["밤잠", "낮잠", "밤잠"]}},
+            "anchor": "end_or_start",
+            "min_minutes": 120,
+        },
+    )
+    assert res1.status_code == 201
+    assert res1.json()["source_activity_filters"] == {
+        str(sleep_id): {"sleep_type": ["밤잠", "낮잠"]}
+    }
+
+    # Prunes empty per-activity filter dict
+    res2 = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "전체 수면",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [sleep_id],
+            "source_activity_filters": {str(sleep_id): {}},
+            "anchor": "end_or_start",
+            "min_minutes": 120,
+        },
+    )
+    assert res2.status_code == 201
+    assert res2.json()["source_activity_filters"] == {}
+
+    # Rejects non-empty filters on daily_window and keys not in source_activity_type_ids
+    invalid_payloads = [
+        {
+            "name": "고정 시간",
+            "intent": "restricted",
+            "rule_type": "daily_window",
+            "source_activity_type_ids": [],
+            "source_activity_filters": {str(sleep_id): {"sleep_type": ["밤잠"]}},
+            "daily_start": "21:00",
+            "daily_end": "06:00",
+        },
+        {
+            "name": "없는 활동 키",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [sleep_id],
+            "source_activity_filters": {str(formula_id): {"sleep_type": ["밤잠"]}},
+            "anchor": "start",
+            "min_minutes": 120,
+        },
+        {
+            "name": "비정수 키",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [sleep_id],
+            "source_activity_filters": {"abc": {"sleep_type": ["밤잠"]}},
+            "anchor": "start",
+            "min_minutes": 120,
+        },
+        {
+            "name": "선행 0 키",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [sleep_id],
+            "source_activity_filters": {f"0{sleep_id}": {"sleep_type": ["밤잠"]}},
+            "anchor": "start",
+            "min_minutes": 120,
+        },
+    ]
+    for payload in invalid_payloads:
+        res = client.post(f"/api/trackers/{tracker_id}/routine-rules", json=payload)
+        assert res.status_code == 422, f"Expected 422 for {payload}, got {res.status_code}: {res.text}"
+
+
+def test_source_activity_filters_predefined_and_custom_select_validation(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, editor, _, _ = _setup_tracker(client, db_session)
+
+    _login_as(client, db_session, owner)
+    custom_res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={
+            "name": "체온 측정",
+            "supports_timer": False,
+            "field_schema": [
+                {"key": "temp", "label": "체온", "type": "number", "required": True},
+                {
+                    "key": "mood",
+                    "label": "기분",
+                    "type": "select",
+                    "required": True,
+                    "options": ["좋음", "보통", "보챔"],
+                    "display_mode": "chip",
+                },
+                {"key": "fever_patch", "label": "해열패치", "type": "boolean", "required": False},
+            ],
+        },
+    )
+    assert custom_res.status_code == 201
+    custom_id = custom_res.json()["id"]
+
+    _login_as(client, db_session, editor)
+    valid_cases = [
+        (activity_map["sleep"], {"sleep_type": ["밤잠"]}),
+        (activity_map["diaper"], {"diaper_type": ["대변", "혼합"]}),
+        (activity_map["breastfeeding"], {"side": ["좌"]}),
+        (custom_id, {"mood": ["보챔"]}),
+    ]
+    for idx, (aid, filters) in enumerate(valid_cases):
+        res = client.post(
+            f"/api/trackers/{tracker_id}/routine-rules",
+            json={
+                "name": f"유효 필터 {idx}",
+                "intent": "recommended",
+                "rule_type": "elapsed_interval",
+                "source_activity_type_ids": [aid],
+                "source_activity_filters": {str(aid): filters},
+                "anchor": "start",
+                "min_minutes": 60,
+            },
+        )
+        assert res.status_code == 201, res.text
+        assert res.json()["source_activity_filters"] == {str(aid): filters}
+
+    invalid_cases = [
+        (activity_map["sleep"], {"sleep_type": []}),
+        (activity_map["sleep"], {"side": ["좌"]}),
+        (activity_map["sleep"], {"sleep_type": ["쪽잠"]}),
+        (activity_map["formula"], {"amount_ml": ["160"]}),
+        (custom_id, {"temp": ["37.5"]}),
+        (custom_id, {"mood": ["화남"]}),
+        (custom_id, {"mood": []}),
+    ]
+    for aid, filters in invalid_cases:
+        res = client.post(
+            f"/api/trackers/{tracker_id}/routine-rules",
+            json={
+                "name": "무효 필터",
+                "intent": "recommended",
+                "rule_type": "elapsed_interval",
+                "source_activity_type_ids": [aid],
+                "source_activity_filters": {str(aid): filters},
+                "anchor": "start",
+                "min_minutes": 60,
+            },
+        )
+        assert res.status_code == 422, f"Expected 422 for ({aid}, {filters}), got {res.status_code}: {res.text}"
+
+
+def test_patch_source_activity_filters_partial_update_invariants(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, _, editor, viewer, outsider = _setup_tracker(client, db_session)
+    sleep_id = activity_map["sleep"]
+    formula_id = activity_map["formula"]
+
+    _login_as(client, db_session, editor)
+    created = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "낮잠 깨시",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [sleep_id],
+            "source_activity_filters": {str(sleep_id): {"sleep_type": ["밤잠"]}},
+            "anchor": "end_or_start",
+            "min_minutes": 120,
+        },
+    )
+    assert created.status_code == 201
+    rule_id = created.json()["id"]
+
+    # Viewer -> 403, Outsider -> 404
+    _login_as(client, db_session, viewer)
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+            json={"source_activity_filters": {}},
+        ).status_code
+        == 403
+    )
+    _login_as(client, db_session, outsider)
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+            json={"source_activity_filters": {}},
+        ).status_code
+        == 404
+    )
+
+    _login_as(client, db_session, editor)
+    # Valid PATCH normalizes and persists
+    patch_ok = client.patch(
+        f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+        json={"source_activity_filters": {str(sleep_id): {"sleep_type": ["낮잠", "낮잠"]}}},
+    )
+    assert patch_ok.status_code == 200
+    assert patch_ok.json()["source_activity_filters"] == {
+        str(sleep_id): {"sleep_type": ["낮잠"]}
+    }
+
+    # Invalid PATCHes -> 422
+    invalid_patches = [
+        {"source_activity_filters": None},
+        {"source_activity_type_ids": [formula_id]},
+        {
+            "rule_type": "daily_window",
+            "source_activity_type_ids": [],
+            "anchor": None,
+            "min_minutes": None,
+            "daily_start": "21:00",
+            "daily_end": "06:00",
+        },
+        {"source_activity_filters": {str(sleep_id): {"sleep_type": ["쪽잠"]}}},
+    ]
+    for patch_body in invalid_patches:
+        res = client.patch(
+            f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+            json=patch_body,
+        )
+        assert res.status_code == 422, f"Expected 422 for {patch_body}, got {res.status_code}: {res.text}"
+
+
+
+
 

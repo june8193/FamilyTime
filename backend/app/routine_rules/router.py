@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.auth.sessions import get_current_member
 from app.db import get_db
 from app.entries.sse import TrackerEventBroker, get_sse_broker
-from app.models import ActivityType, Member, RoutineRule, Tracker
+from app.models import ActivityType, Member, RoutineRule, SourceActivityFilters, Tracker
 from app.routine_rules.schemas import (
     MAX_ROUTINE_RULES_PER_TRACKER,
     RoutineRuleCreateRequest,
@@ -28,24 +28,53 @@ routine_rules_router = APIRouter(
 
 def _validate_activity_type_ids(
     db: Session, tracker: Tracker, activity_type_ids: list[int]
-) -> None:
+) -> dict[int, ActivityType]:
     if not activity_type_ids:
-        return
+        return {}
     requested = set(activity_type_ids)
-    valid_ids = set(
+    valid_types = list(
         db.scalars(
-            select(ActivityType.id).where(
+            select(ActivityType).where(
                 ActivityType.id.in_(requested),
                 ActivityType.is_active.is_(True),
                 tracker_activity_types_filter(tracker),
             )
         )
     )
-    if valid_ids != requested:
+    by_id = {at.id: at for at in valid_types}
+    if set(by_id) != requested:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="One or more Activity Types are inactive or do not belong to this Tracker",
         )
+    return by_id
+
+
+def _validate_source_activity_filters(
+    activity_types_by_id: dict[int, ActivityType],
+    filters: SourceActivityFilters,
+) -> None:
+    for aid_key, field_map in filters.items():
+        activity_type = activity_types_by_id[int(aid_key)]
+        allowed_fields = activity_type.allowed_select_filters()
+        for field_key, values in field_map.items():
+            allowed_options = allowed_fields.get(field_key)
+            if allowed_options is None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=(
+                        f"Field '{field_key}' is not a valid select filter for "
+                        f"Activity Type '{activity_type.name}'"
+                    ),
+                )
+            if any(val not in allowed_options for val in values):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=(
+                        f"Invalid option value in filter '{field_key}' for "
+                        f"Activity Type '{activity_type.name}'"
+                    ),
+                )
 
 
 def _get_routine_rule_or_404(db: Session, tracker_id: int, rule_id: int) -> RoutineRule:
@@ -103,11 +132,12 @@ def create_routine_rule(
     access = get_tracker_access(
         db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES
     )
-    _validate_activity_type_ids(
+    activity_types_by_id = _validate_activity_type_ids(
         db,
         access.tracker,
         [*payload.source_activity_type_ids, *payload.target_activity_type_ids],
     )
+    _validate_source_activity_filters(activity_types_by_id, payload.source_activity_filters)
 
     current_count, max_order = db.execute(
         select(
@@ -128,6 +158,7 @@ def create_routine_rule(
         intent=payload.intent,
         rule_type=payload.rule_type,
         source_activity_type_ids=payload.source_activity_type_ids,
+        source_activity_filters=payload.source_activity_filters,
         target_activity_type_ids=payload.target_activity_type_ids,
         anchor=payload.anchor,
         min_minutes=payload.min_minutes,
@@ -207,6 +238,7 @@ def update_routine_rule(
         "intent",
         "rule_type",
         "source_activity_type_ids",
+        "source_activity_filters",
         "target_activity_type_ids",
         "is_enabled",
     ):
@@ -219,21 +251,27 @@ def update_routine_rule(
     ids_to_validate: list[int] = []
     if "source_activity_type_ids" in updates:
         ids_to_validate.extend(updates["source_activity_type_ids"])
+    elif updates.get("source_activity_filters"):
+        ids_to_validate.extend(rule.source_activity_type_ids)
     if "target_activity_type_ids" in updates:
         ids_to_validate.extend(updates["target_activity_type_ids"])
-    _validate_activity_type_ids(db, access.tracker, ids_to_validate)
+    activity_types_by_id = _validate_activity_type_ids(db, access.tracker, ids_to_validate)
 
     state_kwargs = {
         f.name: updates.get(f.name, getattr(rule, f.name))
         for f in dataclass_fields(RoutineRuleState)
     }
+    state = RoutineRuleState(**state_kwargs)
     try:
-        RoutineRuleState(**state_kwargs).validate()
+        state.validate()
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
+
+    if "source_activity_filters" in updates and state.source_activity_filters:
+        _validate_source_activity_filters(activity_types_by_id, state.source_activity_filters)
 
     for field, value in updates.items():
         setattr(rule, field, value)
