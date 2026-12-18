@@ -1,10 +1,17 @@
+import type { RoutineRulePayload } from '../transport/trackerTransport'
 import type {
+  ActivityTypeItem,
   EntryItem,
   QuickActionRuleBadgeStatus,
+  RoutineRuleAnchor,
+  RoutineRuleIntent,
   RoutineRuleItem,
   RoutineRuleStatus,
+  RoutineRuleType,
   SourceActivityFilters,
 } from '../types/tracker'
+import { getActivitySelectFilterFields } from './activityCatalog'
+import { formatMinutesAsDuration } from './stats'
 
 export interface RoutineEvaluationContext {
   entries: readonly EntryItem[]
@@ -303,4 +310,706 @@ export function buildQuickActionStatusMap(
     }
   }
   return result
+}
+
+export interface RoutineGuideCardModel {
+  ruleId: number | null
+  badgeStatus: QuickActionRuleBadgeStatus
+  name: string
+  timing: string | null
+  referenceSubtitle: string | null
+  referenceMuted: boolean
+  message: string | null
+}
+
+export interface UpcomingRoutineRuleItem {
+  rule: RoutineRuleItem
+  badgeStatus: 'restricted' | 'active'
+  targetLabel: string
+  subtitle: string | null
+}
+
+export interface RoutineGuideProjectionInput {
+  rules: readonly RoutineRuleItem[]
+  entries: readonly EntryItem[]
+  activeTimers: readonly EntryItem[]
+  activityTypes: readonly ActivityTypeItem[]
+  nowMs: number
+}
+
+export interface RoutineGuideProjection {
+  evaluatedRules: EvaluatedRoutineRule[]
+  triggeredCards: RoutineGuideCardModel[]
+  upcomingRules: UpcomingRoutineRuleItem[]
+  quickActionStatusMap: Record<number, QuickActionRuleBadgeStatus>
+}
+
+function formatLocalHhmm(ms: number): string {
+  const d = new Date(ms)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+function getLocalDayDiff(targetMs: number, baseMs: number): number {
+  const target = new Date(targetMs)
+  const base = new Date(baseMs)
+  const targetDayStart = new Date(target.getFullYear(), target.getMonth(), target.getDate()).getTime()
+  const baseDayStart = new Date(base.getFullYear(), base.getMonth(), base.getDate()).getTime()
+  return Math.round((targetDayStart - baseDayStart) / 86_400_000)
+}
+
+function formatReferenceTimestamp(referenceTimeMs: number, nowMs: number): string {
+  const refDate = new Date(referenceTimeMs)
+  const diffDays = getLocalDayDiff(nowMs, referenceTimeMs)
+  const hhmm = formatLocalHhmm(referenceTimeMs)
+  if (diffDays === 0) return hhmm
+  if (diffDays === 1) return `어제 ${hhmm}`
+  return `${refDate.getMonth() + 1}/${refDate.getDate()} ${hhmm}`
+}
+
+function formatReferenceSubtitle(item: EvaluatedRoutineRule, nowMs: number): string | null {
+  if (item.referenceTimeMs === null || !item.referenceActivityName) return null
+  const anchorLabel =
+    item.referenceAnchor === 'start' ? ' 시작' : item.referenceAnchor === 'end' ? ' 종료' : ''
+  return `기준: ${item.referenceActivityName}${anchorLabel} (${formatReferenceTimestamp(item.referenceTimeMs, nowMs)})`
+}
+
+function formatUpcomingReferenceSubtitle(item: EvaluatedRoutineRule, nowMs: number): string | null {
+  const baseSubtitle =
+    item.rule.rule_type === 'daily_window' && item.rule.daily_start && item.rule.daily_end
+      ? `매일 ${item.rule.daily_start} ~ ${item.rule.daily_end}`
+      : formatReferenceSubtitle(item, nowMs)
+  if (!baseSubtitle || item.nextAtMs === null) return baseSubtitle
+  const remainingMinutes = Math.max(0, Math.ceil((item.nextAtMs - nowMs) / 60_000))
+  return `${baseSubtitle} · ${formatMinutesAsDuration(remainingMinutes)} 남음`
+}
+
+function formatRuleTiming(item: EvaluatedRoutineRule): string | null {
+  if (item.rule.rule_type === 'daily_window' && item.rule.daily_start && item.rule.daily_end) {
+    return `${item.rule.daily_start} ~ ${item.rule.daily_end}`
+  }
+  if (item.elapsedMinutes !== null) {
+    return `${formatMinutesAsDuration(item.elapsedMinutes)} 경과`
+  }
+  return null
+}
+
+function formatUpcomingTarget(item: EvaluatedRoutineRule, nowMs: number): string {
+  if (item.nextAtMs === null) return '예정'
+  const hhmm = formatLocalHhmm(item.nextAtMs)
+  const diffDays = getLocalDayDiff(item.nextAtMs, nowMs)
+  if (diffDays <= 0) return `${hhmm} 예정`
+  if (diffDays === 1) return `내일 ${hhmm} 예정`
+  const nextDate = new Date(item.nextAtMs)
+  return `${nextDate.getMonth() + 1}/${nextDate.getDate()} ${hhmm} 예정`
+}
+
+function buildActiveActivityMap(
+  activityTypes: readonly ActivityTypeItem[],
+): Map<number, ActivityTypeItem> {
+  const map = new Map<number, ActivityTypeItem>()
+  for (const at of activityTypes) {
+    if (at.is_active !== false) {
+      map.set(at.id, at)
+    }
+  }
+  return map
+}
+
+/** Projects triggered guide cards, sorted upcoming rules, and quick-action badges from current tracker state. */
+export function projectRoutineGuide(input: RoutineGuideProjectionInput): RoutineGuideProjection {
+  const activeActivityTypeIds = new Set(buildActiveActivityMap(input.activityTypes).keys())
+  const evaluatedRules = evaluateRoutineRules(input.rules, {
+    entries: input.entries,
+    activeTimers: input.activeTimers,
+    nowMs: input.nowMs,
+    activeActivityTypeIds,
+  })
+
+  const triggeredCards: RoutineGuideCardModel[] = evaluatedRules
+    .filter(
+      (item): item is EvaluatedRoutineRule & { status: QuickActionRuleBadgeStatus } =>
+        isBadgeStatus(item.status),
+    )
+    .map((item) => ({
+      ruleId: item.rule.id,
+      badgeStatus: item.status,
+      name: item.rule.name,
+      timing: formatRuleTiming(item),
+      referenceSubtitle: formatReferenceSubtitle(item, input.nowMs),
+      referenceMuted: false,
+      message: item.rule.message,
+    }))
+
+  const upcomingRules: UpcomingRoutineRuleItem[] = evaluatedRules
+    .filter((item) => item.status === 'upcoming')
+    .toSorted((a, b) => (a.nextAtMs ?? Number.MAX_SAFE_INTEGER) - (b.nextAtMs ?? Number.MAX_SAFE_INTEGER))
+    .map((item) => ({
+      rule: item.rule,
+      badgeStatus: item.rule.intent === 'restricted' ? 'restricted' : 'active',
+      targetLabel: formatUpcomingTarget(item, input.nowMs),
+      subtitle: formatUpcomingReferenceSubtitle(item, input.nowMs),
+    }))
+
+  return {
+    evaluatedRules,
+    triggeredCards,
+    upcomingRules,
+    quickActionStatusMap: buildQuickActionStatusMap(evaluatedRules),
+  }
+}
+
+/** Returns a new `SourceActivityFilters` with the given Activity Type key removed. */
+export function removeActivityFromSourceFilters(
+  filters: SourceActivityFilters,
+  activityTypeId: number,
+): SourceActivityFilters {
+  const aidKey = String(activityTypeId)
+  if (!(aidKey in filters)) return filters
+  const next: SourceActivityFilters = {}
+  for (const [key, val] of Object.entries(filters)) {
+    if (key !== aidKey) next[key] = val
+  }
+  return next
+}
+
+/** Toggles a detail filter chip (`null` = `전체`) and normalizes empty/all-selected states. */
+export function toggleSourceFilterOption(
+  filters: SourceActivityFilters,
+  activityTypeId: number,
+  fieldKey: string,
+  option: string | null,
+  allOptions: readonly string[],
+): SourceActivityFilters {
+  const aidKey = String(activityTypeId)
+  const existingActivityFilters = filters[aidKey] ?? {}
+
+  const clearField = (): SourceActivityFilters => {
+    const nextActivityFilters: Record<string, string[]> = {}
+    for (const [k, v] of Object.entries(existingActivityFilters)) {
+      if (k !== fieldKey) nextActivityFilters[k] = v
+    }
+    if (Object.keys(nextActivityFilters).length === 0) {
+      return removeActivityFromSourceFilters(filters, activityTypeId)
+    }
+    return { ...filters, [aidKey]: nextActivityFilters }
+  }
+
+  if (option === null) {
+    return clearField()
+  }
+
+  const currentValues = existingActivityFilters[fieldKey] ?? []
+  const nextSet = new Set(currentValues)
+  if (nextSet.has(option)) {
+    nextSet.delete(option)
+  } else {
+    nextSet.add(option)
+  }
+
+  const orderedNext = allOptions.filter((opt) => nextSet.has(opt))
+  if (orderedNext.length === 0 || orderedNext.length === allOptions.length) {
+    return clearField()
+  }
+
+  return {
+    ...filters,
+    [aidKey]: {
+      ...existingActivityFilters,
+      [fieldKey]: orderedNext,
+    },
+  }
+}
+
+/** Sanitizes persisted `source_activity_filters` against active Activity Types and current select options. */
+export function sanitizeSourceActivityFilters(
+  rawFilters: SourceActivityFilters | undefined,
+  selectedSourceIds: readonly number[],
+  activeActivityById: ReadonlyMap<number, ActivityTypeItem>,
+): { filters: SourceActivityFilters; hadInvalidFilters: boolean } {
+  if (!rawFilters) {
+    return { filters: {}, hadInvalidFilters: false }
+  }
+  const selectedSet = new Set(selectedSourceIds)
+  const cleaned: SourceActivityFilters = {}
+  let hadInvalidFilters = false
+
+  for (const [aidKey, fieldMap] of Object.entries(rawFilters)) {
+    const aidNum = Number(aidKey)
+    if (!selectedSet.has(aidNum)) continue
+    const activityType = activeActivityById.get(aidNum)
+    if (!activityType) continue
+
+    const fieldsByKey = new Map(getActivitySelectFilterFields(activityType).map((f) => [f.key, f]))
+    const cleanedFields: Record<string, string[]> = {}
+
+    for (const [fieldKey, values] of Object.entries(fieldMap ?? {})) {
+      const field = fieldsByKey.get(fieldKey)
+      if (!field) {
+        hadInvalidFilters = true
+        continue
+      }
+      const allowedSet = new Set(field.options)
+      if (!Array.isArray(values) || values.some((val) => !allowedSet.has(val))) {
+        hadInvalidFilters = true
+      }
+      const validValues = Array.isArray(values) ? field.options.filter((opt) => values.includes(opt)) : []
+      if (validValues.length > 0 && validValues.length < field.options.length) {
+        cleanedFields[fieldKey] = validValues
+      }
+    }
+
+    if (Object.keys(cleanedFields).length > 0) {
+      cleaned[aidKey] = cleanedFields
+    }
+  }
+
+  return { filters: cleaned, hadInvalidFilters }
+}
+
+/** Formats an Activity Type name with its detail filter values (e.g., `수면(밤잠)`, `기저귀(대변·혼합)`). */
+export function formatSourceActivityLabel(
+  activityName: string,
+  activityTypeId: number,
+  sourceFilters?: SourceActivityFilters,
+): string {
+  const fieldFilters = sourceFilters?.[String(activityTypeId)]
+  if (!fieldFilters) return activityName
+  const values = Object.values(fieldFilters).flat().filter(Boolean)
+  if (values.length === 0) return activityName
+  return `${activityName}(${values.join('·')})`
+}
+
+/** Checks whether a rule references any inactive or unknown Activity Type ID. */
+export function hasInactiveActivityReference(
+  rule: RoutineRuleItem,
+  activeActivityIds: ReadonlySet<number>,
+): boolean {
+  return [...rule.source_activity_type_ids, ...rule.target_activity_type_ids].some(
+    (id) => !activeActivityIds.has(id),
+  )
+}
+
+/** Formats a single-line human-readable summary for a routine rule in settings lists. */
+export function formatRoutineRuleSummary(
+  rule: RoutineRuleItem,
+  activeActivityNameById: ReadonlyMap<number, string>,
+): string {
+  if (rule.rule_type === 'daily_window') {
+    const windowText =
+      rule.daily_start && rule.daily_end ? `매일 ${rule.daily_start} ~ ${rule.daily_end}` : '하루 고정 시간대'
+    const targets = rule.target_activity_type_ids
+      .map((id) => activeActivityNameById.get(id))
+      .filter((name): name is string => Boolean(name))
+    return targets.length > 0 ? `${windowText} · 대상: ${targets.join(', ')}` : windowText
+  }
+
+  const sources = rule.source_activity_type_ids
+    .map((id) => {
+      const name = activeActivityNameById.get(id)
+      return name ? formatSourceActivityLabel(name, id, rule.source_activity_filters) : null
+    })
+    .filter((label): label is string => Boolean(label))
+  const minText = rule.min_minutes !== null ? formatMinutesAsDuration(rule.min_minutes) : ''
+  const maxText = rule.max_minutes !== null ? ` ~ ${formatMinutesAsDuration(rule.max_minutes)}` : ' 이상'
+  const windowText =
+    rule.active_window_start && rule.active_window_end
+      ? ` · ${rule.active_window_start}~${rule.active_window_end}`
+      : ''
+  const sourceText = sources.length > 0 ? `${sources.join(', ')} 후 ` : ''
+  return `${sourceText}${minText}${maxText}${windowText}`
+}
+
+export interface RoutineRuleListItemProjection {
+  rule: RoutineRuleItem
+  summary: string
+  hasInactiveReference: boolean
+}
+
+/** Projects routine rules into settings list items with summary text and inactive-reference flags. */
+export function projectRoutineRuleListItems(
+  rules: readonly RoutineRuleItem[],
+  activityTypes: readonly ActivityTypeItem[],
+): RoutineRuleListItemProjection[] {
+  const activeById = buildActiveActivityMap(activityTypes)
+  const activeNameById = new Map<number, string>()
+  for (const [id, at] of activeById) {
+    activeNameById.set(id, at.name)
+  }
+  const activeIds = new Set(activeById.keys())
+
+  return rules.map((rule) => ({
+    rule,
+    summary: formatRoutineRuleSummary(rule, activeNameById),
+    hasInactiveReference: hasInactiveActivityReference(rule, activeIds),
+  }))
+}
+
+export interface RoutineRuleDraft {
+  editingRuleId: number | null
+  isEnabled: boolean
+  name: string
+  intent: RoutineRuleIntent
+  ruleType: RoutineRuleType
+  sourceIds: number[]
+  sourceFilters: SourceActivityFilters
+  useSeparateTargets: boolean
+  targetIds: number[]
+  anchor: RoutineRuleAnchor
+  minHours: string
+  minMinutes: string
+  maxHours: string
+  maxMinutes: string
+  useActiveWindow: boolean
+  activeStart: string
+  activeEnd: string
+  dailyStart: string
+  dailyEnd: string
+  message: string
+  hadInactiveReferences: boolean
+  hadInvalidFilters: boolean
+}
+
+export type RoutineRuleDraftAction =
+  | { type: 'set_name'; name: string }
+  | { type: 'set_intent'; intent: RoutineRuleIntent }
+  | { type: 'set_rule_type'; ruleType: RoutineRuleType }
+  | { type: 'toggle_source_id'; activityTypeId: number }
+  | {
+      type: 'toggle_source_filter'
+      activityTypeId: number
+      fieldKey: string
+      option: string | null
+      allOptions: readonly string[]
+    }
+  | { type: 'set_use_separate_targets'; enabled: boolean }
+  | { type: 'toggle_target_id'; activityTypeId: number }
+  | { type: 'set_anchor'; anchor: RoutineRuleAnchor }
+  | { type: 'set_min_hours'; value: string }
+  | { type: 'set_min_minutes'; value: string }
+  | { type: 'set_max_hours'; value: string }
+  | { type: 'set_max_minutes'; value: string }
+  | { type: 'set_use_active_window'; enabled: boolean }
+  | { type: 'set_active_start'; value: string }
+  | { type: 'set_active_end'; value: string }
+  | { type: 'set_daily_start'; value: string }
+  | { type: 'set_daily_end'; value: string }
+  | { type: 'set_message'; message: string }
+
+function splitMinutes(
+  totalMinutes: number | null | undefined,
+  fallbackMinutes: number | null,
+): { hours: string; minutes: string } {
+  const value = totalMinutes ?? fallbackMinutes
+  if (value === null || value === undefined) {
+    return { hours: '', minutes: '' }
+  }
+  return {
+    hours: String(Math.floor(value / 60)),
+    minutes: String(value % 60),
+  }
+}
+
+function toggleIdInList(list: readonly number[], id: number): number[] {
+  return list.includes(id) ? list.filter((item) => item !== id) : [...list, id]
+}
+
+/** Initializes a pure `RoutineRuleDraft` from an existing rule (or `null` for a new rule) and active Activity Types. */
+export function createRoutineRuleDraft(
+  initialRule: RoutineRuleItem | null,
+  activityTypes: readonly ActivityTypeItem[],
+): RoutineRuleDraft {
+  const activeTypeById = buildActiveActivityMap(activityTypes)
+  const activeIds = new Set(activeTypeById.keys())
+  const hadInactiveReferences = initialRule ? hasInactiveActivityReference(initialRule, activeIds) : false
+  const initialActiveSourceIds = (initialRule?.source_activity_type_ids ?? []).filter((id) =>
+    activeTypeById.has(id),
+  )
+  const sanitizedInitialFilters = sanitizeSourceActivityFilters(
+    initialRule?.source_activity_filters,
+    initialActiveSourceIds,
+    activeTypeById,
+  )
+  const initialActiveTargets = (initialRule?.target_activity_type_ids ?? []).filter((id) =>
+    activeTypeById.has(id),
+  )
+  const initialMin = splitMinutes(initialRule?.min_minutes, 180)
+  const initialMax = splitMinutes(initialRule?.max_minutes, null)
+
+  return {
+    editingRuleId: initialRule?.id ?? null,
+    isEnabled: initialRule?.is_enabled ?? true,
+    name: initialRule?.name ?? '',
+    intent: initialRule?.intent ?? 'recommended',
+    ruleType: initialRule?.rule_type ?? 'elapsed_interval',
+    sourceIds: initialActiveSourceIds,
+    sourceFilters: sanitizedInitialFilters.filters,
+    useSeparateTargets: initialActiveTargets.length > 0,
+    targetIds: initialActiveTargets,
+    anchor: initialRule?.anchor ?? 'start',
+    minHours: initialMin.hours,
+    minMinutes: initialMin.minutes,
+    maxHours: initialMax.hours,
+    maxMinutes: initialMax.minutes,
+    useActiveWindow: Boolean(initialRule?.active_window_start && initialRule?.active_window_end),
+    activeStart: initialRule?.active_window_start ?? '07:00',
+    activeEnd: initialRule?.active_window_end ?? '21:00',
+    dailyStart: initialRule?.daily_start ?? '20:30',
+    dailyEnd: initialRule?.daily_end ?? '22:00',
+    message: initialRule?.message ?? '',
+    hadInactiveReferences,
+    hadInvalidFilters: sanitizedInitialFilters.hadInvalidFilters,
+  }
+}
+
+/** Pure reducer for updating `RoutineRuleDraft` state. */
+export function routineRuleDraftReducer(
+  draft: RoutineRuleDraft,
+  action: RoutineRuleDraftAction,
+): RoutineRuleDraft {
+  switch (action.type) {
+    case 'set_name':
+      return { ...draft, name: action.name }
+    case 'set_intent':
+      return { ...draft, intent: action.intent }
+    case 'set_rule_type':
+      return { ...draft, ruleType: action.ruleType }
+    case 'toggle_source_id': {
+      const wasSelected = draft.sourceIds.includes(action.activityTypeId)
+      return {
+        ...draft,
+        sourceIds: toggleIdInList(draft.sourceIds, action.activityTypeId),
+        sourceFilters: wasSelected
+          ? removeActivityFromSourceFilters(draft.sourceFilters, action.activityTypeId)
+          : draft.sourceFilters,
+      }
+    }
+    case 'toggle_source_filter':
+      return {
+        ...draft,
+        sourceFilters: toggleSourceFilterOption(
+          draft.sourceFilters,
+          action.activityTypeId,
+          action.fieldKey,
+          action.option,
+          action.allOptions,
+        ),
+      }
+    case 'set_use_separate_targets':
+      return { ...draft, useSeparateTargets: action.enabled }
+    case 'toggle_target_id':
+      return { ...draft, targetIds: toggleIdInList(draft.targetIds, action.activityTypeId) }
+    case 'set_anchor':
+      return { ...draft, anchor: action.anchor }
+    case 'set_min_hours':
+      return { ...draft, minHours: action.value }
+    case 'set_min_minutes':
+      return { ...draft, minMinutes: action.value }
+    case 'set_max_hours':
+      return { ...draft, maxHours: action.value }
+    case 'set_max_minutes':
+      return { ...draft, maxMinutes: action.value }
+    case 'set_use_active_window':
+      return { ...draft, useActiveWindow: action.enabled }
+    case 'set_active_start':
+      return { ...draft, activeStart: action.value }
+    case 'set_active_end':
+      return { ...draft, activeEnd: action.value }
+    case 'set_daily_start':
+      return { ...draft, dailyStart: action.value }
+    case 'set_daily_end':
+      return { ...draft, dailyEnd: action.value }
+    case 'set_message':
+      return { ...draft, message: action.message }
+  }
+}
+
+type ParsedDurationResult =
+  | { ok: true; totalMinutes: number | null }
+  | { ok: false; error: string }
+
+function parseDurationFields(
+  hoursStr: string,
+  minutesStr: string,
+  label: string,
+  required: boolean,
+): ParsedDurationResult {
+  const hTrim = hoursStr.trim()
+  const mTrim = minutesStr.trim()
+
+  if (hTrim === '' && mTrim === '') {
+    return required
+      ? { ok: false, error: `${label} 시간을 입력해 주세요.` }
+      : { ok: true, totalMinutes: null }
+  }
+
+  const h = hTrim === '' ? 0 : Number(hTrim)
+  const m = mTrim === '' ? 0 : Number(mTrim)
+
+  if (!Number.isInteger(h) || h < 0 || h > 48) {
+    return { ok: false, error: `${label}의 시간은 0~48 사이의 정수여야 합니다.` }
+  }
+  if (!Number.isInteger(m) || m < 0 || m > 59) {
+    return { ok: false, error: `${label}의 분은 0~59 사이의 정수여야 합니다.` }
+  }
+
+  const total = h * 60 + m
+  if (total > 2880) {
+    return { ok: false, error: `${label} 시간은 최대 48시간(2880분) 이하여야 합니다.` }
+  }
+  if (required && total < 1) {
+    return { ok: false, error: `${label} 시간은 최소 1분 이상이어야 합니다.` }
+  }
+
+  return { ok: true, totalMinutes: total }
+}
+
+function isValidHhmmRange(start: string, end: string): boolean {
+  const startMin = parseHhmmToMinutes(start)
+  const endMin = parseHhmmToMinutes(end)
+  return startMin !== null && endMin !== null && startMin !== endMin
+}
+
+export type CompileRoutineRuleDraftResult =
+  | { ok: true; payload: RoutineRulePayload }
+  | { ok: false; error: string }
+
+/** Validates a `RoutineRuleDraft` and compiles it into a `RoutineRulePayload` with mutually exclusive fields cleared. */
+export function compileRoutineRuleDraft(
+  draft: RoutineRuleDraft,
+  activityTypes?: readonly ActivityTypeItem[],
+): CompileRoutineRuleDraftResult {
+  const trimmedName = draft.name.trim()
+  if (!trimmedName) {
+    return { ok: false, error: '규칙 이름을 입력해 주세요.' }
+  }
+
+  const activeTypeById = activityTypes ? buildActiveActivityMap(activityTypes) : null
+  const filterActive = (ids: readonly number[]) =>
+    activeTypeById ? ids.filter((id) => activeTypeById.has(id)) : [...ids]
+
+  const effectiveTargets = draft.useSeparateTargets ? filterActive(draft.targetIds) : []
+  const trimmedMessage = draft.message.trim() || null
+
+  if (draft.ruleType === 'daily_window') {
+    if (!isValidHhmmRange(draft.dailyStart, draft.dailyEnd)) {
+      return { ok: false, error: '시작 시각과 종료 시각을 서로 다르게 입력해 주세요.' }
+    }
+
+    return {
+      ok: true,
+      payload: {
+        name: trimmedName,
+        intent: draft.intent,
+        rule_type: 'daily_window',
+        source_activity_type_ids: [],
+        source_activity_filters: {},
+        target_activity_type_ids: effectiveTargets,
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        active_window_start: null,
+        active_window_end: null,
+        daily_start: draft.dailyStart,
+        daily_end: draft.dailyEnd,
+        message: trimmedMessage,
+        is_enabled: draft.isEnabled,
+      },
+    }
+  }
+
+  const activeSourceIds = filterActive(draft.sourceIds)
+  if (activeSourceIds.length === 0) {
+    return { ok: false, error: '기준 활동을 1개 이상 선택해 주세요.' }
+  }
+
+  const minResult = parseDurationFields(draft.minHours, draft.minMinutes, '최소 경과', true)
+  if (!minResult.ok || minResult.totalMinutes === null) {
+    return { ok: false, error: minResult.ok ? '최소 경과 시간을 입력해 주세요.' : minResult.error }
+  }
+  const minVal = minResult.totalMinutes
+
+  const maxResult = parseDurationFields(draft.maxHours, draft.maxMinutes, '최대 경과', false)
+  if (!maxResult.ok) {
+    return { ok: false, error: maxResult.error }
+  }
+  const maxVal = maxResult.totalMinutes
+  if (maxVal !== null && maxVal <= minVal) {
+    return { ok: false, error: '최대 경과 시간은 최소 경과 시간보다 커야 합니다.' }
+  }
+
+  if (draft.useActiveWindow && !isValidHhmmRange(draft.activeStart, draft.activeEnd)) {
+    return { ok: false, error: '적용 시간대의 시작·종료 시각이 올바르지 않습니다.' }
+  }
+
+  const sanitizedFilters = activeTypeById
+    ? sanitizeSourceActivityFilters(draft.sourceFilters, activeSourceIds, activeTypeById).filters
+    : draft.sourceFilters
+
+  return {
+    ok: true,
+    payload: {
+      name: trimmedName,
+      intent: draft.intent,
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: activeSourceIds,
+      source_activity_filters: sanitizedFilters,
+      target_activity_type_ids: effectiveTargets,
+      anchor: draft.anchor,
+      min_minutes: minVal,
+      max_minutes: maxVal,
+      active_window_start: draft.useActiveWindow ? draft.activeStart : null,
+      active_window_end: draft.useActiveWindow ? draft.activeEnd : null,
+      daily_start: null,
+      daily_end: null,
+      message: trimmedMessage,
+      is_enabled: draft.isEnabled,
+    },
+  }
+}
+
+/** Projects a live `RoutineGuideCardModel` preview from a `RoutineRuleDraft` and active Activity Types. */
+export function projectRoutineRulePreview(
+  draft: RoutineRuleDraft,
+  activityTypes: readonly ActivityTypeItem[],
+): RoutineGuideCardModel {
+  const activeTypeById = buildActiveActivityMap(activityTypes)
+  const badgeStatus: QuickActionRuleBadgeStatus =
+    draft.intent === 'restricted' ? 'restricted' : 'active'
+  const parsedMin = parseDurationFields(draft.minHours, draft.minMinutes, '최소 경과', true)
+
+  const timing =
+    draft.ruleType === 'daily_window'
+      ? `${draft.dailyStart || '00:00'} ~ ${draft.dailyEnd || '00:00'}`
+      : parsedMin.ok && parsedMin.totalMinutes !== null
+        ? `${formatMinutesAsDuration(parsedMin.totalMinutes)} 경과`
+        : '경과 시간'
+
+  const firstSourceActivity =
+    draft.ruleType === 'elapsed_interval' && draft.sourceIds.length > 0
+      ? activeTypeById.get(draft.sourceIds[0])
+      : undefined
+
+  let referenceSubtitle: string | null = null
+  if (draft.ruleType === 'elapsed_interval') {
+    if (firstSourceActivity) {
+      const anchorLabel = firstSourceActivity.supports_timer
+        ? draft.anchor === 'start'
+          ? ' 시작'
+          : ' 종료'
+        : ''
+      referenceSubtitle = `기준: ${firstSourceActivity.name}${anchorLabel} (예시 10:00)`
+    } else {
+      referenceSubtitle = '기준 활동을 선택하면 기준 시각이 표시됩니다'
+    }
+  }
+
+  return {
+    ruleId: null,
+    badgeStatus,
+    name: draft.name.trim() || '규칙 이름 미리보기',
+    timing,
+    referenceSubtitle,
+    referenceMuted: draft.ruleType === 'elapsed_interval' && !firstSourceActivity,
+    message: draft.message.trim() || null,
+  }
 }

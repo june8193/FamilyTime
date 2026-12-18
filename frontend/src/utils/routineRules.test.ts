@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import type { EntryItem, RoutineRuleItem } from '../types/tracker'
-import { buildQuickActionStatusMap, evaluateRoutineRules } from './routineRules'
+import type { ActivityTypeItem, EntryItem, RoutineRuleItem } from '../types/tracker'
+import {
+  buildQuickActionStatusMap,
+  compileRoutineRuleDraft,
+  createRoutineRuleDraft,
+  evaluateRoutineRules,
+  hasInactiveActivityReference,
+  projectRoutineGuide,
+  projectRoutineRuleListItems,
+  projectRoutineRulePreview,
+  routineRuleDraftReducer,
+} from './routineRules'
 
 function makeRule(overrides: Partial<RoutineRuleItem> = {}): RoutineRuleItem {
   return {
@@ -49,6 +59,22 @@ function makeEntry(overrides: Partial<EntryItem> = {}): EntryItem {
     deleted_by_name: null,
     created_at: '2026-12-18T09:00:00',
     updated_at: '2026-12-18T09:00:00',
+    ...overrides,
+  }
+}
+
+function makeActivityType(overrides: Partial<ActivityTypeItem> = {}): ActivityTypeItem {
+  return {
+    id: 3,
+    tracker_id: null,
+    category: 'parenting',
+    code: 'formula',
+    name: '분유',
+    source_type: 'built-in',
+    supports_timer: false,
+    is_active: true,
+    display_order: 0,
+    field_schema: null,
     ...overrides,
   }
 }
@@ -737,5 +763,595 @@ describe('routineRules evaluation engine', () => {
       nowMs: new Date('2026-12-19T04:30:00').getTime(),
     })
     expect(outsideEval[0]?.status).toBe('inactive')
+  })
+})
+
+describe('projectRoutineGuide', () => {
+  it('projects triggered cards, sorted upcoming rules, formatted subtitles, and quick action status map', () => {
+    const nowMs = new Date('2026-12-18T12:00:00').getTime()
+    const activityTypes = [
+      makeActivityType({ id: 1, code: 'sleep', name: '수면', supports_timer: true }),
+      makeActivityType({ id: 3, code: 'formula', name: '분유' }),
+      makeActivityType({ id: 4, code: 'baby_food', name: '이유식' }),
+      makeActivityType({ id: 99, code: 'old_custom', name: '구활동', is_active: false }),
+    ]
+
+    const rules = [
+      makeRule({
+        id: 1,
+        name: '권장 수유',
+        intent: 'recommended',
+        source_activity_type_ids: [3],
+        anchor: 'start',
+        min_minutes: 120,
+        max_minutes: 240,
+        message: '수유할 시간이에요',
+      }),
+      makeRule({
+        id: 2,
+        name: '낮잠 예정',
+        intent: 'recommended',
+        source_activity_type_ids: [1],
+        anchor: 'end_or_start',
+        min_minutes: 180,
+        max_minutes: 240,
+        message: '곧 낮잠 시간',
+      }),
+      makeRule({
+        id: 3,
+        name: '점심 간식 제한',
+        intent: 'restricted',
+        rule_type: 'daily_window',
+        source_activity_type_ids: [],
+        target_activity_type_ids: [4],
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        daily_start: '11:30',
+        daily_end: '12:30',
+        message: null,
+      }),
+      makeRule({
+        id: 4,
+        name: '저녁 간식 제한',
+        intent: 'restricted',
+        rule_type: 'daily_window',
+        source_activity_type_ids: [],
+        target_activity_type_ids: [4],
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        daily_start: '18:00',
+        daily_end: '20:00',
+        message: null,
+      }),
+      makeRule({
+        id: 5,
+        name: '비활성 활동 규칙',
+        source_activity_type_ids: [99],
+        min_minutes: 30,
+      }),
+    ]
+
+    const entries = [
+      makeEntry({
+        id: 10,
+        activity_type_id: 3,
+        activity_type_code: 'formula',
+        activity_type_name: '분유',
+        started_at: '2026-12-18T09:00:00',
+        ended_at: null,
+      }),
+      makeEntry({
+        id: 11,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: '2026-12-17T22:00:00',
+        ended_at: '2026-12-18T10:30:00',
+      }),
+      makeEntry({
+        id: 12,
+        activity_type_id: 99,
+        activity_type_code: 'old_custom',
+        activity_type_name: '구활동',
+        started_at: '2026-12-18T08:00:00',
+      }),
+    ]
+
+    const projection = projectRoutineGuide({
+      rules,
+      entries,
+      activeTimers: [],
+      activityTypes,
+      nowMs,
+    })
+
+    expect(projection.triggeredCards).toEqual([
+      {
+        ruleId: 1,
+        badgeStatus: 'active',
+        name: '권장 수유',
+        timing: '3시간 경과',
+        referenceSubtitle: '기준: 분유 (09:00)',
+        referenceMuted: false,
+        message: '수유할 시간이에요',
+      },
+      {
+        ruleId: 3,
+        badgeStatus: 'restricted',
+        name: '점심 간식 제한',
+        timing: '11:30 ~ 12:30',
+        referenceSubtitle: null,
+        referenceMuted: false,
+        message: null,
+      },
+    ])
+
+    // Upcoming rules sorted by nextAtMs: rule 2 (13:30) before rule 4 (18:00)
+    expect(projection.upcomingRules).toEqual([
+      {
+        rule: rules[1],
+        badgeStatus: 'active',
+        targetLabel: '13:30 예정',
+        subtitle: '기준: 수면 종료 (10:30) · 1시간 30분 남음',
+      },
+      {
+        rule: rules[3],
+        badgeStatus: 'restricted',
+        targetLabel: '18:00 예정',
+        subtitle: '매일 18:00 ~ 20:00 · 6시간 남음',
+      },
+    ])
+
+    expect(projection.quickActionStatusMap).toEqual({
+      3: 'active',
+      4: 'restricted',
+    })
+  })
+})
+
+describe('projectRoutineRuleListItems & inactive reference detection', () => {
+  it('formats elapsed_interval and daily_window summaries and flags inactive Activity Type references', () => {
+    const activityTypes = [
+      makeActivityType({ id: 1, code: 'sleep', name: '수면', supports_timer: true }),
+      makeActivityType({ id: 4, code: 'baby_food', name: '이유식' }),
+      makeActivityType({ id: 99, code: 'old_custom', name: '구활동', is_active: false }),
+    ]
+
+    const elapsedRule = makeRule({
+      id: 1,
+      source_activity_type_ids: [1],
+      source_activity_filters: { '1': { sleep_type: ['낮잠'] } },
+      min_minutes: 180,
+      max_minutes: 240,
+      active_window_start: '07:00',
+      active_window_end: '17:00',
+    })
+
+    const dailyRule = makeRule({
+      id: 2,
+      rule_type: 'daily_window',
+      intent: 'restricted',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [4, 99],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      daily_start: '20:00',
+      daily_end: '22:00',
+    })
+
+    const inactiveSourceRule = makeRule({
+      id: 3,
+      source_activity_type_ids: [99],
+      min_minutes: 60,
+      max_minutes: null,
+    })
+
+    const items = projectRoutineRuleListItems([elapsedRule, dailyRule, inactiveSourceRule], activityTypes)
+
+    expect(items).toEqual([
+      {
+        rule: elapsedRule,
+        summary: '수면(낮잠) 후 3시간 ~ 4시간 · 07:00~17:00',
+        hasInactiveReference: false,
+      },
+      {
+        rule: dailyRule,
+        summary: '매일 20:00 ~ 22:00 · 대상: 이유식',
+        hasInactiveReference: true,
+      },
+      {
+        rule: inactiveSourceRule,
+        summary: '1시간 이상',
+        hasInactiveReference: true,
+      },
+    ])
+
+    expect(hasInactiveActivityReference(elapsedRule, new Set([1, 4]))).toBe(false)
+    expect(hasInactiveActivityReference(dailyRule, new Set([1, 4]))).toBe(true)
+  })
+})
+
+describe('createRoutineRuleDraft & routineRuleDraftReducer', () => {
+  const sleepActivity = makeActivityType({
+    id: 1,
+    code: 'sleep',
+    name: '수면',
+    supports_timer: true,
+    field_schema: [
+      {
+        key: 'sleep_type',
+        label: '수면 종류',
+        type: 'select',
+        options: ['낮잠', '밤잠'],
+        required: false,
+      },
+    ],
+  })
+  const formulaActivity = makeActivityType({ id: 3, code: 'formula', name: '분유' })
+  const inactiveActivity = makeActivityType({ id: 99, code: 'old', name: '구활동', is_active: false })
+  const activityTypes = [sleepActivity, formulaActivity, inactiveActivity]
+
+  it('initializes new draft with defaults and sanitizes existing rule inactive references and stale filters', () => {
+    const newDraft = createRoutineRuleDraft(null, activityTypes)
+    expect(newDraft).toMatchObject({
+      editingRuleId: null,
+      isEnabled: true,
+      name: '',
+      intent: 'recommended',
+      ruleType: 'elapsed_interval',
+      sourceIds: [],
+      sourceFilters: {},
+      useSeparateTargets: false,
+      targetIds: [],
+      anchor: 'start',
+      minHours: '3',
+      minMinutes: '0',
+      maxHours: '',
+      maxMinutes: '',
+      useActiveWindow: false,
+      activeStart: '07:00',
+      activeEnd: '21:00',
+      dailyStart: '20:30',
+      dailyEnd: '22:00',
+      message: '',
+      hadInactiveReferences: false,
+      hadInvalidFilters: false,
+    })
+
+    const existingRule = makeRule({
+      id: 42,
+      name: '밤잠 유도',
+      source_activity_type_ids: [1, 99],
+      target_activity_type_ids: [99],
+      source_activity_filters: {
+        '1': { sleep_type: ['낮잠', '없어진옵션'], removed_field: ['x'] },
+        '99': { old_field: ['a'] },
+      },
+      min_minutes: 185,
+      max_minutes: 250,
+      active_window_start: '08:00',
+      active_window_end: '19:00',
+      is_enabled: false,
+    })
+
+    const editDraft = createRoutineRuleDraft(existingRule, activityTypes)
+    expect(editDraft).toMatchObject({
+      editingRuleId: 42,
+      isEnabled: false,
+      name: '밤잠 유도',
+      sourceIds: [1],
+      sourceFilters: { '1': { sleep_type: ['낮잠'] } },
+      useSeparateTargets: false,
+      targetIds: [],
+      minHours: '3',
+      minMinutes: '5',
+      maxHours: '4',
+      maxMinutes: '10',
+      useActiveWindow: true,
+      activeStart: '08:00',
+      activeEnd: '19:00',
+      hadInactiveReferences: true,
+      hadInvalidFilters: true,
+    })
+  })
+
+  it('toggles source IDs, cleans up removed source filters, and normalizes filter chips', () => {
+    let draft = createRoutineRuleDraft(null, activityTypes)
+    draft = routineRuleDraftReducer(draft, { type: 'toggle_source_id', activityTypeId: 1 })
+    expect(draft.sourceIds).toEqual([1])
+
+    // Selecting '낮잠' sets filter
+    draft = routineRuleDraftReducer(draft, {
+      type: 'toggle_source_filter',
+      activityTypeId: 1,
+      fieldKey: 'sleep_type',
+      option: '낮잠',
+      allOptions: ['낮잠', '밤잠'],
+    })
+    expect(draft.sourceFilters).toEqual({ '1': { sleep_type: ['낮잠'] } })
+
+    // Selecting '밤잠' as well means all options selected -> clears filter
+    draft = routineRuleDraftReducer(draft, {
+      type: 'toggle_source_filter',
+      activityTypeId: 1,
+      fieldKey: 'sleep_type',
+      option: '밤잠',
+      allOptions: ['낮잠', '밤잠'],
+    })
+    expect(draft.sourceFilters).toEqual({})
+
+    // Re-select '낮잠', then uncheck sourceId 1 -> removes filter for 1
+    draft = routineRuleDraftReducer(draft, {
+      type: 'toggle_source_filter',
+      activityTypeId: 1,
+      fieldKey: 'sleep_type',
+      option: '낮잠',
+      allOptions: ['낮잠', '밤잠'],
+    })
+    expect(draft.sourceFilters).toEqual({ '1': { sleep_type: ['낮잠'] } })
+
+    draft = routineRuleDraftReducer(draft, { type: 'toggle_source_id', activityTypeId: 1 })
+    expect(draft.sourceIds).toEqual([])
+    expect(draft.sourceFilters).toEqual({})
+  })
+})
+
+describe('compileRoutineRuleDraft & projectRoutineRulePreview', () => {
+  const sleepActivity = makeActivityType({ id: 1, code: 'sleep', name: '수면', supports_timer: true })
+  const formulaActivity = makeActivityType({ id: 3, code: 'formula', name: '분유', supports_timer: false })
+  const inactiveActivity = makeActivityType({ id: 99, code: 'old', name: '구활동', is_active: false })
+  const activityTypes = [sleepActivity, formulaActivity, inactiveActivity]
+
+  it('validates name, sourceIds, 0..48h / 0..59m duration bounds, max > min, and HH:MM windows', () => {
+    const base = routineRuleDraftReducer(
+      routineRuleDraftReducer(createRoutineRuleDraft(null, activityTypes), {
+        type: 'set_name',
+        name: '테스트 규칙',
+      }),
+      { type: 'toggle_source_id', activityTypeId: 3 },
+    )
+
+    // Empty name
+    expect(compileRoutineRuleDraft({ ...base, name: '   ' })).toEqual({
+      ok: false,
+      error: '규칙 이름을 입력해 주세요.',
+    })
+
+    // Missing sourceIds
+    expect(compileRoutineRuleDraft({ ...base, sourceIds: [] })).toEqual({
+      ok: false,
+      error: '기준 활동을 1개 이상 선택해 주세요.',
+    })
+
+    // Min duration permutations
+    expect(compileRoutineRuleDraft({ ...base, minHours: '', minMinutes: '' })).toEqual({
+      ok: false,
+      error: '최소 경과 시간을 입력해 주세요.',
+    })
+    expect(compileRoutineRuleDraft({ ...base, minHours: '49', minMinutes: '0' })).toEqual({
+      ok: false,
+      error: '최소 경과의 시간은 0~48 사이의 정수여야 합니다.',
+    })
+    expect(compileRoutineRuleDraft({ ...base, minHours: '1.5', minMinutes: '0' })).toEqual({
+      ok: false,
+      error: '최소 경과의 시간은 0~48 사이의 정수여야 합니다.',
+    })
+    expect(compileRoutineRuleDraft({ ...base, minHours: '1', minMinutes: '60' })).toEqual({
+      ok: false,
+      error: '최소 경과의 분은 0~59 사이의 정수여야 합니다.',
+    })
+    expect(compileRoutineRuleDraft({ ...base, minHours: '48', minMinutes: '1' })).toEqual({
+      ok: false,
+      error: '최소 경과 시간은 최대 48시간(2880분) 이하여야 합니다.',
+    })
+    expect(compileRoutineRuleDraft({ ...base, minHours: '0', minMinutes: '0' })).toEqual({
+      ok: false,
+      error: '최소 경과 시간은 최소 1분 이상이어야 합니다.',
+    })
+
+    // Max duration <= min
+    expect(
+      compileRoutineRuleDraft({
+        ...base,
+        minHours: '3',
+        minMinutes: '0',
+        maxHours: '3',
+        maxMinutes: '0',
+      }),
+    ).toEqual({
+      ok: false,
+      error: '최대 경과 시간은 최소 경과 시간보다 커야 합니다.',
+    })
+
+    // Active window HH:MM validation
+    expect(
+      compileRoutineRuleDraft({
+        ...base,
+        useActiveWindow: true,
+        activeStart: '24:00',
+        activeEnd: '06:00',
+      }),
+    ).toEqual({
+      ok: false,
+      error: '적용 시간대의 시작·종료 시각이 올바르지 않습니다.',
+    })
+    expect(
+      compileRoutineRuleDraft({
+        ...base,
+        useActiveWindow: true,
+        activeStart: '07:00',
+        activeEnd: '07:00',
+      }),
+    ).toEqual({
+      ok: false,
+      error: '적용 시간대의 시작·종료 시각이 올바르지 않습니다.',
+    })
+
+    // Daily window HH:MM validation
+    expect(
+      compileRoutineRuleDraft({
+        ...base,
+        ruleType: 'daily_window',
+        dailyStart: '20:00',
+        dailyEnd: '20:00',
+      }),
+    ).toEqual({
+      ok: false,
+      error: '시작 시각과 종료 시각을 서로 다르게 입력해 주세요.',
+    })
+    expect(
+      compileRoutineRuleDraft({
+        ...base,
+        ruleType: 'daily_window',
+        dailyStart: '9:00',
+        dailyEnd: '21:00',
+      }),
+    ).toEqual({
+      ok: false,
+      error: '시작 시각과 종료 시각을 서로 다르게 입력해 주세요.',
+    })
+  })
+
+  it('compiles mutually exclusive fields cleanly for elapsed_interval and daily_window and strips inactive IDs', () => {
+    const elapsedDraft = {
+      ...createRoutineRuleDraft(null, activityTypes),
+      name: '  수유 권장  ',
+      sourceIds: [3, 99],
+      sourceFilters: { '99': { old: ['x'] } },
+      useSeparateTargets: false,
+      targetIds: [1],
+      minHours: '2',
+      minMinutes: '30',
+      maxHours: '4',
+      maxMinutes: '0',
+      useActiveWindow: false,
+      activeStart: '07:00',
+      activeEnd: '21:00',
+      dailyStart: '20:30',
+      dailyEnd: '22:00',
+      message: '   ',
+    }
+
+    const elapsedCompiled = compileRoutineRuleDraft(elapsedDraft, activityTypes)
+    expect(elapsedCompiled).toEqual({
+      ok: true,
+      payload: {
+        name: '수유 권장',
+        intent: 'recommended',
+        rule_type: 'elapsed_interval',
+        source_activity_type_ids: [3],
+        source_activity_filters: {},
+        target_activity_type_ids: [],
+        anchor: 'start',
+        min_minutes: 150,
+        max_minutes: 240,
+        active_window_start: null,
+        active_window_end: null,
+        daily_start: null,
+        daily_end: null,
+        message: null,
+        is_enabled: true,
+      },
+    })
+
+    const dailyDraft = {
+      ...elapsedDraft,
+      ruleType: 'daily_window' as const,
+      intent: 'restricted' as const,
+      useSeparateTargets: true,
+      targetIds: [3, 99],
+      message: '  야간 수유 제한  ',
+    }
+
+    const dailyCompiled = compileRoutineRuleDraft(dailyDraft, activityTypes)
+    expect(dailyCompiled).toEqual({
+      ok: true,
+      payload: {
+        name: '수유 권장',
+        intent: 'restricted',
+        rule_type: 'daily_window',
+        source_activity_type_ids: [],
+        source_activity_filters: {},
+        target_activity_type_ids: [3],
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        active_window_start: null,
+        active_window_end: null,
+        daily_start: '20:30',
+        daily_end: '22:00',
+        message: '야간 수유 제한',
+        is_enabled: true,
+      },
+    })
+  })
+
+  it('projects real-time preview card model for elapsed_interval and daily_window drafts', () => {
+    const emptyDraft = createRoutineRuleDraft(null, activityTypes)
+    expect(projectRoutineRulePreview(emptyDraft, activityTypes)).toEqual({
+      ruleId: null,
+      badgeStatus: 'active',
+      name: '규칙 이름 미리보기',
+      timing: '3시간 경과',
+      referenceSubtitle: '기준 활동을 선택하면 기준 시각이 표시됩니다',
+      referenceMuted: true,
+      message: null,
+    })
+
+    const timerSourceDraft = {
+      ...emptyDraft,
+      name: '낮잠 권장',
+      sourceIds: [1],
+      anchor: 'end_or_start' as const,
+      message: '재울 시간이에요',
+    }
+    expect(projectRoutineRulePreview(timerSourceDraft, activityTypes)).toEqual({
+      ruleId: null,
+      badgeStatus: 'active',
+      name: '낮잠 권장',
+      timing: '3시간 경과',
+      referenceSubtitle: '기준: 수면 종료 (예시 10:00)',
+      referenceMuted: false,
+      message: '재울 시간이에요',
+    })
+
+    const pointSourceDraft = {
+      ...emptyDraft,
+      name: '분유 권장',
+      sourceIds: [3],
+      anchor: 'end_or_start' as const,
+      minHours: '0',
+      minMinutes: '0',
+    }
+    expect(projectRoutineRulePreview(pointSourceDraft, activityTypes)).toEqual({
+      ruleId: null,
+      badgeStatus: 'active',
+      name: '분유 권장',
+      timing: '경과 시간',
+      referenceSubtitle: '기준: 분유 (예시 10:00)',
+      referenceMuted: false,
+      message: null,
+    })
+
+    const dailyDraft = {
+      ...emptyDraft,
+      name: '저녁 간식 제한',
+      intent: 'restricted' as const,
+      ruleType: 'daily_window' as const,
+      dailyStart: '19:00',
+      dailyEnd: '21:00',
+    }
+    expect(projectRoutineRulePreview(dailyDraft, activityTypes)).toEqual({
+      ruleId: null,
+      badgeStatus: 'restricted',
+      name: '저녁 간식 제한',
+      timing: '19:00 ~ 21:00',
+      referenceSubtitle: null,
+      referenceMuted: false,
+      message: null,
+    })
   })
 })
