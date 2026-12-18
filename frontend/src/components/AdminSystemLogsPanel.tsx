@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
 import type { LogEvent, LogLevel, LogQueryResponse, LogSource } from '../types/logs'
 import { readErrorDetail } from '../utils/api'
+import { AdminLogStorageSettings } from './AdminLogStorageSettings'
 
 export interface AdminSystemLogsPanelProps {
   onLogsAcknowledged?: () => void
@@ -139,6 +140,8 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
           </button>
         </div>
       </div>
+
+      <AdminLogStorageSettings />
 
       <form
         onSubmit={handleSearchSubmit}

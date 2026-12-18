@@ -39,3 +39,18 @@ export interface LogSummaryResponse {
   is_fallback: boolean
   fallback_reason: string | null
 }
+
+export interface LogSettingsResponse {
+  log_dir: string
+  active_log_dir: string
+  default_log_dir: string
+  retention_days: number
+  last_acknowledged_at: string | null
+  is_fallback: boolean
+  fallback_reason: string | null
+}
+
+export interface UpdateLogSettingsRequest {
+  log_dir: string
+  retention_days: number
+}

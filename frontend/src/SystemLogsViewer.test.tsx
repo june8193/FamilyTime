@@ -145,6 +145,20 @@ function setupAppFetchMock({
         unacknowledged_error_count: 0,
       })
     }
+    if (url === '/api/admin/logs/settings' && method === 'GET') {
+      if (!member.is_system_admin) {
+        return jsonResponse({ detail: 'System Admin required' }, 403)
+      }
+      return jsonResponse({
+        log_dir: '/app/data/logs',
+        active_log_dir: '/app/data/logs',
+        default_log_dir: '/app/data/logs',
+        retention_days: 14,
+        last_acknowledged_at: null,
+        is_fallback: false,
+        fallback_reason: null,
+      })
+    }
     if (url.startsWith('/api/admin/logs') && method === 'GET') {
       if (!member.is_system_admin) {
         return jsonResponse({ detail: 'System Admin required' }, 403)
