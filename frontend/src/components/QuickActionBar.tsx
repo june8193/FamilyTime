@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { ActivityTypeItem, TrackerRole } from '../types/tracker'
+import { resolveActivityTypeColor } from '../utils/activityColor'
 import { ActivityIcon } from './ActivityIcon'
 
 interface QuickActionBarProps {
@@ -89,22 +90,31 @@ export function QuickActionBar({
         data-testid="quick-action-bar"
         className="ft-quick-scroller flex flex-nowrap gap-2 overflow-x-auto px-1 pb-1 pt-0.5"
       >
-        {activityTypes.map((at) => (
-          <button
-            key={at.id}
-            type="button"
-            disabled={myRole === 'Viewer' || submitting}
-            onClick={() => onSelectActivityType(at)}
-            className={`flex shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3.5 py-2.5 font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] disabled:cursor-not-allowed disabled:opacity-60 ${
-              largeTextMode ? 'min-w-[82px] text-sm' : 'min-w-[70px] text-xs'
-            }`}
-          >
-            <span className="text-[var(--ft-text-secondary)]">
-              <ActivityIcon code={at.code} className={largeTextMode ? 'h-6 w-6' : 'h-5 w-5'} />
-            </span>
-            <span className="whitespace-nowrap">{at.name}</span>
-          </button>
-        ))}
+        {activityTypes.map((at) => {
+          const colorKey = resolveActivityTypeColor(at)
+          return (
+            <button
+              key={at.id}
+              type="button"
+              data-activity-color={colorKey}
+              disabled={myRole === 'Viewer' || submitting}
+              onClick={() => onSelectActivityType(at)}
+              className={`flex shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3.5 py-2.5 font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-at-bar)] hover:bg-[var(--ft-at-bg)] disabled:cursor-not-allowed disabled:opacity-60 ${
+                largeTextMode ? 'min-w-[82px] text-sm' : 'min-w-[70px] text-xs'
+              }`}
+            >
+              <span
+                data-testid="quick-action-icon-badge"
+                className={`flex items-center justify-center rounded-full bg-[var(--ft-at-bg)] text-[var(--ft-at-fg)] ${
+                  largeTextMode ? 'h-9 w-9' : 'h-8 w-8'
+                }`}
+              >
+                <ActivityIcon code={at.code} className={largeTextMode ? 'h-5 w-5' : 'h-4 w-4'} />
+              </span>
+              <span className="whitespace-nowrap">{at.name}</span>
+            </button>
+          )
+        })}
       </div>
     </section>
   )

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ActivityTypeItem } from '../types/tracker'
+import { getFallbackColorForCode } from '../utils/activityColor'
 import { QuickActionBar } from './QuickActionBar'
 
 const SAMPLE_TYPES: ActivityTypeItem[] = [
@@ -188,5 +189,63 @@ describe('QuickActionBar scroll fade fallback', () => {
 
     expect(scroller).not.toHaveClass('more-start')
     expect(scroller).not.toHaveClass('more-end')
+  })
+})
+
+describe('QuickActionBar activity colors', () => {
+  it('applies data-activity-color, tinted icon badge, and hover color classes to each button', () => {
+    const types: ActivityTypeItem[] = [
+      ...SAMPLE_TYPES,
+      {
+        id: 4,
+        tracker_id: 1,
+        category: 'babycare',
+        code: 'custom_play',
+        name: '놀이',
+        source_type: 'custom',
+        supports_timer: false,
+        display_order: 4,
+        color: 'rose',
+        field_schema: null,
+      },
+      {
+        id: 5,
+        tracker_id: 1,
+        category: 'babycare',
+        code: 'custom_music',
+        name: '음악',
+        source_type: 'custom',
+        supports_timer: false,
+        display_order: 5,
+        color: null,
+        field_schema: null,
+      },
+    ]
+
+    render(
+      <QuickActionBar
+        activityTypes={types}
+        myRole="Editor"
+        largeTextMode={false}
+        onOpenReorder={vi.fn()}
+        onSelectActivityType={vi.fn()}
+      />,
+    )
+
+    const sleepBtn = screen.getByRole('button', { name: '수면' })
+    expect(sleepBtn).toHaveAttribute('data-activity-color', 'indigo')
+    expect(sleepBtn).toHaveClass('hover:border-[var(--ft-at-bar)]', 'hover:bg-[var(--ft-at-bg)]')
+    expect(sleepBtn.querySelector('[data-testid="quick-action-icon-badge"]')).toHaveClass(
+      'bg-[var(--ft-at-bg)]',
+      'text-[var(--ft-at-fg)]',
+    )
+
+    expect(screen.getByRole('button', { name: '분유' })).toHaveAttribute('data-activity-color', 'amber')
+    expect(screen.getByRole('button', { name: '기저귀' })).toHaveAttribute('data-activity-color', 'teal')
+    expect(screen.getByRole('button', { name: '놀이' })).toHaveAttribute('data-activity-color', 'rose')
+    expect(screen.getByRole('button', { name: '음악' })).toHaveAttribute(
+      'data-activity-color',
+      getFallbackColorForCode('custom_music'),
+    )
   })
 })
