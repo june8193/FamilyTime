@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -67,6 +67,7 @@ interface MockOptions {
   role?: 'Owner' | 'Editor'
   activityTypes?: ActivityTypeItem[]
   entries?: unknown[]
+  onReorder?: (body: { rule_ids: number[] }) => Promise<Response>
 }
 
 function setupMockFetch({
@@ -74,6 +75,7 @@ function setupMockFetch({
   role = 'Editor',
   activityTypes = ACTIVITY_TYPES,
   entries = [],
+  onReorder,
 }: MockOptions = {}) {
   let rules = [...initialRules]
   let nextId = rules.reduce((max, r) => Math.max(max, r.id), 0) + 1
@@ -142,6 +144,9 @@ function setupMockFetch({
     if (url === '/api/trackers/100/routine-rules/reorder' && method === 'PUT') {
       const body = JSON.parse(String(init?.body ?? '{}')) as { rule_ids: number[] }
       reorderBodies.push(body)
+      if (onReorder) {
+        return onReorder(body)
+      }
       const byId = new Map(rules.map((r) => [r.id, r]))
       rules = body.rule_ids
         .map((id, idx) => {
@@ -267,7 +272,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     })
   })
 
-  it('toggles ON/OFF, reorders with up/down buttons, and deletes rules via API', async () => {
+  it('toggles ON/OFF, reorders via drag handle keyboard, and deletes rules via API', async () => {
     const initialRules: RoutineRuleItem[] = [
       makeRule({ id: 1, name: '권장 식사', display_order: 0, is_enabled: true }),
       makeRule({
@@ -295,6 +300,10 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     const settingsView = await openRoutineRulesTab(user)
     const ruleList = await within(settingsView).findByTestId('routine-rules-list')
 
+    // Legacy ↑/↓ buttons are removed
+    expect(within(ruleList).queryByRole('button', { name: /위로 이동/ })).not.toBeInTheDocument()
+    expect(within(ruleList).queryByRole('button', { name: /아래로 이동/ })).not.toBeInTheDocument()
+
     // 1. Toggle ON/OFF
     const toggleBtn = within(ruleList).getByRole('switch', { name: '권장 식사 활성화' })
     expect(toggleBtn).toHaveAttribute('aria-checked', 'true')
@@ -305,14 +314,17 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     })
     expect(toggleBtn).toHaveAttribute('aria-checked', 'false')
 
-    // 2. Reorder down on first item
-    await user.click(within(ruleList).getByRole('button', { name: '권장 식사 아래로 이동' }))
+    // 2. Reorder down on first item via drag handle keyboard ArrowDown
+    const handle1 = within(ruleList).getByRole('button', { name: /권장 식사.*순서 변경/ })
+    handle1.focus()
+    await user.keyboard('{ArrowDown}')
     await waitFor(() => {
       expect(reorderBodies).toContainEqual({ rule_ids: [2, 1] })
     })
     const rowsAfterReorder = within(ruleList).getAllByRole('listitem')
     expect(rowsAfterReorder[0]).toHaveTextContent('밤잠 권장')
     expect(rowsAfterReorder[1]).toHaveTextContent('권장 식사')
+    expect(within(settingsView).getByRole('status')).toHaveTextContent('권장 식사 항목을 2번째로 이동했습니다.')
 
     // 3. Delete rule 2
     await user.click(within(ruleList).getByRole('button', { name: '밤잠 권장 삭제' }))
@@ -321,6 +333,113 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     })
     expect(within(ruleList).queryByText('밤잠 권장')).not.toBeInTheDocument()
     expect(within(ruleList).getByText('권장 식사')).toBeInTheDocument()
+  })
+
+  it('updates rule order optimistically while saving, disables handles while busy, and rolls back on failure', async () => {
+    const initialRules: RoutineRuleItem[] = [
+      makeRule({ id: 1, name: '권장 식사', display_order: 0 }),
+      makeRule({ id: 2, name: '밤잠 권장', display_order: 1 }),
+    ]
+    let resolveReorder!: (res: Response) => void
+    const { reorderBodies } = setupMockFetch({
+      initialRules,
+      role: 'Editor',
+      onReorder: () =>
+        new Promise<Response>((resolve) => {
+          resolveReorder = resolve
+        }),
+    })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const settingsView = await openRoutineRulesTab(user)
+    const ruleList = await within(settingsView).findByTestId('routine-rules-list')
+
+    const handle1 = within(ruleList).getByRole('button', { name: /권장 식사.*순서 변경/ })
+    handle1.focus()
+    await user.keyboard('{ArrowDown}')
+
+    expect(reorderBodies).toEqual([{ rule_ids: [2, 1] }])
+    expect(
+      within(ruleList)
+        .getAllByRole('listitem')
+        .map((el) => el.getAttribute('data-testid')),
+    ).toEqual(['routine-rule-row-2', 'routine-rule-row-1'])
+    expect(within(ruleList).getByRole('button', { name: /권장 식사.*순서 변경/ })).toBeDisabled()
+    expect(within(ruleList).getByRole('button', { name: /밤잠 권장.*순서 변경/ })).toBeDisabled()
+
+    resolveReorder(jsonResponse({ detail: '일과 규칙 순서 저장 실패' }, 500))
+
+    expect(await within(settingsView).findByRole('alert')).toHaveTextContent('일과 규칙 순서 저장 실패')
+    expect(
+      within(ruleList)
+        .getAllByRole('listitem')
+        .map((el) => el.getAttribute('data-testid')),
+    ).toEqual(['routine-rule-row-1', 'routine-rule-row-2'])
+    expect(within(ruleList).getByRole('button', { name: /권장 식사.*순서 변경/ })).toBeEnabled()
+  })
+
+  it('reorders via pointer drag on handle, ignores body pointerdown, and keeps inline controls functional', async () => {
+    const initialRules: RoutineRuleItem[] = [
+      makeRule({ id: 1, name: '권장 식사', display_order: 0, is_enabled: true }),
+      makeRule({ id: 2, name: '낮잠 깨시', display_order: 1, is_enabled: true }),
+      makeRule({ id: 3, name: '밤잠 권장', display_order: 2, is_enabled: true }),
+    ]
+    const { reorderBodies, patchCalls } = setupMockFetch({ initialRules, role: 'Editor' })
+    const user = userEvent.setup()
+    render(<App />)
+
+    const settingsView = await openRoutineRulesTab(user)
+    const ruleList = await within(settingsView).findByTestId('routine-rules-list')
+
+    within(ruleList)
+      .getAllByRole('listitem')
+      .forEach((row, index) => {
+        const top = index * 60
+        vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({
+          x: 0,
+          y: top,
+          top,
+          left: 0,
+          right: 320,
+          bottom: top + 52,
+          width: 320,
+          height: 52,
+          toJSON: () => ({}),
+        })
+      })
+
+    // Pointerdown on item body does NOT trigger drag
+    fireEvent.pointerDown(within(ruleList).getByText('밤잠 권장'), { pointerId: 1, button: 0, clientY: 140 })
+    fireEvent.pointerMove(document, { pointerId: 1, clientY: 10 })
+    fireEvent.pointerUp(document, { pointerId: 1, clientY: 10 })
+    expect(reorderBodies).toEqual([])
+
+    // Pointer drag on handle of item 3 to top -> order becomes [3, 1, 2]
+    const handle3 = within(ruleList).getByRole('button', { name: /밤잠 권장.*순서 변경/ })
+    fireEvent.pointerDown(handle3, { pointerId: 2, button: 0, clientY: 140 })
+    fireEvent.pointerMove(document, { pointerId: 2, clientY: 10 })
+    fireEvent.pointerUp(document, { pointerId: 2, clientY: 10 })
+
+    await waitFor(() => {
+      expect(reorderBodies).toEqual([{ rule_ids: [3, 1, 2] }])
+    })
+    expect(
+      within(ruleList)
+        .getAllByRole('listitem')
+        .map((el) => el.getAttribute('data-testid')),
+    ).toEqual(['routine-rule-row-3', 'routine-rule-row-1', 'routine-rule-row-2'])
+
+    // Inline ON/OFF toggle and 편집 button work normally
+    const toggleBtn = within(ruleList).getByRole('switch', { name: '밤잠 권장 활성화' })
+    await user.click(toggleBtn)
+    await waitFor(() => {
+      expect(patchCalls).toContainEqual({ id: 3, body: { is_enabled: false } })
+    })
+
+    await user.click(within(ruleList).getByRole('button', { name: '권장 식사 편집' }))
+    expect(await screen.findByRole('dialog', { name: '일과 규칙 편집' })).toBeInTheDocument()
   })
 
   it('creates an elapsed_interval rule with toggles and live preview, and switches dynamically to daily_window', async () => {
