@@ -670,3 +670,13 @@ export function getBuiltInDefaultColor(code: string): ActivityColorKey | null {
 export function getOverdueThresholdMs(activityTypeCode: string): number {
   return BUILT_IN_CATALOG[activityTypeCode]?.overdueThresholdMs ?? DEFAULT_OVERDUE_THRESHOLD_MS
 }
+
+/** Returns true when an Active Timer has exceeded its Activity Type overdue threshold. */
+export function isTimerOverdue(
+  entry: Pick<EntryItem, 'activity_type_code' | 'started_at'>,
+  nowMs: number,
+): boolean {
+  const startedMs = new Date(entry.started_at).getTime()
+  if (Number.isNaN(startedMs)) return false
+  return nowMs - startedMs > getOverdueThresholdMs(entry.activity_type_code)
+}

@@ -21,7 +21,7 @@ import type {
   TrackerDetail,
   TrackerNoticeItem,
 } from '../types/tracker'
-import { buildDirectEntryDetails } from '../utils/babycare'
+import { buildDirectEntryDetails } from '../utils/activityCatalog'
 
 export interface TrackerStoreSnapshot {
   subjects: SubjectWithTrackers[]

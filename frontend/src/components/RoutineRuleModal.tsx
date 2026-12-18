@@ -9,8 +9,8 @@ import type {
   SourceActivityFilters,
 } from '../types/tracker'
 import { ROUTINE_BADGE_META } from '../utils/routineBadgeMeta'
+import { getActivitySelectFilterFields } from '../utils/activityCatalog'
 import {
-  getActivitySelectFilterFields,
   removeActivityFromSourceFilters,
   sanitizeSourceActivityFilters,
   toggleSourceFilterOption,

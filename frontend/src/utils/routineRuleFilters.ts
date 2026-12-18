@@ -1,37 +1,5 @@
 import type { ActivityTypeItem, SourceActivityFilters } from '../types/tracker'
-
-export interface SelectFilterField {
-  key: string
-  label: string
-  options: string[]
-}
-
-const BUILTIN_SELECT_FIELDS: Record<string, readonly SelectFilterField[]> = {
-  sleep: [{ key: 'sleep_type', label: '수면 유형', options: ['낮잠', '밤잠'] }],
-  diaper: [{ key: 'diaper_type', label: '종류', options: ['소변', '대변', '혼합'] }],
-  breastfeeding: [{ key: 'side', label: '방향', options: ['좌', '우'] }],
-}
-
-/** Returns selectable detail filter fields for a built-in or custom Activity Type. */
-export function getActivitySelectFilterFields(activityType: ActivityTypeItem): SelectFilterField[] {
-  if (activityType.source_type === 'built-in') {
-    const builtin = BUILTIN_SELECT_FIELDS[activityType.code]
-    return builtin ? builtin.map((field) => ({ ...field, options: [...field.options] })) : []
-  }
-  if (!Array.isArray(activityType.field_schema)) {
-    return []
-  }
-  return activityType.field_schema
-    .filter(
-      (field): field is typeof field & { options: string[] } =>
-        field.type === 'select' && Array.isArray(field.options) && field.options.length > 0,
-    )
-    .map((field) => ({
-      key: field.key,
-      label: field.label || field.key,
-      options: [...field.options],
-    }))
-}
+import { getActivitySelectFilterFields } from './activityCatalog'
 
 /** Returns a new `SourceActivityFilters` with the given Activity Type key removed. */
 export function removeActivityFromSourceFilters(

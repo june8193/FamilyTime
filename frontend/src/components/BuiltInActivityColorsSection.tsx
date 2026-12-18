@@ -3,40 +3,16 @@ import type { TrackerLiveStore } from '../stores/trackerLiveStore'
 import type { ActivityColorUpdatePayload } from '../transport/trackerTransport'
 import type { ActivityTypeItem } from '../types/tracker'
 import {
-  ACTIVITY_COLOR_LABELS,
   getBuiltInDefaultColor,
+  getBuiltInRecommendedColorPresets,
+  getSubtypeColorOptions,
+} from '../utils/activityCatalog'
+import {
+  ACTIVITY_COLOR_LABELS,
   isActivityColorKey,
   resolveActivityTypeColor,
 } from '../utils/activityColor'
 import { ColorSwatchPicker } from './ColorSwatchPicker'
-
-interface SubtypeOption {
-  key: string
-  label: string
-  resetLabel: string
-}
-
-const ACTIVITY_SUBTYPE_OPTIONS: Readonly<Record<string, readonly SubtypeOption[]>> = {
-  sleep: [
-    { key: '밤잠', label: '밤잠', resetLabel: '대표색 따름' },
-    { key: '낮잠', label: '낮잠', resetLabel: '기본값' },
-  ],
-  diaper: [
-    { key: '소변', label: '소변', resetLabel: '대표색 따름' },
-    { key: '대변', label: '대변', resetLabel: '대표색 따름' },
-    { key: '혼합', label: '혼합', resetLabel: '대표색 따름' },
-  ],
-  breastfeeding: [
-    { key: '좌', label: '좌', resetLabel: '대표색 따름' },
-    { key: '우', label: '우', resetLabel: '대표색 따름' },
-  ],
-}
-
-const RECOMMENDED_PRESETS: Readonly<Record<string, ActivityColorUpdatePayload>> = {
-  sleep: { color: 'indigo', subtype_colors: { 밤잠: 'indigo', 낮잠: 'sky' } },
-  breastfeeding: { color: 'orange', subtype_colors: { 좌: 'orange', 우: 'pink' } },
-  diaper: { color: 'yellow', subtype_colors: { 소변: 'yellow', 대변: 'brown', 혼합: 'olive' } },
-}
 
 interface BuiltInActivityColorsSectionProps {
   store: TrackerLiveStore
@@ -76,11 +52,12 @@ export function BuiltInActivityColorsSection({
       setSavingId(busy ? activityTypeId : null),
     )
 
+  const recommendedPresets = getBuiltInRecommendedColorPresets()
   const handleApplyRecommended = () =>
     applyColorUpdates(
       builtInTypes
-        .filter((t) => t.code in RECOMMENDED_PRESETS)
-        .map((t) => ({ activityTypeId: t.id, payload: RECOMMENDED_PRESETS[t.code] })),
+        .filter((t) => t.code in recommendedPresets)
+        .map((t) => ({ activityTypeId: t.id, payload: recommendedPresets[t.code] })),
       setBulkSaving,
     )
 
@@ -135,7 +112,7 @@ export function BuiltInActivityColorsSection({
           const defaultColor = getBuiltInDefaultColor(activityType.code)
           const selectedRepColor =
             defaultColor !== null && effectiveColor === defaultColor ? null : effectiveColor
-          const subtypeOptions = ACTIVITY_SUBTYPE_OPTIONS[activityType.code] ?? []
+          const subtypeOptions = getSubtypeColorOptions(activityType.code)
           const isSaving = bulkSaving || savingId === activityType.id
 
           return (

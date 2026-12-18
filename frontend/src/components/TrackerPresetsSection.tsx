@@ -1,7 +1,7 @@
 import { useMemo, useState, useSyncExternalStore, type FormEvent } from 'react'
 import type { TrackerLiveStore } from '../stores/trackerLiveStore'
 import type { ActivityTypeItem, EntryFieldPresetItem } from '../types/tracker'
-import { getSupportedPresetFields } from '../utils/presets'
+import { getSupportedPresetFields } from '../utils/activityCatalog'
 import { SortableList } from './SortableList'
 
 interface TrackerPresetsSectionProps {

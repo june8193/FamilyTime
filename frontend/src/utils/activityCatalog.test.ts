@@ -12,6 +12,7 @@ import {
   getSubtypeColorOptions,
   getSupportedPresetFields,
   hydrateEntryDraft,
+  isTimerOverdue,
   resolveActivityCatalog,
   serializeEntryDraftDetails,
   serializeEntryDraftPayload,
@@ -465,6 +466,33 @@ describe('activityCatalog', () => {
       expect(getOverdueThresholdMs('breastfeeding')).toBe(2 * 3_600_000)
       expect(getOverdueThresholdMs('formula')).toBe(4 * 3_600_000)
       expect(getOverdueThresholdMs('custom_walk')).toBe(4 * 3_600_000)
+
+      const nowMs = Date.parse('2026-12-18T16:00:00Z')
+      expect(
+        isTimerOverdue(
+          { activity_type_code: 'sleep', started_at: '2026-12-18T01:59:59Z' },
+          nowMs,
+        ),
+      ).toBe(true)
+      expect(
+        isTimerOverdue(
+          { activity_type_code: 'sleep', started_at: '2026-12-18T02:00:00Z' },
+          nowMs,
+        ),
+      ).toBe(false)
+      expect(
+        isTimerOverdue(
+          { activity_type_code: 'breastfeeding', started_at: '2026-12-18T13:59:59Z' },
+          nowMs,
+        ),
+      ).toBe(true)
+      expect(
+        isTimerOverdue(
+          { activity_type_code: 'custom_walk', started_at: '2026-12-18T11:59:59Z' },
+          nowMs,
+        ),
+      ).toBe(true)
+      expect(isTimerOverdue({ activity_type_code: 'sleep', started_at: 'invalid' }, nowMs)).toBe(false)
     })
   })
 })

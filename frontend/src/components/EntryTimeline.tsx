@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import type { ActivityTypeItem, EntryItem } from '../types/tracker'
+import { formatEntrySummary } from '../utils/activityCatalog'
 import {
-  formatEntrySummary,
   formatEntryTimeRange,
   formatTimelineDateHeader,
   getLocalDateKey,

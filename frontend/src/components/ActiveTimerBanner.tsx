@@ -1,13 +1,9 @@
 import { useMemo } from 'react'
 import type { ActivityTypeItem, EntryItem, TrackerRole } from '../types/tracker'
 import { useVisibilityNow } from '../hooks/useVisibilityNow'
+import { formatEntrySummary, isTimerOverdue } from '../utils/activityCatalog'
 import { resolveEntryColor } from '../utils/activityColor'
-import {
-  formatEntrySummary,
-  formatTimeHHmm,
-  formatTimerElapsed,
-  isTimerOverdue,
-} from '../utils/babycare'
+import { formatTimeHHmm, formatTimerElapsed } from '../utils/babycare'
 import { ActivityIcon } from './ActivityIcon'
 
 interface ActiveTimerBannerProps {
