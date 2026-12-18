@@ -6,8 +6,15 @@ import type {
   RoutineRuleIntent,
   RoutineRuleItem,
   RoutineRuleType,
+  SourceActivityFilters,
 } from '../types/tracker'
 import { ROUTINE_BADGE_META } from '../utils/routineBadgeMeta'
+import {
+  getActivitySelectFilterFields,
+  removeActivityFromSourceFilters,
+  sanitizeSourceActivityFilters,
+  toggleSourceFilterOption,
+} from '../utils/routineRuleFilters'
 import type { RoutineRulePayload } from '../utils/routineRulesApi'
 import { formatMinutesAsDuration } from '../utils/stats'
 import { BottomSheetDialog } from './NativeDialog'
@@ -67,6 +74,31 @@ function toggleIdInList(list: readonly number[], id: number): number[] {
   return list.includes(id) ? list.filter((item) => item !== id) : [...list, id]
 }
 
+const CHIP_BASE_CLASS = 'rounded-full border px-2.5 py-0.5 text-xs font-medium transition'
+const CHIP_ACTIVE_CLASS = 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+const CHIP_INACTIVE_CLASS = 'border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] text-[var(--ft-text-secondary)]'
+
+function FilterChipButton({
+  label,
+  active,
+  onClick,
+}: {
+  label: string
+  active: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={`${CHIP_BASE_CLASS} ${active ? CHIP_ACTIVE_CLASS : CHIP_INACTIVE_CLASS}`}
+    >
+      {label}
+    </button>
+  )
+}
+
 const HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/
 
 export function RoutineRuleModal({
@@ -81,21 +113,28 @@ export function RoutineRuleModal({
   useAccessibleFormValidation(formRef)
 
   const activeTypes = activityTypes.filter((at) => at.is_active !== false)
-  const activeIdSet = new Set(activeTypes.map((at) => at.id))
+  const activeTypeById = new Map(activeTypes.map((at) => [at.id, at]))
   const hadInactiveReferences = initialRule
     ? [...initialRule.source_activity_type_ids, ...initialRule.target_activity_type_ids].some(
-        (id) => !activeIdSet.has(id),
+        (id) => !activeTypeById.has(id),
       )
     : false
+  const initialActiveSourceIds = (initialRule?.source_activity_type_ids ?? []).filter((id) =>
+    activeTypeById.has(id),
+  )
+  const sanitizedInitialFilters = sanitizeSourceActivityFilters(
+    initialRule?.source_activity_filters,
+    initialActiveSourceIds,
+    activeTypeById,
+  )
 
   const [name, setName] = useState(initialRule?.name ?? '')
   const [intent, setIntent] = useState<RoutineRuleIntent>(initialRule?.intent ?? 'recommended')
   const [ruleType, setRuleType] = useState<RoutineRuleType>(initialRule?.rule_type ?? 'elapsed_interval')
-  const [sourceIds, setSourceIds] = useState<number[]>(
-    () => (initialRule?.source_activity_type_ids ?? []).filter((id) => activeIdSet.has(id)),
-  )
+  const [sourceIds, setSourceIds] = useState<number[]>(initialActiveSourceIds)
+  const [sourceFilters, setSourceFilters] = useState<SourceActivityFilters>(sanitizedInitialFilters.filters)
   const initialActiveTargets = (initialRule?.target_activity_type_ids ?? []).filter((id) =>
-    activeIdSet.has(id),
+    activeTypeById.has(id),
   )
   const [useSeparateTargets, setUseSeparateTargets] = useState(initialActiveTargets.length > 0)
   const [targetIds, setTargetIds] = useState<number[]>(initialActiveTargets)
@@ -120,6 +159,15 @@ export function RoutineRuleModal({
   const [message, setMessage] = useState(initialRule?.message ?? '')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+
+  const sourceFilterGroups = sourceIds
+    .map((id) => {
+      const activityType = activeTypeById.get(id)
+      if (!activityType) return null
+      const fields = getActivitySelectFilterFields(activityType)
+      return fields.length > 0 ? { activityType, fields } : null
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null)
 
   const previewMeta = ROUTINE_BADGE_META[intent === 'restricted' ? 'restricted' : 'active']
   const parsedMin = Number(minMinutes)
@@ -168,6 +216,7 @@ export function RoutineRuleModal({
         intent,
         rule_type: 'elapsed_interval',
         source_activity_type_ids: sourceIds,
+        source_activity_filters: sourceFilters,
         target_activity_type_ids: effectiveTargets,
         anchor,
         min_minutes: minVal,
@@ -190,6 +239,7 @@ export function RoutineRuleModal({
         intent,
         rule_type: 'daily_window',
         source_activity_type_ids: [],
+        source_activity_filters: {},
         target_activity_type_ids: effectiveTargets,
         anchor: null,
         min_minutes: null,
@@ -237,6 +287,11 @@ export function RoutineRuleModal({
           {hadInactiveReferences && (
             <p className="rounded-lg border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-3 py-2 text-xs text-[var(--ft-warn-text)]">
               비활성화된 활동 유형은 선택에서 제외되었습니다.
+            </p>
+          )}
+          {sanitizedInitialFilters.hadInvalidFilters && (
+            <p className="rounded-lg border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-3 py-2 text-xs text-[var(--ft-warn-text)]">
+              변경되거나 삭제된 세부 옵션 필터는 선택에서 제외되었습니다.
             </p>
           )}
           {error && (
@@ -317,8 +372,60 @@ export function RoutineRuleModal({
                 legend="기준 활동"
                 activityTypes={activeTypes}
                 selectedIds={sourceIds}
-                onToggle={(id) => setSourceIds((prev) => toggleIdInList(prev, id))}
+                onToggle={(id) => {
+                  const wasSelected = sourceIds.includes(id)
+                  setSourceIds((prev) => toggleIdInList(prev, id))
+                  if (wasSelected) {
+                    setSourceFilters((prev) => removeActivityFromSourceFilters(prev, id))
+                  }
+                }}
               />
+
+              {sourceFilterGroups.length > 0 && (
+                <div className="space-y-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+                  <p className="text-xs font-semibold text-[var(--ft-text-secondary)]">세부 속성 필터 (선택)</p>
+                  {sourceFilterGroups.map(({ activityType: at, fields }) =>
+                    fields.map((field) => {
+                      const selectedValues = sourceFilters[String(at.id)]?.[field.key] ?? []
+                      const isAll = selectedValues.length === 0
+                      const groupLabel =
+                        at.source_type === 'built-in'
+                          ? `${at.name} 세부 필터`
+                          : `${at.name} · ${field.label} 세부 필터`
+                      return (
+                        <div key={`${at.id}-${field.key}`} role="group" aria-label={groupLabel} className="space-y-1">
+                          <span className="block ft-text-xs font-medium text-[var(--ft-text-muted)]">
+                            {at.source_type === 'built-in' ? at.name : `${at.name} · ${field.label}`}
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            <FilterChipButton
+                              label="전체"
+                              active={isAll}
+                              onClick={() =>
+                                setSourceFilters((prev) =>
+                                  toggleSourceFilterOption(prev, at.id, field.key, null, field.options),
+                                )
+                              }
+                            />
+                            {field.options.map((opt) => (
+                              <FilterChipButton
+                                key={opt}
+                                label={opt}
+                                active={selectedValues.includes(opt)}
+                                onClick={() =>
+                                  setSourceFilters((prev) =>
+                                    toggleSourceFilterOption(prev, at.id, field.key, opt, field.options),
+                                  )
+                                }
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      )
+                    }),
+                  )}
+                </div>
+              )}
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>

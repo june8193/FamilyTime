@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ActivityTypeItem, RoutineRuleItem } from '../types/tracker'
+import { formatSourceActivityLabel } from '../utils/routineRuleFilters'
 import {
   RECOMMENDED_ROUTINE_PRESETS,
   buildRecommendedPresetPayload,
@@ -32,8 +33,11 @@ function formatRuleSummary(rule: RoutineRuleItem, activityNameById: Map<number, 
   }
 
   const sources = rule.source_activity_type_ids
-    .map((id) => activityNameById.get(id))
-    .filter((name): name is string => Boolean(name))
+    .map((id) => {
+      const name = activityNameById.get(id)
+      return name ? formatSourceActivityLabel(name, id, rule.source_activity_filters) : null
+    })
+    .filter((label): label is string => Boolean(label))
   const minText = rule.min_minutes !== null ? formatMinutesAsDuration(rule.min_minutes) : ''
   const maxText = rule.max_minutes !== null ? ` ~ ${formatMinutesAsDuration(rule.max_minutes)}` : ' 이상'
   const windowText =
@@ -207,6 +211,7 @@ export function TrackerRoutineRulesSection({
               key={preset.key}
               type="button"
               disabled={busy}
+              aria-label={`+ ${preset.name}`}
               onClick={() => void handleAddPreset(preset)}
               className={`rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition disabled:opacity-50 ${
                 preset.intent === 'restricted'
@@ -215,7 +220,8 @@ export function TrackerRoutineRulesSection({
               }`}
               title={preset.description}
             >
-              + {preset.name}
+              <span className="block font-semibold">+ {preset.name}</span>
+              <span className="mt-0.5 block ft-text-2xs font-normal opacity-80">{preset.description}</span>
             </button>
           ))}
         </div>

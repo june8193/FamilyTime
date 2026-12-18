@@ -20,6 +20,21 @@ const ACTIVITY_TYPES: ActivityTypeItem[] = [
   { id: 101, tracker_id: 100, category: 'babycare', code: 'custom_snack', name: '간식', source_type: 'custom', supports_timer: false, is_active: true, display_order: 6, field_schema: [] },
 ]
 
+const CUSTOM_PLAY_ACTIVITY: ActivityTypeItem = {
+  id: 102,
+  tracker_id: 100,
+  category: 'babycare',
+  code: 'custom_play',
+  name: '놀이',
+  source_type: 'custom',
+  supports_timer: false,
+  is_active: true,
+  display_order: 7,
+  field_schema: [
+    { key: 'place', label: '장소', type: 'select', required: false, options: ['실내', '야외'] },
+  ],
+}
+
 function makeRule(overrides: Partial<RoutineRuleItem> = {}): RoutineRuleItem {
   return {
     id: 1,
@@ -50,9 +65,16 @@ function makeRule(overrides: Partial<RoutineRuleItem> = {}): RoutineRuleItem {
 interface MockOptions {
   initialRules?: RoutineRuleItem[]
   role?: 'Owner' | 'Editor'
+  activityTypes?: ActivityTypeItem[]
+  entries?: unknown[]
 }
 
-function setupMockFetch({ initialRules = [], role = 'Editor' }: MockOptions = {}) {
+function setupMockFetch({
+  initialRules = [],
+  role = 'Editor',
+  activityTypes = ACTIVITY_TYPES,
+  entries = [],
+}: MockOptions = {}) {
   let rules = [...initialRules]
   let nextId = rules.reduce((max, r) => Math.max(max, r.id), 0) + 1
   const postBodies: unknown[] = []
@@ -88,14 +110,14 @@ function setupMockFetch({ initialRules = [], role = 'Editor' }: MockOptions = {}
         subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
         created_at: '2026-06-15T00:00:00Z',
         updated_at: '2026-06-15T00:00:00Z',
-        activity_types: ACTIVITY_TYPES,
+        activity_types: activityTypes,
       })
     }
     if (url === '/api/trackers/100/members') return jsonResponse([])
     if (url === '/api/members/directory') return jsonResponse([])
-    if (url.startsWith('/api/trackers/100/activity-types')) return jsonResponse(ACTIVITY_TYPES)
+    if (url.startsWith('/api/trackers/100/activity-types')) return jsonResponse(activityTypes)
     if (url.startsWith('/api/trackers/100/presets')) return jsonResponse([])
-    if (url === '/api/trackers/100/entries') return jsonResponse([])
+    if (url === '/api/trackers/100/entries') return jsonResponse(entries)
     if (url === '/api/trackers/100/timers') return jsonResponse([])
     if (url === '/api/trackers/100/entries/prefill') {
       return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
@@ -467,14 +489,254 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
 
     await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
 
+      await waitFor(() => {
+        expect(patchCalls).toContainEqual({
+          id: 11,
+          body: expect.objectContaining({
+            source_activity_type_ids: [3],
+            target_activity_type_ids: [101],
+          }),
+        })
+      })
+  })
+
+  it('shows 2-step detail filter chips for built-in and custom select activities and normalizes 전체/all-selected/unchecked', async () => {
+    const { postBodies } = setupMockFetch({
+      initialRules: [],
+      role: 'Editor',
+      activityTypes: [...ACTIVITY_TYPES, CUSTOM_PLAY_ACTIVITY],
+    })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const settingsView = await openRoutineRulesTab(user)
+    await user.click(await within(settingsView).findByRole('button', { name: '규칙 추가' }))
+    const dialog = await screen.findByRole('dialog', { name: '일과 규칙 추가' })
+
+    await user.type(within(dialog).getByLabelText('규칙 이름'), '밤잠 후 첫 낮잠')
+
+    const sourceGroup = within(dialog).getByRole('group', { name: '기준 활동' })
+    await user.click(within(sourceGroup).getByRole('checkbox', { name: '수면' }))
+    await user.click(within(sourceGroup).getByRole('checkbox', { name: '기저귀' }))
+    await user.click(within(sourceGroup).getByRole('checkbox', { name: '놀이' }))
+
+    // Sub-filter groups appear for checked activities with select fields
+    const sleepFilterGroup = within(dialog).getByRole('group', { name: '수면 세부 필터' })
+    expect(within(sleepFilterGroup).getByRole('button', { name: '전체' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(within(sleepFilterGroup).getByRole('button', { name: '밤잠' }))
+    expect(within(sleepFilterGroup).getByRole('button', { name: '밤잠' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(sleepFilterGroup).getByRole('button', { name: '전체' })).toHaveAttribute('aria-pressed', 'false')
+
+    // Selecting all options in 놀이 normalizes back to 전체 (empty filter)
+    const playFilterGroup = within(dialog).getByRole('group', { name: '놀이 · 장소 세부 필터' })
+    await user.click(within(playFilterGroup).getByRole('button', { name: '실내' }))
+    await user.click(within(playFilterGroup).getByRole('button', { name: '야외' }))
+    expect(within(playFilterGroup).getByRole('button', { name: '전체' })).toHaveAttribute('aria-pressed', 'true')
+
+    // Select 대변 in 기저귀, then uncheck 기저귀 -> filter is cleaned up
+    const diaperFilterGroup = within(dialog).getByRole('group', { name: '기저귀 세부 필터' })
+    await user.click(within(diaperFilterGroup).getByRole('button', { name: '대변' }))
+    await user.click(within(sourceGroup).getByRole('checkbox', { name: '기저귀' }))
+    expect(within(dialog).queryByRole('group', { name: '기저귀 세부 필터' })).not.toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+
+    await waitFor(() => {
+      expect(postBodies).toHaveLength(1)
+    })
+    expect(postBodies[0]).toMatchObject({
+      name: '밤잠 후 첫 낮잠',
+      source_activity_type_ids: [1, 102],
+      source_activity_filters: {
+        '1': { sleep_type: ['밤잠'] },
+      },
+    })
+  })
+
+  it('restores source_activity_filters in edit modal and prunes invalidated options with a notice', async () => {
+    const initialRules: RoutineRuleItem[] = [
+      makeRule({
+        id: 21,
+        name: '세부 필터 편집 규칙',
+        source_activity_type_ids: [1, 102],
+        source_activity_filters: {
+          '1': { sleep_type: ['밤잠'] },
+          '102': { place: ['삭제된옵션', '실내'], removed_field: ['x'] },
+        },
+      }),
+    ]
+    const { patchCalls } = setupMockFetch({
+      initialRules,
+      role: 'Editor',
+      activityTypes: [...ACTIVITY_TYPES, CUSTOM_PLAY_ACTIVITY],
+    })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const settingsView = await openRoutineRulesTab(user)
+    const ruleList = await within(settingsView).findByTestId('routine-rules-list')
+    await user.click(within(ruleList).getByRole('button', { name: '세부 필터 편집 규칙 편집' }))
+
+    const dialog = await screen.findByRole('dialog', { name: '일과 규칙 편집' })
+    expect(within(dialog).getByText(/변경되거나 삭제된 세부 옵션 필터는 선택에서 제외되었습니다/)).toBeInTheDocument()
+
+    const sleepFilterGroup = within(dialog).getByRole('group', { name: '수면 세부 필터' })
+    expect(within(sleepFilterGroup).getByRole('button', { name: '밤잠' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(sleepFilterGroup).getByRole('button', { name: '전체' })).toHaveAttribute('aria-pressed', 'false')
+
+    const playFilterGroup = within(dialog).getByRole('group', { name: '놀이 · 장소 세부 필터' })
+    expect(within(playFilterGroup).getByRole('button', { name: '실내' })).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+
     await waitFor(() => {
       expect(patchCalls).toContainEqual({
-        id: 11,
+        id: 21,
         body: expect.objectContaining({
-          source_activity_type_ids: [3],
-          target_activity_type_ids: [101],
+          source_activity_filters: {
+            '1': { sleep_type: ['밤잠'] },
+            '102': { place: ['실내'] },
+          },
         }),
       })
     })
+  })
+
+  it('displays detail filters in rule list summaries and exposes updated sleep preset descriptions', async () => {
+    const initialRules: RoutineRuleItem[] = [
+      makeRule({
+        id: 31,
+        name: '낮잠 깨시',
+        source_activity_type_ids: [1],
+        source_activity_filters: { '1': { sleep_type: ['밤잠'] } },
+        min_minutes: 120,
+        max_minutes: 180,
+      }),
+      makeRule({
+        id: 32,
+        name: '기저귀 확인',
+        source_activity_type_ids: [5],
+        source_activity_filters: { '5': { diaper_type: ['대변', '혼합'] } },
+        min_minutes: 60,
+        max_minutes: null,
+        active_window_start: null,
+        active_window_end: null,
+      }),
+    ]
+    setupMockFetch({ initialRules, role: 'Editor' })
+    const user = userEvent.setup()
+    render(<App />)
+
+    const settingsView = await openRoutineRulesTab(user)
+
+    expect(within(settingsView).getByText('수면(밤잠) 종료 후 2~3시간 (07:00~19:00)')).toBeInTheDocument()
+    expect(within(settingsView).getByText('수면(낮잠) 종료 후 3~4시간 (16:00~22:00)')).toBeInTheDocument()
+
+    const ruleList = await within(settingsView).findByTestId('routine-rules-list')
+    expect(within(ruleList).getByText(/수면\(밤잠\) 후 2시간 ~ 3시간/)).toBeInTheDocument()
+    expect(within(ruleList).getByText(/기저귀\(대변·혼합\) 후 1시간 이상/)).toBeInTheDocument()
+  })
+
+  it('creates and edits sleep and custom select detail-filter rules in modal and reflects them in 일과 가이드', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-18T10:30:00'))
+    try {
+      const entries = [
+        {
+          id: 501,
+          tracker_id: 100,
+          activity_type_id: 1,
+          activity_type_code: 'sleep',
+          activity_type_name: '수면',
+          started_at: '2026-12-18T00:00:00',
+          ended_at: '2026-12-18T08:00:00',
+          memo: null,
+          details: { sleep_type: '밤잠' },
+          created_by: 2,
+          created_by_name: '엄마',
+          updated_by: 2,
+          updated_by_name: '엄마',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-18T00:00:00',
+          updated_at: '2026-12-18T08:00:00',
+        },
+        {
+          id: 502,
+          tracker_id: 100,
+          activity_type_id: 102,
+          activity_type_code: 'custom_play',
+          activity_type_name: '놀이',
+          started_at: '2026-12-18T09:00:00',
+          ended_at: null,
+          memo: null,
+          details: { place: '야외' },
+          created_by: 2,
+          created_by_name: '엄마',
+          updated_by: 2,
+          updated_by_name: '엄마',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-18T09:00:00',
+          updated_at: '2026-12-18T09:00:00',
+        },
+      ]
+      setupMockFetch({
+        initialRules: [],
+        role: 'Editor',
+        activityTypes: [...ACTIVITY_TYPES, CUSTOM_PLAY_ACTIVITY],
+        entries,
+      })
+
+      const user = userEvent.setup()
+      render(<App />)
+
+      const settingsView = await openRoutineRulesTab(user)
+
+      // 1. Create 수면(밤잠) rule
+      await user.click(await within(settingsView).findByRole('button', { name: '규칙 추가' }))
+      let dialog = await screen.findByRole('dialog', { name: '일과 규칙 추가' })
+      await user.type(within(dialog).getByLabelText('규칙 이름'), '밤잠 후 첫 낮잠')
+      await user.click(within(within(dialog).getByRole('group', { name: '기준 활동' })).getByRole('checkbox', { name: '수면' }))
+      await user.click(within(within(dialog).getByRole('group', { name: '수면 세부 필터' })).getByRole('button', { name: '밤잠' }))
+      await user.selectOptions(within(dialog).getByLabelText('기준 시각'), 'end_or_start')
+      const minInput1 = within(dialog).getByLabelText('최소 경과 (분)')
+      await user.clear(minInput1)
+      await user.type(minInput1, '120')
+      await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+
+      // 2. Create custom 놀이(실내) rule, then edit to 놀이(야외)
+      await user.click(await within(settingsView).findByRole('button', { name: '규칙 추가' }))
+      dialog = await screen.findByRole('dialog', { name: '일과 규칙 추가' })
+      await user.type(within(dialog).getByLabelText('규칙 이름'), '야외 놀이 후 휴식')
+      await user.click(within(within(dialog).getByRole('group', { name: '기준 활동' })).getByRole('checkbox', { name: '놀이' }))
+      await user.click(within(within(dialog).getByRole('group', { name: '놀이 · 장소 세부 필터' })).getByRole('button', { name: '실내' }))
+      const minInput2 = within(dialog).getByLabelText('최소 경과 (분)')
+      await user.clear(minInput2)
+      await user.type(minInput2, '60')
+      await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+
+      const ruleList = await within(settingsView).findByTestId('routine-rules-list')
+      await user.click(within(ruleList).getByRole('button', { name: '야외 놀이 후 휴식 편집' }))
+      dialog = await screen.findByRole('dialog', { name: '일과 규칙 편집' })
+      const editPlayGroup = within(dialog).getByRole('group', { name: '놀이 · 장소 세부 필터' })
+      await user.click(within(editPlayGroup).getByRole('button', { name: '전체' }))
+      await user.click(within(editPlayGroup).getByRole('button', { name: '야외' }))
+      await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+
+      // 3. Switch back to 기록 and verify 일과 가이드 shows both active rules
+      const sidebar = screen.getByTestId('desktop-sidebar')
+      await user.click(within(sidebar).getByRole('button', { name: '기록' }))
+
+      const guideSection = await screen.findByTestId('routine-guide-section')
+      expect(within(guideSection).getByText('밤잠 후 첫 낮잠')).toBeInTheDocument()
+      expect(within(guideSection).getByText('야외 놀이 후 휴식')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
