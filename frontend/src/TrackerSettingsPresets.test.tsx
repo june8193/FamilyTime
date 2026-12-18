@@ -51,6 +51,8 @@ const ACTIVITY_TYPES = [
 ]
 
 function setupFetchMock(initialPresets: EntryFieldPresetItem[]) {
+  let entries: Array<Record<string, unknown>> = []
+  let nextEntryId = 1000
   let presets = [...initialPresets]
   let nextPresetId = 200
 
@@ -95,7 +97,37 @@ function setupFetchMock(initialPresets: EntryFieldPresetItem[]) {
     if (url.startsWith('/api/trackers/100/activity-types')) {
       return jsonResponse(ACTIVITY_TYPES.filter((a) => a.source_type === 'custom'))
     }
-    if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse([])
+    if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
+    if (url === '/api/trackers/100/entries' && method === 'POST') {
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        activity_type_id: number
+        started_at: string
+        details: Record<string, unknown>
+      }
+      const at = ACTIVITY_TYPES.find((a) => a.id === body.activity_type_id) ?? ACTIVITY_TYPES[3]
+      const created = {
+        id: nextEntryId++,
+        tracker_id: 100,
+        activity_type_id: at.id,
+        activity_type_code: at.code,
+        activity_type_name: at.name,
+        started_at: body.started_at,
+        ended_at: body.started_at,
+        memo: null,
+        details: body.details,
+        created_by: 1,
+        created_by_name: '아빠',
+        updated_by: 1,
+        updated_by_name: '아빠',
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: body.started_at,
+        updated_at: body.started_at,
+      }
+      entries = [created, ...entries]
+      return jsonResponse(created, 201)
+    }
     if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
     if (url.startsWith('/api/trackers/100/stats') && method === 'GET') {
       return jsonResponse({
@@ -253,11 +285,15 @@ describe('TrackerSettingsView bulk preset management', () => {
       expect(items).toEqual(['소고기미음', '브로콜리죽', '쌀미음'])
     })
 
-    // Return to 기록 view and open EntryFormSheet for 이유식
+    // Return to 기록 view, tap 이유식 for immediate entry creation, then open EntryDetailModal from timeline
     await user.click(within(sidebar).getByRole('button', { name: '기록' }))
     await user.click(screen.getByRole('button', { name: '이유식' }))
 
-    const sheet = await screen.findByRole('dialog', { name: '이유식 기록' })
+    const timeline = await screen.findByTestId('entries-timeline')
+    const babyFoodRow = await within(timeline).findByTestId('entry-row-1000')
+    await user.click(babyFoodRow)
+
+    const sheet = await screen.findByRole('dialog', { name: '이유식 상세' })
     const menuChips = await within(sheet).findByTestId('preset-chips-menu')
     await within(menuChips).findByRole('button', { name: '브로콜리죽' })
 

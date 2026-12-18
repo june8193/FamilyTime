@@ -107,6 +107,36 @@ function setupFetchMock({
     if (url === '/api/trackers/100/entries' && method === 'GET') {
       return jsonResponse(entries)
     }
+    if (url === '/api/trackers/100/entries' && method === 'POST') {
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        activity_type_id: number
+        started_at: string
+        details: Record<string, unknown>
+      }
+      const at = ACTIVITY_TYPES.find((a) => a.id === body.activity_type_id) ?? ACTIVITY_TYPES[1]
+      const created: EntryItem = {
+        id: 900 + entries.length,
+        tracker_id: 100,
+        activity_type_id: at.id,
+        activity_type_code: at.code,
+        activity_type_name: at.name,
+        started_at: body.started_at,
+        ended_at: body.started_at,
+        memo: null,
+        details: body.details,
+        created_by: 1,
+        created_by_name: '아빠',
+        updated_by: 1,
+        updated_by_name: '아빠',
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: body.started_at,
+        updated_at: body.started_at,
+      }
+      entries = [created, ...entries]
+      return jsonResponse(created, 201)
+    }
     if (url === '/api/trackers/100/timers' && method === 'GET') {
       return jsonResponse(entries.filter((e) => e.ended_at === null))
     }
@@ -212,7 +242,11 @@ describe('Inline field preset chips (Variant A)', () => {
     const quickBar = await screen.findByTestId('quick-action-bar')
     await user.click(within(quickBar).getByRole('button', { name: '이유식' }))
 
-    const dialog = await screen.findByRole('dialog', { name: '이유식 기록' })
+    const timeline = await screen.findByTestId('entries-timeline')
+    const babyFoodRow = await within(timeline).findByTestId('entry-row-900')
+    await user.click(babyFoodRow)
+
+    const dialog = await screen.findByRole('dialog', { name: '이유식 상세' })
     const menuInput = within(dialog).getByLabelText('메뉴 (선택)') as HTMLInputElement
     const amountInput = within(dialog).getByLabelText('양 (g, 선택)') as HTMLInputElement
 

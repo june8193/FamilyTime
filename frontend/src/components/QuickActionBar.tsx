@@ -6,6 +6,7 @@ interface QuickActionBarProps {
   activityTypes: ActivityTypeItem[]
   myRole: TrackerRole
   largeTextMode: boolean
+  submitting?: boolean
   onOpenReorder: () => void
   onSelectActivityType: (activityType: ActivityTypeItem) => void
 }
@@ -14,6 +15,7 @@ export function QuickActionBar({
   activityTypes,
   myRole,
   largeTextMode,
+  submitting = false,
   onOpenReorder,
   onSelectActivityType,
 }: QuickActionBarProps) {
@@ -86,7 +88,7 @@ export function QuickActionBar({
           <button
             key={at.id}
             type="button"
-            disabled={myRole === 'Viewer'}
+            disabled={myRole === 'Viewer' || submitting}
             onClick={() => onSelectActivityType(at)}
             className={`flex shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3.5 py-2.5 font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] disabled:cursor-not-allowed disabled:opacity-60 ${
               largeTextMode ? 'min-w-[82px] text-sm' : 'min-w-[70px] text-xs'

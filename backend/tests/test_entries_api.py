@@ -167,6 +167,8 @@ def test_create_entry_rbac_and_9_builtin_babycare_validation(
         ),
         ("bath", {"started_at": started, "details": {}}),
         ("memo", {"started_at": started, "memo": "컨디션 양호", "details": {}}),
+        ("memo", {"started_at": started, "memo": None, "details": {}}),
+        ("memo", {"started_at": started, "memo": "   ", "details": {}}),
     ]
     for code, body in valid_payloads:
         res = client.post(
@@ -178,6 +180,21 @@ def test_create_entry_rbac_and_9_builtin_babycare_validation(
         assert data["activity_type_code"] == code
         assert data["created_by_name"] == "할머니"
         assert data["updated_by_name"] == "할머니"
+        if code == "memo" and (body.get("memo") is None or not str(body.get("memo")).strip()):
+            assert data["memo"] is None
+
+    # PATCH memo entry to empty memo -> 200 with memo=None
+    memo_entry_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={"activity_type_id": activity_map["memo"], "started_at": started, "memo": "초기 메모", "details": {}},
+    )
+    assert memo_entry_res.status_code == 201
+    memo_patch_res = client.patch(
+        f"/api/trackers/{tracker_id}/entries/{memo_entry_res.json()['id']}",
+        json={"memo": "   "},
+    )
+    assert memo_patch_res.status_code == 200
+    assert memo_patch_res.json()["memo"] is None
 
     # Invalid payloads -> 422
     invalid_payloads = [
@@ -190,7 +207,7 @@ def test_create_entry_rbac_and_9_builtin_babycare_validation(
         ("medication", {"started_at": started, "details": {"temperature_c": 50.0}}),
         ("hospital", {"started_at": started, "details": {"hospital_name": "a" * 121}}),
         ("bath", {"started_at": started, "details": {"unexpected": True}}),
-        ("memo", {"started_at": started, "memo": "   ", "details": {}}),
+        ("memo", {"started_at": started, "memo": "내용", "details": {"unexpected": True}}),
         (
             "sleep",
             {

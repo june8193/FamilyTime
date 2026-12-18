@@ -435,18 +435,11 @@ export function EntryFieldsSection({
                     type={field.type}
                     inputMode={field.type === 'number' ? 'decimal' : undefined}
                     step={field.type === 'number' ? 'any' : undefined}
-                    required={field.required}
                     disabled={readOnly}
                     value={strVal}
-                    data-error={field.required ? `${inputId}-error` : undefined}
                     onChange={(e) => updateCustomField(field.key, e.target.value)}
                     className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
                   />
-                  {field.required && (
-                    <p id={`${inputId}-error`} className="ft-field-error">
-                      {field.label} 값을 입력하세요.
-                    </p>
-                  )}
                   {renderPresetChips(
                     field.key,
                     field.type === 'text' ? 'append' : 'replace',
@@ -467,7 +460,6 @@ export function EntryFieldsSection({
                     </label>
                     <select
                       id={inputId}
-                      required={field.required}
                       disabled={readOnly}
                       value={strVal}
                       onChange={(e) => updateCustomField(field.key, e.target.value)}
@@ -492,7 +484,6 @@ export function EntryFieldsSection({
                   options={options.map((opt) => ({ label: opt, value: opt }))}
                   value={strVal || null}
                   disabled={readOnly}
-                  required={field.required}
                   layout="wrap"
                   size="xs"
                   onSelect={(opt) => updateCustomField(field.key, opt)}
@@ -511,7 +502,6 @@ export function EntryFieldsSection({
                 ]}
                 value={typeof rawVal === 'boolean' ? String(rawVal) : null}
                 disabled={readOnly}
-                required={field.required}
                 size="xs"
                 onSelect={(val) => updateCustomField(field.key, val === 'true')}
               />
@@ -580,19 +570,12 @@ export function EntryFieldsSection({
         <textarea
           id={`${idPrefix}-memo`}
           rows={2}
-          required={code === 'memo'}
           disabled={readOnly}
           value={form.memo}
-          data-error={code === 'memo' ? `${idPrefix}-memo-error` : undefined}
           onChange={(e) => onChange({ memo: e.target.value })}
           placeholder="특이사항을 입력하세요"
           className="ft-textarea-autosize mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
         />
-        {code === 'memo' && (
-          <p id={`${idPrefix}-memo-error`} className="ft-field-error">
-            메모 내용을 입력하세요.
-          </p>
-        )}
         {renderPresetChips('memo', 'append', form.memo, (memo) => onChange({ memo }))}
       </div>
     </>

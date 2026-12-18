@@ -4,6 +4,7 @@ import type {
   CustomFieldDefinition,
   DiaperType,
   EntryItem,
+  EntryPrefillHints,
   SleepType,
 } from '../types/tracker'
 import { readErrorDetail } from './api'
@@ -56,6 +57,26 @@ export function toCustomDetailsFormState(
 }
 
 export type ActivityTypeDescriptor = Pick<ActivityTypeItem, 'code' | 'field_schema'>
+
+export function buildDirectEntryDetails(
+  activityType: ActivityTypeDescriptor,
+  prefill?: EntryPrefillHints,
+  now: Date = new Date(),
+): Record<string, unknown> {
+  if (Array.isArray(activityType.field_schema)) {
+    return {}
+  }
+  switch (activityType.code) {
+    case 'sleep':
+      return { sleep_type: suggestSleepType(now) }
+    case 'breastfeeding':
+      return { side: getOppositeBreastfeedingSide(prefill?.breastfeeding_last_side) }
+    case 'diaper':
+      return { diaper_type: '소변' }
+    default:
+      return {}
+  }
+}
 
 export async function saveEntryRequest(params: {
   url: string
