@@ -1,11 +1,11 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
+import { useEntryDraft } from '../hooks/useEntryDraft'
 import type { FieldPresetsController } from '../utils/presets'
 import type { CustomFieldDefinition, EntryItem } from '../types/tracker'
 import {
-  hydrateEntryDraft,
   serializeEntryDraftPayload,
-  type EntryDraft,
+  type NightSleepWindow,
 } from '../utils/activityCatalog'
 import { readErrorDetail } from '../utils/api'
 import { ActivityIcon } from './ActivityIcon'
@@ -19,6 +19,7 @@ interface EntryDetailModalProps {
   supportsTimer: boolean
   fieldSchema?: CustomFieldDefinition[] | null
   fieldPresets?: FieldPresetsController
+  nightSleepWindow?: NightSleepWindow
   onClose: () => void
   onUpdated: () => Promise<void>
   onSoftDeleted: (deletedEntry: EntryItem) => Promise<void>
@@ -31,6 +32,7 @@ export function EntryDetailModal({
   supportsTimer,
   fieldSchema,
   fieldPresets,
+  nightSleepWindow,
   onClose,
   onUpdated,
   onSoftDeleted,
@@ -40,9 +42,11 @@ export function EntryDetailModal({
   const formRef = useRef<HTMLFormElement>(null)
   useAccessibleFormValidation(formRef)
   const activityType = { code: entry.activity_type_code, field_schema: fieldSchema ?? null }
-  const [draft, setDraft] = useState<EntryDraft>(() =>
-    hydrateEntryDraft({ activityType, entry }),
-  )
+  const { draft, patchDraft, handleStartedAtChange } = useEntryDraft({
+    activityType,
+    entry,
+    nightSleepWindow,
+  })
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
@@ -123,11 +127,12 @@ export function EntryDetailModal({
             activityType={activityType}
             supportsTimer={supportsTimer}
             draft={draft}
+            nightSleepWindow={nightSleepWindow}
             readOnly={!canEdit}
             hadSavedEndedAt={Boolean(entry.ended_at)}
             presets={canEdit ? fieldPresets : undefined}
-            onChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))}
-            onStartedAtChange={(val) => setDraft((prev) => ({ ...prev, startedAt: val }))}
+            onChange={patchDraft}
+            onStartedAtChange={handleStartedAtChange}
           />
 
           {error && (

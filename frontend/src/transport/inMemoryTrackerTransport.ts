@@ -272,6 +272,20 @@ export function createInMemoryTrackerTransport(
       }
     },
 
+    async updateSleepSettings(trackerId, payload) {
+      takeFailure('updateSleepSettings')
+      const tracker = requireTracker(trackerId)
+      tracker.night_sleep_start = payload.night_sleep_start
+      tracker.night_sleep_end = payload.night_sleep_end
+      for (const subject of subjects) {
+        const summary = subject.trackers.find((t) => t.id === trackerId)
+        if (summary) {
+          summary.night_sleep_start = payload.night_sleep_start
+          summary.night_sleep_end = payload.night_sleep_end
+        }
+      }
+    },
+
     async listEntries(trackerId) {
       takeFailure('listEntries')
       const list = entries

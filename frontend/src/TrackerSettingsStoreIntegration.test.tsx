@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TrackerShell } from './components/TrackerShell'
@@ -10,6 +10,7 @@ import type {
   SubjectWithTrackers,
   TrackerDetail,
   TrackerNoticeItem,
+  TrackerRole,
 } from './types/tracker'
 
 const OWNER_MEMBER: MemberProfile = {
@@ -55,14 +56,14 @@ const DIAPER_TYPE: ActivityTypeItem = {
   field_schema: null,
 }
 
-function makeSeed() {
+function makeSeed(role: TrackerRole = 'Owner') {
   const subjects: SubjectWithTrackers[] = [
     {
       id: 10,
       name: '장현',
       birth_date: '2026-06-15',
       trackers: [
-        { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
+        { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: role },
       ],
     },
   ]
@@ -72,7 +73,7 @@ function makeSeed() {
       subject_id: 10,
       category: 'babycare',
       name: '장현 육아',
-      my_role: 'Owner',
+      my_role: role,
       subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
       created_at: '2026-12-18T00:00:00Z',
       updated_at: '2026-12-18T00:00:00Z',
@@ -133,9 +134,9 @@ function stubMemberDirectoryFetch() {
   })
 }
 
-async function openTrackerSettingsTab(tabName: string) {
+async function openTrackerSettingsTab(tabName: string, options?: { role?: TrackerRole }) {
   stubMemberDirectoryFetch()
-  const transport = createInMemoryTrackerTransport(makeSeed())
+  const transport = createInMemoryTrackerTransport(makeSeed(options?.role ?? 'Owner'))
   const user = userEvent.setup()
 
   render(
@@ -236,5 +237,73 @@ describe('TrackerSettingsView single-store integration via InMemoryTrackerTransp
     expect(
       within(quickActionBar).getByRole('button', { name: /기저귀/ }).getAttribute('data-activity-color'),
     ).toBe('yellow')
+  })
+
+  it('updates night sleep classification window in 활동 관리 and rejects equal start/end times', async () => {
+    const { user, transport, settingsView } = await openTrackerSettingsTab('활동 관리')
+
+    const startInput = await within(settingsView).findByLabelText('시작 시각')
+    const endInput = within(settingsView).getByLabelText('종료 시각')
+    expect(startInput).toHaveValue('18:00')
+    expect(endInput).toHaveValue('05:00')
+
+    // Validation: equal start and end times should show error and not update transport
+    fireEvent.change(startInput, { target: { value: '18:30' } })
+    fireEvent.change(endInput, { target: { value: '18:30' } })
+    await user.click(within(settingsView).getByRole('button', { name: '저장' }))
+    expect(within(settingsView).getByRole('alert')).toHaveTextContent(
+      '시작 시각과 종료 시각은 달라야 합니다.',
+    )
+
+    // Save valid custom window 18:30 ~ 05:30
+    fireEvent.change(endInput, { target: { value: '05:30' } })
+    await user.click(within(settingsView).getByRole('button', { name: '저장' }))
+
+    await waitFor(async () => {
+      const updated = await transport.getTracker(100)
+      expect(updated.night_sleep_start).toBe('18:30')
+      expect(updated.night_sleep_end).toBe('05:30')
+    })
+
+    // Default reset restores 18:00 ~ 05:00
+    await user.click(within(settingsView).getByRole('button', { name: '기본값 복원' }))
+    await waitFor(async () => {
+      const updated = await transport.getTracker(100)
+      expect(updated.night_sleep_start).toBe('18:00')
+      expect(updated.night_sleep_end).toBe('05:00')
+    })
+  })
+
+  it('allows Editor role to view and update night sleep classification window and applies it to sleep timer start', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 3, 10, 18, 42, 0))
+    try {
+      const { user, transport, sidebar, settingsView } = await openTrackerSettingsTab('활동 관리', {
+        role: 'Editor',
+      })
+
+      const startInput = await within(settingsView).findByLabelText('시작 시각')
+      const endInput = within(settingsView).getByLabelText('종료 시각')
+      fireEvent.change(startInput, { target: { value: '19:00' } })
+      fireEvent.change(endInput, { target: { value: '05:00' } })
+      await user.click(within(settingsView).getByRole('button', { name: '저장' }))
+
+      await waitFor(async () => {
+        const updated = await transport.getTracker(100)
+        expect(updated.night_sleep_start).toBe('19:00')
+      })
+
+      await user.click(within(sidebar).getByRole('button', { name: '기록' }))
+      const quickActionBar = await screen.findByTestId('quick-action-bar')
+      await user.click(within(quickActionBar).getByRole('button', { name: /수면/ }))
+
+      await waitFor(async () => {
+        const timers = await transport.listTimers(100)
+        expect(timers).toHaveLength(1)
+        expect(timers[0].details).toEqual({ sleep_type: '낮잠' })
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -14,6 +14,7 @@ import {
   hydrateEntryDraft,
   isTimerOverdue,
   resolveActivityCatalog,
+  resolveNightSleepWindow,
   serializeEntryDraftDetails,
   serializeEntryDraftPayload,
   suggestSleepType,
@@ -127,11 +128,55 @@ describe('activityCatalog', () => {
       })
     })
 
-    it('preserves sleep time suggestion (19:00-04:59 밤잠, 05:00-18:59 낮잠) and opposite breastfeeding side', () => {
-      expect(suggestSleepType(new Date(2026, 3, 10, 19, 0))).toBe('밤잠')
+    it('preserves sleep time suggestion (default 18:00-04:59 밤잠, 05:00-17:59 낮잠) and supports custom windows', () => {
+      expect(suggestSleepType(new Date(2026, 3, 10, 18, 0))).toBe('밤잠')
+      expect(suggestSleepType(new Date(2026, 3, 10, 18, 42))).toBe('밤잠')
       expect(suggestSleepType(new Date(2026, 3, 10, 4, 59))).toBe('밤잠')
       expect(suggestSleepType(new Date(2026, 3, 10, 5, 0))).toBe('낮잠')
-      expect(suggestSleepType(new Date(2026, 3, 10, 18, 59))).toBe('낮잠')
+      expect(suggestSleepType(new Date(2026, 3, 10, 17, 59))).toBe('낮잠')
+
+      // Custom minute-precision overnight window (18:30 ~ 05:30)
+      const customWindow = { start: '18:30', end: '05:30' }
+      expect(suggestSleepType(new Date(2026, 3, 10, 18, 29), customWindow)).toBe('낮잠')
+      expect(suggestSleepType(new Date(2026, 3, 10, 18, 30), customWindow)).toBe('밤잠')
+      expect(suggestSleepType(new Date(2026, 3, 10, 5, 29), customWindow)).toBe('밤잠')
+      expect(suggestSleepType(new Date(2026, 3, 10, 5, 30), customWindow)).toBe('낮잠')
+
+      // Same-day window (01:00 ~ 06:00)
+      const sameDayWindow = { start: '01:00', end: '06:00' }
+      expect(suggestSleepType(new Date(2026, 3, 10, 0, 59), sameDayWindow)).toBe('낮잠')
+      expect(suggestSleepType(new Date(2026, 3, 10, 1, 0), sameDayWindow)).toBe('밤잠')
+      expect(suggestSleepType(new Date(2026, 3, 10, 5, 59), sameDayWindow)).toBe('밤잠')
+      expect(suggestSleepType(new Date(2026, 3, 10, 6, 0), sameDayWindow)).toBe('낮잠')
+
+      // Invalid/fallback window handling
+      expect(resolveNightSleepWindow(null)).toEqual({ start: '18:00', end: '05:00' })
+      expect(
+        resolveNightSleepWindow({ night_sleep_start: '25:00', night_sleep_end: '05:00' }),
+      ).toEqual({ start: '18:00', end: '05:00' })
+      expect(
+        resolveNightSleepWindow({ night_sleep_start: '18:00', night_sleep_end: '18:00' }),
+      ).toEqual({ start: '18:00', end: '05:00' })
+      expect(
+        resolveNightSleepWindow({ night_sleep_start: '18:30', night_sleep_end: '05:30' }),
+      ).toEqual({ start: '18:30', end: '05:30' })
+
+      expect(
+        buildDirectEntryDetails(
+          makeBuiltIn('sleep'),
+          undefined,
+          new Date(2026, 3, 10, 18, 42),
+          { start: '19:00', end: '05:00' },
+        ),
+      ).toEqual({ sleep_type: '낮잠' })
+      expect(
+        buildDirectEntryDetails(
+          makeBuiltIn('sleep'),
+          undefined,
+          new Date(2026, 3, 10, 18, 42),
+          { start: '18:30', end: '05:30' },
+        ),
+      ).toEqual({ sleep_type: '밤잠' })
 
       expect(getOppositeBreastfeedingSide('좌')).toBe('우')
       expect(getOppositeBreastfeedingSide('우')).toBe('좌')

@@ -6,6 +6,7 @@ import {
   type CatalogFieldDescriptor,
   type EntryDraft,
   type EntryDraftDetailValue,
+  type NightSleepWindow,
 } from '../utils/activityCatalog'
 import { formatDurationBetween } from '../utils/babycare'
 import type { FieldPresetsController, PresetApplyMode } from '../utils/presets'
@@ -16,6 +17,7 @@ interface EntryFieldsSectionProps {
   supportsTimer: boolean
   draft: EntryDraft
   prefill?: EntryPrefillHints
+  nightSleepWindow?: NightSleepWindow
   readOnly?: boolean
   hadSavedEndedAt?: boolean
   allowClearEndedAt?: boolean
@@ -126,6 +128,7 @@ export function EntryFieldsSection({
   supportsTimer,
   draft,
   prefill,
+  nightSleepWindow,
   readOnly = false,
   hadSavedEndedAt = false,
   allowClearEndedAt = true,
@@ -234,7 +237,10 @@ export function EntryFieldsSection({
       }
 
       const hint = field.legendHint?.(prefill) ?? null
-      const chipLegend = field.legend ?? (isCustomSchema ? labelText : field.label)
+      const chipLegend =
+        field.formatLegend?.({ nightSleepWindow }) ??
+        field.legend ??
+        (isCustomSchema ? labelText : field.label)
       return (
         <RadioChipGroup
           key={field.key}

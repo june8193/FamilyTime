@@ -135,4 +135,43 @@ describe('ActiveTimerSheet draft codec integration', () => {
       temperature_c: 37.8,
     })
   })
+
+  it('auto-syncs sleep_type when startedAt changes unless manually overridden, and renders custom legend', () => {
+    render(
+      <ActiveTimerSheet
+        trackerId={100}
+        timer={makeTimer({
+          id: 45,
+          activity_type_code: 'sleep',
+          activity_type_name: '수면',
+          started_at: '2026-04-10T17:30:00',
+          memo: null,
+          details: { sleep_type: '낮잠' },
+        })}
+        canEdit
+        nightSleepWindow={{ start: '18:30', end: '05:30' }}
+        onClose={vi.fn()}
+        onUpdated={vi.fn(async () => {})}
+        onConflict={vi.fn()}
+      />,
+    )
+
+    const sleepGroup = screen.getByRole('group', { name: '수면 구분 (18:30~05:30 밤잠 자동 제안)' })
+    const napRadio = within(sleepGroup).getByRole('radio', { name: '낮잠' })
+    const nightRadio = within(sleepGroup).getByRole('radio', { name: '밤잠' })
+    expect(napRadio).toBeChecked()
+
+    const startedInput = screen.getByLabelText('시작 시각')
+    fireEvent.change(startedInput, { target: { value: '2026-04-10T18:42' } })
+    expect(nightRadio).toBeChecked()
+
+    fireEvent.change(startedInput, { target: { value: '2026-04-10T17:30' } })
+    expect(napRadio).toBeChecked()
+
+    // Manual override disables subsequent auto-sync
+    fireEvent.click(nightRadio)
+    expect(nightRadio).toBeChecked()
+    fireEvent.change(startedInput, { target: { value: '2026-04-10T14:00' } })
+    expect(nightRadio).toBeChecked()
+  })
 })

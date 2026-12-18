@@ -117,6 +117,13 @@ export function createHttpTrackerTransport(): TrackerTransport {
         fallbackError: '활동 색상을 저장하지 못했습니다.',
       }),
 
+    updateSleepSettings: (trackerId, payload) =>
+      requestVoid(`/api/trackers/${trackerId}/sleep-settings`, {
+        method: 'PATCH',
+        body: payload,
+        fallbackError: '밤잠 기준 시간대를 저장하지 못했습니다.',
+      }),
+
     listEntries: (trackerId) =>
       requestJson<EntryItem[]>(`/api/trackers/${trackerId}/entries`, {
         fallbackError: '기록 목록을 불러오지 못했습니다.',

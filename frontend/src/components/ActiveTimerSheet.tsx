@@ -1,11 +1,11 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
+import { useEntryDraft } from '../hooks/useEntryDraft'
 import type { FieldPresetsController } from '../utils/presets'
 import type { CustomFieldDefinition, EntryItem } from '../types/tracker'
 import {
-  hydrateEntryDraft,
   serializeEntryDraftDetails,
-  type EntryDraft,
+  type NightSleepWindow,
 } from '../utils/activityCatalog'
 import { executeTimerMutation, fromLocalDateTimeInputValue } from '../utils/babycare'
 import { ActivityIcon } from './ActivityIcon'
@@ -18,6 +18,7 @@ interface ActiveTimerSheetProps {
   canEdit: boolean
   fieldSchema?: CustomFieldDefinition[] | null
   fieldPresets?: FieldPresetsController
+  nightSleepWindow?: NightSleepWindow
   onClose: () => void
   onUpdated: () => Promise<void>
   onConflict: (message: string) => void
@@ -29,6 +30,7 @@ export function ActiveTimerSheet({
   canEdit,
   fieldSchema,
   fieldPresets,
+  nightSleepWindow,
   onClose,
   onUpdated,
   onConflict,
@@ -37,15 +39,14 @@ export function ActiveTimerSheet({
   const formRef = useRef<HTMLFormElement>(null)
   useAccessibleFormValidation(formRef)
   const activityType = { code: timer.activity_type_code, field_schema: fieldSchema ?? null }
-  const [draft, setDraft] = useState<EntryDraft>(() =>
-    hydrateEntryDraft({ activityType, entry: timer, isActiveTimer: true }),
-  )
+  const { draft, patchDraft, handleStartedAtChange } = useEntryDraft({
+    activityType,
+    entry: timer,
+    isActiveTimer: true,
+    nightSleepWindow,
+  })
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-
-  const patchDraft = (patch: Partial<EntryDraft>) => {
-    setDraft((prev) => ({ ...prev, ...patch }))
-  }
 
   const runTimerAction = async (
     url: string,
@@ -127,11 +128,12 @@ export function ActiveTimerSheet({
             activityType={activityType}
             supportsTimer
             draft={draft}
+            nightSleepWindow={nightSleepWindow}
             readOnly={!canEdit}
             allowClearEndedAt={false}
             presets={canEdit ? fieldPresets : undefined}
             onChange={patchDraft}
-            onStartedAtChange={(val) => patchDraft({ startedAt: val })}
+            onStartedAtChange={handleStartedAtChange}
           />
 
           {error && (

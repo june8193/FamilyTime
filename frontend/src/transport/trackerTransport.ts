@@ -123,6 +123,11 @@ export interface ActivityColorUpdatePayload {
   subtype_colors?: Record<string, string | null> | null
 }
 
+export interface SleepSettingsUpdatePayload {
+  night_sleep_start: string
+  night_sleep_end: string
+}
+
 /**
  * Domain-level transport port abstracting Tracker state queries, mutations, and live SSE events.
  */
@@ -146,6 +151,7 @@ export interface TrackerTransport {
     activityTypeId: number,
     payload: ActivityColorUpdatePayload,
   ): Promise<void>
+  updateSleepSettings(trackerId: number, payload: SleepSettingsUpdatePayload): Promise<void>
 
   listEntries(trackerId: number): Promise<EntryItem[]>
   getPrefill(trackerId: number): Promise<EntryPrefillHints>

@@ -29,6 +29,7 @@ import { CustomActivityTypesSection } from './CustomActivityTypesSection'
 import { TrackerNoticesManager } from './TrackerNoticesManager'
 import { TrackerPresetsSection } from './TrackerPresetsSection'
 import { TrackerRoutineRulesSection } from './TrackerRoutineRulesSection'
+import { TrackerSleepSettingsSection } from './TrackerSleepSettingsSection'
 
 export type TrackerSettingsSubTab = 'basic' | 'activities' | 'presets' | 'routine-rules' | 'notices'
 
@@ -71,6 +72,7 @@ export function TrackerSettingsView({
   useAccessibleFormValidation(trackerFormRef)
   const isOwner = tracker.my_role === 'Owner'
   const canManageActivities = tracker.my_role === 'Owner' || tracker.my_role === 'Editor'
+  const hasSleepActivity = tracker.activity_types.some((a) => a.code === 'sleep')
   const visibleSubTabs = SETTINGS_SUB_TABS.filter((tab) => {
     if (tab.id === 'basic') return isOwner
     if (tab.id === 'activities') return canManageActivities
@@ -431,11 +433,20 @@ export function TrackerSettingsView({
 
         {effectiveSubTab === 'activities' && canManageActivities && (
           <div className="space-y-6">
-            <BuiltInActivityColorsSection
-              store={store}
-              activityTypes={tracker.activity_types}
-              onError={setError}
-            />
+            {hasSleepActivity && (
+              <TrackerSleepSettingsSection
+                store={store}
+                tracker={tracker}
+                onError={setError}
+              />
+            )}
+            <div className={hasSleepActivity ? 'border-t border-[var(--ft-border)] pt-5' : undefined}>
+              <BuiltInActivityColorsSection
+                store={store}
+                activityTypes={tracker.activity_types}
+                onError={setError}
+              />
+            </div>
             <div className="border-t border-[var(--ft-border)] pt-5">
               <CustomActivityTypesSection
                 store={store}
