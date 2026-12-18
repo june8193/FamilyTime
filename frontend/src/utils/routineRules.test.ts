@@ -764,6 +764,230 @@ describe('routineRules evaluation engine', () => {
     })
     expect(outsideEval[0]?.status).toBe('inactive')
   })
+
+  it('evaluates count_interval transitions (inactive -> upcoming -> active -> overdue) and resets on target entry', () => {
+    const rule = makeRule({
+      id: 50,
+      name: '거품목욕 주기',
+      intent: 'recommended',
+      rule_type: 'count_interval',
+      source_activity_type_ids: [6],
+      source_activity_filters: { '6': { bath_type: ['물목욕'] } },
+      target_activity_type_ids: [6],
+      target_activity_filters: { '6': { bath_type: ['거품목욕'] } },
+      target_count: 3,
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+    })
+    const nowMs = new Date('2026-12-18T20:00:00').getTime()
+
+    // 0 matching entries and no reset entry -> inactive
+    const noHistory = evaluateRoutineRules([rule], {
+      entries: [makeEntry({ id: 1, activity_type_id: 6, details: {}, deleted_at: null })],
+      activeTimers: [],
+      nowMs,
+    })
+    expect(noHistory[0]?.status).toBe('inactive')
+
+    // 2 water baths (plus 1 deleted water bath ignored) -> upcoming (2/3)
+    const water1 = makeEntry({
+      id: 2,
+      activity_type_id: 6,
+      activity_type_name: '목욕',
+      started_at: '2026-12-15T19:00:00',
+      details: { bath_type: '물목욕' },
+    })
+    const water2 = makeEntry({
+      id: 3,
+      activity_type_id: 6,
+      activity_type_name: '목욕',
+      started_at: '2026-12-16T19:00:00',
+      details: { bath_type: '물목욕' },
+    })
+    const deletedWater = makeEntry({
+      id: 4,
+      activity_type_id: 6,
+      activity_type_name: '목욕',
+      started_at: '2026-12-16T20:00:00',
+      details: { bath_type: '물목욕' },
+      deleted_at: '2026-12-16T20:05:00',
+    })
+    const twoEval = evaluateRoutineRules([rule], {
+      entries: [water1, water2, deletedWater],
+      activeTimers: [],
+      nowMs,
+    })
+    expect(twoEval[0]?.status).toBe('upcoming')
+    expect(twoEval[0]?.currentCount).toBe(2)
+    expect(twoEval[0]?.targetCount).toBe(3)
+
+    // 3rd water bath -> active
+    const water3 = makeEntry({
+      id: 5,
+      activity_type_id: 6,
+      activity_type_name: '목욕',
+      started_at: '2026-12-17T19:00:00',
+      details: { bath_type: '물목욕' },
+    })
+    const threeEval = evaluateRoutineRules([rule], {
+      entries: [water1, water2, water3],
+      activeTimers: [],
+      nowMs,
+    })
+    expect(threeEval[0]?.status).toBe('active')
+    expect(threeEval[0]?.currentCount).toBe(3)
+
+    // 4th water bath -> overdue
+    const water4 = makeEntry({
+      id: 6,
+      activity_type_id: 6,
+      activity_type_name: '목욕',
+      started_at: '2026-12-18T19:00:00',
+      details: { bath_type: '물목욕' },
+    })
+    const fourEval = evaluateRoutineRules([rule], {
+      entries: [water1, water2, water3, water4],
+      activeTimers: [],
+      nowMs,
+    })
+    expect(fourEval[0]?.status).toBe('overdue')
+    expect(fourEval[0]?.currentCount).toBe(4)
+
+    // Target bubble bath logged -> resets to 0, status becomes upcoming (0/3)
+    const bubbleReset = makeEntry({
+      id: 7,
+      activity_type_id: 6,
+      activity_type_name: '목욕',
+      started_at: '2026-12-18T19:30:00',
+      details: { bath_type: '거품목욕' },
+    })
+    const resetEval = evaluateRoutineRules([rule], {
+      entries: [water1, water2, water3, water4, bubbleReset],
+      activeTimers: [],
+      nowMs,
+    })
+    expect(resetEval[0]?.status).toBe('upcoming')
+    expect(resetEval[0]?.currentCount).toBe(0)
+    expect(resetEval[0]?.referenceActivityName).toBe('목욕')
+  })
+
+  it('evaluates count_interval restricted intent and equal-timestamp id tie-breaking', () => {
+    const rule = makeRule({
+      id: 51,
+      name: '간식 제한',
+      intent: 'restricted',
+      rule_type: 'count_interval',
+      source_activity_type_ids: [7],
+      source_activity_filters: {},
+      target_activity_type_ids: [8],
+      target_activity_filters: {},
+      target_count: 2,
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+    })
+    const nowMs = new Date('2026-12-18T15:00:00').getTime()
+
+    // Reset entry at 10:00 id=10; source at 10:00 id=9 (before reset) and id=11 (after reset)
+    const resetEntry = makeEntry({ id: 10, activity_type_id: 8, started_at: '2026-12-18T10:00:00' })
+    const beforeTie = makeEntry({ id: 9, activity_type_id: 7, started_at: '2026-12-18T10:00:00' })
+    const afterTie = makeEntry({ id: 11, activity_type_id: 7, started_at: '2026-12-18T10:00:00' })
+    const secondSource = makeEntry({ id: 12, activity_type_id: 7, started_at: '2026-12-18T12:00:00' })
+    const thirdSource = makeEntry({ id: 13, activity_type_id: 7, started_at: '2026-12-18T13:00:00' })
+
+    const atTarget = evaluateRoutineRules([rule], {
+      entries: [resetEntry, beforeTie, afterTie, secondSource],
+      activeTimers: [],
+      nowMs,
+    })
+    expect(atTarget[0]?.currentCount).toBe(2)
+    expect(atTarget[0]?.status).toBe('restricted')
+
+    const aboveTarget = evaluateRoutineRules([rule], {
+      entries: [resetEntry, beforeTie, afterTie, secondSource, thirdSource],
+      activeTimers: [],
+      nowMs,
+    })
+    expect(aboveTarget[0]?.currentCount).toBe(3)
+    expect(aboveTarget[0]?.status).toBe('restricted')
+  })
+
+  it('suppresses count_interval when disabled, outside active_window, timer active, or inactive types, and handles removed filter options safely', () => {
+    const baseRule = makeRule({
+      id: 52,
+      name: '거품목욕 주기',
+      intent: 'recommended',
+      rule_type: 'count_interval',
+      source_activity_type_ids: [6],
+      source_activity_filters: { '6': { bath_type: ['삭제된옵션'] } },
+      target_activity_type_ids: [8],
+      target_activity_filters: {},
+      target_count: 1,
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      active_window_start: '09:00',
+      active_window_end: '21:00',
+    })
+    const entry = makeEntry({
+      id: 20,
+      activity_type_id: 6,
+      started_at: '2026-12-18T10:00:00',
+      details: { bath_type: '물목욕' },
+    })
+    const insideNow = new Date('2026-12-18T12:00:00').getTime()
+    const outsideNow = new Date('2026-12-18T22:00:00').getTime()
+
+    // Deleted custom select option -> safely non-matching (no exception, inactive)
+    expect(
+      evaluateRoutineRules([baseRule], { entries: [entry], activeTimers: [], nowMs: insideNow })[0]
+        ?.status,
+    ).toBe('inactive')
+
+    const matchingRule: RoutineRuleItem = {
+      ...baseRule,
+      source_activity_filters: { '6': { bath_type: ['물목욕'] } },
+    }
+    expect(
+      evaluateRoutineRules([matchingRule], { entries: [entry], activeTimers: [], nowMs: insideNow })[0]
+        ?.status,
+    ).toBe('active')
+
+    // Outside active_window -> inactive
+    expect(
+      evaluateRoutineRules([matchingRule], { entries: [entry], activeTimers: [], nowMs: outsideNow })[0]
+        ?.status,
+    ).toBe('inactive')
+
+    // Target active timer running -> inactive
+    expect(
+      evaluateRoutineRules([matchingRule], {
+        entries: [entry],
+        activeTimers: [makeEntry({ id: 99, activity_type_id: 8, ended_at: null })],
+        nowMs: insideNow,
+      })[0]?.status,
+    ).toBe('inactive')
+
+    // Target activity deactivated -> inactive
+    expect(
+      evaluateRoutineRules([matchingRule], {
+        entries: [entry],
+        activeTimers: [],
+        nowMs: insideNow,
+        activeActivityTypeIds: new Set([6]),
+      })[0]?.status,
+    ).toBe('inactive')
+
+    // Disabled rule -> inactive
+    expect(
+      evaluateRoutineRules([{ ...matchingRule, is_enabled: false }], {
+        entries: [entry],
+        activeTimers: [],
+        nowMs: insideNow,
+      })[0]?.status,
+    ).toBe('inactive')
+  })
 })
 
 describe('projectRoutineGuide', () => {
@@ -909,6 +1133,119 @@ describe('projectRoutineGuide', () => {
       4: 'restricted',
     })
   })
+
+  it('projects count_interval upcoming progress, triggered/overdue cards, reference subtitle, and quick action badges', () => {
+    const activityTypes = [makeActivityType({ id: 6, code: 'bath', name: '목욕' })]
+    const rule = makeRule({
+      id: 10,
+      name: '거품목욕 주기',
+      intent: 'recommended',
+      rule_type: 'count_interval',
+      source_activity_type_ids: [6],
+      source_activity_filters: { '6': { bath_type: ['물목욕'] } },
+      target_activity_type_ids: [6],
+      target_activity_filters: { '6': { bath_type: ['거품목욕'] } },
+      target_count: 3,
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      message: '오늘은 거품목욕 날이에요',
+    })
+    const nowMs = new Date('2026-12-18T20:00:00').getTime()
+    const resetBubble = makeEntry({
+      id: 1,
+      activity_type_id: 6,
+      activity_type_name: '목욕',
+      started_at: '2026-12-15T19:00:00',
+      details: { bath_type: '거품목욕' },
+    })
+    const water1 = makeEntry({
+      id: 2,
+      activity_type_id: 6,
+      activity_type_name: '목욕',
+      started_at: '2026-12-16T19:00:00',
+      details: { bath_type: '물목욕' },
+    })
+    const water2 = makeEntry({
+      id: 3,
+      activity_type_id: 6,
+      activity_type_name: '목욕',
+      started_at: '2026-12-17T19:00:00',
+      details: { bath_type: '물목욕' },
+    })
+    const water3 = makeEntry({
+      id: 4,
+      activity_type_id: 6,
+      activity_type_name: '목욕',
+      started_at: '2026-12-18T19:00:00',
+      details: { bath_type: '물목욕' },
+    })
+    const water4 = makeEntry({
+      id: 5,
+      activity_type_id: 6,
+      activity_type_name: '목욕',
+      started_at: '2026-12-18T19:30:00',
+      details: { bath_type: '물목욕' },
+    })
+
+    const upcomingProj = projectRoutineGuide({
+      rules: [rule],
+      entries: [resetBubble, water1, water2],
+      activeTimers: [],
+      activityTypes,
+      nowMs,
+    })
+    expect(upcomingProj.triggeredCards).toEqual([])
+    expect(upcomingProj.upcomingRules).toEqual([
+      {
+        rule,
+        badgeStatus: 'active',
+        targetLabel: '2/3회 · 1회 남음',
+        subtitle: '기준: 목욕 (12/15 19:00)',
+      },
+    ])
+    expect(upcomingProj.quickActionStatusMap).toEqual({})
+
+    const activeProj = projectRoutineGuide({
+      rules: [rule],
+      entries: [resetBubble, water1, water2, water3],
+      activeTimers: [],
+      activityTypes,
+      nowMs,
+    })
+    expect(activeProj.triggeredCards).toEqual([
+      {
+        ruleId: 10,
+        badgeStatus: 'active',
+        name: '거품목욕 주기',
+        timing: '3/3회',
+        referenceSubtitle: '기준: 목욕 (12/15 19:00)',
+        referenceMuted: false,
+        message: '오늘은 거품목욕 날이에요',
+      },
+    ])
+    expect(activeProj.quickActionStatusMap).toEqual({ 6: 'active' })
+
+    const overdueProj = projectRoutineGuide({
+      rules: [rule],
+      entries: [resetBubble, water1, water2, water3, water4],
+      activeTimers: [],
+      activityTypes,
+      nowMs,
+    })
+    expect(overdueProj.triggeredCards).toEqual([
+      {
+        ruleId: 10,
+        badgeStatus: 'overdue',
+        name: '거품목욕 주기',
+        timing: '4/3회 (1회 초과)',
+        referenceSubtitle: '기준: 목욕 (12/15 19:00)',
+        referenceMuted: false,
+        message: '오늘은 거품목욕 날이에요',
+      },
+    ])
+    expect(overdueProj.quickActionStatusMap).toEqual({ 6: 'overdue' })
+  })
 })
 
 describe('projectRoutineRuleListItems & inactive reference detection', () => {
@@ -971,6 +1308,44 @@ describe('projectRoutineRuleListItems & inactive reference detection', () => {
 
     expect(hasInactiveActivityReference(elapsedRule, new Set([1, 4]))).toBe(false)
     expect(hasInactiveActivityReference(dailyRule, new Set([1, 4]))).toBe(true)
+  })
+
+  it('formats count_interval summaries with detail filters and optional active_window', () => {
+    const activityTypes = [makeActivityType({ id: 6, code: 'bath', name: '목욕' })]
+    const baseCountRule = makeRule({
+      id: 10,
+      rule_type: 'count_interval',
+      source_activity_type_ids: [6],
+      source_activity_filters: { '6': { bath_type: ['물목욕'] } },
+      target_activity_type_ids: [6],
+      target_activity_filters: { '6': { bath_type: ['거품목욕'] } },
+      target_count: 3,
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      active_window_start: null,
+      active_window_end: null,
+    })
+    const windowedCountRule = makeRule({
+      ...baseCountRule,
+      id: 11,
+      active_window_start: '09:00',
+      active_window_end: '21:00',
+    })
+
+    const items = projectRoutineRuleListItems([baseCountRule, windowedCountRule], activityTypes)
+    expect(items).toEqual([
+      {
+        rule: baseCountRule,
+        summary: '목욕(물목욕) 3회 누적 → 목욕(거품목욕)',
+        hasInactiveReference: false,
+      },
+      {
+        rule: windowedCountRule,
+        summary: '목욕(물목욕) 3회 누적 → 목욕(거품목욕) · 09:00~21:00',
+        hasInactiveReference: false,
+      },
+    ])
   })
 })
 
@@ -1268,6 +1643,8 @@ describe('compileRoutineRuleDraft & projectRoutineRulePreview', () => {
         source_activity_type_ids: [3],
         source_activity_filters: {},
         target_activity_type_ids: [],
+        target_activity_filters: {},
+        target_count: null,
         anchor: 'start',
         min_minutes: 150,
         max_minutes: 240,
@@ -1311,6 +1688,8 @@ describe('compileRoutineRuleDraft & projectRoutineRulePreview', () => {
         source_activity_type_ids: [],
         source_activity_filters: {},
         target_activity_type_ids: [3],
+        target_activity_filters: {},
+        target_count: null,
         anchor: null,
         min_minutes: null,
         max_minutes: null,

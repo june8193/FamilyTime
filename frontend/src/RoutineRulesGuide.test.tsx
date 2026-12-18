@@ -916,4 +916,108 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     expect(within(items[2]!).getByText('12/21 09:00 예정')).toBeInTheDocument()
     expect(within(items[2]!).getByText(/기준: 분유 \(09:00\) · /)).toBeInTheDocument()
   })
+
+  it('evaluates count_interval live progress, triggered/overdue card, quick-action badge, and reset on target entry', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-18T19:00:00'))
+
+    const activityTypesWithBath: ActivityTypeItem[] = [
+      ...ACTIVITY_TYPES,
+      {
+        id: 6,
+        tracker_id: null,
+        category: 'babycare',
+        code: 'bath',
+        name: '목욕',
+        source_type: 'built-in',
+        supports_timer: false,
+        display_order: 6,
+        field_schema: null,
+      },
+    ]
+
+    const countRule = makeRule({
+      id: 20,
+      name: '거품목욕 주기',
+      intent: 'recommended',
+      rule_type: 'count_interval',
+      source_activity_type_ids: [6],
+      source_activity_filters: { '6': { bath_type: ['물목욕'] } },
+      target_activity_type_ids: [6],
+      target_activity_filters: { '6': { bath_type: ['거품목욕'] } },
+      target_count: 3,
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      message: '거품목욕 할 날이에요',
+    })
+
+    const entries: EntryItem[] = [
+      makeEntry({
+        id: 1,
+        activity_type_id: 6,
+        activity_type_code: 'bath',
+        activity_type_name: '목욕',
+        started_at: '2026-12-16T19:00:00',
+        details: { bath_type: '물목욕' },
+      }),
+      makeEntry({
+        id: 2,
+        activity_type_id: 6,
+        activity_type_code: 'bath',
+        activity_type_name: '목욕',
+        started_at: '2026-12-17T19:00:00',
+        details: { bath_type: '물목욕' },
+      }),
+    ]
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const { transport } = renderGuide({
+      rules: [countRule],
+      entries,
+      activityTypes: activityTypesWithBath,
+    })
+
+    const guide = await screen.findByTestId('routine-guide-section')
+    expect(within(guide).getByText('2/3회 · 1회 남음')).toBeInTheDocument()
+
+    // 1-tap bath quick action logs 물목욕 -> reaches 3/3 (active)
+    const quickBar = screen.getByTestId('quick-action-bar')
+    const bathBtn = within(quickBar).getByRole('button', { name: /목욕/ })
+    await user.click(bathBtn)
+
+    await waitFor(() => {
+      const card = screen.getByTestId('routine-guide-card-20')
+      expect(within(card).getByText('권장')).toBeInTheDocument()
+      expect(within(card).getByText('3/3회')).toBeInTheDocument()
+      expect(within(bathBtn).getByText('권장')).toBeInTheDocument()
+    })
+
+    // Another 물목욕 -> exceeds target (4/3, overdue)
+    await user.click(bathBtn)
+    await waitFor(() => {
+      const card = screen.getByTestId('routine-guide-card-20')
+      expect(within(card).getByText('초과')).toBeInTheDocument()
+      expect(within(card).getByText('4/3회 (1회 초과)')).toBeInTheDocument()
+      expect(within(bathBtn).getByText('초과')).toBeInTheDocument()
+    })
+
+    // Logging 거품목욕 resets count to 0 -> card & badge clear, upcoming shows 0/3회 · 3회 남음
+    await act(async () => {
+      await transport.createEntry(100, {
+        activity_type_id: 6,
+        started_at: '2026-12-18T19:10:00',
+        ended_at: null,
+        memo: null,
+        details: { bath_type: '거품목욕' },
+      })
+      transport.emitEvent(100, 'tracker_updated')
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('routine-guide-card-20')).not.toBeInTheDocument()
+      expect(within(guide).getByText('0/3회 · 3회 남음')).toBeInTheDocument()
+      expect(within(bathBtn).queryByText('초과')).not.toBeInTheDocument()
+    })
+  })
 })

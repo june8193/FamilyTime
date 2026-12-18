@@ -1,5 +1,6 @@
 import type { RoutineRulePayload } from '../transport/trackerTransport'
 import type {
+  ActivityDetailFilters,
   ActivityTypeItem,
   EntryItem,
   QuickActionRuleBadgeStatus,
@@ -32,6 +33,8 @@ export interface EvaluatedRoutineRule {
   maxAtMs: number | null
   referenceActivityName: string | null
   referenceAnchor: EvaluatedRoutineReferenceAnchor | null
+  currentCount: number | null
+  targetCount: number | null
 }
 
 const BADGE_PRIORITY: Record<QuickActionRuleBadgeStatus, number> = {
@@ -183,6 +186,95 @@ function inactiveResult(rule: RoutineRuleItem, targetActivityTypeIds: number[]):
     maxAtMs: null,
     referenceActivityName: null,
     referenceAnchor: null,
+    currentCount: null,
+    targetCount: null,
+  }
+}
+
+function matchesActivityWithFilters(
+  entry: EntryItem,
+  activitySet: ReadonlySet<number>,
+  filters?: ActivityDetailFilters,
+): boolean {
+  if (entry.deleted_at !== null || !activitySet.has(entry.activity_type_id)) return false
+  const fieldFilters = filters?.[String(entry.activity_type_id)]
+  if (fieldFilters && !matchesDetailFilters(entry.details, fieldFilters)) return false
+  return true
+}
+
+function isAfterEntry(
+  candidateMs: number,
+  candidateId: number,
+  baseMs: number,
+  baseId: number,
+): boolean {
+  return candidateMs > baseMs || (candidateMs === baseMs && candidateId > baseId)
+}
+
+function evaluateCountIntervalRule(
+  rule: RoutineRuleItem,
+  sourceIds: readonly number[],
+  targetIds: number[],
+  hasOrphanedExplicitTargets: boolean,
+  entries: readonly EntryItem[],
+): EvaluatedRoutineRule {
+  const targetCount = rule.target_count ?? null
+  if (
+    hasOrphanedExplicitTargets ||
+    sourceIds.length === 0 ||
+    targetIds.length === 0 ||
+    targetCount === null ||
+    targetCount < 1
+  ) {
+    return inactiveResult(rule, targetIds)
+  }
+
+  const targetSet = new Set(targetIds)
+  let reset: { id: number; ms: number; activityName: string } | null = null
+  for (const entry of entries) {
+    if (!matchesActivityWithFilters(entry, targetSet, rule.target_activity_filters)) continue
+    const ms = new Date(entry.started_at).getTime()
+    if (Number.isNaN(ms)) continue
+    if (!reset || isAfterEntry(ms, entry.id, reset.ms, reset.id)) {
+      reset = { id: entry.id, ms, activityName: entry.activity_type_name }
+    }
+  }
+
+  const sourceSet = new Set(sourceIds)
+  let count = 0
+  for (const entry of entries) {
+    if (!matchesActivityWithFilters(entry, sourceSet, rule.source_activity_filters)) continue
+    const ms = new Date(entry.started_at).getTime()
+    if (Number.isNaN(ms)) continue
+    if (reset && !isAfterEntry(ms, entry.id, reset.ms, reset.id)) continue
+    count += 1
+  }
+
+  if (reset === null && count === 0) {
+    return inactiveResult(rule, targetIds)
+  }
+
+  let status: RoutineRuleStatus
+  if (count < targetCount) {
+    status = 'upcoming'
+  } else if (count === targetCount) {
+    status = rule.intent === 'restricted' ? 'restricted' : 'active'
+  } else {
+    status = rule.intent === 'restricted' ? 'restricted' : 'overdue'
+  }
+
+  return {
+    rule,
+    status,
+    targetActivityTypeIds: targetIds,
+    elapsedMinutes: null,
+    referenceTimeMs: reset?.ms ?? null,
+    nextAtMs: null,
+    maxAtMs: null,
+    referenceActivityName: reset?.activityName ?? null,
+    referenceAnchor: reset ? 'point' : null,
+    currentCount: count,
+    targetCount,
   }
 }
 
@@ -234,6 +326,16 @@ export function evaluateRoutineRule(
     }
   }
 
+  if (rule.rule_type === 'count_interval') {
+    return evaluateCountIntervalRule(
+      rule,
+      sourceIds,
+      targetIds,
+      hasOrphanedExplicitTargets,
+      context.entries,
+    )
+  }
+
   if (rule.min_minutes === null) {
     return inactiveResult(rule, targetIds)
   }
@@ -279,6 +381,8 @@ export function evaluateRoutineRule(
     maxAtMs,
     referenceActivityName: latestRef.activityName,
     referenceAnchor: latestRef.anchor,
+    currentCount: null,
+    targetCount: null,
   }
 }
 
@@ -387,6 +491,12 @@ function formatRuleTiming(item: EvaluatedRoutineRule): string | null {
   if (item.rule.rule_type === 'daily_window' && item.rule.daily_start && item.rule.daily_end) {
     return `${item.rule.daily_start} ~ ${item.rule.daily_end}`
   }
+  if (item.rule.rule_type === 'count_interval' && item.currentCount !== null && item.targetCount !== null) {
+    const excess = item.currentCount - item.targetCount
+    return excess > 0
+      ? `${item.currentCount}/${item.targetCount}회 (${excess}회 초과)`
+      : `${item.currentCount}/${item.targetCount}회`
+  }
   if (item.elapsedMinutes !== null) {
     return `${formatMinutesAsDuration(item.elapsedMinutes)} 경과`
   }
@@ -394,6 +504,10 @@ function formatRuleTiming(item: EvaluatedRoutineRule): string | null {
 }
 
 function formatUpcomingTarget(item: EvaluatedRoutineRule, nowMs: number): string {
+  if (item.rule.rule_type === 'count_interval' && item.currentCount !== null && item.targetCount !== null) {
+    const remaining = Math.max(0, item.targetCount - item.currentCount)
+    return `${item.currentCount}/${item.targetCount}회 · ${remaining}회 남음`
+  }
   if (item.nextAtMs === null) return '예정'
   const hhmm = formatLocalHhmm(item.nextAtMs)
   const diffDays = getLocalDayDiff(item.nextAtMs, nowMs)
@@ -589,6 +703,19 @@ export function hasInactiveActivityReference(
   )
 }
 
+function formatFilteredActivityList(
+  ids: readonly number[],
+  activeActivityNameById: ReadonlyMap<number, string>,
+  filters?: ActivityDetailFilters,
+): string[] {
+  return ids
+    .map((id) => {
+      const name = activeActivityNameById.get(id)
+      return name ? formatSourceActivityLabel(name, id, filters) : null
+    })
+    .filter((label): label is string => Boolean(label))
+}
+
 /** Formats a single-line human-readable summary for a routine rule in settings lists. */
 export function formatRoutineRuleSummary(
   rule: RoutineRuleItem,
@@ -603,18 +730,38 @@ export function formatRoutineRuleSummary(
     return targets.length > 0 ? `${windowText} · 대상: ${targets.join(', ')}` : windowText
   }
 
-  const sources = rule.source_activity_type_ids
-    .map((id) => {
-      const name = activeActivityNameById.get(id)
-      return name ? formatSourceActivityLabel(name, id, rule.source_activity_filters) : null
-    })
-    .filter((label): label is string => Boolean(label))
-  const minText = rule.min_minutes !== null ? formatMinutesAsDuration(rule.min_minutes) : ''
-  const maxText = rule.max_minutes !== null ? ` ~ ${formatMinutesAsDuration(rule.max_minutes)}` : ' 이상'
   const windowText =
     rule.active_window_start && rule.active_window_end
       ? ` · ${rule.active_window_start}~${rule.active_window_end}`
       : ''
+
+  if (rule.rule_type === 'count_interval') {
+    const sources = formatFilteredActivityList(
+      rule.source_activity_type_ids,
+      activeActivityNameById,
+      rule.source_activity_filters,
+    )
+    const targets = formatFilteredActivityList(
+      rule.target_activity_type_ids,
+      activeActivityNameById,
+      rule.target_activity_filters,
+    )
+    const countText =
+      rule.target_count !== null && rule.target_count !== undefined
+        ? `${rule.target_count}회 누적`
+        : '횟수 누적'
+    const sourcePrefix = sources.length > 0 ? `${sources.join(', ')} ` : ''
+    const targetSuffix = targets.length > 0 ? ` → ${targets.join(', ')}` : ''
+    return `${sourcePrefix}${countText}${targetSuffix}${windowText}`
+  }
+
+  const sources = formatFilteredActivityList(
+    rule.source_activity_type_ids,
+    activeActivityNameById,
+    rule.source_activity_filters,
+  )
+  const minText = rule.min_minutes !== null ? formatMinutesAsDuration(rule.min_minutes) : ''
+  const maxText = rule.max_minutes !== null ? ` ~ ${formatMinutesAsDuration(rule.max_minutes)}` : ' 이상'
   const sourceText = sources.length > 0 ? `${sources.join(', ')} 후 ` : ''
   return `${sourceText}${minText}${maxText}${windowText}`
 }
@@ -904,6 +1051,8 @@ export function compileRoutineRuleDraft(
         source_activity_type_ids: [],
         source_activity_filters: {},
         target_activity_type_ids: effectiveTargets,
+        target_activity_filters: {},
+        target_count: null,
         anchor: null,
         min_minutes: null,
         max_minutes: null,
@@ -954,6 +1103,8 @@ export function compileRoutineRuleDraft(
       source_activity_type_ids: activeSourceIds,
       source_activity_filters: sanitizedFilters,
       target_activity_type_ids: effectiveTargets,
+      target_activity_filters: {},
+      target_count: null,
       anchor: draft.anchor,
       min_minutes: minVal,
       max_minutes: maxVal,

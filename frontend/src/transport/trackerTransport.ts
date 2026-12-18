@@ -1,4 +1,5 @@
 import type {
+  ActivityDetailFilters,
   ActivityTypeItem,
   CustomFieldDefinition,
   EntryFieldPresetItem,
@@ -9,7 +10,6 @@ import type {
   RoutineRuleIntent,
   RoutineRuleItem,
   RoutineRuleType,
-  SourceActivityFilters,
   SubjectWithTrackers,
   TrackerDetail,
   TrackerNoticeItem,
@@ -88,8 +88,10 @@ export interface RoutineRulePayload {
   intent: RoutineRuleIntent
   rule_type: RoutineRuleType
   source_activity_type_ids: number[]
-  source_activity_filters?: SourceActivityFilters
+  source_activity_filters?: ActivityDetailFilters
   target_activity_type_ids: number[]
+  target_activity_filters?: ActivityDetailFilters
+  target_count?: number | null
   anchor: RoutineRuleAnchor | null
   min_minutes: number | null
   max_minutes: number | null

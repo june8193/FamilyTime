@@ -42,7 +42,8 @@ const ACTIVITY_TYPES: ActivityTypeItem[] = [
   { id: 3, tracker_id: null, category: 'babycare', code: 'formula', name: '분유', source_type: 'built-in', supports_timer: false, is_active: true, display_order: 3, field_schema: null },
   { id: 4, tracker_id: null, category: 'babycare', code: 'baby_food', name: '이유식', source_type: 'built-in', supports_timer: false, is_active: true, display_order: 4, field_schema: null },
   { id: 5, tracker_id: null, category: 'babycare', code: 'diaper', name: '기저귀', source_type: 'built-in', supports_timer: false, is_active: true, display_order: 5, field_schema: null },
-  { id: 101, tracker_id: 100, category: 'babycare', code: 'custom_snack', name: '간식', source_type: 'custom', supports_timer: false, is_active: true, display_order: 6, field_schema: [] },
+  { id: 6, tracker_id: null, category: 'babycare', code: 'bath', name: '목욕', source_type: 'built-in', supports_timer: false, is_active: true, display_order: 6, field_schema: null },
+  { id: 101, tracker_id: 100, category: 'babycare', code: 'custom_snack', name: '간식', source_type: 'custom', supports_timer: false, is_active: true, display_order: 7, field_schema: [] },
 ]
 
 function makeRule(overrides: Partial<RoutineRuleItem> = {}): RoutineRuleItem {
@@ -544,6 +545,21 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
         active_window_start: null,
         active_window_end: null,
       }),
+      makeRule({
+        id: 33,
+        name: '거품목욕 주기',
+        rule_type: 'count_interval',
+        source_activity_type_ids: [6],
+        source_activity_filters: { '6': { bath_type: ['물목욕'] } },
+        target_activity_type_ids: [6],
+        target_activity_filters: { '6': { bath_type: ['거품목욕'] } },
+        target_count: 3,
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        active_window_start: '09:00',
+        active_window_end: '21:00',
+      }),
     ]
     setupMockFetch({ initialRules, role: 'Editor' })
     const user = userEvent.setup()
@@ -555,5 +571,8 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     expect(within(ruleList).getByText(/수면\(밤잠\) 후 2시간 ~ 3시간/)).toBeInTheDocument()
     expect(within(ruleList).getByText(/기저귀\(대변·혼합\) 후 1시간 이상/)).toBeInTheDocument()
     expect(within(ruleList).getByText('비활성 활동 포함')).toBeInTheDocument()
+    expect(
+      within(ruleList).getByText(/목욕\(물목욕\) 3회 누적 → 목욕\(거품목욕\) · 09:00~21:00/),
+    ).toBeInTheDocument()
   })
 })
