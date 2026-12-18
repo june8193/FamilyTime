@@ -1,6 +1,12 @@
+from datetime import date
+
+import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.stats.aggregator import resolve_tz
+from app.stats.ai_copy import resolve_ai_copy_window
 from tests.test_stats_api import _login_as, _setup_tracker_with_roles
 
 
@@ -250,20 +256,27 @@ def test_ai_copy_presets_custom_range_and_missing_birth_date(
     assert "기간: 2026-12-11 00:00 ~ 2026-12-12 23:59" in res_custom.json()["markdown"]
     assert "기저귀: 총 1회 (소변 0, 대변 1, 혼합 0)" in res_custom.json()["markdown"]
 
-    # Invalid custom range -> 422
+    # Invalid custom range -> 400
     assert (
         client.get(
             f"/api/trackers/{tracker_id}/stats/ai-copy",
             params={"preset": "custom", "start_date": "2026-12-15", "end_date": "2026-12-12"},
         ).status_code
-        == 422
+        == 400
     )
     assert (
         client.get(
             f"/api/trackers/{tracker_id}/stats/ai-copy",
             params={"preset": "custom"},
         ).status_code
-        == 422
+        == 400
+    )
+    assert (
+        client.get(
+            f"/api/trackers/{tracker_id}/stats/ai-copy",
+            params={"preset": "custom", "start_date": "2026-01-01", "end_date": "2026-04-01"},
+        ).status_code
+        == 400
     )
 
 
@@ -309,4 +322,136 @@ def test_ai_copy_iana_time_zone_dst_midnight_split_and_invalid_zone(
         f"/api/trackers/{tracker_id}/stats/ai-copy",
         params={"time_zone": "Invalid/Zone"},
     )
-    assert invalid_res.status_code == 422
+    assert invalid_res.status_code == 400
+
+
+def test_resolve_ai_copy_window_raises_value_error_not_http_exception() -> None:
+    tz = resolve_tz(540)
+    with pytest.raises(ValueError) as exc_missing:
+        resolve_ai_copy_window("custom", None, None, tz)
+    assert not isinstance(exc_missing.value, HTTPException)
+
+    with pytest.raises(ValueError) as exc_inverted:
+        resolve_ai_copy_window("custom", date(2026, 12, 15), date(2026, 12, 12), tz)
+    assert not isinstance(exc_inverted.value, HTTPException)
+
+
+def test_stats_and_ai_copy_parity_across_boundaries_and_10_metrics(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, _viewer, _outsider = _setup_tracker_with_roles(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    entries = [
+        # Sleep starting before window (2026-12-14 22:00 ~ 2026-12-15 06:00): 360m on 12-15
+        {
+            "activity_type_id": activity_map["sleep"],
+            "started_at": "2026-12-14T22:00:00+09:00",
+            "ended_at": "2026-12-15T06:00:00+09:00",
+            "details": {"sleep_type": "밤잠"},
+        },
+        # Midnight-spanning night sleep (2026-12-15 21:30 ~ 2026-12-16 06:30): 150m + 390m = 540m
+        {
+            "activity_type_id": activity_map["sleep"],
+            "started_at": "2026-12-15T21:30:00+09:00",
+            "ended_at": "2026-12-16T06:30:00+09:00",
+            "details": {"sleep_type": "밤잠"},
+        },
+        # Nap inside window (80m)
+        {
+            "activity_type_id": activity_map["sleep"],
+            "started_at": "2026-12-15T13:00:00+09:00",
+            "ended_at": "2026-12-15T14:20:00+09:00",
+            "details": {"sleep_type": "낮잠"},
+        },
+        # Formula at exact window start (included)
+        {
+            "activity_type_id": activity_map["formula"],
+            "started_at": "2026-12-15T00:00:00+09:00",
+            "details": {"amount_ml": 120},
+        },
+        # Breastfeeding (17m)
+        {
+            "activity_type_id": activity_map["breastfeeding"],
+            "started_at": "2026-12-16T09:00:00+09:00",
+            "ended_at": "2026-12-16T09:17:00+09:00",
+            "details": {"side": "우"},
+        },
+        # Baby food
+        {
+            "activity_type_id": activity_map["baby_food"],
+            "started_at": "2026-12-16T12:00:00+09:00",
+            "details": {"menu": "단호박미음", "amount_g": 60},
+        },
+        # Diapers: pee 1, poop 1, mixed 1
+        {
+            "activity_type_id": activity_map["diaper"],
+            "started_at": "2026-12-15T08:00:00+09:00",
+            "details": {"diaper_type": "소변"},
+        },
+        {
+            "activity_type_id": activity_map["diaper"],
+            "started_at": "2026-12-16T10:00:00+09:00",
+            "details": {"diaper_type": "대변"},
+        },
+        {
+            "activity_type_id": activity_map["diaper"],
+            "started_at": "2026-12-16T15:00:00+09:00",
+            "details": {"diaper_type": "혼합"},
+        },
+        # Entry at exact window end (2026-12-17 00:00:00+09:00 -> must be excluded in BOTH)
+        {
+            "activity_type_id": activity_map["formula"],
+            "started_at": "2026-12-17T00:00:00+09:00",
+            "details": {"amount_ml": 999},
+        },
+    ]
+    for payload in entries:
+        assert client.post(f"/api/trackers/{tracker_id}/entries", json=payload).status_code == 201
+
+    stats_res = client.get(
+        f"/api/trackers/{tracker_id}/stats",
+        params={"start_date": "2026-12-15", "end_date": "2026-12-16", "tz_offset_minutes": 540},
+    )
+    ai_res = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={
+            "preset": "custom",
+            "start_date": "2026-12-15",
+            "end_date": "2026-12-16",
+            "tz_offset_minutes": 540,
+        },
+    )
+    assert stats_res.status_code == 200
+    assert ai_res.status_code == 200
+
+    daily = stats_res.json()["daily"]
+    total_night = sum(d["night_sleep_minutes"] for d in daily)
+    total_nap = sum(d["nap_sleep_minutes"] for d in daily)
+    total_formula_ml = sum(d["formula_ml"] for d in daily)
+    total_formula_count = sum(d["formula_count"] for d in daily)
+    total_bf_count = sum(d["breastfeeding_count"] for d in daily)
+    total_bf_min = sum(d["breastfeeding_minutes"] for d in daily)
+    total_baby_food = sum(d["baby_food_count"] for d in daily)
+    total_pee = sum(d["diaper_pee_count"] for d in daily)
+    total_poop = sum(d["diaper_poop_count"] for d in daily)
+    total_mixed = sum(d["diaper_mixed_count"] for d in daily)
+
+    assert total_night == 900  # 360 + 150 + 390
+    assert total_nap == 80
+    assert total_formula_ml == 120
+    assert total_formula_count == 1
+    assert total_bf_count == 1
+    assert total_bf_min == 17
+    assert total_baby_food == 1
+    assert (total_pee, total_poop, total_mixed) == (1, 1, 1)
+
+    md = ai_res.json()["markdown"]
+    assert "총 분유량: 120ml (1회)" in md
+    assert "모유수유: 1회 (17분)" in md
+    assert "이유식: 1회" in md
+    assert "총 수면시간: 16시간 20분 (밤잠 15시간 / 낮잠 1시간 20분)" in md
+    assert "기저귀: 총 3회 (소변 1, 대변 1, 혼합 1)" in md
+    assert "999ml" not in md

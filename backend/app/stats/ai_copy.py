@@ -1,16 +1,13 @@
-from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 
-from fastapi import HTTPException, status
-
 from app.models import ActivityType, Entry, ensure_utc
-from app.stats.engine import (
-    DIAPER_FIELD_BY_TYPE,
-    NIGHT_SLEEP_VALUES,
+from app.stats.aggregator import (
+    WindowEntry,
+    aggregate_window_metrics,
     elapsed_minutes,
-    split_interval_by_midnight,
+    validate_date_range,
 )
 from app.stats.schemas import AiCopyPreset
 
@@ -23,23 +20,6 @@ class AiCopyWindow:
     end_local: datetime
     start_label: str
     end_label: str
-
-
-@dataclass
-class _AiCopyAccumulator:
-    formula_ml: int = 0
-    formula_count: int = 0
-    breastfeeding_count: int = 0
-    breastfeeding_minutes: int = 0
-    baby_food_count: int = 0
-    night_sleep_minutes: int = 0
-    nap_sleep_minutes: int = 0
-    diaper_pee_count: int = 0
-    diaper_poop_count: int = 0
-    diaper_mixed_count: int = 0
-    bullets_by_day: dict[date, list[tuple[int, str]]] = field(
-        default_factory=lambda: defaultdict(list)
-    )
 
 
 def format_duration_ko(minutes: int) -> str:
@@ -77,20 +57,8 @@ def resolve_ai_copy_window(
 
     if preset == "custom":
         if start_date is None or end_date is None:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="start_date and end_date are required for custom preset",
-            )
-        if start_date > end_date:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="start_date must be less than or equal to end_date",
-            )
-        if (end_date - start_date).days >= 90:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="Date range must not exceed 90 days",
-            )
+            raise ValueError("start_date and end_date are required for custom preset")
+        validate_date_range(start_date, end_date)
         win_start = datetime.combine(start_date, time.min, tzinfo=tz)
         win_end = datetime.combine(end_date + timedelta(days=1), time.min, tzinfo=tz)
         return AiCopyWindow(
@@ -126,81 +94,63 @@ def _format_custom_details(details: dict) -> str:
     return ", ".join(str(v) for v in details.values() if v is not None and v != "")
 
 
-def _handle_formula(
-    acc: _AiCopyAccumulator, details: dict, start_local: datetime, _end_local: datetime
-) -> str:
-    amount = int(details.get("amount_ml") or 0)
-    acc.formula_count += 1
-    acc.formula_ml += amount
-    start_str = start_local.strftime("%H:%M")
+def _format_formula_bullet(entry: WindowEntry) -> str:
+    amount = int(entry.details.get("amount_ml") or 0)
+    start_str = entry.start_local.strftime("%H:%M")
     return f"{start_str} 분유 {amount}ml" if amount else f"{start_str} 분유"
 
 
-def _handle_breastfeeding(
-    acc: _AiCopyAccumulator, details: dict, start_local: datetime, end_local: datetime
-) -> str:
-    acc.breastfeeding_count += 1
-    duration_min = elapsed_minutes(start_local, end_local)
-    acc.breastfeeding_minutes += duration_min
-    side = details.get("side")
+def _format_breastfeeding_bullet(entry: WindowEntry) -> str:
+    duration_min = elapsed_minutes(entry.start_local, entry.end_local)
+    side = entry.details.get("side")
     meta = [str(side)] if side else []
-    start_str = start_local.strftime("%H:%M")
+    start_str = entry.start_local.strftime("%H:%M")
     if duration_min > 0:
         meta.append(format_duration_ko(duration_min))
-        time_part = f"{start_str} ~ {end_local.strftime('%H:%M')}"
+        time_part = f"{start_str} ~ {entry.end_local.strftime('%H:%M')}"
     else:
         time_part = start_str
     suffix = f" ({', '.join(meta)})" if meta else ""
     return f"{time_part} 모유수유{suffix}"
 
 
-def _handle_baby_food(
-    acc: _AiCopyAccumulator, details: dict, start_local: datetime, _end_local: datetime
-) -> str:
-    acc.baby_food_count += 1
+def _format_baby_food_bullet(entry: WindowEntry) -> str:
     meta: list[str] = []
-    if details.get("menu"):
-        meta.append(str(details["menu"]))
-    if details.get("amount_g"):
-        meta.append(f"{int(details['amount_g'])}g")
+    if entry.details.get("menu"):
+        meta.append(str(entry.details["menu"]))
+    if entry.details.get("amount_g"):
+        meta.append(f"{int(entry.details['amount_g'])}g")
     suffix = f" ({', '.join(meta)})" if meta else ""
-    return f"{start_local.strftime('%H:%M')} 이유식{suffix}"
+    return f"{entry.start_local.strftime('%H:%M')} 이유식{suffix}"
 
 
-def _handle_diaper(
-    acc: _AiCopyAccumulator, details: dict, start_local: datetime, _end_local: datetime
-) -> str:
-    dtype = details.get("diaper_type")
-    field_name = DIAPER_FIELD_BY_TYPE.get(dtype) if isinstance(dtype, str) else None
-    if field_name is not None:
-        setattr(acc, field_name, getattr(acc, field_name) + 1)
-    start_str = start_local.strftime("%H:%M")
+def _format_diaper_bullet(entry: WindowEntry) -> str:
+    dtype = entry.details.get("diaper_type")
+    start_str = entry.start_local.strftime("%H:%M")
     return f"{start_str} 기저귀 ({dtype})" if dtype else f"{start_str} 기저귀"
 
 
-_NON_SLEEP_HANDLERS: dict[
-    str, Callable[[_AiCopyAccumulator, dict, datetime, datetime], str]
-] = {
-    "formula": _handle_formula,
-    "breastfeeding": _handle_breastfeeding,
-    "baby_food": _handle_baby_food,
-    "diaper": _handle_diaper,
+_NON_SLEEP_FORMATTERS: dict[str, Callable[[WindowEntry], str]] = {
+    "formula": _format_formula_bullet,
+    "breastfeeding": _format_breastfeeding_bullet,
+    "baby_food": _format_baby_food_bullet,
+    "diaper": _format_diaper_bullet,
 }
 
 
-def _format_generic_bullet(
-    name: str, details: dict, start_local: datetime, end_local: datetime
-) -> str:
-    start_str = start_local.strftime("%H:%M")
-    duration_min = elapsed_minutes(start_local, end_local)
-    detail_text = _format_custom_details(details)
+def _format_generic_bullet(entry: WindowEntry) -> str:
+    start_str = entry.start_local.strftime("%H:%M")
+    duration_min = elapsed_minutes(entry.start_local, entry.end_local)
+    detail_text = _format_custom_details(entry.details)
     if duration_min > 0:
         meta = [format_duration_ko(duration_min)]
         if detail_text:
             meta.append(detail_text)
-        return f"{start_str} ~ {end_local.strftime('%H:%M')} {name} ({', '.join(meta)})"
+        return (
+            f"{start_str} ~ {entry.end_local.strftime('%H:%M')} {entry.name} ({', '.join(meta)})"
+        )
     suffix = f" ({detail_text})" if detail_text else ""
-    return f"{start_str} {name}{suffix}"
+    return f"{start_str} {entry.name}{suffix}"
 
 
 def build_ai_copy_markdown(
@@ -210,63 +160,12 @@ def build_ai_copy_markdown(
     window: AiCopyWindow,
 ) -> str:
     """Build structured Markdown for AI consultation, excluding Active Timers and Member names."""
-    tz = window.start_local.tzinfo
-    win_start_utc = window.start_local.astimezone(UTC)
-    win_end_utc = window.end_local.astimezone(UTC)
-    acc = _AiCopyAccumulator()
-
-    for entry, activity_type in rows:
-        if entry.deleted_at is not None or entry.ended_at is None:
-            continue
-
-        start_utc = ensure_utc(entry.started_at)
-        end_utc = ensure_utc(entry.ended_at)
-        start_local = start_utc.astimezone(tz)
-        end_local = end_utc.astimezone(tz)
-        code = activity_type.code
-        details = entry.details or {}
-        memo_clean = (entry.memo or "").strip()
-
-        if code == "sleep":
-            clamped_start_utc = max(start_utc, win_start_utc)
-            clamped_end_utc = min(end_utc, win_end_utc)
-            if clamped_end_utc <= clamped_start_utc:
-                continue
-            is_night = details.get("sleep_type") in NIGHT_SLEEP_VALUES
-            sleep_label = "밤잠" if is_night else "낮잠"
-            for seg_date, start_min, end_min, dur in split_interval_by_midnight(
-                clamped_start_utc.astimezone(tz), clamped_end_utc.astimezone(tz)
-            ):
-                if is_night:
-                    acc.night_sleep_minutes += dur
-                else:
-                    acc.nap_sleep_minutes += dur
-                line = (
-                    f"- {_format_hhmm(start_min)} ~ {_format_hhmm(end_min)} "
-                    f"수면 ({sleep_label}, {format_duration_ko(dur)})"
-                )
-                if memo_clean:
-                    line += f" — {memo_clean}"
-                acc.bullets_by_day[seg_date].append((start_min, line))
-            continue
-
-        if start_utc < win_start_utc or start_utc > win_end_utc:
-            continue
-        if start_utc == win_end_utc and window.end_local.time() == time.min:
-            continue
-
-        handler = _NON_SLEEP_HANDLERS.get(code)
-        body = (
-            handler(acc, details, start_local, end_local)
-            if handler is not None
-            else _format_generic_bullet(activity_type.name, details, start_local, end_local)
-        )
-        bullet = f"- {body} — {memo_clean}" if memo_clean else f"- {body}"
-        start_min = start_local.hour * 60 + start_local.minute
-        acc.bullets_by_day[start_local.date()].append((start_min, bullet))
-
-    total_sleep = acc.night_sleep_minutes + acc.nap_sleep_minutes
-    total_diaper = acc.diaper_pee_count + acc.diaper_poop_count + acc.diaper_mixed_count
+    agg = aggregate_window_metrics(rows, window.start_local, window.end_local)
+    totals = agg.totals
+    total_sleep = totals.night_sleep_minutes + totals.nap_sleep_minutes
+    total_diaper = (
+        totals.diaper_pee_count + totals.diaper_poop_count + totals.diaper_mixed_count
+    )
     age_suffix = format_subject_age_suffix(birth_date, window.end_local.date())
 
     lines = [
@@ -275,27 +174,51 @@ def build_ai_copy_markdown(
         "",
         "## 요약",
         (
-            f"- 총 분유량: {acc.formula_ml}ml ({acc.formula_count}회) | "
-            f"모유수유: {acc.breastfeeding_count}회 ({format_duration_ko(acc.breastfeeding_minutes)}) | "
-            f"이유식: {acc.baby_food_count}회"
+            f"- 총 분유량: {totals.formula_ml}ml ({totals.formula_count}회) | "
+            f"모유수유: {totals.breastfeeding_count}회 "
+            f"({format_duration_ko(totals.breastfeeding_minutes)}) | "
+            f"이유식: {totals.baby_food_count}회"
         ),
         (
             f"- 총 수면시간: {format_duration_ko(total_sleep)} "
-            f"(밤잠 {format_duration_ko(acc.night_sleep_minutes)} / "
-            f"낮잠 {format_duration_ko(acc.nap_sleep_minutes)})"
+            f"(밤잠 {format_duration_ko(totals.night_sleep_minutes)} / "
+            f"낮잠 {format_duration_ko(totals.nap_sleep_minutes)})"
         ),
         (
             f"- 기저귀: 총 {total_diaper}회 "
-            f"(소변 {acc.diaper_pee_count}, 대변 {acc.diaper_poop_count}, 혼합 {acc.diaper_mixed_count})"
+            f"(소변 {totals.diaper_pee_count}, "
+            f"대변 {totals.diaper_poop_count}, "
+            f"혼합 {totals.diaper_mixed_count})"
         ),
     ]
 
-    if not acc.bullets_by_day:
-        lines.extend(["", "- 기록된 일과가 없습니다."])
-    else:
-        for day_key in sorted(acc.bullets_by_day):
-            lines.extend(["", f"## {day_key.isoformat()}"])
-            for _, bullet in sorted(acc.bullets_by_day[day_key], key=lambda item: item[0]):
+    has_bullets = False
+    for day_metrics in agg.daily:
+        bullets: list[tuple[int, str]] = []
+        for seg in day_metrics.sleep_segments:
+            sleep_label = "밤잠" if seg.is_night else "낮잠"
+            line = (
+                f"- {_format_hhmm(seg.start_minute)} ~ {_format_hhmm(seg.end_minute)} "
+                f"수면 ({sleep_label}, {format_duration_ko(seg.duration_minutes)})"
+            )
+            if seg.memo:
+                line += f" — {seg.memo}"
+            bullets.append((seg.start_minute, line))
+
+        for entry in day_metrics.entries:
+            formatter = _NON_SLEEP_FORMATTERS.get(entry.code, _format_generic_bullet)
+            body = formatter(entry)
+            bullet = f"- {body} — {entry.memo}" if entry.memo else f"- {body}"
+            start_min = entry.start_local.hour * 60 + entry.start_local.minute
+            bullets.append((start_min, bullet))
+
+        if bullets:
+            has_bullets = True
+            lines.extend(["", f"## {day_metrics.day.isoformat()}"])
+            for _, bullet in sorted(bullets, key=lambda item: item[0]):
                 lines.append(bullet)
+
+    if not has_bullets:
+        lines.extend(["", "- 기록된 일과가 없습니다."])
 
     return "\n".join(lines)

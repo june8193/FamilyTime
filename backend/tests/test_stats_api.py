@@ -364,7 +364,19 @@ def test_iana_time_zone_dst_spring_forward_and_fall_back_and_invalid_zone(
         f"/api/trackers/{tracker_id}/stats",
         params={"time_zone": "Mars/Olympus_Mons"},
     )
-    assert invalid_res.status_code == 422
+    assert invalid_res.status_code == 400
+
+    inverted_res = client.get(
+        f"/api/trackers/{tracker_id}/stats",
+        params={"start_date": "2026-12-15", "end_date": "2026-12-12"},
+    )
+    assert inverted_res.status_code == 400
+
+    over_90_res = client.get(
+        f"/api/trackers/{tracker_id}/stats",
+        params={"start_date": "2026-01-01", "end_date": "2026-04-01"},
+    )
+    assert over_90_res.status_code == 400
 
 
 def test_routine_blocks_include_optional_subtype(
