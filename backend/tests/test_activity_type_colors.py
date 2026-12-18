@@ -260,6 +260,62 @@ def test_patch_activity_type_colors_overrides_isolation_reset_and_validation(
     )
 
 
+def test_custom_select_activity_type_allows_subtype_color_overrides_and_reset(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, owner, _editor, _viewer = _setup_tracker_with_roles(client, db_session)
+    _login_as(client, db_session, owner)
+
+    custom_res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={
+            "name": "놀이",
+            "color": "emerald",
+            "field_schema": [
+                {
+                    "key": "zone",
+                    "label": "장소",
+                    "type": "select",
+                    "required": True,
+                    "options": ["거실", "침실"],
+                }
+            ],
+        },
+    )
+    assert custom_res.status_code == 201
+    custom_id = custom_res.json()["id"]
+
+    patch_res = client.patch(
+        f"/api/trackers/{tracker_id}/activity-types/{custom_id}/colors",
+        json={"subtype_colors": {"거실": "sky", "침실": "indigo"}},
+    )
+    assert patch_res.status_code == 200
+    assert patch_res.json()["subtype_colors"] == {"거실": "sky", "침실": "indigo"}
+
+    list_res = client.get(f"/api/trackers/{tracker_id}/activity-types")
+    assert list_res.status_code == 200
+    custom_item = next(t for t in list_res.json() if t["id"] == custom_id)
+    assert custom_item["subtype_colors"] == {"거실": "sky", "침실": "indigo"}
+
+    detail_res = client.get(f"/api/trackers/{tracker_id}")
+    assert detail_res.status_code == 200
+    detail_item = next(t for t in detail_res.json()["activity_types"] if t["id"] == custom_id)
+    assert detail_item["subtype_colors"] == {"거실": "sky", "침실": "indigo"}
+
+    bad_res = client.patch(
+        f"/api/trackers/{tracker_id}/activity-types/{custom_id}/colors",
+        json={"subtype_colors": {"주방": "red"}},
+    )
+    assert bad_res.status_code == 422
+
+    reset_res = client.patch(
+        f"/api/trackers/{tracker_id}/activity-types/{custom_id}/colors",
+        json={"subtype_colors": None},
+    )
+    assert reset_res.status_code == 200
+    assert reset_res.json()["subtype_colors"] == {}
+
+
 def test_color_override_rbac_allows_owner_and_editor_blocks_viewer(
     client: TestClient, db_session: Session
 ) -> None:

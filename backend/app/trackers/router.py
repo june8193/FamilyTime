@@ -2,9 +2,17 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.activity_types import (
+    get_tracker_activity_type,
+    resolve_activity_type_spec,
+    tracker_activity_types_filter,
+)
+from app.activity_types import (
+    list_tracker_activity_types as query_tracker_activity_types,
+)
 from app.auth.sessions import get_current_member
 from app.db import get_db
 from app.entries.sse import TrackerEventBroker, get_sse_broker
@@ -19,7 +27,6 @@ from app.models import (
 )
 from app.trackers.rbac import EDITOR_TRACKER_ROLES, OWNER_TRACKER_ROLES, get_tracker_access
 from app.trackers.schemas import (
-    ALLOWED_ACTIVITY_SUBTYPES,
     ActivityTypeColorsUpdateRequest,
     ActivityTypeResponse,
     CustomActivityTypeCreateRequest,
@@ -74,23 +81,6 @@ def _to_tracker_member_response(member: Member, role: str) -> TrackerMemberRespo
         display_name=member.display_name,
         role=TrackerRole(role),
     )
-
-
-def tracker_activity_types_filter(tracker: Tracker):
-    """Return SQLAlchemy predicate matching built-in or custom Activity Types for a Tracker."""
-    return or_(
-        (ActivityType.tracker_id.is_(None)) & (ActivityType.category == tracker.category),
-        ActivityType.tracker_id == tracker.id,
-    )
-
-
-def _list_tracker_activity_types(
-    db: Session, tracker: Tracker, *, include_inactive: bool = False
-) -> list[ActivityType]:
-    stmt = select(ActivityType).where(tracker_activity_types_filter(tracker))
-    if not include_inactive:
-        stmt = stmt.where(ActivityType.is_active.is_(True))
-    return list(db.scalars(stmt.order_by(ActivityType.display_order.asc(), ActivityType.id.asc())))
 
 
 def _to_activity_type_responses(
@@ -341,7 +331,7 @@ def get_tracker(
 ) -> TrackerDetailResponse:
     """Retrieve a single accessible Tracker with its Subject and Activity Types."""
     access = get_tracker_access(db, tracker_id, current_member)
-    activity_types = _list_tracker_activity_types(db, access.tracker)
+    activity_types = query_tracker_activity_types(db, access.tracker)
     return TrackerDetailResponse(
         id=access.tracker.id,
         subject_id=access.tracker.subject_id,
@@ -394,7 +384,7 @@ def list_tracker_activity_types(
 ) -> list[ActivityTypeResponse]:
     """List built-in and custom Activity Types for an accessible Tracker."""
     access = get_tracker_access(db, tracker_id, current_member)
-    activity_types = _list_tracker_activity_types(
+    activity_types = query_tracker_activity_types(
         db, access.tracker, include_inactive=include_inactive
     )
     return _to_activity_type_responses(db, access.tracker.id, activity_types)
@@ -403,11 +393,8 @@ def list_tracker_activity_types(
 def _get_editable_custom_activity_type(
     db: Session, tracker: Tracker, activity_type_id: int
 ) -> ActivityType:
-    activity_type = db.scalar(
-        select(ActivityType).where(
-            ActivityType.id == activity_type_id,
-            tracker_activity_types_filter(tracker),
-        )
+    activity_type = get_tracker_activity_type(
+        db, tracker, activity_type_id, active_only=False
     )
     if activity_type is None:
         raise HTTPException(
@@ -539,11 +526,8 @@ def update_activity_type_colors(
     access = get_tracker_access(
         db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES
     )
-    activity_type = db.scalar(
-        select(ActivityType).where(
-            ActivityType.id == activity_type_id,
-            tracker_activity_types_filter(access.tracker),
-        )
+    activity_type = get_tracker_activity_type(
+        db, access.tracker, activity_type_id, active_only=False
     )
     if activity_type is None:
         raise HTTPException(
@@ -554,20 +538,17 @@ def update_activity_type_colors(
 
     if "subtype_colors" in payload.model_fields_set:
         if payload.subtype_colors is None:
-            if is_builtin:
-                db.execute(
-                    delete(TrackerActivityColorOverride).where(
-                        TrackerActivityColorOverride.tracker_id == access.tracker.id,
-                        TrackerActivityColorOverride.activity_type_id == activity_type.id,
-                        TrackerActivityColorOverride.subtype_key != "",
-                    )
+            db.execute(
+                delete(TrackerActivityColorOverride).where(
+                    TrackerActivityColorOverride.tracker_id == access.tracker.id,
+                    TrackerActivityColorOverride.activity_type_id == activity_type.id,
+                    TrackerActivityColorOverride.subtype_key != "",
                 )
-        else:
-            allowed_subtypes = (
-                ALLOWED_ACTIVITY_SUBTYPES.get(activity_type.code, frozenset())
-                if is_builtin
-                else frozenset()
             )
+        else:
+            allowed_subtypes = resolve_activity_type_spec(
+                activity_type
+            ).allowed_subtype_color_keys()
             invalid_keys = [k for k in payload.subtype_colors if k not in allowed_subtypes]
             if invalid_keys:
                 raise HTTPException(

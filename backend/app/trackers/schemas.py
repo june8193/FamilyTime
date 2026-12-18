@@ -25,12 +25,6 @@ ActivityColorLiteral = Literal[
     "pink",
 ]
 
-ALLOWED_ACTIVITY_SUBTYPES: dict[str, frozenset[str]] = {
-    "sleep": frozenset({"밤잠", "낮잠"}),
-    "diaper": frozenset({"소변", "대변", "혼합"}),
-    "breastfeeding": frozenset({"좌", "우"}),
-}
-
 
 class SubjectCreateRequest(BaseModel):
     """Request body for creating a Subject."""

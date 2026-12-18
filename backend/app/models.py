@@ -164,12 +164,6 @@ class TrackerMembership(Base):
 
 SourceActivityFilters = dict[str, dict[str, list[str]]]
 
-_BUILTIN_SELECT_FILTER_OPTIONS: dict[str, dict[str, frozenset[str]]] = {
-    "sleep": {"sleep_type": frozenset({"낮잠", "밤잠"})},
-    "diaper": {"diaper_type": frozenset({"소변", "대변", "혼합"})},
-    "breastfeeding": {"side": frozenset({"좌", "우"})},
-}
-
 
 class ActivityType(Base):
     """Built-in or custom Activity Type within a Category or Tracker."""
@@ -210,22 +204,6 @@ class ActivityType(Base):
         JSON, nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-
-    def allowed_select_filters(self) -> dict[str, frozenset[str]]:
-        """Return allowed select filter keys and option sets for this Activity Type."""
-        if self.source_type == "built-in":
-            return _BUILTIN_SELECT_FILTER_OPTIONS.get(self.code, {})
-        if not isinstance(self.field_schema, list):
-            return {}
-        allowed: dict[str, frozenset[str]] = {}
-        for field in self.field_schema:
-            if not isinstance(field, dict) or field.get("type") != "select":
-                continue
-            key = field.get("key")
-            options = field.get("options")
-            if isinstance(key, str) and isinstance(options, list) and options:
-                allowed[key] = frozenset(opt for opt in options if isinstance(opt, str))
-        return allowed
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )
