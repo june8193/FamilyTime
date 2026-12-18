@@ -6,7 +6,7 @@
 
 **Blocked by:** `01-palette-extension-and-color-overrides-api`
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 백엔드 통계 응답의 `RoutineBlockItem`에 선택적 `subtype` 필드(`밤잠`/`낮잠`, `소변`/`대변`/`혼합`, `좌`/`우` 등)를 포함해 반환한다.
 - [ ] `RoutineBlockStrip`과 범례(`StatsDashboard`, `TodaySummaryCard`)가 `Activity Type` 목록의 대표 색상 및 세부 유형 색상 오버라이드를 반영하여 블록과 범례 색상을 렌더링한다.

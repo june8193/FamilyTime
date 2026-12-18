@@ -6,7 +6,7 @@
 
 **Blocked by:** `01-palette-extension-and-color-overrides-api`
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `Tracker` 설정 서브탭 라벨을 `커스텀 활동`에서 `활동 관리`로 변경하고, `Owner`와 `Editor` 모두 해당 탭에 접근할 수 있으며 `Viewer`에게는 노출하지 않는다.
 - [ ] `활동 관리` 탭에서 기본 9종 `Activity Type` 각각의 대표 색상(15색 스와치 + 기본값 복원)을 아코디언 형태로 설정할 수 있다.

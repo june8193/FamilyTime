@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 백엔드 허용 색상 리터럴에 `yellow`, `brown`, `pink`를 추가해 15색 프리셋을 지원한다.
 - [ ] `Tracker` 단위 색상 오버라이드 테이블(`tracker_id`, `activity_type_id`, `subtype_key`, `color`)을 추가하는 Alembic 마이그레이션을 작성하고, 다른 `Tracker`의 기본 활동 색상에 영향을 주지 않고 격리 저장한다.

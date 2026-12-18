@@ -6,7 +6,7 @@
 
 **Blocked by:** `01-palette-extension-and-color-overrides-api`
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `resolveEntryColor`가 `sleep`(`sleep_type`), `diaper`(`diaper_type`), `breastfeeding`(`side`)의 세부 유형 키에 매칭되는 `subtype_colors`를 최우선 반환하고, 미지정 시 `sleep` `낮잠`은 `sky` 기본값을 유지하며 그 외는 `Activity Type` 대표 색상으로 폴백한다.
 - [ ] `QuickActionBar`는 각 `Activity Type`의 대표 색상(`color` 오버라이드 반영)을 버튼 아이콘 배지 및 호버 스타일에 적용한다.
