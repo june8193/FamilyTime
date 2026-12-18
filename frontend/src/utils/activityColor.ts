@@ -13,6 +13,9 @@ export const ACTIVITY_COLOR_KEYS = [
   'violet',
   'olive',
   'slate',
+  'yellow',
+  'brown',
+  'pink',
 ] as const
 
 export type ActivityColorKey = (typeof ACTIVITY_COLOR_KEYS)[number]
@@ -30,6 +33,9 @@ export const ACTIVITY_COLOR_LABELS: Readonly<Record<ActivityColorKey, string>> =
   violet: '바이올렛',
   olive: '올리브',
   slate: '슬레이트',
+  yellow: '노랑',
+  brown: '브라운',
+  pink: '핑크',
 }
 
 const ACTIVITY_COLOR_KEY_SET: ReadonlySet<string> = new Set(ACTIVITY_COLOR_KEYS)

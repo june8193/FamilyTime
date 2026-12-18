@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   ACTIVITY_COLOR_KEYS,
+  ACTIVITY_COLOR_LABELS,
   getFallbackColorForCode,
   isActivityColorKey,
   resolveActivityTypeColor,
@@ -8,7 +9,7 @@ import {
 } from './activityColor'
 
 describe('activityColor', () => {
-  it('defines the 12 Warm Paper preset color keys', () => {
+  it('defines the 15 Warm Paper preset color keys', () => {
     expect(ACTIVITY_COLOR_KEYS).toEqual([
       'indigo',
       'sky',
@@ -22,9 +23,18 @@ describe('activityColor', () => {
       'violet',
       'olive',
       'slate',
+      'yellow',
+      'brown',
+      'pink',
     ])
+    expect(ACTIVITY_COLOR_LABELS.yellow).toBe('노랑')
+    expect(ACTIVITY_COLOR_LABELS.brown).toBe('브라운')
+    expect(ACTIVITY_COLOR_LABELS.pink).toBe('핑크')
     expect(isActivityColorKey('indigo')).toBe(true)
     expect(isActivityColorKey('olive')).toBe(true)
+    expect(isActivityColorKey('yellow')).toBe(true)
+    expect(isActivityColorKey('brown')).toBe(true)
+    expect(isActivityColorKey('pink')).toBe(true)
     expect(isActivityColorKey('#ff0000')).toBe(false)
     expect(isActivityColorKey(null)).toBe(false)
   })

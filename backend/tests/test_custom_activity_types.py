@@ -56,7 +56,7 @@ def _setup_tracker_with_roles(client: TestClient, db_session: Session):
     return tracker_id, owner, editor, viewer
 
 
-def test_only_owner_can_manage_custom_activity_types_and_builtin_is_immutable(
+def test_owner_and_editor_can_manage_custom_activity_types_and_builtin_is_immutable(
     client: TestClient, db_session: Session
 ) -> None:
     tracker_id, owner, editor, viewer = _setup_tracker_with_roles(client, db_session)
@@ -98,11 +98,40 @@ def test_only_owner_can_manage_custom_activity_types_and_builtin_is_immutable(
         ],
     }
 
-    # Editor and Viewer receive 403 when trying to create
-    for non_owner in (editor, viewer):
-        _login_as(client, db_session, non_owner)
-        res = client.post(f"/api/trackers/{tracker_id}/activity-types", json=custom_payload)
-        assert res.status_code == 403
+    # Viewer receives 403 when trying to create
+    _login_as(client, db_session, viewer)
+    res = client.post(f"/api/trackers/{tracker_id}/activity-types", json=custom_payload)
+    assert res.status_code == 403
+
+    # Editor can create, update, and deactivate custom Activity Type (built-in still 403)
+    _login_as(client, db_session, editor)
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/activity-types/{sleep_id}",
+            json={"name": "수면 변경"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.delete(f"/api/trackers/{tracker_id}/activity-types/{sleep_id}").status_code == 403
+    )
+    editor_create_res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={"name": "편집자 활동", "supports_timer": False},
+    )
+    assert editor_create_res.status_code == 201
+    editor_custom_id = editor_create_res.json()["id"]
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/activity-types/{editor_custom_id}",
+            json={"name": "편집자 활동 수정"},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.delete(f"/api/trackers/{tracker_id}/activity-types/{editor_custom_id}").status_code
+        == 200
+    )
 
     # Owner creates custom Activity Type
     _login_as(client, db_session, owner)
@@ -118,20 +147,19 @@ def test_only_owner_can_manage_custom_activity_types_and_builtin_is_immutable(
 
     custom_id = created["id"]
 
-    # Editor and Viewer cannot update or deactivate
-    for non_owner in (editor, viewer):
-        _login_as(client, db_session, non_owner)
-        assert (
-            client.patch(
-                f"/api/trackers/{tracker_id}/activity-types/{custom_id}",
-                json={"name": "변경"},
-            ).status_code
-            == 403
-        )
-        assert (
-            client.delete(f"/api/trackers/{tracker_id}/activity-types/{custom_id}").status_code
-            == 403
-        )
+    # Viewer cannot update or deactivate
+    _login_as(client, db_session, viewer)
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/activity-types/{custom_id}",
+            json={"name": "변경"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.delete(f"/api/trackers/{tracker_id}/activity-types/{custom_id}").status_code
+        == 403
+    )
 
     # Owner updates custom Activity Type
     _login_as(client, db_session, owner)
@@ -366,16 +394,23 @@ def test_custom_activity_type_color_validation_persistence_and_rbac(
     assert auto_res.status_code == 201
     assert auto_res.json()["color"] is None
 
-    # Editor and Viewer cannot update custom activity type color
-    for non_owner in (editor, viewer):
-        _login_as(client, db_session, non_owner)
-        assert (
-            client.patch(
-                f"/api/trackers/{tracker_id}/activity-types/{custom_id}",
-                json={"color": "emerald"},
-            ).status_code
-            == 403
-        )
+    # Viewer cannot update custom activity type color; Editor can
+    _login_as(client, db_session, viewer)
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/activity-types/{custom_id}",
+            json={"color": "emerald"},
+        ).status_code
+        == 403
+    )
+    _login_as(client, db_session, editor)
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/activity-types/{custom_id}",
+            json={"color": "sky"},
+        ).status_code
+        == 200
+    )
 
     # Owner updates color to another valid preset
     _login_as(client, db_session, owner)
