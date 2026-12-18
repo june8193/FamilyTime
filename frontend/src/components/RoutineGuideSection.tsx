@@ -7,6 +7,8 @@ import { formatMinutesAsDuration } from '../utils/stats'
 interface RoutineGuideSectionProps {
   evaluatedRules: readonly EvaluatedRoutineRule[]
   largeTextMode?: boolean
+  canEdit?: boolean
+  onOpenSettings?: () => void
 }
 
 function formatLocalHhmm(ms: number): string {
@@ -34,6 +36,8 @@ function formatUpcomingTarget(item: EvaluatedRoutineRule): string {
 export function RoutineGuideSection({
   evaluatedRules,
   largeTextMode = false,
+  canEdit = false,
+  onOpenSettings,
 }: RoutineGuideSectionProps) {
   const [upcomingExpanded, setUpcomingExpanded] = useState(false)
   const upcomingListId = useId()
@@ -57,8 +61,29 @@ export function RoutineGuideSection({
     <section
       data-testid="routine-guide-section"
       aria-label="일과 가이드"
+      aria-live="polite"
       className="space-y-2"
     >
+      {canEdit && onOpenSettings && (
+        <div className="flex items-center justify-between gap-2 px-1">
+          <span
+            className={`font-bold uppercase tracking-wider text-[var(--ft-text-muted)] ${
+              largeTextMode ? 'text-xs' : 'text-[11px]'
+            }`}
+          >
+            일과 가이드
+          </span>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className={`rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2.5 py-1 font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] ${
+              largeTextMode ? 'text-xs' : 'text-[11px]'
+            }`}
+          >
+            규칙 설정
+          </button>
+        </div>
+      )}
       {triggeredRules.length > 0 ? (
         <div className="space-y-2">
           {triggeredRules.map((item) => {
@@ -121,7 +146,11 @@ export function RoutineGuideSection({
               className="flex w-full items-center justify-between gap-2 text-left"
             >
               <span className="flex min-w-0 items-center gap-2">
-                <span className="shrink-0 rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ft-text-secondary)]">
+                <span
+                  className={`shrink-0 rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 font-semibold text-[var(--ft-text-secondary)] ${
+                    largeTextMode ? 'text-xs' : 'text-[11px]'
+                  }`}
+                >
                   다음 권장
                 </span>
                 <span
@@ -131,7 +160,11 @@ export function RoutineGuideSection({
                 >
                   {soonestUpcoming.rule.name}
                 </span>
-                <span className="shrink-0 text-xs font-medium tabular-nums text-[var(--ft-text-muted)]">
+                <span
+                  className={`shrink-0 font-medium tabular-nums text-[var(--ft-text-muted)] ${
+                    largeTextMode ? 'text-sm' : 'text-xs'
+                  }`}
+                >
                   {formatUpcomingTarget(soonestUpcoming)}
                 </span>
               </span>
@@ -148,7 +181,9 @@ export function RoutineGuideSection({
                 {upcomingRules.map((item) => (
                   <li
                     key={item.rule.id}
-                    className="flex flex-wrap items-baseline justify-between gap-2 text-xs"
+                    className={`flex flex-wrap items-baseline justify-between gap-2 ${
+                      largeTextMode ? 'text-sm' : 'text-xs'
+                    }`}
                   >
                     <div className="min-w-0">
                       <span className="font-semibold text-[var(--ft-text-primary)]">

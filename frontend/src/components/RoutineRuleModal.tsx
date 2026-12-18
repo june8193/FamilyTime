@@ -219,7 +219,7 @@ export function RoutineRuleModal({
 
   return (
     <BottomSheetDialog open={open} onClose={onClose} labelledBy={titleId} lightDismiss>
-      <div className="mx-auto w-full max-w-lg rounded-t-3xl bg-[var(--ft-bg-surface)] p-5 text-[var(--ft-text-primary)] shadow-xl sm:rounded-3xl">
+      <div className="w-full">
         <div className="flex items-center justify-between border-b border-[var(--ft-border)] pb-3">
           <h3 id={titleId} className="text-base font-bold text-[var(--ft-text-primary)]">
             {initialRule ? '일과 규칙 편집' : '일과 규칙 추가'}

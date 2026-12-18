@@ -31,12 +31,14 @@ const SETTINGS_SUB_TABS: readonly { id: TrackerSettingsSubTab; label: string }[]
 
 interface TrackerSettingsViewProps {
   tracker: TrackerDetail
+  initialSubTab?: TrackerSettingsSubTab
   onUpdated: () => Promise<void>
   onRoutineRulesChanged?: () => void
 }
 
 export function TrackerSettingsView({
   tracker,
+  initialSubTab,
   onUpdated,
   onRoutineRulesChanged,
 }: TrackerSettingsViewProps) {
@@ -49,7 +51,7 @@ export function TrackerSettingsView({
     ? SETTINGS_SUB_TABS
     : SETTINGS_SUB_TABS.filter((tab) => tab.id === 'presets' || tab.id === 'routine-rules')
   const [activeSubTab, setActiveSubTab] = useState<TrackerSettingsSubTab>(
-    isOwner ? 'basic' : 'presets',
+    initialSubTab ?? (isOwner ? 'basic' : 'presets'),
   )
   const effectiveSubTab = visibleSubTabs.some((tab) => tab.id === activeSubTab)
     ? activeSubTab

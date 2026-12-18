@@ -389,4 +389,187 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     const formulaBtn = within(bar).getByRole('button', { name: /분유/ })
     expect(within(formulaBtn).getByText('제한')).toBeInTheDocument()
   })
+
+  it('shows rule settings shortcut for Owner/Editor, hides for Viewer, and opens 일과 규칙 sub-tab directly', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-18T12:00:00'))
+
+    const rules: RoutineRuleItem[] = [
+      makeRule({
+        id: 1,
+        name: '권장 식사',
+        intent: 'recommended',
+        source_activity_type_ids: [3],
+        min_minutes: 180,
+        max_minutes: 240,
+      }),
+    ]
+    const entries: EntryItem[] = [makeEntry({ started_at: '2026-12-18T08:30:00' })]
+
+    let currentRole: 'Owner' | 'Editor' | 'Viewer' = 'Viewer'
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      if (url === '/api/me') {
+        return jsonResponse({ id: 2, email: 'mom@family.org', display_name: '엄마', is_system_admin: false })
+      }
+      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+      if (url === '/api/subjects') {
+        return jsonResponse([
+          {
+            id: 10,
+            name: '장현',
+            birth_date: '2026-06-15',
+            trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: currentRole }],
+          },
+        ])
+      }
+      if (url === '/api/trackers/100') {
+        return jsonResponse({
+          id: 100,
+          subject_id: 10,
+          category: 'babycare',
+          name: '장현 육아',
+          my_role: currentRole,
+          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+          created_at: '2026-06-15T00:00:00Z',
+          updated_at: '2026-06-15T00:00:00Z',
+          activity_types: ACTIVITY_TYPES,
+        })
+      }
+      if (url === '/api/trackers/100/members') return jsonResponse([])
+      if (url === '/api/members/directory') return jsonResponse([])
+      if (url === '/api/trackers/100/entries/prefill' && method === 'GET') {
+        return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
+      }
+      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
+      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
+      if (url === '/api/trackers/100/routine-rules' && method === 'GET') return jsonResponse(rules)
+      return jsonResponse({ detail: 'Not Found' }, 404)
+    })
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    // 1. Viewer: shortcut hidden
+    const { unmount } = render(<App />)
+    const viewerGuide = await screen.findByTestId('routine-guide-section')
+    expect(within(viewerGuide).queryByRole('button', { name: /규칙 설정/ })).not.toBeInTheDocument()
+    unmount()
+
+    // 2. Owner: shortcut visible and opens 일과 규칙 sub-tab (not 기본 · 권한)
+    currentRole = 'Owner'
+    render(<App />)
+    const ownerGuide = await screen.findByTestId('routine-guide-section')
+    const shortcutBtn = within(ownerGuide).getByRole('button', { name: /규칙 설정/ })
+    await user.click(shortcutBtn)
+
+    const settingsView = await screen.findByTestId('tracker-settings-view')
+    const routineTab = within(settingsView).getByRole('tab', { name: '일과 규칙' })
+    expect(routineTab).toHaveAttribute('aria-selected', 'true')
+    expect(within(settingsView).getByText('일과 규칙 관리')).toBeInTheDocument()
+  })
+
+  it('announces updates via aria-live="polite" and reflects preset added from shortcut back in main guide', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-18T19:00:00'))
+
+    const snackType = {
+      id: 101,
+      tracker_id: 100,
+      category: 'babycare',
+      code: 'custom_snack',
+      name: '간식',
+      source_type: 'custom' as const,
+      supports_timer: false,
+      is_active: true,
+      display_order: 6,
+      field_schema: [],
+    }
+    const allTypes = [...ACTIVITY_TYPES, snackType]
+
+    let rules: RoutineRuleItem[] = [
+      makeRule({
+        id: 1,
+        name: '권장 식사',
+        intent: 'recommended',
+        source_activity_type_ids: [3],
+        min_minutes: 180,
+        max_minutes: 240,
+      }),
+    ]
+    const entries: EntryItem[] = [makeEntry({ started_at: '2026-12-18T15:30:00' })]
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      if (url === '/api/me') {
+        return jsonResponse({ id: 2, email: 'mom@family.org', display_name: '엄마', is_system_admin: false })
+      }
+      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+      if (url === '/api/subjects') {
+        return jsonResponse([
+          {
+            id: 10,
+            name: '장현',
+            birth_date: '2026-06-15',
+            trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Editor' }],
+          },
+        ])
+      }
+      if (url === '/api/trackers/100') {
+        return jsonResponse({
+          id: 100,
+          subject_id: 10,
+          category: 'babycare',
+          name: '장현 육아',
+          my_role: 'Editor',
+          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+          created_at: '2026-06-15T00:00:00Z',
+          updated_at: '2026-06-15T00:00:00Z',
+          activity_types: allTypes,
+        })
+      }
+      if (url === '/api/trackers/100/entries/prefill' && method === 'GET') {
+        return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
+      }
+      if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(entries)
+      if (url === '/api/trackers/100/timers' && method === 'GET') return jsonResponse([])
+      if (url === '/api/trackers/100/routine-rules' && method === 'GET') return jsonResponse(rules)
+      if (url === '/api/trackers/100/routine-rules' && method === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Partial<RoutineRuleItem>
+        const created = makeRule({
+          ...body,
+          id: 2,
+          display_order: rules.length,
+        })
+        rules = [...rules, created]
+        return jsonResponse(created, 201)
+      }
+      return jsonResponse({ detail: 'Not Found' }, 404)
+    })
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<App />)
+
+    const guide = await screen.findByTestId('routine-guide-section')
+    expect(guide).toHaveAttribute('aria-live', 'polite')
+
+    // Jump from main guide shortcut -> 일과 규칙 sub-tab
+    await user.click(within(guide).getByRole('button', { name: /규칙 설정/ }))
+    const settingsView = await screen.findByTestId('tracker-settings-view')
+
+    // Add 1-click preset (저녁 간식 제한: 18:00~21:00)
+    await user.click(within(settingsView).getByRole('button', { name: '+ 저녁 간식 제한' }))
+    await waitFor(() => {
+      expect(within(settingsView).getByTestId('routine-rule-row-2')).toBeInTheDocument()
+    })
+
+    // Return to 기록 tab and verify immediate evaluation & highlight
+    await user.click(screen.getAllByRole('button', { name: /^기록$/ })[0]!)
+    const updatedGuide = await screen.findByTestId('routine-guide-section')
+    expect(within(updatedGuide).getByText('저녁 간식 제한')).toBeInTheDocument()
+    const bar = await screen.findByTestId('quick-action-bar')
+    const snackBtn = within(bar).getByRole('button', { name: /간식/ })
+    expect(within(snackBtn).getByText('제한')).toBeInTheDocument()
+  })
 })

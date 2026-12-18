@@ -9,6 +9,7 @@ export interface RoutineEvaluationContext {
   entries: readonly EntryItem[]
   activeTimers: readonly EntryItem[]
   nowMs: number
+  activeActivityTypeIds?: ReadonlySet<number>
 }
 
 export interface EvaluatedRoutineRule {
@@ -48,10 +49,26 @@ export function isWithinDailyWindow(startHHMM: string, endHHMM: string, nowMs: n
   return currentMin >= startMin || currentMin < endMin
 }
 
-function getEffectiveTargetIds(rule: RoutineRuleItem): number[] {
-  return rule.target_activity_type_ids.length > 0
-    ? rule.target_activity_type_ids
-    : rule.source_activity_type_ids
+function resolveRuleActivityIds(
+  rule: RoutineRuleItem,
+  activeIds?: ReadonlySet<number>,
+): {
+  sourceIds: number[]
+  targetIds: number[]
+  hasOrphanedExplicitTargets: boolean
+} {
+  const sourceIds = activeIds
+    ? rule.source_activity_type_ids.filter((id) => activeIds.has(id))
+    : [...rule.source_activity_type_ids]
+  const hasExplicitTargets = rule.target_activity_type_ids.length > 0
+  const explicitTargetIds = activeIds
+    ? rule.target_activity_type_ids.filter((id) => activeIds.has(id))
+    : [...rule.target_activity_type_ids]
+  return {
+    sourceIds,
+    targetIds: hasExplicitTargets ? explicitTargetIds : sourceIds,
+    hasOrphanedExplicitTargets: hasExplicitTargets && explicitTargetIds.length === 0,
+  }
 }
 
 function findLatestReferenceMs(
@@ -93,7 +110,10 @@ export function evaluateRoutineRule(
   rule: RoutineRuleItem,
   context: RoutineEvaluationContext,
 ): EvaluatedRoutineRule {
-  const targetIds = getEffectiveTargetIds(rule)
+  const { sourceIds, targetIds, hasOrphanedExplicitTargets } = resolveRuleActivityIds(
+    rule,
+    context.activeActivityTypeIds,
+  )
   if (!rule.is_enabled) {
     return inactiveResult(rule, targetIds)
   }
@@ -107,7 +127,7 @@ export function evaluateRoutineRule(
   }
 
   if (rule.rule_type === 'daily_window') {
-    if (!rule.daily_start || !rule.daily_end) {
+    if (!rule.daily_start || !rule.daily_end || hasOrphanedExplicitTargets) {
       return inactiveResult(rule, targetIds)
     }
     const inWindow = isWithinDailyWindow(rule.daily_start, rule.daily_end, context.nowMs)
@@ -127,7 +147,7 @@ export function evaluateRoutineRule(
     return inactiveResult(rule, targetIds)
   }
 
-  const refMs = findLatestReferenceMs(context.entries, rule.source_activity_type_ids, rule.anchor)
+  const refMs = findLatestReferenceMs(context.entries, sourceIds, rule.anchor)
   if (refMs === null) {
     return inactiveResult(rule, targetIds)
   }

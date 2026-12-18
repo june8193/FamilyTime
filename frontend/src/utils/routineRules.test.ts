@@ -258,4 +258,60 @@ describe('routineRules evaluation engine', () => {
     const onlyActive = evaluated.filter((e) => e.rule.id === 1)
     expect(buildQuickActionStatusMap(onlyActive)).toEqual({ 4: 'active' })
   })
+
+  it('safely ignores inactive or unknown Activity Type IDs when activeActivityTypeIds is provided', () => {
+    const nowMs = new Date('2026-12-18T12:00:00').getTime()
+    const inactiveEntry = makeEntry({
+      id: 1,
+      activity_type_id: 999,
+      activity_type_code: 'custom_old',
+      started_at: '2026-12-18T08:00:00',
+    })
+    const activeEntry = makeEntry({
+      id: 2,
+      activity_type_id: 3,
+      activity_type_code: 'formula',
+      started_at: '2026-12-18T08:00:00',
+    })
+
+    const allInactiveSourceRule = makeRule({
+      id: 10,
+      source_activity_type_ids: [999],
+      target_activity_type_ids: [],
+      min_minutes: 180,
+    })
+    const mixedSourceInactiveTargetRule = makeRule({
+      id: 11,
+      source_activity_type_ids: [3, 999],
+      target_activity_type_ids: [999],
+      min_minutes: 180,
+    })
+    const dailyInactiveTargetRule = makeRule({
+      id: 12,
+      rule_type: 'daily_window',
+      intent: 'restricted',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [999],
+      anchor: null,
+      min_minutes: null,
+      daily_start: '11:00',
+      daily_end: '14:00',
+    })
+
+    const evaluated = evaluateRoutineRules(
+      [allInactiveSourceRule, mixedSourceInactiveTargetRule, dailyInactiveTargetRule],
+      {
+        entries: [inactiveEntry, activeEntry],
+        activeTimers: [],
+        nowMs,
+        activeActivityTypeIds: new Set([1, 2, 3]),
+      },
+    )
+
+    expect(evaluated[0]?.status).toBe('inactive')
+    expect(evaluated[1]?.status).toBe('active')
+    expect(evaluated[1]?.targetActivityTypeIds).toEqual([])
+    expect(evaluated[2]?.status).toBe('inactive')
+    expect(buildQuickActionStatusMap(evaluated)).toEqual({})
+  })
 })

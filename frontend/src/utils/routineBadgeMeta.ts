@@ -12,7 +12,8 @@ export const ROUTINE_BADGE_META: Record<
 > = {
   restricted: {
     label: '제한',
-    badgeClass: 'bg-[var(--ft-danger-text)] text-white',
+    badgeClass:
+      'border border-[var(--ft-danger-border)] bg-[var(--ft-bg-surface)] text-[var(--ft-danger-text)]',
     buttonClass:
       'border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] ring-2 ring-[var(--ft-danger-border)]',
     cardContainerClass: 'border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)]',
@@ -20,7 +21,8 @@ export const ROUTINE_BADGE_META: Record<
   },
   overdue: {
     label: '초과',
-    badgeClass: 'bg-[var(--ft-warn-text)] text-white',
+    badgeClass:
+      'border border-[var(--ft-warn-border)] bg-[var(--ft-bg-surface)] text-[var(--ft-warn-text)]',
     buttonClass:
       'border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] ring-2 ring-[var(--ft-warn-border)]',
     cardContainerClass: 'border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)]',

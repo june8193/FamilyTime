@@ -28,7 +28,7 @@ import { RoutineGuideSection } from './RoutineGuideSection'
 import { StatsDashboard } from './StatsDashboard'
 import { TodaySummaryCard } from './TodaySummaryCard'
 import { ToastRegion } from './ToastRegion'
-import { TrackerSettingsView } from './TrackerSettingsView'
+import { TrackerSettingsView, type TrackerSettingsSubTab } from './TrackerSettingsView'
 
 interface TrackerShellProps {
   member: MemberProfile
@@ -85,6 +85,9 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
   const [appSettingsInitialSubTab, setAppSettingsInitialSubTab] = useState<AppSettingsSubTab>(() =>
     isAdminRoute && member.is_system_admin ? 'family' : 'general',
   )
+  const [trackerSettingsInitialSubTab, setTrackerSettingsInitialSubTab] = useState<
+    TrackerSettingsSubTab | undefined
+  >(undefined)
   const [unacknowledgedErrorCount, setUnacknowledgedErrorCount] = useState(0)
   const {
     entries,
@@ -123,9 +126,24 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
     useThemePreference()
   const nowMs = useVisibilityNow(60_000)
 
+  const activeActivityTypeIds = useMemo(
+    () =>
+      new Set(
+        (activeTracker?.activity_types ?? [])
+          .filter((at) => at.is_active !== false)
+          .map((at) => at.id),
+      ),
+    [activeTracker],
+  )
   const evaluatedRoutineRules = useMemo(
-    () => evaluateRoutineRules(routineRules, { entries, activeTimers, nowMs }),
-    [routineRules, entries, activeTimers, nowMs],
+    () =>
+      evaluateRoutineRules(routineRules, {
+        entries,
+        activeTimers,
+        nowMs,
+        activeActivityTypeIds,
+      }),
+    [routineRules, entries, activeTimers, nowMs, activeActivityTypeIds],
   )
   const quickActionRuleStatusMap = useMemo(
     () => buildQuickActionStatusMap(evaluatedRoutineRules),
@@ -260,7 +278,15 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
     if (view === 'app-settings') {
       setAppSettingsInitialSubTab('general')
     }
+    if (view === 'settings') {
+      setTrackerSettingsInitialSubTab(undefined)
+    }
     setPrimaryView(view)
+  }
+
+  const handleOpenRoutineSettings = () => {
+    setTrackerSettingsInitialSubTab('routine-rules')
+    setPrimaryView('settings')
   }
 
   const handleSelectActivityType = (activityType: ActivityTypeItem) => {
@@ -374,8 +400,9 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
               </div>
             ) : effectiveView === 'settings' && canAccessTrackerSettings ? (
               <TrackerSettingsView
-                key={activeTracker.id}
+                key={`${activeTracker.id}-${trackerSettingsInitialSubTab ?? 'default'}`}
                 tracker={activeTracker}
+                initialSubTab={trackerSettingsInitialSubTab}
                 onUpdated={handleRefreshAfterUpdate}
                 onRoutineRulesChanged={() => void refreshTrackerData()}
               />
@@ -409,6 +436,8 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
                   <RoutineGuideSection
                     evaluatedRules={evaluatedRoutineRules}
                     largeTextMode={largeTextMode}
+                    canEdit={canAccessTrackerSettings}
+                    onOpenSettings={handleOpenRoutineSettings}
                   />
 
                   <ActiveTimerBanner
