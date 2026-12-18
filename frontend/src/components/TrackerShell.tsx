@@ -435,6 +435,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout }: TrackerShellPro
 
                   <RoutineGuideSection
                     evaluatedRules={evaluatedRoutineRules}
+                    nowMs={nowMs}
                     largeTextMode={largeTextMode}
                     canEdit={canAccessTrackerSettings}
                     onOpenSettings={handleOpenRoutineSettings}

@@ -363,14 +363,28 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
 
     // Switch to daily_window and verify elapsed fields hide, then switch back
     await user.click(within(dialog).getByRole('radio', { name: '하루 고정 시간대' }))
-    expect(within(dialog).queryByLabelText('최소 경과 (분)')).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('group', { name: '최소 경과' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('group', { name: '최대 경과 (선택)' })).not.toBeInTheDocument()
     expect(within(dialog).getByLabelText('시작 시각')).toBeInTheDocument()
     expect(within(dialog).getByLabelText('종료 시각')).toBeInTheDocument()
 
     await user.click(within(dialog).getByRole('radio', { name: '경과 시간 기반' }))
-    const minInput = within(dialog).getByLabelText('최소 경과 (분)')
-    await user.clear(minInput)
-    await user.type(minInput, '120')
+    const minGroup = within(dialog).getByRole('group', { name: '최소 경과' })
+    const minHoursInput = within(minGroup).getByLabelText('시간')
+    const minMinutesInput = within(minGroup).getByLabelText('분')
+    expect(minHoursInput).toHaveValue(3)
+    expect(minMinutesInput).toHaveValue(0)
+    await user.clear(minHoursInput)
+    await user.type(minHoursInput, '2')
+    await user.clear(minMinutesInput)
+    await user.type(minMinutesInput, '15')
+
+    // Verify input values persist across rule_type toggle
+    await user.click(within(dialog).getByRole('radio', { name: '하루 고정 시간대' }))
+    await user.click(within(dialog).getByRole('radio', { name: '경과 시간 기반' }))
+    const minGroupAgain = within(dialog).getByRole('group', { name: '최소 경과' })
+    expect(within(minGroupAgain).getByLabelText('시간')).toHaveValue(2)
+    expect(within(minGroupAgain).getByLabelText('분')).toHaveValue(15)
 
     await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
 
@@ -384,7 +398,8 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
       source_activity_type_ids: [3],
       target_activity_type_ids: [101],
       anchor: 'start',
-      min_minutes: 120,
+      min_minutes: 135,
+      max_minutes: null,
       active_window_start: '08:00',
       active_window_end: '20:00',
       message: '간식은 조금만 기다려요',
@@ -704,9 +719,11 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
       await user.click(within(within(dialog).getByRole('group', { name: '기준 활동' })).getByRole('checkbox', { name: '수면' }))
       await user.click(within(within(dialog).getByRole('group', { name: '수면 세부 필터' })).getByRole('button', { name: '밤잠' }))
       await user.selectOptions(within(dialog).getByLabelText('기준 시각'), 'end_or_start')
-      const minInput1 = within(dialog).getByLabelText('최소 경과 (분)')
-      await user.clear(minInput1)
-      await user.type(minInput1, '120')
+      const minGroup1 = within(dialog).getByRole('group', { name: '최소 경과' })
+      await user.clear(within(minGroup1).getByLabelText('시간'))
+      await user.type(within(minGroup1).getByLabelText('시간'), '2')
+      await user.clear(within(minGroup1).getByLabelText('분'))
+      await user.type(within(minGroup1).getByLabelText('분'), '0')
       await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
 
       // 2. Create custom 놀이(실내) rule, then edit to 놀이(야외)
@@ -715,9 +732,11 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
       await user.type(within(dialog).getByLabelText('규칙 이름'), '야외 놀이 후 휴식')
       await user.click(within(within(dialog).getByRole('group', { name: '기준 활동' })).getByRole('checkbox', { name: '놀이' }))
       await user.click(within(within(dialog).getByRole('group', { name: '놀이 · 장소 세부 필터' })).getByRole('button', { name: '실내' }))
-      const minInput2 = within(dialog).getByLabelText('최소 경과 (분)')
-      await user.clear(minInput2)
-      await user.type(minInput2, '60')
+      const minGroup2 = within(dialog).getByRole('group', { name: '최소 경과' })
+      await user.clear(within(minGroup2).getByLabelText('시간'))
+      await user.type(within(minGroup2).getByLabelText('시간'), '1')
+      await user.clear(within(minGroup2).getByLabelText('분'))
+      await user.type(within(minGroup2).getByLabelText('분'), '0')
       await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
 
       const ruleList = await within(settingsView).findByTestId('routine-rules-list')
@@ -738,5 +757,167 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('prefills (hours, minutes) when editing elapsed_interval rule and handles partial or cleared max_minutes', async () => {
+    const initialRules: RoutineRuleItem[] = [
+      makeRule({
+        id: 21,
+        name: '낮잠 깨시',
+        source_activity_type_ids: [1],
+        anchor: 'end_or_start',
+        min_minutes: 185,
+        max_minutes: 240,
+      }),
+    ]
+    const { patchCalls } = setupMockFetch({ initialRules, role: 'Editor' })
+    const user = userEvent.setup()
+    render(<App />)
+
+    const settingsView = await openRoutineRulesTab(user)
+    const ruleList = await within(settingsView).findByTestId('routine-rules-list')
+    await user.click(within(ruleList).getByRole('button', { name: '낮잠 깨시 편집' }))
+
+    const dialog = await screen.findByRole('dialog', { name: '일과 규칙 편집' })
+    const minGroup = within(dialog).getByRole('group', { name: '최소 경과' })
+    const maxGroup = within(dialog).getByRole('group', { name: '최대 경과 (선택)' })
+
+    expect(within(minGroup).getByLabelText('시간')).toHaveValue(3)
+    expect(within(minGroup).getByLabelText('분')).toHaveValue(5)
+    expect(within(maxGroup).getByLabelText('시간')).toHaveValue(4)
+    expect(within(maxGroup).getByLabelText('분')).toHaveValue(0)
+
+    // Partial input: clear max minutes only, leaving max hours = 4 -> 240
+    await user.clear(within(maxGroup).getByLabelText('분'))
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+
+    await waitFor(() => {
+      expect(patchCalls).toContainEqual({
+        id: 21,
+        body: expect.objectContaining({
+          min_minutes: 185,
+          max_minutes: 240,
+        }),
+      })
+    })
+
+    // Re-open and clear both max fields -> max_minutes: null
+    await user.click(within(ruleList).getByRole('button', { name: '낮잠 깨시 편집' }))
+    const dialog2 = await screen.findByRole('dialog', { name: '일과 규칙 편집' })
+    const maxGroup2 = within(dialog2).getByRole('group', { name: '최대 경과 (선택)' })
+    await user.clear(within(maxGroup2).getByLabelText('시간'))
+    await user.clear(within(maxGroup2).getByLabelText('분'))
+    await user.click(within(dialog2).getByRole('button', { name: '규칙 저장' }))
+
+    await waitFor(() => {
+      expect(patchCalls).toContainEqual({
+        id: 21,
+        body: expect.objectContaining({
+          min_minutes: 185,
+          max_minutes: null,
+        }),
+      })
+    })
+  })
+
+  it('blocks submission and shows Korean error messages for invalid duration inputs', async () => {
+    const { postBodies } = setupMockFetch({ initialRules: [], role: 'Editor' })
+    const user = userEvent.setup()
+    render(<App />)
+
+    const settingsView = await openRoutineRulesTab(user)
+    await user.click(await within(settingsView).findByRole('button', { name: '규칙 추가' }))
+    const dialog = await screen.findByRole('dialog', { name: '일과 규칙 추가' })
+
+    await user.type(within(dialog).getByLabelText('규칙 이름'), '유효성 테스트')
+    const sourceGroup = within(dialog).getByRole('group', { name: '기준 활동' })
+    await user.click(within(sourceGroup).getByRole('checkbox', { name: '분유' }))
+
+    const minGroup = within(dialog).getByRole('group', { name: '최소 경과' })
+    const maxGroup = within(dialog).getByRole('group', { name: '최대 경과 (선택)' })
+    const minHoursInput = within(minGroup).getByLabelText('시간')
+    const minMinutesInput = within(minGroup).getByLabelText('분')
+    const maxHoursInput = within(maxGroup).getByLabelText('시간')
+    const maxMinutesInput = within(maxGroup).getByLabelText('분')
+    const saveBtn = within(dialog).getByRole('button', { name: '규칙 저장' })
+
+    // 1. 분 >= 60
+    await user.clear(minMinutesInput)
+    await user.type(minMinutesInput, '60')
+    await user.click(saveBtn)
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/분은 0~59 사이의 정수/)
+    expect(postBodies).toHaveLength(0)
+
+    // 2. 음수 / 비정수
+    await user.clear(minMinutesInput)
+    await user.type(minMinutesInput, '-1')
+    await user.click(saveBtn)
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/분은 0~59 사이의 정수/)
+
+    await user.clear(minMinutesInput)
+    await user.type(minMinutesInput, '1.5')
+    await user.click(saveBtn)
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/분은 0~59 사이의 정수/)
+
+    // 3. 최소 경과 합계 0분 / 2881분 (범위 이탈)
+    await user.clear(minHoursInput)
+    await user.type(minHoursInput, '0')
+    await user.clear(minMinutesInput)
+    await user.type(minMinutesInput, '0')
+    await user.click(saveBtn)
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/최소 1분 이상/)
+
+    await user.clear(minHoursInput)
+    await user.type(minHoursInput, '48')
+    await user.clear(minMinutesInput)
+    await user.type(minMinutesInput, '1')
+    await user.click(saveBtn)
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/48시간\(2880분\) 이하/)
+
+    // 4. 최대 경과 <= 최소 경과
+    await user.clear(minHoursInput)
+    await user.type(minHoursInput, '3')
+    await user.clear(minMinutesInput)
+    await user.type(minMinutesInput, '0')
+    await user.clear(maxHoursInput)
+    await user.type(maxHoursInput, '3')
+    await user.clear(maxMinutesInput)
+    await user.type(maxMinutesInput, '0')
+    await user.click(saveBtn)
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/최대 경과 시간은 최소 경과 시간보다 커야/)
+    expect(postBodies).toHaveLength(0)
+  })
+
+  it('renders Option A reference subtitle in live preview for elapsed_interval and hides it for daily_window', async () => {
+    setupMockFetch({ initialRules: [], role: 'Editor' })
+    const user = userEvent.setup()
+    render(<App />)
+
+    const settingsView = await openRoutineRulesTab(user)
+    await user.click(await within(settingsView).findByRole('button', { name: '규칙 추가' }))
+    const dialog = await screen.findByRole('dialog', { name: '일과 규칙 추가' })
+    const preview = within(dialog).getByTestId('routine-rule-preview')
+
+    // No source activity selected -> prompt
+    expect(within(preview).getByText('기준 활동을 선택하면 기준 시각이 표시됩니다')).toBeInTheDocument()
+
+    // Select interval activity (수면, supports_timer: true) with start anchor
+    const sourceGroup = within(dialog).getByRole('group', { name: '기준 활동' })
+    await user.click(within(sourceGroup).getByRole('checkbox', { name: '수면' }))
+    expect(within(preview).getByText('기준: 수면 시작 (예시 10:00)')).toBeInTheDocument()
+
+    // Change anchor to end_or_start
+    await user.selectOptions(within(dialog).getByLabelText('기준 시각'), 'end_or_start')
+    expect(within(preview).getByText('기준: 수면 종료 (예시 10:00)')).toBeInTheDocument()
+
+    // Switch source activity to point-in-time (분유, supports_timer: false) -> omit 시작/종료
+    await user.click(within(sourceGroup).getByRole('checkbox', { name: '수면' }))
+    await user.click(within(sourceGroup).getByRole('checkbox', { name: '분유' }))
+    expect(within(preview).getByText('기준: 분유 (예시 10:00)')).toBeInTheDocument()
+
+    // Switch to daily_window -> hide reference subtitle
+    await user.click(within(dialog).getByRole('radio', { name: '하루 고정 시간대' }))
+    expect(within(preview).queryByText(/기준:/)).not.toBeInTheDocument()
+    expect(within(preview).queryByText(/기준 활동을 선택하면/)).not.toBeInTheDocument()
   })
 })

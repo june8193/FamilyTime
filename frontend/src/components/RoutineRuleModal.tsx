@@ -99,6 +99,120 @@ function FilterChipButton({
   )
 }
 
+function splitMinutes(totalMinutes: number | null | undefined, fallbackMinutes: number | null): {
+  hours: string
+  minutes: string
+} {
+  const value = totalMinutes ?? fallbackMinutes
+  if (value === null || value === undefined) {
+    return { hours: '', minutes: '' }
+  }
+  return {
+    hours: String(Math.floor(value / 60)),
+    minutes: String(value % 60),
+  }
+}
+
+type ParsedDurationResult =
+  | { ok: true; totalMinutes: number | null }
+  | { ok: false; error: string }
+
+function parseDurationFields(
+  hoursStr: string,
+  minutesStr: string,
+  label: string,
+  required: boolean,
+): ParsedDurationResult {
+  const hTrim = hoursStr.trim()
+  const mTrim = minutesStr.trim()
+
+  if (hTrim === '' && mTrim === '') {
+    return required
+      ? { ok: false, error: `${label} 시간을 입력해 주세요.` }
+      : { ok: true, totalMinutes: null }
+  }
+
+  const h = hTrim === '' ? 0 : Number(hTrim)
+  const m = mTrim === '' ? 0 : Number(mTrim)
+
+  if (!Number.isInteger(h) || h < 0 || h > 48) {
+    return { ok: false, error: `${label}의 시간은 0~48 사이의 정수여야 합니다.` }
+  }
+  if (!Number.isInteger(m) || m < 0 || m > 59) {
+    return { ok: false, error: `${label}의 분은 0~59 사이의 정수여야 합니다.` }
+  }
+
+  const total = h * 60 + m
+  if (total > 2880) {
+    return { ok: false, error: `${label} 시간은 최대 48시간(2880분) 이하여야 합니다.` }
+  }
+  if (required && total < 1) {
+    return { ok: false, error: `${label} 시간은 최소 1분 이상이어야 합니다.` }
+  }
+
+  return { ok: true, totalMinutes: total }
+}
+
+interface DurationFieldGroupProps {
+  legend: string
+  hoursId: string
+  minutesId: string
+  hoursValue: string
+  minutesValue: string
+  onHoursChange: (value: string) => void
+  onMinutesChange: (value: string) => void
+}
+
+function DurationFieldGroup({
+  legend,
+  hoursId,
+  minutesId,
+  hoursValue,
+  minutesValue,
+  onHoursChange,
+  onMinutesChange,
+}: DurationFieldGroupProps) {
+  return (
+    <fieldset className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+      <legend className="px-1 text-xs font-semibold text-[var(--ft-text-secondary)]">{legend}</legend>
+      <div className="mt-1 flex items-center gap-3">
+        <div className="flex items-center gap-1.5">
+          <input
+            id={hoursId}
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={48}
+            step={1}
+            value={hoursValue}
+            onChange={(e) => onHoursChange(e.target.value)}
+            className="w-16 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--ft-text-primary)]"
+          />
+          <label htmlFor={hoursId} className="text-xs text-[var(--ft-text-secondary)]">
+            시간
+          </label>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <input
+            id={minutesId}
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={59}
+            step={1}
+            value={minutesValue}
+            onChange={(e) => onMinutesChange(e.target.value)}
+            className="w-16 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--ft-text-primary)]"
+          />
+          <label htmlFor={minutesId} className="text-xs text-[var(--ft-text-secondary)]">
+            분
+          </label>
+        </div>
+      </div>
+    </fieldset>
+  )
+}
+
 const HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/
 
 export function RoutineRuleModal({
@@ -139,16 +253,12 @@ export function RoutineRuleModal({
   const [useSeparateTargets, setUseSeparateTargets] = useState(initialActiveTargets.length > 0)
   const [targetIds, setTargetIds] = useState<number[]>(initialActiveTargets)
   const [anchor, setAnchor] = useState<RoutineRuleAnchor>(initialRule?.anchor ?? 'start')
-  const [minMinutes, setMinMinutes] = useState(
-    initialRule?.min_minutes !== null && initialRule?.min_minutes !== undefined
-      ? String(initialRule.min_minutes)
-      : '180',
-  )
-  const [maxMinutes, setMaxMinutes] = useState(
-    initialRule?.max_minutes !== null && initialRule?.max_minutes !== undefined
-      ? String(initialRule.max_minutes)
-      : '',
-  )
+  const initialMin = splitMinutes(initialRule?.min_minutes, 180)
+  const initialMax = splitMinutes(initialRule?.max_minutes, null)
+  const [minHours, setMinHours] = useState(initialMin.hours)
+  const [minMinutes, setMinMinutes] = useState(initialMin.minutes)
+  const [maxHours, setMaxHours] = useState(initialMax.hours)
+  const [maxMinutes, setMaxMinutes] = useState(initialMax.minutes)
   const [useActiveWindow, setUseActiveWindow] = useState(
     Boolean(initialRule?.active_window_start && initialRule?.active_window_end),
   )
@@ -170,13 +280,28 @@ export function RoutineRuleModal({
     .filter((item): item is NonNullable<typeof item> => item !== null)
 
   const previewMeta = ROUTINE_BADGE_META[intent === 'restricted' ? 'restricted' : 'active']
-  const parsedMin = Number(minMinutes)
+  const parsedPreviewMin = parseDurationFields(minHours, minMinutes, '최소 경과', true)
   const previewTiming =
     ruleType === 'daily_window'
       ? `${dailyStart || '00:00'} ~ ${dailyEnd || '00:00'}`
-      : Number.isFinite(parsedMin) && parsedMin > 0
-        ? `${formatMinutesAsDuration(parsedMin)} 경과`
+      : parsedPreviewMin.ok && parsedPreviewMin.totalMinutes !== null
+        ? `${formatMinutesAsDuration(parsedPreviewMin.totalMinutes)} 경과`
         : '경과 시간'
+  const firstSourceActivity =
+    ruleType === 'elapsed_interval' && sourceIds.length > 0
+      ? activeTypes.find((at) => at.id === sourceIds[0])
+      : undefined
+  const previewAnchorLabel = firstSourceActivity?.supports_timer
+    ? anchor === 'start'
+      ? ' 시작'
+      : ' 종료'
+    : ''
+  const previewReferenceSubtitle =
+    ruleType === 'elapsed_interval'
+      ? firstSourceActivity
+        ? `기준: ${firstSourceActivity.name}${previewAnchorLabel} (예시 10:00)`
+        : '기준 활동을 선택하면 기준 시각이 표시됩니다'
+      : null
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -194,14 +319,21 @@ export function RoutineRuleModal({
         setError('기준 활동을 1개 이상 선택해 주세요.')
         return
       }
-      const minVal = Number(minMinutes)
-      if (!Number.isInteger(minVal) || minVal < 1 || minVal > 2880) {
-        setError('최소 경과 시간은 1~2880분 사이의 정수여야 합니다.')
+      const minResult = parseDurationFields(minHours, minMinutes, '최소 경과', true)
+      if (!minResult.ok || minResult.totalMinutes === null) {
+        setError(minResult.ok ? '최소 경과 시간을 입력해 주세요.' : minResult.error)
         return
       }
-      const maxVal = maxMinutes.trim() ? Number(maxMinutes) : null
-      if (maxVal !== null && (!Number.isInteger(maxVal) || maxVal <= minVal || maxVal > 2880)) {
-        setError('최대 경과 시간은 최소 경과보다 크고 2880분 이하여야 합니다.')
+      const minVal = minResult.totalMinutes
+
+      const maxResult = parseDurationFields(maxHours, maxMinutes, '최대 경과', false)
+      if (!maxResult.ok) {
+        setError(maxResult.error)
+        return
+      }
+      const maxVal = maxResult.totalMinutes
+      if (maxVal !== null && maxVal <= minVal) {
+        setError('최대 경과 시간은 최소 경과 시간보다 커야 합니다.')
         return
       }
       if (useActiveWindow) {
@@ -283,7 +415,7 @@ export function RoutineRuleModal({
           </button>
         </div>
 
-        <form ref={formRef} onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3.5">
+        <form ref={formRef} noValidate onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3.5">
           {hadInactiveReferences && (
             <p className="rounded-lg border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-3 py-2 text-xs text-[var(--ft-warn-text)]">
               비활성화된 활동 유형은 선택에서 제외되었습니다.
@@ -427,51 +559,40 @@ export function RoutineRuleModal({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <label htmlFor={`${titleId}-anchor`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
-                    기준 시각
-                  </label>
-                  <select
-                    id={`${titleId}-anchor`}
-                    value={anchor}
-                    onChange={(e) => setAnchor(e.target.value as RoutineRuleAnchor)}
-                    className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-2 text-xs text-[var(--ft-text-primary)]"
-                  >
-                    <option value="start">시작 시각</option>
-                    <option value="end_or_start">종료 시각(없으면 시작)</option>
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor={`${titleId}-min`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
-                    최소 경과 (분)
-                  </label>
-                  <input
-                    id={`${titleId}-min`}
-                    type="number"
-                    min={1}
-                    max={2880}
-                    required
-                    value={minMinutes}
-                    onChange={(e) => setMinMinutes(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-2 text-xs tabular-nums text-[var(--ft-text-primary)]"
-                  />
-                </div>
-                <div>
-                  <label htmlFor={`${titleId}-max`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
-                    최대 경과 (분, 선택)
-                  </label>
-                  <input
-                    id={`${titleId}-max`}
-                    type="number"
-                    min={2}
-                    max={2880}
-                    value={maxMinutes}
-                    onChange={(e) => setMaxMinutes(e.target.value)}
-                    placeholder="미지정"
-                    className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-2 text-xs tabular-nums text-[var(--ft-text-primary)]"
-                  />
-                </div>
+              <div>
+                <label htmlFor={`${titleId}-anchor`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
+                  기준 시각
+                </label>
+                <select
+                  id={`${titleId}-anchor`}
+                  value={anchor}
+                  onChange={(e) => setAnchor(e.target.value as RoutineRuleAnchor)}
+                  className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-2 text-xs text-[var(--ft-text-primary)]"
+                >
+                  <option value="start">시작 시각</option>
+                  <option value="end_or_start">종료 시각(없으면 시작)</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <DurationFieldGroup
+                  legend="최소 경과"
+                  hoursId={`${titleId}-min-hours`}
+                  minutesId={`${titleId}-min-minutes`}
+                  hoursValue={minHours}
+                  minutesValue={minMinutes}
+                  onHoursChange={setMinHours}
+                  onMinutesChange={setMinMinutes}
+                />
+                <DurationFieldGroup
+                  legend="최대 경과 (선택)"
+                  hoursId={`${titleId}-max-hours`}
+                  minutesId={`${titleId}-max-minutes`}
+                  hoursValue={maxHours}
+                  minutesValue={maxMinutes}
+                  onHoursChange={setMaxHours}
+                  onMinutesChange={setMaxMinutes}
+                />
               </div>
 
               <div className="space-y-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
@@ -599,6 +720,15 @@ export function RoutineRuleModal({
                   {previewTiming}
                 </span>
               </div>
+              {previewReferenceSubtitle && (
+                <p
+                  className={`mt-1 text-[11px] tabular-nums ${
+                    firstSourceActivity ? 'text-[var(--ft-text-secondary)]' : 'text-[var(--ft-text-muted)]'
+                  }`}
+                >
+                  {previewReferenceSubtitle}
+                </p>
+              )}
               {message.trim() && (
                 <p className="mt-1 text-xs text-[var(--ft-text-primary)]">{message.trim()}</p>
               )}

@@ -6,6 +6,7 @@ import { formatMinutesAsDuration } from '../utils/stats'
 
 interface RoutineGuideSectionProps {
   evaluatedRules: readonly EvaluatedRoutineRule[]
+  nowMs: number
   largeTextMode?: boolean
   canEdit?: boolean
   onOpenSettings?: () => void
@@ -14,6 +15,32 @@ interface RoutineGuideSectionProps {
 function formatLocalHhmm(ms: number): string {
   const d = new Date(ms)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+function formatReferenceTimestamp(referenceTimeMs: number, nowMs: number): string {
+  const refDate = new Date(referenceTimeMs)
+  const nowDate = new Date(nowMs)
+  const refDayStart = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate()).getTime()
+  const nowDayStart = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()).getTime()
+  const diffDays = Math.round((nowDayStart - refDayStart) / 86_400_000)
+  const hhmm = formatLocalHhmm(referenceTimeMs)
+  if (diffDays === 0) return hhmm
+  if (diffDays === 1) return `어제 ${hhmm}`
+  return `${refDate.getMonth() + 1}/${refDate.getDate()} ${hhmm}`
+}
+
+function formatReferenceSubtitle(item: EvaluatedRoutineRule, nowMs: number): string | null {
+  if (item.referenceTimeMs === null || !item.referenceActivityName) return null
+  const anchorLabel =
+    item.referenceAnchor === 'start' ? ' 시작' : item.referenceAnchor === 'end' ? ' 종료' : ''
+  return `기준: ${item.referenceActivityName}${anchorLabel} (${formatReferenceTimestamp(item.referenceTimeMs, nowMs)})`
+}
+
+function formatUpcomingReferenceSubtitle(item: EvaluatedRoutineRule, nowMs: number): string | null {
+  const referenceSubtitle = formatReferenceSubtitle(item, nowMs)
+  if (!referenceSubtitle || item.nextAtMs === null) return referenceSubtitle
+  const remainingMinutes = Math.max(0, Math.ceil((item.nextAtMs - nowMs) / 60_000))
+  return `${referenceSubtitle} · ${formatMinutesAsDuration(remainingMinutes)} 남음`
 }
 
 function formatRuleTiming(item: EvaluatedRoutineRule): string | null {
@@ -35,6 +62,7 @@ function formatUpcomingTarget(item: EvaluatedRoutineRule): string {
 
 export function RoutineGuideSection({
   evaluatedRules,
+  nowMs,
   largeTextMode = false,
   canEdit = false,
   onOpenSettings,
@@ -89,6 +117,7 @@ export function RoutineGuideSection({
           {triggeredRules.map((item) => {
             const meta = ROUTINE_BADGE_META[item.status]
             const timing = formatRuleTiming(item)
+            const referenceSubtitle = formatReferenceSubtitle(item, nowMs)
             return (
               <div
                 key={item.rule.id}
@@ -122,6 +151,15 @@ export function RoutineGuideSection({
                     </span>
                   )}
                 </div>
+                {referenceSubtitle && (
+                  <p
+                    className={`mt-1 tabular-nums text-[var(--ft-text-secondary)] ${
+                      largeTextMode ? 'text-xs' : 'text-[11px]'
+                    }`}
+                  >
+                    {referenceSubtitle}
+                  </p>
+                )}
                 {item.rule.message && (
                   <p
                     className={`mt-1 ${
@@ -176,30 +214,42 @@ export function RoutineGuideSection({
             {upcomingExpanded && (
               <ul
                 id={upcomingListId}
-                className="mt-2.5 space-y-1.5 border-t border-[var(--ft-border)] pt-2"
+                className="mt-2.5 space-y-2 border-t border-[var(--ft-border)] pt-2"
               >
-                {upcomingRules.map((item) => (
-                  <li
-                    key={item.rule.id}
-                    className={`flex flex-wrap items-baseline justify-between gap-2 ${
-                      largeTextMode ? 'text-sm' : 'text-xs'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <span className="font-semibold text-[var(--ft-text-primary)]">
-                        {item.rule.name}
-                      </span>
-                      {item.rule.message && (
-                        <span className="ml-2 text-[var(--ft-text-secondary)]">
-                          {item.rule.message}
+                {upcomingRules.map((item) => {
+                  const upcomingSubtitle = formatUpcomingReferenceSubtitle(item, nowMs)
+                  return (
+                    <li
+                      key={item.rule.id}
+                      className={`space-y-0.5 ${largeTextMode ? 'text-sm' : 'text-xs'}`}
+                    >
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="font-semibold text-[var(--ft-text-primary)]">
+                            {item.rule.name}
+                          </span>
+                          {item.rule.message && (
+                            <span className="ml-2 text-[var(--ft-text-secondary)]">
+                              {item.rule.message}
+                            </span>
+                          )}
+                        </div>
+                        <span className="shrink-0 tabular-nums text-[var(--ft-text-muted)]">
+                          {formatUpcomingTarget(item)}
                         </span>
+                      </div>
+                      {upcomingSubtitle && (
+                        <p
+                          className={`tabular-nums text-[var(--ft-text-muted)] ${
+                            largeTextMode ? 'text-xs' : 'text-[11px]'
+                          }`}
+                        >
+                          {upcomingSubtitle}
+                        </p>
                       )}
-                    </div>
-                    <span className="shrink-0 tabular-nums text-[var(--ft-text-muted)]">
-                      {formatUpcomingTarget(item)}
-                    </span>
-                  </li>
-                ))}
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </div>
