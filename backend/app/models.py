@@ -132,6 +132,9 @@ class Tracker(Base):
     activity_types: Mapped[list["ActivityType"]] = relationship(
         back_populates="tracker", cascade="all, delete-orphan"
     )
+    notices: Mapped[list["TrackerNotice"]] = relationship(
+        back_populates="tracker", cascade="all, delete-orphan"
+    )
 
 
 class TrackerMembership(Base):
@@ -331,3 +334,33 @@ class RoutineRule(Base):
     )
 
     tracker: Mapped[Tracker] = relationship()
+
+
+class TrackerNotice(Base):
+    """Per-Tracker pinned Notice (공지 · 주의사항) shared across family Members."""
+
+    __tablename__ = "tracker_notices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tracker_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("trackers.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    level: Mapped[str] = mapped_column(
+        String(16), default="normal", server_default=text("'normal'"), nullable=False
+    )
+    display_order: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
+    )
+    created_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("members.id", ondelete="SET NULL"), nullable=True
+    )
+    updated_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("members.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    tracker: Mapped[Tracker] = relationship(back_populates="notices")
