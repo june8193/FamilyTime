@@ -117,7 +117,7 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
     const sidebar = await screen.findByTestId('desktop-sidebar')
     await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
     const settingsView = await screen.findByTestId('tracker-settings-view')
-    await user.click(within(settingsView).getByRole('tab', { name: '커스텀 활동' }))
+    await user.click(within(settingsView).getByRole('tab', { name: '활동 관리' }))
 
     // Create custom Activity Type
     const atNameInput = within(settingsView).getByLabelText('활동 유형 이름')
@@ -476,7 +476,7 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
     const sidebar = await screen.findByTestId('desktop-sidebar')
     await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
     const settingsView = await screen.findByTestId('tracker-settings-view')
-    await user.click(within(settingsView).getByRole('tab', { name: '커스텀 활동' }))
+    await user.click(within(settingsView).getByRole('tab', { name: '활동 관리' }))
 
     // Default color option is 자동, select 로즈 (rose)
     const colorGroup = within(settingsView).getByRole('group', { name: '색상' })
@@ -507,7 +507,7 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
     // Edit and reset to 자동 (null)
     await user.click(within(sidebar).getByRole('button', { name: '트래커 설정' }))
     const settingsAgain = await screen.findByTestId('tracker-settings-view')
-    await user.click(within(settingsAgain).getByRole('tab', { name: '커스텀 활동' }))
+    await user.click(within(settingsAgain).getByRole('tab', { name: '활동 관리' }))
     await user.click(within(settingsAgain).getByRole('button', { name: '수정' }))
 
     const editColorGroup = within(settingsAgain).getByRole('group', { name: '색상' })

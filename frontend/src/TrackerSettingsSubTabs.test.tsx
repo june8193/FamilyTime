@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { TrackerSettingsView } from './components/TrackerSettingsView'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -102,12 +103,12 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
 
     const tablist = within(settingsView).getByRole('tablist', { name: '트래커 설정 영역' })
     const basicTab = within(tablist).getByRole('tab', { name: '기본 · 권한' })
-    const customTab = within(tablist).getByRole('tab', { name: '커스텀 활동' })
+    const activitiesTab = within(tablist).getByRole('tab', { name: '활동 관리' })
     const presetsTab = within(tablist).getByRole('tab', { name: '입력 프리셋' })
     const routineRulesTab = within(tablist).getByRole('tab', { name: '일과 규칙' })
 
     expect(basicTab).toHaveAttribute('aria-selected', 'true')
-    expect(customTab).toHaveAttribute('aria-selected', 'false')
+    expect(activitiesTab).toHaveAttribute('aria-selected', 'false')
     expect(presetsTab).toHaveAttribute('aria-selected', 'false')
     expect(routineRulesTab).toHaveAttribute('aria-selected', 'false')
 
@@ -117,9 +118,9 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
     expect(within(settingsView).queryByLabelText('활동 유형 이름')).not.toBeInTheDocument()
     expect(within(settingsView).queryByRole('heading', { name: '빠른 입력 프리셋 관리' })).not.toBeInTheDocument()
 
-    // Click 커스텀 활동
-    await user.click(customTab)
-    expect(customTab).toHaveAttribute('aria-selected', 'true')
+    // Click 활동 관리
+    await user.click(activitiesTab)
+    expect(activitiesTab).toHaveAttribute('aria-selected', 'true')
     expect(basicTab).toHaveAttribute('aria-selected', 'false')
     expect(within(settingsView).getByLabelText('활동 유형 이름')).toBeInTheDocument()
     expect(within(settingsView).queryByLabelText('트래커 이름')).not.toBeInTheDocument()
@@ -128,7 +129,7 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
     // Click 입력 프리셋
     await user.click(presetsTab)
     expect(presetsTab).toHaveAttribute('aria-selected', 'true')
-    expect(customTab).toHaveAttribute('aria-selected', 'false')
+    expect(activitiesTab).toHaveAttribute('aria-selected', 'false')
     await within(settingsView).findByRole('heading', { name: '빠른 입력 프리셋 관리' })
     expect(within(settingsView).queryByLabelText('트래커 이름')).not.toBeInTheDocument()
     expect(within(settingsView).queryByLabelText('활동 유형 이름')).not.toBeInTheDocument()
@@ -139,7 +140,7 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
     expect(presetsTab).toHaveAttribute('aria-selected', 'false')
     await within(settingsView).findByRole('heading', { name: '일과 규칙 관리' })
 
-    // Keyboard navigation: Home -> 기본 · 권한, ArrowRight -> 커스텀 활동, End -> 일과 규칙, ArrowLeft -> 입력 프리셋
+    // Keyboard navigation: Home -> 기본 · 권한, ArrowRight -> 활동 관리, End -> 일과 규칙, ArrowLeft -> 입력 프리셋
     routineRulesTab.focus()
     await user.keyboard('{Home}')
     await waitFor(() => {
@@ -150,8 +151,8 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
 
     await user.keyboard('{ArrowRight}')
     await waitFor(() => {
-      expect(customTab).toHaveFocus()
-      expect(customTab).toHaveAttribute('aria-selected', 'true')
+      expect(activitiesTab).toHaveFocus()
+      expect(activitiesTab).toHaveAttribute('aria-selected', 'true')
     })
     expect(within(settingsView).getByLabelText('활동 유형 이름')).toBeInTheDocument()
 
@@ -168,7 +169,7 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
     })
   })
 
-  it('renders only 2 sub-tabs (입력 프리셋, 일과 규칙) for Editor and defaults to 입력 프리셋', async () => {
+  it('renders 3 sub-tabs (활동 관리, 입력 프리셋, 일과 규칙) for Editor and defaults to 입력 프리셋', async () => {
     setupMockFetch('Editor')
     const user = userEvent.setup()
     render(<App />)
@@ -180,26 +181,53 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
     const tablist = within(settingsView).getByRole('tablist', { name: '트래커 설정 영역' })
 
     expect(within(tablist).queryByRole('tab', { name: '기본 · 권한' })).not.toBeInTheDocument()
-    expect(within(tablist).queryByRole('tab', { name: '커스텀 활동' })).not.toBeInTheDocument()
 
+    const activitiesTab = within(tablist).getByRole('tab', { name: '활동 관리' })
     const presetsTab = within(tablist).getByRole('tab', { name: '입력 프리셋' })
     const routineRulesTab = within(tablist).getByRole('tab', { name: '일과 규칙' })
 
+    expect(activitiesTab).toHaveAttribute('aria-selected', 'false')
     expect(presetsTab).toHaveAttribute('aria-selected', 'true')
     expect(routineRulesTab).toHaveAttribute('aria-selected', 'false')
     await within(settingsView).findByRole('heading', { name: '빠른 입력 프리셋 관리' })
+
+    await user.click(activitiesTab)
+    expect(activitiesTab).toHaveAttribute('aria-selected', 'true')
+    expect(within(settingsView).getByLabelText('활동 유형 이름')).toBeInTheDocument()
 
     await user.click(routineRulesTab)
     expect(routineRulesTab).toHaveAttribute('aria-selected', 'true')
     await within(settingsView).findByRole('heading', { name: '일과 규칙 관리' })
   })
 
-  it('hides 트래커 설정 navigation for Viewer', async () => {
+  it('hides 트래커 설정 navigation for Viewer and hides 활동 관리 tab inside TrackerSettingsView for Viewer', async () => {
     setupMockFetch('Viewer')
     render(<App />)
 
     const sidebar = await screen.findByTestId('desktop-sidebar')
     await within(sidebar).findByRole('button', { name: '기록' })
     expect(within(sidebar).queryByRole('button', { name: '트래커 설정' })).not.toBeInTheDocument()
+
+    render(
+      <TrackerSettingsView
+        tracker={{
+          id: 100,
+          subject_id: 10,
+          category: 'babycare',
+          name: '장현 육아',
+          my_role: 'Viewer',
+          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+          created_at: '2026-06-15T00:00:00Z',
+          updated_at: '2026-06-15T00:00:00Z',
+          activity_types: ACTIVITY_TYPES,
+        }}
+        onUpdated={async () => {}}
+      />,
+    )
+
+    const settingsView = screen.getByTestId('tracker-settings-view')
+    const tablist = within(settingsView).getByRole('tablist', { name: '트래커 설정 영역' })
+    expect(within(tablist).queryByRole('tab', { name: '기본 · 권한' })).not.toBeInTheDocument()
+    expect(within(tablist).queryByRole('tab', { name: '활동 관리' })).not.toBeInTheDocument()
   })
 })

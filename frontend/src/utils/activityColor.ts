@@ -52,6 +52,10 @@ const BUILT_IN_ACTIVITY_COLORS: Readonly<Record<string, ActivityColorKey>> = {
   memo: 'slate',
 }
 
+export function getBuiltInDefaultColor(code: string): ActivityColorKey | null {
+  return BUILT_IN_ACTIVITY_COLORS[code] ?? null
+}
+
 export function isActivityColorKey(value: unknown): value is ActivityColorKey {
   return typeof value === 'string' && ACTIVITY_COLOR_KEY_SET.has(value)
 }
