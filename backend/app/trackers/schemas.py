@@ -20,7 +20,16 @@ ActivityColorLiteral = Literal[
     "violet",
     "olive",
     "slate",
+    "yellow",
+    "brown",
+    "pink",
 ]
+
+ALLOWED_ACTIVITY_SUBTYPES: dict[str, frozenset[str]] = {
+    "sleep": frozenset({"밤잠", "낮잠"}),
+    "diaper": frozenset({"소변", "대변", "혼합"}),
+    "breastfeeding": frozenset({"좌", "우"}),
+}
 
 
 class SubjectCreateRequest(BaseModel):
@@ -198,6 +207,13 @@ class CustomActivityTypeUpdateRequest(BaseModel):
         return _validate_unique_field_keys(v)
 
 
+class ActivityTypeColorsUpdateRequest(BaseModel):
+    """Request body for updating representative and subtype colors of an Activity Type."""
+
+    color: ActivityColorLiteral | None = None
+    subtype_colors: dict[str, ActivityColorLiteral | None] | None = None
+
+
 class ActivityTypeResponse(BaseModel):
     """Public representation of a built-in or custom Activity Type."""
 
@@ -213,6 +229,7 @@ class ActivityTypeResponse(BaseModel):
     is_active: bool
     display_order: int
     color: ActivityColorLiteral | None = None
+    subtype_colors: dict[str, ActivityColorLiteral] = Field(default_factory=dict)
     field_schema: dict[str, Any] | list[dict[str, Any]] | None
 
 

@@ -248,4 +248,31 @@ describe('QuickActionBar activity colors', () => {
       getFallbackColorForCode('custom_music'),
     )
   })
+
+  it('applies customized representative color overrides on built-in activity types', () => {
+    const customized: ActivityTypeItem[] = [
+      { ...SAMPLE_TYPES[0], color: 'pink' },
+      { ...SAMPLE_TYPES[1], color: null },
+      { ...SAMPLE_TYPES[2], color: 'yellow', subtype_colors: { 소변: 'brown' } },
+    ]
+
+    render(
+      <QuickActionBar
+        activityTypes={customized}
+        myRole="Editor"
+        largeTextMode={false}
+        onOpenReorder={vi.fn()}
+        onSelectActivityType={vi.fn()}
+      />,
+    )
+
+    const sleepBtn = screen.getByRole('button', { name: '수면' })
+    expect(sleepBtn).toHaveAttribute('data-activity-color', 'pink')
+    expect(sleepBtn.querySelector('[data-testid="quick-action-icon-badge"]')).toHaveClass(
+      'bg-[var(--ft-at-bg)]',
+      'text-[var(--ft-at-fg)]',
+    )
+    expect(screen.getByRole('button', { name: '분유' })).toHaveAttribute('data-activity-color', 'amber')
+    expect(screen.getByRole('button', { name: '기저귀' })).toHaveAttribute('data-activity-color', 'yellow')
+  })
 })

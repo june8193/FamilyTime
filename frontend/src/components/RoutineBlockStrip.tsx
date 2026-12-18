@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { RoutineBlockItem } from '../types/stats'
-import { formatRoutineBlockTimeRange, ROUTINE_BLOCK_META } from '../utils/stats'
+import type { ActivityTypeItem } from '../types/tracker'
+import { resolveRoutineBlockColor } from '../utils/activityColor'
+import { formatRoutineBlockTimeRange } from '../utils/stats'
 
 export function RoutineHourAxis({ className = '' }: { className?: string }) {
   return (
@@ -16,12 +18,14 @@ export function RoutineHourAxis({ className = '' }: { className?: string }) {
 
 interface RoutineBlockStripProps {
   blocks: RoutineBlockItem[]
+  activityTypes?: ActivityTypeItem[]
   heightClass?: string
   showAxis?: boolean
 }
 
 export function RoutineBlockStrip({
   blocks,
+  activityTypes,
   heightClass = 'h-5',
   showAxis = false,
 }: RoutineBlockStripProps) {
@@ -52,16 +56,18 @@ export function RoutineBlockStrip({
           )
           const timeRange = formatRoutineBlockTimeRange(block)
           const isSelected = selectedIdx === idx
+          const colorKey = resolveRoutineBlockColor(block, activityTypes)
           return (
             <button
               key={`${block.kind}-${block.start_minute}-${idx}`}
               type="button"
               aria-label={`${block.label} (${timeRange})`}
               aria-pressed={isSelected}
+              data-activity-color={colorKey}
               onClick={() => setSelectedIdx((prev) => (prev === idx ? null : idx))}
-              className={`absolute top-0.5 bottom-0.5 cursor-pointer rounded-sm focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ft-accent)] ${
-                ROUTINE_BLOCK_META[block.kind].colorClass
-              } ${isSelected ? 'ring-2 ring-[var(--ft-text-primary)]/70' : ''}`}
+              className={`absolute top-0.5 bottom-0.5 cursor-pointer rounded-sm bg-[var(--ft-at-bar)] focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ft-accent)] ${
+                isSelected ? 'ring-2 ring-[var(--ft-text-primary)]/70' : ''
+              }`}
               style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
             />
           )

@@ -128,6 +128,7 @@ def test_midnight_split_and_excludes_active_timer_and_soft_deleted(
             "start_minute": 21 * 60 + 30,
             "end_minute": 24 * 60,
             "is_point": False,
+            "subtype": "밤잠",
         }
     ]
     assert routine_by_date["2026-12-16"]["blocks"] == [
@@ -137,6 +138,7 @@ def test_midnight_split_and_excludes_active_timer_and_soft_deleted(
             "start_minute": 0,
             "end_minute": 6 * 60 + 30,
             "is_point": False,
+            "subtype": "밤잠",
         }
     ]
 
@@ -363,3 +365,84 @@ def test_iana_time_zone_dst_spring_forward_and_fall_back_and_invalid_zone(
         params={"time_zone": "Mars/Olympus_Mons"},
     )
     assert invalid_res.status_code == 422
+
+
+def test_routine_blocks_include_optional_subtype(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, _viewer, _outsider = _setup_tracker_with_roles(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    entries_payload = [
+        {
+            "activity_type_id": activity_map["sleep"],
+            "started_at": "2026-12-17T01:00:00+09:00",
+            "ended_at": "2026-12-17T06:00:00+09:00",
+            "details": {"sleep_type": "밤잠"},
+        },
+        {
+            "activity_type_id": activity_map["diaper"],
+            "started_at": "2026-12-17T07:00:00+09:00",
+            "details": {"diaper_type": "소변"},
+        },
+        {
+            "activity_type_id": activity_map["breastfeeding"],
+            "started_at": "2026-12-17T08:00:00+09:00",
+            "ended_at": "2026-12-17T08:15:00+09:00",
+            "details": {"side": "좌"},
+        },
+        {
+            "activity_type_id": activity_map["formula"],
+            "started_at": "2026-12-17T10:00:00+09:00",
+            "details": {"amount_ml": 160},
+        },
+        {
+            "activity_type_id": activity_map["diaper"],
+            "started_at": "2026-12-17T11:00:00+09:00",
+            "details": {"diaper_type": "대변"},
+        },
+        {
+            "activity_type_id": activity_map["sleep"],
+            "started_at": "2026-12-17T13:00:00+09:00",
+            "ended_at": "2026-12-17T14:30:00+09:00",
+            "details": {"sleep_type": "낮잠"},
+        },
+        {
+            "activity_type_id": activity_map["baby_food"],
+            "started_at": "2026-12-17T15:00:00+09:00",
+            "details": {"menu": "소고기미음"},
+        },
+        {
+            "activity_type_id": activity_map["breastfeeding"],
+            "started_at": "2026-12-17T16:00:00+09:00",
+            "ended_at": "2026-12-17T16:20:00+09:00",
+            "details": {"side": "우"},
+        },
+        {
+            "activity_type_id": activity_map["diaper"],
+            "started_at": "2026-12-17T18:00:00+09:00",
+            "details": {"diaper_type": "혼합"},
+        },
+    ]
+    for payload in entries_payload:
+        assert client.post(f"/api/trackers/{tracker_id}/entries", json=payload).status_code == 201
+
+    stats_res = client.get(
+        f"/api/trackers/{tracker_id}/stats",
+        params={"days": 1, "end_date": "2026-12-17", "tz_offset_minutes": 540},
+    )
+    assert stats_res.status_code == 200
+    blocks = stats_res.json()["routine_days"][0]["blocks"]
+    assert [(b["kind"], b["subtype"]) for b in blocks] == [
+        ("night_sleep", "밤잠"),
+        ("diaper", "소변"),
+        ("breastfeeding", "좌"),
+        ("formula", None),
+        ("diaper", "대변"),
+        ("nap_sleep", "낮잠"),
+        ("baby_food", None),
+        ("breastfeeding", "우"),
+        ("diaper", "혼합"),
+    ]

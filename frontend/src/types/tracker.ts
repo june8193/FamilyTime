@@ -59,6 +59,7 @@ export interface ActivityTypeItem {
   is_active?: boolean
   display_order: number
   color?: string | null
+  subtype_colors?: Record<string, string> | null
   field_schema: CustomFieldDefinition[] | null
 }
 

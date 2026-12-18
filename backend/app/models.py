@@ -392,3 +392,36 @@ class TrackerNotice(Base):
     )
 
     tracker: Mapped[Tracker] = relationship(back_populates="notices")
+
+
+class TrackerActivityColorOverride(Base):
+    """Per-Tracker color override for built-in Activity Types and their subtypes."""
+
+    __tablename__ = "tracker_activity_color_overrides"
+    __table_args__ = (
+        UniqueConstraint(
+            "tracker_id",
+            "activity_type_id",
+            "subtype_key",
+            name="uq_tracker_activity_color_overrides_key",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tracker_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("trackers.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    activity_type_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("activity_types.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    subtype_key: Mapped[str] = mapped_column(
+        String(64), default="", server_default=text("''"), nullable=False
+    )
+    color: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    tracker: Mapped[Tracker] = relationship()
+    activity_type: Mapped[ActivityType] = relationship()

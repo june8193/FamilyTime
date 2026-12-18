@@ -2,15 +2,25 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.auth.sessions import get_current_member
 from app.db import get_db
 from app.entries.sse import TrackerEventBroker, get_sse_broker
-from app.models import ActivityType, Member, Subject, Tracker, TrackerMembership, TrackerRole
-from app.trackers.rbac import OWNER_TRACKER_ROLES, get_tracker_access
+from app.models import (
+    ActivityType,
+    Member,
+    Subject,
+    Tracker,
+    TrackerActivityColorOverride,
+    TrackerMembership,
+    TrackerRole,
+)
+from app.trackers.rbac import EDITOR_TRACKER_ROLES, OWNER_TRACKER_ROLES, get_tracker_access
 from app.trackers.schemas import (
+    ALLOWED_ACTIVITY_SUBTYPES,
+    ActivityTypeColorsUpdateRequest,
     ActivityTypeResponse,
     CustomActivityTypeCreateRequest,
     CustomActivityTypeUpdateRequest,
@@ -81,6 +91,38 @@ def _list_tracker_activity_types(
     if not include_inactive:
         stmt = stmt.where(ActivityType.is_active.is_(True))
     return list(db.scalars(stmt.order_by(ActivityType.display_order.asc(), ActivityType.id.asc())))
+
+
+def _to_activity_type_responses(
+    db: Session, tracker_id: int, activity_types: list[ActivityType]
+) -> list[ActivityTypeResponse]:
+    if not activity_types:
+        return []
+    at_ids = [at.id for at in activity_types]
+    overrides = db.scalars(
+        select(TrackerActivityColorOverride).where(
+            TrackerActivityColorOverride.tracker_id == tracker_id,
+            TrackerActivityColorOverride.activity_type_id.in_(at_ids),
+        )
+    ).all()
+
+    rep_colors: dict[int, str] = {}
+    subtype_colors: dict[int, dict[str, str]] = {}
+    for ov in overrides:
+        if ov.subtype_key == "":
+            rep_colors[ov.activity_type_id] = ov.color
+        else:
+            subtype_colors.setdefault(ov.activity_type_id, {})[ov.subtype_key] = ov.color
+
+    responses: list[ActivityTypeResponse] = []
+    for at in activity_types:
+        base = ActivityTypeResponse.model_validate(at)
+        merged_color = rep_colors.get(at.id, at.color)
+        merged_subtypes = subtype_colors.get(at.id, {})
+        responses.append(
+            base.model_copy(update={"color": merged_color, "subtype_colors": merged_subtypes})
+        )
+    return responses
 
 
 def _require_subject_owner(db: Session, subject_id: int, member: Member) -> Subject:
@@ -309,7 +351,7 @@ def get_tracker(
         subject=SubjectSummaryResponse.model_validate(access.tracker.subject),
         created_at=access.tracker.created_at,
         updated_at=access.tracker.updated_at,
-        activity_types=[ActivityTypeResponse.model_validate(at) for at in activity_types],
+        activity_types=_to_activity_type_responses(db, access.tracker.id, activity_types),
     )
 
 
@@ -352,12 +394,10 @@ def list_tracker_activity_types(
 ) -> list[ActivityTypeResponse]:
     """List built-in and custom Activity Types for an accessible Tracker."""
     access = get_tracker_access(db, tracker_id, current_member)
-    return [
-        ActivityTypeResponse.model_validate(at)
-        for at in _list_tracker_activity_types(
-            db, access.tracker, include_inactive=include_inactive
-        )
-    ]
+    activity_types = _list_tracker_activity_types(
+        db, access.tracker, include_inactive=include_inactive
+    )
+    return _to_activity_type_responses(db, access.tracker.id, activity_types)
 
 
 def _get_editable_custom_activity_type(
@@ -392,8 +432,8 @@ def create_custom_activity_type(
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
 ) -> ActivityTypeResponse:
-    """Create a custom Activity Type on a Tracker (Owner only)."""
-    access = get_tracker_access(db, tracker_id, current_member, allowed_roles=OWNER_TRACKER_ROLES)
+    """Create a custom Activity Type on a Tracker (Owner or Editor)."""
+    access = get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
     name = _require_non_blank(payload.name, "Activity Type name")
 
     max_order = db.scalar(
@@ -433,8 +473,8 @@ def update_custom_activity_type(
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
 ) -> ActivityTypeResponse:
-    """Update a custom Activity Type on a Tracker (Owner only, built-in blocked)."""
-    access = get_tracker_access(db, tracker_id, current_member, allowed_roles=OWNER_TRACKER_ROLES)
+    """Update a custom Activity Type on a Tracker (Owner or Editor, built-in blocked)."""
+    access = get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
     activity_type = _get_editable_custom_activity_type(db, access.tracker, activity_type_id)
 
     if "name" in payload.model_fields_set and payload.name is not None:
@@ -453,6 +493,103 @@ def update_custom_activity_type(
     return ActivityTypeResponse.model_validate(activity_type)
 
 
+def _set_color_override(
+    db: Session,
+    tracker_id: int,
+    activity_type_id: int,
+    subtype_key: str,
+    color: str | None,
+) -> None:
+    existing = db.scalar(
+        select(TrackerActivityColorOverride).where(
+            TrackerActivityColorOverride.tracker_id == tracker_id,
+            TrackerActivityColorOverride.activity_type_id == activity_type_id,
+            TrackerActivityColorOverride.subtype_key == subtype_key,
+        )
+    )
+    if color is None:
+        if existing is not None:
+            db.delete(existing)
+        return
+    if existing is not None:
+        existing.color = color
+    else:
+        db.add(
+            TrackerActivityColorOverride(
+                tracker_id=tracker_id,
+                activity_type_id=activity_type_id,
+                subtype_key=subtype_key,
+                color=color,
+            )
+        )
+
+
+@trackers_router.patch(
+    "/trackers/{tracker_id}/activity-types/{activity_type_id}/colors",
+    response_model=ActivityTypeResponse,
+)
+def update_activity_type_colors(
+    tracker_id: int,
+    activity_type_id: int,
+    payload: ActivityTypeColorsUpdateRequest,
+    current_member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+) -> ActivityTypeResponse:
+    """Update representative or subtype colors for a built-in or custom Activity Type."""
+    access = get_tracker_access(
+        db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES
+    )
+    activity_type = db.scalar(
+        select(ActivityType).where(
+            ActivityType.id == activity_type_id,
+            tracker_activity_types_filter(access.tracker),
+        )
+    )
+    if activity_type is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Activity Type not found"
+        )
+
+    is_builtin = activity_type.source_type == "built-in" or activity_type.tracker_id is None
+
+    if "subtype_colors" in payload.model_fields_set:
+        if payload.subtype_colors is None:
+            if is_builtin:
+                db.execute(
+                    delete(TrackerActivityColorOverride).where(
+                        TrackerActivityColorOverride.tracker_id == access.tracker.id,
+                        TrackerActivityColorOverride.activity_type_id == activity_type.id,
+                        TrackerActivityColorOverride.subtype_key != "",
+                    )
+                )
+        else:
+            allowed_subtypes = (
+                ALLOWED_ACTIVITY_SUBTYPES.get(activity_type.code, frozenset())
+                if is_builtin
+                else frozenset()
+            )
+            invalid_keys = [k for k in payload.subtype_colors if k not in allowed_subtypes]
+            if invalid_keys:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=f"Unsupported subtype keys for {activity_type.code}: {', '.join(invalid_keys)}",
+                )
+            for subtype_key, color_val in payload.subtype_colors.items():
+                _set_color_override(
+                    db, access.tracker.id, activity_type.id, subtype_key, color_val
+                )
+
+    if "color" in payload.model_fields_set:
+        if is_builtin:
+            _set_color_override(db, access.tracker.id, activity_type.id, "", payload.color)
+        else:
+            activity_type.color = payload.color
+
+    db.commit()
+    db.refresh(activity_type)
+    return _to_activity_type_responses(db, access.tracker.id, [activity_type])[0]
+
+
 @trackers_router.delete(
     "/trackers/{tracker_id}/activity-types/{activity_type_id}",
     response_model=ActivityTypeResponse,
@@ -463,8 +600,8 @@ def deactivate_custom_activity_type(
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
 ) -> ActivityTypeResponse:
-    """Deactivate a custom Activity Type so existing Entries remain intact (Owner only)."""
-    access = get_tracker_access(db, tracker_id, current_member, allowed_roles=OWNER_TRACKER_ROLES)
+    """Deactivate a custom Activity Type so existing Entries remain intact (Owner or Editor)."""
+    access = get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
     activity_type = _get_editable_custom_activity_type(db, access.tracker, activity_type_id)
     activity_type.is_active = False
     db.commit()

@@ -16,16 +16,17 @@ import {
   type TrackerRole,
 } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
+import { BuiltInActivityColorsSection } from './BuiltInActivityColorsSection'
 import { CustomActivityTypesSection } from './CustomActivityTypesSection'
 import { TrackerNoticesManager } from './TrackerNoticesManager'
 import { TrackerPresetsSection } from './TrackerPresetsSection'
 import { TrackerRoutineRulesSection } from './TrackerRoutineRulesSection'
 
-export type TrackerSettingsSubTab = 'basic' | 'custom' | 'presets' | 'routine-rules' | 'notices'
+export type TrackerSettingsSubTab = 'basic' | 'activities' | 'presets' | 'routine-rules' | 'notices'
 
 const SETTINGS_SUB_TABS: readonly { id: TrackerSettingsSubTab; label: string }[] = [
   { id: 'basic', label: '기본 · 권한' },
-  { id: 'custom', label: '커스텀 활동' },
+  { id: 'activities', label: '활동 관리' },
   { id: 'presets', label: '입력 프리셋' },
   { id: 'routine-rules', label: '일과 규칙' },
   { id: 'notices', label: '공지' },
@@ -51,11 +52,12 @@ export function TrackerSettingsView({
   const tabRefs = useRef<Partial<Record<TrackerSettingsSubTab, HTMLButtonElement | null>>>({})
   useAccessibleFormValidation(trackerFormRef)
   const isOwner = tracker.my_role === 'Owner'
-  const visibleSubTabs = isOwner
-    ? SETTINGS_SUB_TABS
-    : SETTINGS_SUB_TABS.filter(
-        (tab) => tab.id === 'presets' || tab.id === 'routine-rules' || tab.id === 'notices',
-      )
+  const canManageActivities = tracker.my_role === 'Owner' || tracker.my_role === 'Editor'
+  const visibleSubTabs = SETTINGS_SUB_TABS.filter((tab) => {
+    if (tab.id === 'basic') return isOwner
+    if (tab.id === 'activities') return canManageActivities
+    return true
+  })
   const [activeSubTab, setActiveSubTab] = useState<TrackerSettingsSubTab>(
     initialSubTab ?? (isOwner ? 'basic' : 'presets'),
   )
@@ -403,12 +405,22 @@ export function TrackerSettingsView({
           </>
         )}
 
-        {effectiveSubTab === 'custom' && isOwner && (
-          <CustomActivityTypesSection
-            trackerId={tracker.id}
-            onUpdated={onUpdated}
-            onError={setError}
-          />
+        {effectiveSubTab === 'activities' && canManageActivities && (
+          <div className="space-y-6">
+            <BuiltInActivityColorsSection
+              trackerId={tracker.id}
+              activityTypes={tracker.activity_types}
+              onUpdated={onUpdated}
+              onError={setError}
+            />
+            <div className="border-t border-[var(--ft-border)] pt-5">
+              <CustomActivityTypesSection
+                trackerId={tracker.id}
+                onUpdated={onUpdated}
+                onError={setError}
+              />
+            </div>
+          </div>
         )}
 
         {effectiveSubTab === 'presets' && (
