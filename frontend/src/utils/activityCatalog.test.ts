@@ -1,0 +1,470 @@
+import { describe, expect, it } from 'vitest'
+import type { ActivityTypeItem } from '../types/tracker'
+import {
+  buildDirectEntryDetails,
+  formatEntrySummary,
+  getActivitySelectFilterFields,
+  getBuiltInDefaultColor,
+  getBuiltInRecommendedColorPresets,
+  getEntrySubtypeDetailKey,
+  getOppositeBreastfeedingSide,
+  getOverdueThresholdMs,
+  getSubtypeColorOptions,
+  getSupportedPresetFields,
+  hydrateEntryDraft,
+  resolveActivityCatalog,
+  serializeEntryDraftDetails,
+  serializeEntryDraftPayload,
+  suggestSleepType,
+} from './activityCatalog'
+
+function makeBuiltIn(code: string, name = code): ActivityTypeItem {
+  return {
+    id: 1,
+    tracker_id: null,
+    category: 'babycare',
+    code,
+    name,
+    source_type: 'built-in',
+    supports_timer: code === 'sleep' || code === 'breastfeeding',
+    display_order: 1,
+    field_schema: null,
+  }
+}
+
+function makeCustomWalk(
+  field_schema: ActivityTypeItem['field_schema'],
+  id = 10,
+): ActivityTypeItem {
+  return {
+    id,
+    tracker_id: 1,
+    category: 'babycare',
+    code: 'custom_walk',
+    name: '산책',
+    source_type: 'custom',
+    supports_timer: true,
+    display_order: 10,
+    field_schema,
+  }
+}
+
+describe('activityCatalog', () => {
+  describe('catalog resolution & domain hooks', () => {
+    it('resolves all 9 built-in activity types into unified field descriptors', () => {
+      expect(resolveActivityCatalog(makeBuiltIn('sleep')).fields.map((f) => f.key)).toEqual([
+        'sleep_type',
+      ])
+      expect(resolveActivityCatalog(makeBuiltIn('breastfeeding')).fields.map((f) => f.key)).toEqual([
+        'side',
+      ])
+      expect(resolveActivityCatalog(makeBuiltIn('formula')).fields.map((f) => f.key)).toEqual([
+        'amount_ml',
+      ])
+      expect(resolveActivityCatalog(makeBuiltIn('baby_food')).fields.map((f) => f.key)).toEqual([
+        'menu',
+        'amount_g',
+      ])
+      expect(resolveActivityCatalog(makeBuiltIn('diaper')).fields.map((f) => f.key)).toEqual([
+        'diaper_type',
+      ])
+      expect(resolveActivityCatalog(makeBuiltIn('medication')).fields.map((f) => f.key)).toEqual([
+        'medicine_name',
+        'dosage',
+        'temperature_c',
+      ])
+      expect(resolveActivityCatalog(makeBuiltIn('hospital')).fields.map((f) => f.key)).toEqual([
+        'hospital_name',
+        'diagnosis',
+        'temperature_c',
+      ])
+      expect(resolveActivityCatalog(makeBuiltIn('bath')).fields).toEqual([])
+      expect(resolveActivityCatalog(makeBuiltIn('memo')).fields).toEqual([])
+      expect(resolveActivityCatalog(makeBuiltIn('memo')).memoLabel).toBe('메모 내용')
+    })
+
+    it('resolves custom field_schema into the same field descriptor shape', () => {
+      const custom = makeCustomWalk([
+        { key: 'distance_km', label: '거리', type: 'number', required: false, unit: 'km' },
+        { key: 'place', label: '장소', type: 'text', required: false },
+        {
+          key: 'mood',
+          label: '기분',
+          type: 'select',
+          required: false,
+          options: ['좋음', '보통'],
+          display_mode: 'chip',
+        },
+        { key: 'sunscreen', label: '선크림', type: 'boolean', required: false },
+      ])
+
+      const resolved = resolveActivityCatalog(custom)
+      expect(resolved.fields).toHaveLength(4)
+      expect(resolved.fields[0]).toMatchObject({
+        key: 'distance_km',
+        type: 'number',
+        unit: 'km',
+        supportsPreset: true,
+        presetMode: 'replace',
+      })
+      expect(resolved.fields[1]).toMatchObject({
+        key: 'place',
+        type: 'text',
+        supportsPreset: true,
+        presetMode: 'append',
+      })
+      expect(resolved.fields[2]).toMatchObject({
+        key: 'mood',
+        type: 'select',
+        options: ['좋음', '보통'],
+        supportsPreset: false,
+      })
+      expect(resolved.fields[3]).toMatchObject({
+        key: 'sunscreen',
+        type: 'boolean',
+        supportsPreset: false,
+      })
+    })
+
+    it('preserves sleep time suggestion (19:00-04:59 밤잠, 05:00-18:59 낮잠) and opposite breastfeeding side', () => {
+      expect(suggestSleepType(new Date(2026, 3, 10, 19, 0))).toBe('밤잠')
+      expect(suggestSleepType(new Date(2026, 3, 10, 4, 59))).toBe('밤잠')
+      expect(suggestSleepType(new Date(2026, 3, 10, 5, 0))).toBe('낮잠')
+      expect(suggestSleepType(new Date(2026, 3, 10, 18, 59))).toBe('낮잠')
+
+      expect(getOppositeBreastfeedingSide('좌')).toBe('우')
+      expect(getOppositeBreastfeedingSide('우')).toBe('좌')
+      expect(getOppositeBreastfeedingSide(null)).toBe('좌')
+      expect(getOppositeBreastfeedingSide(undefined)).toBe('좌')
+    })
+  })
+
+  describe('EntryDraft codec (hydrate & serialize)', () => {
+    it('round-trips all 9 built-in activity types losslessly', () => {
+      const cases: Array<{ code: string; details: Record<string, unknown>; memo?: string | null }> = [
+        { code: 'sleep', details: { sleep_type: '밤잠' } },
+        { code: 'breastfeeding', details: { side: '우' } },
+        { code: 'formula', details: { amount_ml: 180 } },
+        { code: 'baby_food', details: { menu: '소고기 미음', amount_g: 120 } },
+        { code: 'diaper', details: { diaper_type: '혼합' } },
+        {
+          code: 'medication',
+          details: { medicine_name: '해열제', dosage: '5ml', temperature_c: 38.2 },
+        },
+        {
+          code: 'hospital',
+          details: { hospital_name: '서울소아과', diagnosis: '감기', temperature_c: 37.5 },
+        },
+        { code: 'bath', details: {} },
+        { code: 'memo', details: {}, memo: '컨디션 좋음' },
+      ]
+
+      for (const testCase of cases) {
+        const at = makeBuiltIn(testCase.code)
+        const draft = hydrateEntryDraft({
+          activityType: at,
+          entry: {
+            started_at: '2026-04-10T01:00:00.000Z',
+            ended_at: '2026-04-10T01:30:00.000Z',
+            memo: testCase.memo ?? null,
+            details: testCase.details,
+          },
+        })
+        expect(serializeEntryDraftDetails(at, draft)).toEqual(testCase.details)
+        expect(draft.memo).toBe(testCase.memo ?? '')
+      }
+    })
+
+    it('round-trips custom field_schema types including boolean false and unset', () => {
+      const custom = makeCustomWalk(
+        [
+          { key: 'minutes', label: '시간', type: 'number', required: false, unit: '분' },
+          { key: 'place', label: '장소', type: 'text', required: false },
+          { key: 'weather', label: '날씨', type: 'select', required: false, options: ['맑음', '흐림'] },
+          { key: 'stroller', label: '유모차', type: 'boolean', required: false },
+          { key: 'nap', label: '낮잠', type: 'boolean', required: false },
+        ],
+        11,
+      )
+
+      const draft = hydrateEntryDraft({
+        activityType: custom,
+        entry: {
+          started_at: '2026-04-10T02:00:00.000Z',
+          ended_at: null,
+          memo: '  공원 한 바퀴  ',
+          details: { minutes: 25, place: '중앙공원', weather: '맑음', stroller: false },
+        },
+      })
+
+      expect(serializeEntryDraftDetails(custom, draft)).toEqual({
+        minutes: 25,
+        place: '중앙공원',
+        weather: '맑음',
+        stroller: false,
+      })
+
+      const payload = serializeEntryDraftPayload(custom, draft, custom.id)
+      expect(payload).toEqual({
+        activity_type_id: 11,
+        started_at: new Date(draft.startedAt).toISOString(),
+        ended_at: null,
+        memo: '공원 한 바퀴',
+        details: {
+          minutes: 25,
+          place: '중앙공원',
+          weather: '맑음',
+          stroller: false,
+        },
+      })
+    })
+
+    it('preserves existing details when hydrating an Active Timer and defaults endedAt to now', () => {
+      const now = new Date(2026, 3, 10, 14, 30)
+      const formulaType = makeBuiltIn('formula')
+      const formulaDraft = hydrateEntryDraft({
+        activityType: formulaType,
+        isActiveTimer: true,
+        now,
+        entry: {
+          started_at: '2026-04-10T05:00:00.000Z',
+          ended_at: null,
+          memo: '절반 먹음',
+          details: { amount_ml: 180 },
+        },
+      })
+      expect(formulaDraft.endedAt).toBe('2026-04-10T14:30')
+      expect(formulaDraft.memo).toBe('절반 먹음')
+      expect(serializeEntryDraftDetails(formulaType, formulaDraft)).toEqual({ amount_ml: 180 })
+
+      const diaperType = makeBuiltIn('diaper')
+      const diaperDraft = hydrateEntryDraft({
+        activityType: diaperType,
+        isActiveTimer: true,
+        now,
+        entry: {
+          started_at: '2026-04-10T05:00:00.000Z',
+          ended_at: null,
+          memo: null,
+          details: { diaper_type: '대변' },
+        },
+      })
+      expect(serializeEntryDraftDetails(diaperType, diaperDraft)).toEqual({ diaper_type: '대변' })
+    })
+
+    it('hydrates new drafts from prefill hints and builds direct entry details', () => {
+      const nightNow = new Date(2026, 3, 10, 21, 15)
+      const sleepDraft = hydrateEntryDraft({
+        activityType: makeBuiltIn('sleep'),
+        now: nightNow,
+      })
+      expect(sleepDraft.details.sleep_type).toBe('밤잠')
+      expect(sleepDraft.endedAt).toBe('')
+
+      const bfDraft = hydrateEntryDraft({
+        activityType: makeBuiltIn('breastfeeding'),
+        prefill: { breastfeeding_last_side: '좌', formula_last_amount_ml: 140 },
+        now: nightNow,
+      })
+      expect(bfDraft.details.side).toBe('우')
+
+      const formulaDraft = hydrateEntryDraft({
+        activityType: makeBuiltIn('formula'),
+        prefill: { breastfeeding_last_side: '좌', formula_last_amount_ml: 140 },
+        now: nightNow,
+      })
+      expect(formulaDraft.details.amount_ml).toBe('140')
+
+      expect(buildDirectEntryDetails(makeBuiltIn('sleep'), undefined, nightNow)).toEqual({
+        sleep_type: '밤잠',
+      })
+      expect(
+        buildDirectEntryDetails(
+          makeBuiltIn('breastfeeding'),
+          { breastfeeding_last_side: '우', formula_last_amount_ml: null },
+          nightNow,
+        ),
+      ).toEqual({ side: '좌' })
+      expect(buildDirectEntryDetails(makeBuiltIn('diaper'), undefined, nightNow)).toEqual({
+        diaper_type: '소변',
+      })
+      expect(
+        buildDirectEntryDetails(
+          makeBuiltIn('formula'),
+          { breastfeeding_last_side: null, formula_last_amount_ml: 160 },
+          nightNow,
+        ),
+      ).toEqual({})
+    })
+  })
+
+  describe('formatEntrySummary', () => {
+    function makeEntry(
+      code: string,
+      details: Record<string, unknown>,
+      memo: string | null = null,
+      activityTypeId = 1,
+    ) {
+      return {
+        id: 1,
+        tracker_id: 1,
+        activity_type_id: activityTypeId,
+        activity_type_code: code,
+        activity_type_name: code,
+        started_at: '2026-04-10T01:00:00.000Z',
+        ended_at: null,
+        memo,
+        details,
+        created_by: null,
+        created_by_name: null,
+        updated_by: null,
+        updated_by_name: null,
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: '2026-04-10T01:00:00.000Z',
+        updated_at: '2026-04-10T01:00:00.000Z',
+      }
+    }
+
+    it('formats all 9 built-in activity types consistently', () => {
+      expect(formatEntrySummary(makeEntry('sleep', { sleep_type: '밤잠' }))).toBe('밤잠')
+      expect(formatEntrySummary(makeEntry('breastfeeding', { side: '좌' }))).toBe('좌측')
+      expect(formatEntrySummary(makeEntry('formula', { amount_ml: 160 }))).toBe('160ml')
+      expect(formatEntrySummary(makeEntry('baby_food', { menu: '소고기 미음', amount_g: 120 }))).toBe(
+        '소고기 미음 120g',
+      )
+      expect(formatEntrySummary(makeEntry('baby_food', { amount_g: 90 }))).toBe('90g')
+      expect(formatEntrySummary(makeEntry('diaper', { diaper_type: '대변' }))).toBe('대변')
+      expect(
+        formatEntrySummary(
+          makeEntry('medication', { medicine_name: '해열제', dosage: '5ml', temperature_c: 38.2 }),
+        ),
+      ).toBe('해열제 5ml · 38.2℃')
+      expect(
+        formatEntrySummary(
+          makeEntry('hospital', { hospital_name: '서울소아과', diagnosis: '감기', temperature_c: 37.5 }),
+        ),
+      ).toBe('서울소아과 · 감기 · 37.5℃')
+      expect(formatEntrySummary(makeEntry('bath', {}))).toBe('목욕 완료')
+      expect(formatEntrySummary(makeEntry('memo', {}, '잘 놀았음'))).toBe('잘 놀았음')
+      expect(formatEntrySummary(makeEntry('formula', {}, '메모만 있음'))).toBe('')
+    })
+
+    it('formats custom field_schema entries and falls back to raw details or memo', () => {
+      const custom = makeCustomWalk(
+        [
+          { key: 'minutes', label: '시간', type: 'number', required: false, unit: '분' },
+          { key: 'place', label: '장소', type: 'text', required: false },
+          { key: 'stroller', label: '유모차', type: 'boolean', required: false },
+        ],
+        20,
+      )
+
+      expect(
+        formatEntrySummary(
+          makeEntry('custom_walk', { minutes: 30, place: '공원', stroller: true }, null, 20),
+          [custom],
+        ),
+      ).toBe('30분 · 공원 · 유모차 예')
+
+      expect(
+        formatEntrySummary(makeEntry('custom_unknown', { note: '직접입력', ok: false }, null, 99)),
+      ).toBe('직접입력 · 아니오')
+
+      expect(formatEntrySummary(makeEntry('custom_unknown', {}, '메모 폴백', 99))).toBe('메모 폴백')
+    })
+  })
+
+  describe('metadata derivation', () => {
+    it('derives supported preset fields for built-in and custom activity types', () => {
+      expect(getSupportedPresetFields(makeBuiltIn('formula'))).toEqual([
+        { key: 'amount_ml', label: '수유량 (ml)' },
+        { key: 'memo', label: '메모' },
+      ])
+      expect(getSupportedPresetFields(makeBuiltIn('medication'))).toEqual([
+        { key: 'medicine_name', label: '약명' },
+        { key: 'dosage', label: '용량' },
+        { key: 'temperature_c', label: '체온 (℃)' },
+        { key: 'memo', label: '메모' },
+      ])
+      expect(getSupportedPresetFields(makeBuiltIn('sleep'))).toEqual([{ key: 'memo', label: '메모' }])
+
+      const custom = makeCustomWalk(
+        [
+          { key: 'minutes', label: '시간', type: 'number', required: false, unit: '분' },
+          { key: 'place', label: '장소', type: 'text', required: false },
+          { key: 'mood', label: '기분', type: 'select', required: false, options: ['좋음'] },
+          { key: 'sunscreen', label: '선크림', type: 'boolean', required: false },
+        ],
+        30,
+      )
+      expect(getSupportedPresetFields(custom)).toEqual([
+        { key: 'minutes', label: '시간 (분)' },
+        { key: 'place', label: '장소' },
+        { key: 'memo', label: '메모' },
+      ])
+    })
+
+    it('derives select filter fields for routine rules from built-in and custom types', () => {
+      expect(getActivitySelectFilterFields(makeBuiltIn('sleep'))).toEqual([
+        { key: 'sleep_type', label: '수면 유형', options: ['낮잠', '밤잠'] },
+      ])
+      expect(getActivitySelectFilterFields(makeBuiltIn('diaper'))).toEqual([
+        { key: 'diaper_type', label: '종류', options: ['소변', '대변', '혼합'] },
+      ])
+      expect(getActivitySelectFilterFields(makeBuiltIn('breastfeeding'))).toEqual([
+        { key: 'side', label: '방향', options: ['좌', '우'] },
+      ])
+      expect(getActivitySelectFilterFields(makeBuiltIn('formula'))).toEqual([])
+
+      const customSelect: ActivityTypeItem = {
+        id: 31,
+        tracker_id: 1,
+        category: 'babycare',
+        code: 'custom_play',
+        name: '놀이',
+        source_type: 'custom',
+        supports_timer: false,
+        display_order: 11,
+        field_schema: [
+          { key: 'intensity', label: '강도', type: 'select', required: false, options: ['약', '강'] },
+          { key: 'empty_sel', label: '빈선택', type: 'select', required: false, options: [] },
+        ],
+      }
+      expect(getActivitySelectFilterFields(customSelect)).toEqual([
+        { key: 'intensity', label: '강도', options: ['약', '강'] },
+      ])
+    })
+
+    it('derives subtype color keys, subtype options, recommended presets, default colors, and overdue thresholds', () => {
+      expect(getEntrySubtypeDetailKey('sleep')).toBe('sleep_type')
+      expect(getEntrySubtypeDetailKey('diaper')).toBe('diaper_type')
+      expect(getEntrySubtypeDetailKey('breastfeeding')).toBe('side')
+      expect(getEntrySubtypeDetailKey('formula')).toBeNull()
+
+      expect(getSubtypeColorOptions('sleep')).toEqual([
+        { key: '밤잠', label: '밤잠', resetLabel: '대표색 따름' },
+        { key: '낮잠', label: '낮잠', resetLabel: '기본값' },
+      ])
+      expect(getSubtypeColorOptions('diaper')).toHaveLength(3)
+      expect(getSubtypeColorOptions('breastfeeding')).toHaveLength(2)
+      expect(getSubtypeColorOptions('bath')).toEqual([])
+
+      expect(getBuiltInRecommendedColorPresets()).toEqual({
+        sleep: { color: 'indigo', subtype_colors: { 밤잠: 'indigo', 낮잠: 'sky' } },
+        breastfeeding: { color: 'orange', subtype_colors: { 좌: 'orange', 우: 'pink' } },
+        diaper: { color: 'yellow', subtype_colors: { 소변: 'yellow', 대변: 'brown', 혼합: 'olive' } },
+      })
+
+      expect(getBuiltInDefaultColor('sleep')).toBe('indigo')
+      expect(getBuiltInDefaultColor('memo')).toBe('slate')
+      expect(getBuiltInDefaultColor('custom_x')).toBeNull()
+
+      expect(getOverdueThresholdMs('sleep')).toBe(14 * 3_600_000)
+      expect(getOverdueThresholdMs('breastfeeding')).toBe(2 * 3_600_000)
+      expect(getOverdueThresholdMs('formula')).toBe(4 * 3_600_000)
+      expect(getOverdueThresholdMs('custom_walk')).toBe(4 * 3_600_000)
+    })
+  })
+})

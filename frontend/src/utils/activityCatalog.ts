@@ -1,0 +1,649 @@
+import type { ActivityColorUpdatePayload } from '../transport/trackerTransport'
+import type {
+  ActivityTypeItem,
+  BreastfeedingSide,
+  CustomFieldDefinition,
+  EntryItem,
+  EntryPrefillHints,
+  SleepType,
+} from '../types/tracker'
+import type { ActivityColorKey } from './activityColor'
+import { fromLocalDateTimeInputValue, toLocalDateTimeInputValue } from './babycare'
+import type { PresetApplyMode } from './presets'
+
+export type ActivityTypeDescriptor = Pick<ActivityTypeItem, 'code' | 'field_schema'>
+
+export type EntryDraftDetailValue = string | boolean
+export type EntryDraftDetails = Record<string, EntryDraftDetailValue>
+
+export interface EntryDraft {
+  startedAt: string
+  endedAt: string
+  memo: string
+  details: EntryDraftDetails
+}
+
+export interface HydrateEntryDraftOptions {
+  activityType: ActivityTypeDescriptor
+  entry?: Pick<EntryItem, 'started_at' | 'ended_at' | 'memo' | 'details'> | null
+  isActiveTimer?: boolean
+  prefill?: EntryPrefillHints
+  now?: Date
+}
+
+export interface CatalogFieldDescriptor extends CustomFieldDefinition {
+  placeholder?: string
+  min?: number
+  max?: number
+  step?: string
+  inputMode?: 'numeric' | 'decimal'
+  presetMode?: PresetApplyMode
+  supportsPreset?: boolean
+  filterLabel?: string
+  filterOptions?: readonly string[]
+  legend?: string
+  tone?: 'blue' | 'pink' | 'teal'
+  layout?: 'grid-2' | 'grid-3' | 'wrap'
+  subtypeColorKey?: boolean
+  subtypeResetLabels?: Readonly<Record<string, string>>
+  directDefault?: boolean
+}
+
+export interface ResolvedActivityCatalog {
+  code: string
+  fields: readonly CatalogFieldDescriptor[]
+  overdueThresholdMs: number
+  defaultColor: ActivityColorKey | null
+  recommendedColorPreset?: ActivityColorUpdatePayload
+  memoLabel: string
+  staticSummary?: string
+  usesMemoAsSummary?: boolean
+  resolveDefaultFieldValue?: (
+    fieldKey: string,
+    ctx: { now: Date; prefill?: EntryPrefillHints },
+  ) => string | boolean | undefined
+  formatDetailsSummary?: (entry: Pick<EntryItem, 'details' | 'memo'>) => string
+}
+
+const HOUR_MS = 3_600_000
+const DEFAULT_OVERDUE_THRESHOLD_MS = 4 * HOUR_MS
+
+/** Suggests `'밤잠'` (19:00–04:59) or `'낮잠'` (05:00–18:59) from local hour. */
+export function suggestSleepType(date: Date): SleepType {
+  const hour = date.getHours()
+  return hour >= 19 || hour < 5 ? '밤잠' : '낮잠'
+}
+
+/** Recommends the opposite breastfeeding side (`'좌'` ↔ `'우'`), defaulting to `'좌'`. */
+export function getOppositeBreastfeedingSide(
+  lastSide: BreastfeedingSide | null | undefined,
+): BreastfeedingSide {
+  return lastSide === '좌' ? '우' : '좌'
+}
+
+function toNumberField(
+  field: Pick<CatalogFieldDescriptor, 'key' | 'label' | 'required' | 'unit' | 'min' | 'max' | 'step' | 'inputMode' | 'placeholder'>,
+): CatalogFieldDescriptor {
+  return {
+    ...field,
+    type: 'number',
+    supportsPreset: true,
+    presetMode: 'replace',
+    inputMode: field.inputMode ?? 'decimal',
+    step: field.step ?? 'any',
+  }
+}
+
+function toTextField(
+  field: Pick<CatalogFieldDescriptor, 'key' | 'label' | 'required' | 'placeholder' | 'presetMode'>,
+): CatalogFieldDescriptor {
+  return {
+    ...field,
+    type: 'text',
+    supportsPreset: true,
+    presetMode: field.presetMode ?? 'replace',
+  }
+}
+
+const TEMPERATURE_FIELD = toNumberField({
+  key: 'temperature_c',
+  label: '체온',
+  required: false,
+  unit: '℃',
+  min: 30,
+  max: 45,
+  step: '0.1',
+  inputMode: 'decimal',
+})
+
+const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
+  sleep: {
+    code: 'sleep',
+    fields: [
+      {
+        key: 'sleep_type',
+        label: '수면 구분',
+        legend: '수면 구분 (19:00~05:00 밤잠 자동 제안)',
+        filterLabel: '수면 유형',
+        type: 'select',
+        required: true,
+        options: ['밤잠', '낮잠'],
+        filterOptions: ['낮잠', '밤잠'],
+        display_mode: 'chip',
+        tone: 'blue',
+        layout: 'grid-2',
+        supportsPreset: false,
+        subtypeColorKey: true,
+        subtypeResetLabels: { 밤잠: '대표색 따름', 낮잠: '기본값' },
+        directDefault: true,
+      },
+    ],
+    overdueThresholdMs: 14 * HOUR_MS,
+    defaultColor: 'indigo',
+    recommendedColorPreset: { color: 'indigo', subtype_colors: { 밤잠: 'indigo', 낮잠: 'sky' } },
+    memoLabel: '메모 (선택)',
+    resolveDefaultFieldValue: (key, ctx) =>
+      key === 'sleep_type' ? suggestSleepType(ctx.now) : undefined,
+  },
+  breastfeeding: {
+    code: 'breastfeeding',
+    fields: [
+      {
+        key: 'side',
+        label: '수유 방향',
+        filterLabel: '방향',
+        type: 'select',
+        required: true,
+        options: ['좌', '우'],
+        display_mode: 'chip',
+        tone: 'pink',
+        layout: 'grid-2',
+        supportsPreset: false,
+        subtypeColorKey: true,
+        subtypeResetLabels: { 좌: '대표색 따름', 우: '대표색 따름' },
+        directDefault: true,
+      },
+    ],
+    overdueThresholdMs: 2 * HOUR_MS,
+    defaultColor: 'orange',
+    recommendedColorPreset: { color: 'orange', subtype_colors: { 좌: 'orange', 우: 'pink' } },
+    memoLabel: '메모 (선택)',
+    resolveDefaultFieldValue: (key, ctx) =>
+      key === 'side' ? getOppositeBreastfeedingSide(ctx.prefill?.breastfeeding_last_side) : undefined,
+    formatDetailsSummary: (entry) =>
+      typeof entry.details.side === 'string' ? `${entry.details.side}측` : '',
+  },
+  formula: {
+    code: 'formula',
+    fields: [
+      toNumberField({
+        key: 'amount_ml',
+        label: '수유량',
+        required: false,
+        unit: 'ml',
+        min: 1,
+        max: 2000,
+        inputMode: 'numeric',
+      }),
+    ],
+    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
+    defaultColor: 'amber',
+    memoLabel: '메모 (선택)',
+    resolveDefaultFieldValue: (key, ctx) =>
+      key === 'amount_ml' && ctx.prefill?.formula_last_amount_ml != null
+        ? String(ctx.prefill.formula_last_amount_ml)
+        : undefined,
+  },
+  baby_food: {
+    code: 'baby_food',
+    fields: [
+      toTextField({
+        key: 'menu',
+        label: '메뉴',
+        required: false,
+        placeholder: '예: 소고기 미음',
+        presetMode: 'append',
+      }),
+      toNumberField({
+        key: 'amount_g',
+        label: '양',
+        required: false,
+        unit: 'g',
+        min: 1,
+        max: 2000,
+        inputMode: 'numeric',
+      }),
+    ],
+    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
+    defaultColor: 'emerald',
+    memoLabel: '메모 (선택)',
+    formatDetailsSummary: (entry) => {
+      const menu = typeof entry.details.menu === 'string' ? entry.details.menu.trim() : ''
+      const amount = typeof entry.details.amount_g === 'number' ? `${entry.details.amount_g}g` : ''
+      return [menu, amount].filter(Boolean).join(' ')
+    },
+  },
+  diaper: {
+    code: 'diaper',
+    fields: [
+      {
+        key: 'diaper_type',
+        label: '기저귀 구분',
+        filterLabel: '종류',
+        type: 'select',
+        required: true,
+        options: ['소변', '대변', '혼합'],
+        display_mode: 'chip',
+        tone: 'teal',
+        layout: 'grid-3',
+        supportsPreset: false,
+        subtypeColorKey: true,
+        subtypeResetLabels: { 소변: '대표색 따름', 대변: '대표색 따름', 혼합: '대표색 따름' },
+        directDefault: true,
+      },
+    ],
+    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
+    defaultColor: 'teal',
+    recommendedColorPreset: {
+      color: 'yellow',
+      subtype_colors: { 소변: 'yellow', 대변: 'brown', 혼합: 'olive' },
+    },
+    memoLabel: '메모 (선택)',
+    resolveDefaultFieldValue: (key) => (key === 'diaper_type' ? '소변' : undefined),
+  },
+  medication: {
+    code: 'medication',
+    fields: [
+      toTextField({
+        key: 'medicine_name',
+        label: '약명',
+        required: false,
+        presetMode: 'replace',
+      }),
+      toTextField({
+        key: 'dosage',
+        label: '용량',
+        required: false,
+        placeholder: '예: 5ml',
+        presetMode: 'replace',
+      }),
+      TEMPERATURE_FIELD,
+    ],
+    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
+    defaultColor: 'rose',
+    memoLabel: '메모 (선택)',
+    formatDetailsSummary: (entry) => {
+      const name =
+        typeof entry.details.medicine_name === 'string' ? entry.details.medicine_name.trim() : ''
+      const dosage = typeof entry.details.dosage === 'string' ? entry.details.dosage.trim() : ''
+      const namePart = [name, dosage].filter(Boolean).join(' ')
+      const tempPart =
+        typeof entry.details.temperature_c === 'number' ? `${entry.details.temperature_c}℃` : ''
+      return [namePart, tempPart].filter(Boolean).join(' · ')
+    },
+  },
+  hospital: {
+    code: 'hospital',
+    fields: [
+      toTextField({
+        key: 'hospital_name',
+        label: '병원명',
+        required: false,
+        presetMode: 'replace',
+      }),
+      toTextField({
+        key: 'diagnosis',
+        label: '진료 내용',
+        required: false,
+        presetMode: 'append',
+      }),
+      TEMPERATURE_FIELD,
+    ],
+    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
+    defaultColor: 'red',
+    memoLabel: '메모 (선택)',
+  },
+  bath: {
+    code: 'bath',
+    fields: [],
+    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
+    defaultColor: 'cyan',
+    memoLabel: '메모 (선택)',
+    staticSummary: '목욕 완료',
+  },
+  memo: {
+    code: 'memo',
+    fields: [],
+    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
+    defaultColor: 'slate',
+    memoLabel: '메모 내용',
+    usesMemoAsSummary: true,
+  },
+}
+
+function normalizeCustomField(field: CustomFieldDefinition): CatalogFieldDescriptor {
+  if (field.type === 'number') {
+    return toNumberField(field)
+  }
+  if (field.type === 'text') {
+    return toTextField({ ...field, presetMode: 'append' })
+  }
+  return {
+    ...field,
+    supportsPreset: false,
+  }
+}
+
+function createDefaultCatalog(
+  code: string,
+  fields: readonly CatalogFieldDescriptor[],
+): ResolvedActivityCatalog {
+  return {
+    code,
+    fields,
+    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
+    defaultColor: null,
+    memoLabel: '메모 (선택)',
+  }
+}
+
+/** Resolves the unified declarative catalog descriptor for any built-in or custom Activity Type. */
+export function resolveActivityCatalog(
+  activityType: ActivityTypeDescriptor,
+): ResolvedActivityCatalog {
+  if (Array.isArray(activityType.field_schema)) {
+    return createDefaultCatalog(
+      activityType.code,
+      activityType.field_schema.map(normalizeCustomField),
+    )
+  }
+
+  return BUILT_IN_CATALOG[activityType.code] ?? createDefaultCatalog(activityType.code, [])
+}
+
+function hydrateFieldValue(
+  field: CatalogFieldDescriptor,
+  rawVal: unknown,
+  defaultVal: EntryDraftDetailValue | undefined,
+): EntryDraftDetailValue | undefined {
+  if (field.type === 'boolean') {
+    if (typeof rawVal === 'boolean') return rawVal
+    return typeof defaultVal === 'boolean' ? defaultVal : undefined
+  }
+  if (field.type === 'select') {
+    if (typeof rawVal === 'string' && rawVal !== '') return rawVal
+    if (field.required && typeof defaultVal === 'string') return defaultVal
+    return ''
+  }
+  if (typeof rawVal === 'number' || typeof rawVal === 'string') {
+    return String(rawVal)
+  }
+  return ''
+}
+
+/** Hydrates a uniform `EntryDraft` from an existing Entry, Active Timer, or prefill defaults. */
+export function hydrateEntryDraft(options: HydrateEntryDraftOptions): EntryDraft {
+  const { activityType, entry, isActiveTimer = false, prefill, now = new Date() } = options
+  const catalog = resolveActivityCatalog(activityType)
+  const details: EntryDraftDetails = {}
+
+  if (entry) {
+    const startedDate = new Date(entry.started_at)
+    const defaultCtx = { now: Number.isNaN(startedDate.getTime()) ? now : startedDate, prefill }
+    for (const field of catalog.fields) {
+      const defaultVal = catalog.resolveDefaultFieldValue?.(field.key, defaultCtx)
+      const hydrated = hydrateFieldValue(field, entry.details?.[field.key], defaultVal)
+      if (hydrated !== undefined) {
+        details[field.key] = hydrated
+      }
+    }
+    return {
+      startedAt: toLocalDateTimeInputValue(entry.started_at),
+      endedAt: isActiveTimer
+        ? toLocalDateTimeInputValue(now)
+        : entry.ended_at
+          ? toLocalDateTimeInputValue(entry.ended_at)
+          : '',
+      memo: entry.memo ?? '',
+      details,
+    }
+  }
+
+  for (const field of catalog.fields) {
+    const defaultVal = catalog.resolveDefaultFieldValue?.(field.key, { now, prefill })
+    if (defaultVal !== undefined) {
+      details[field.key] = defaultVal
+    } else if (field.type !== 'boolean') {
+      details[field.key] = ''
+    }
+  }
+
+  return {
+    startedAt: toLocalDateTimeInputValue(now),
+    endedAt: '',
+    memo: '',
+    details,
+  }
+}
+
+/** Serializes an `EntryDraft`'s details map into the server `details` JSON payload. */
+export function serializeEntryDraftDetails(
+  activityType: ActivityTypeDescriptor,
+  draft: Pick<EntryDraft, 'details'>,
+): Record<string, unknown> {
+  const catalog = resolveActivityCatalog(activityType)
+  const out: Record<string, unknown> = {}
+
+  for (const field of catalog.fields) {
+    const raw = draft.details[field.key]
+    if (field.type === 'boolean') {
+      if (typeof raw === 'boolean') {
+        out[field.key] = raw
+      }
+      continue
+    }
+    if (typeof raw !== 'string') continue
+    const trimmed = raw.trim()
+    if (!trimmed) continue
+    if (field.type === 'number') {
+      const num = Number(trimmed)
+      if (!Number.isNaN(num)) {
+        out[field.key] = num
+      }
+    } else {
+      out[field.key] = trimmed
+    }
+  }
+
+  return out
+}
+
+/** Serializes a full `EntryDraft` into the request body for Entry create/update/stop APIs. */
+export function serializeEntryDraftPayload(
+  activityType: ActivityTypeDescriptor,
+  draft: EntryDraft,
+  activityTypeId?: number,
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    started_at: fromLocalDateTimeInputValue(draft.startedAt),
+    ended_at: draft.endedAt ? fromLocalDateTimeInputValue(draft.endedAt) : null,
+    memo: draft.memo.trim() || null,
+    details: serializeEntryDraftDetails(activityType, draft),
+  }
+  if (activityTypeId !== undefined) {
+    payload.activity_type_id = activityTypeId
+  }
+  return payload
+}
+
+/** Builds default `details` for 1-tap quick Entry creation or direct timer start. */
+export function buildDirectEntryDetails(
+  activityType: ActivityTypeDescriptor,
+  prefill?: EntryPrefillHints,
+  now: Date = new Date(),
+): Record<string, unknown> {
+  const catalog = resolveActivityCatalog(activityType)
+  const out: Record<string, unknown> = {}
+  for (const field of catalog.fields) {
+    if (!field.directDefault) continue
+    const val = catalog.resolveDefaultFieldValue?.(field.key, { now, prefill })
+    if (val !== undefined) {
+      out[field.key] = val
+    }
+  }
+  return out
+}
+
+function formatCatalogFieldsSummary(
+  details: Record<string, unknown>,
+  fields: readonly CatalogFieldDescriptor[],
+): string {
+  const parts: string[] = []
+  for (const field of fields) {
+    const val = details[field.key]
+    if (val === undefined || val === null || val === '') continue
+    if (field.type === 'number' && typeof val === 'number') {
+      parts.push(`${val}${field.unit ?? ''}`)
+    } else if (field.type === 'boolean' && typeof val === 'boolean') {
+      parts.push(`${field.label} ${val ? '예' : '아니오'}`)
+    } else if (typeof val === 'string') {
+      const trimmed = val.trim()
+      if (trimmed) parts.push(trimmed)
+    } else {
+      parts.push(String(val))
+    }
+  }
+  return parts.join(' · ')
+}
+
+/** Formats a single-line timeline/banner summary for a built-in or custom Entry. */
+export function formatEntrySummary(
+  entry: Pick<EntryItem, 'activity_type_id' | 'activity_type_code' | 'details' | 'memo'>,
+  activityTypes?: readonly ActivityTypeItem[],
+): string {
+  const matched = activityTypes?.find(
+    (activityType) =>
+      activityType.id === entry.activity_type_id ||
+      activityType.code === entry.activity_type_code,
+  )
+  const catalog = resolveActivityCatalog(
+    matched ?? { code: entry.activity_type_code, field_schema: null },
+  )
+
+  if (catalog.staticSummary !== undefined) {
+    return catalog.staticSummary
+  }
+  if (catalog.usesMemoAsSummary) {
+    return entry.memo ?? ''
+  }
+  if (catalog.formatDetailsSummary) {
+    return catalog.formatDetailsSummary(entry)
+  }
+  if (catalog.fields.length > 0) {
+    const summary = formatCatalogFieldsSummary(entry.details, catalog.fields)
+    if (summary) return summary
+    if (entry.activity_type_code in BUILT_IN_CATALOG) return ''
+  }
+
+  const fallbackParts = Object.values(entry.details)
+    .filter((v) => v !== null && v !== undefined && v !== '')
+    .map((v) => (typeof v === 'boolean' ? (v ? '예' : '아니오') : String(v)))
+  return fallbackParts.length > 0 ? fallbackParts.join(' · ') : (entry.memo ?? '')
+}
+
+export interface SupportedPresetField {
+  key: string
+  label: string
+}
+
+/** Derives supported preset fields (text/number fields + memo) for any Activity Type. */
+export function getSupportedPresetFields(
+  activityType: ActivityTypeDescriptor,
+): SupportedPresetField[] {
+  const catalog = resolveActivityCatalog(activityType)
+  const fields: SupportedPresetField[] = []
+  for (const field of catalog.fields) {
+    if (field.supportsPreset) {
+      fields.push({
+        key: field.key,
+        label: field.unit ? `${field.label} (${field.unit})` : field.label,
+      })
+    }
+  }
+  fields.push({ key: 'memo', label: '메모' })
+  return fields
+}
+
+export interface SelectFilterField {
+  key: string
+  label: string
+  options: string[]
+}
+
+/** Derives selectable routine-rule filter fields for any built-in or custom Activity Type. */
+export function getActivitySelectFilterFields(
+  activityType: ActivityTypeDescriptor,
+): SelectFilterField[] {
+  const catalog = resolveActivityCatalog(activityType)
+  return catalog.fields
+    .filter(
+      (field): field is CatalogFieldDescriptor & { options: string[] } =>
+        field.type === 'select' && Array.isArray(field.options) && field.options.length > 0,
+    )
+    .map((field) => ({
+      key: field.key,
+      label: field.filterLabel ?? (field.label || field.key),
+      options: [...(field.filterOptions ?? field.options)],
+    }))
+}
+
+function findSubtypeField(code: string): CatalogFieldDescriptor | null {
+  const builtIn = BUILT_IN_CATALOG[code]
+  if (!builtIn) return null
+  return builtIn.fields.find((field) => field.subtypeColorKey) ?? null
+}
+
+/** Returns the detail key used for subtype colors (e.g. `'sleep_type'`), or `null`. */
+export function getEntrySubtypeDetailKey(code: string): string | null {
+  return findSubtypeField(code)?.key ?? null
+}
+
+export interface SubtypeColorOption {
+  key: string
+  label: string
+  resetLabel: string
+}
+
+/** Returns subtype color options for a built-in Activity Type that supports subtype colors. */
+export function getSubtypeColorOptions(code: string): SubtypeColorOption[] {
+  const subtypeField = findSubtypeField(code)
+  if (!subtypeField?.options) return []
+  return subtypeField.options.map((opt) => ({
+    key: opt,
+    label: opt,
+    resetLabel: subtypeField.subtypeResetLabels?.[opt] ?? '대표색 따름',
+  }))
+}
+
+/** Returns recommended representative + subtype color presets for built-in Activity Types. */
+export function getBuiltInRecommendedColorPresets(): Readonly<
+  Record<string, ActivityColorUpdatePayload>
+> {
+  const presets: Record<string, ActivityColorUpdatePayload> = {}
+  for (const [code, entry] of Object.entries(BUILT_IN_CATALOG)) {
+    if (entry.recommendedColorPreset) {
+      presets[code] = entry.recommendedColorPreset
+    }
+  }
+  return presets
+}
+
+/** Returns the default Warm Paper color key for a built-in Activity Type, or `null`. */
+export function getBuiltInDefaultColor(code: string): ActivityColorKey | null {
+  return BUILT_IN_CATALOG[code]?.defaultColor ?? null
+}
+
+/** Returns the overdue timer threshold in milliseconds for an Activity Type code. */
+export function getOverdueThresholdMs(activityTypeCode: string): number {
+  return BUILT_IN_CATALOG[activityTypeCode]?.overdueThresholdMs ?? DEFAULT_OVERDUE_THRESHOLD_MS
+}
