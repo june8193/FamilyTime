@@ -12,6 +12,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 describe('Option B responsive layout shell and Subject/Tracker/Role management', () => {
   afterEach(() => {
+    localStorage.clear()
     vi.restoreAllMocks()
   })
 

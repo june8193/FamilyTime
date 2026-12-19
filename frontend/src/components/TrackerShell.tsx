@@ -43,6 +43,37 @@ interface TrackerShellProps {
 
 const LARGE_TEXT_STORAGE_KEY = 'familytime:large-text'
 
+function getLastTrackerStorageKey(memberId: number): string {
+  return `familytime:last-tracker:${memberId}`
+}
+
+function readLastTrackerId(memberId: number): number | undefined {
+  try {
+    const raw = localStorage.getItem(getLastTrackerStorageKey(memberId))
+    if (!raw) return undefined
+    const parsed = Number(raw.trim())
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function writeLastTrackerId(memberId: number, trackerId: number): void {
+  try {
+    localStorage.setItem(getLastTrackerStorageKey(memberId), String(trackerId))
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function removeLastTrackerId(memberId: number): void {
+  try {
+    localStorage.removeItem(getLastTrackerStorageKey(memberId))
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function getQuickOrderStorageKey(trackerId: number): string {
   return `familytime:quick-order:${trackerId}`
 }
@@ -154,12 +185,21 @@ export function TrackerShell({ member, isAdminRoute, onLogout, transport }: Trac
 
   useEffect(() => {
     const disconnect = store.connect()
-    void store.loadSubjects()
+    void store.loadSubjects(readLastTrackerId(member.id))
     return () => {
       disconnect()
       toastController.dispose()
     }
-  }, [store, toastController])
+  }, [store, toastController, member.id])
+
+  useEffect(() => {
+    if (loadingSubjects) return
+    if (selectedTrackerId !== null) {
+      writeLastTrackerId(member.id, selectedTrackerId)
+    } else if (storeSnapshot.error === null) {
+      removeLastTrackerId(member.id)
+    }
+  }, [member.id, loadingSubjects, selectedTrackerId, storeSnapshot.error])
 
   const orderedActivityTypes = useMemo(() => {
     if (!activeTracker) return []
@@ -197,6 +237,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout, transport }: Trac
   }
 
   const handleSelectTracker = (trackerId: number) => {
+    writeLastTrackerId(member.id, trackerId)
     void store.selectTracker(trackerId)
     const nextSummary = subjects.flatMap((s) => s.trackers).find((t) => t.id === trackerId)
     if (nextSummary) {
@@ -463,6 +504,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout, transport }: Trac
           currentMemberId={member.id}
           onClose={() => setCreateModalOpen(false)}
           onCreated={async (trackerId) => {
+            writeLastTrackerId(member.id, trackerId)
             await store.loadSubjects(trackerId)
           }}
         />
