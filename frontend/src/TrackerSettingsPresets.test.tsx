@@ -8,7 +8,6 @@ import type {
   ActivityTypeItem,
   EntryFieldPresetItem,
   MemberProfile,
-  SubjectWithTrackers,
   TrackerDetail,
 } from './types/tracker'
 
@@ -59,30 +58,19 @@ const ACTIVITY_TYPES: ActivityTypeItem[] = [
 ]
 
 function makeSeed(presets: EntryFieldPresetItem[]) {
-  const subjects: SubjectWithTrackers[] = [
-    {
-      id: 10,
-      name: '장현',
-      birth_date: '2026-06-15',
-      trackers: [
-        { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
-      ],
-    },
-  ]
   const trackers: TrackerDetail[] = [
     {
       id: 100,
-      subject_id: 10,
       category: 'babycare',
       name: '장현 육아',
+      birth_date: '2026-06-15',
       my_role: 'Owner',
-      subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
       created_at: '2026-06-15T00:00:00Z',
       updated_at: '2026-06-15T00:00:00Z',
       activity_types: ACTIVITY_TYPES,
     },
   ]
-  return { subjects, trackers, presets }
+  return { trackers, presets }
 }
 
 function stubMemberDirectoryFetch() {

@@ -16,8 +16,11 @@ describe('HttpTrackerTransport', () => {
   })
 
   it('sends credentials include on domain queries and returns parsed JSON', async () => {
+    const trackerSummaries = [
+      { id: 1, category: 'babycare', name: '장현 육아', birth_date: null, my_role: 'Owner' },
+    ]
     const mockFetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify([{ id: 1, name: '장현', birth_date: null, trackers: [] }]), {
+      new Response(JSON.stringify(trackerSummaries), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       }),
@@ -25,11 +28,11 @@ describe('HttpTrackerTransport', () => {
     globalThis.fetch = mockFetch as unknown as typeof fetch
 
     const transport = createHttpTrackerTransport()
-    const subjects = await transport.listSubjects()
+    const trackers = await transport.listTrackers()
 
-    expect(subjects).toEqual([{ id: 1, name: '장현', birth_date: null, trackers: [] }])
+    expect(trackers).toEqual(trackerSummaries)
     expect(mockFetch).toHaveBeenCalledWith(
-      '/api/subjects',
+      '/api/trackers',
       expect.objectContaining({ credentials: 'include' }),
     )
   })

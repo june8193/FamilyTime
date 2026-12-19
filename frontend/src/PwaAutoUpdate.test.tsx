@@ -8,7 +8,6 @@ import type {
   ActivityTypeItem,
   EntryItem,
   MemberProfile,
-  SubjectWithTrackers,
   TrackerDetail,
 } from './types/tracker'
 
@@ -34,28 +33,19 @@ const ACTIVITY_TYPES: ActivityTypeItem[] = [
 ]
 
 function makeSeed(entries: EntryItem[] = []) {
-  const subjects: SubjectWithTrackers[] = [
-    {
-      id: 10,
-      name: '장현',
-      birth_date: '2026-06-15',
-      trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' }],
-    },
-  ]
   const trackers: TrackerDetail[] = [
     {
       id: 100,
-      subject_id: 10,
       category: 'babycare',
       name: '장현 육아',
+      birth_date: '2026-06-15',
       my_role: 'Owner',
-      subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
       created_at: '2026-06-15T00:00:00Z',
       updated_at: '2026-06-15T00:00:00Z',
       activity_types: ACTIVITY_TYPES,
     },
   ]
-  return { subjects, trackers, entries }
+  return { trackers, entries }
 }
 
 function makeManifestResponse(version: string, buildId: string): Response {

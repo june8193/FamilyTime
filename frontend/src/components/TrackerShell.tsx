@@ -16,7 +16,7 @@ import type {
   EntryItem,
   MemberProfile,
 } from '../types/tracker'
-import { formatSubjectAgeLabel } from '../utils/age'
+import { formatBabyAgeLabel } from '../utils/age'
 import { copyAsyncTextWithGesture } from '../utils/clipboard'
 import { buildFieldPresetsController } from '../utils/presets'
 import { resolveNightSleepWindow } from '../utils/activityCatalog'
@@ -26,7 +26,7 @@ import { ActiveTimerBanner } from './ActiveTimerBanner'
 import { ActiveTimerSheet } from './ActiveTimerSheet'
 import { AppSettingsView, type AppSettingsSubTab } from './AppSettingsView'
 import { AiCopyModal, type AiCopyFeedback } from './AiCopyModal'
-import { CreateSubjectTrackerModal } from './CreateSubjectTrackerModal'
+import { CreateTrackerModal } from './CreateTrackerModal'
 import { ElapsedSummaryBanner } from './ElapsedSummaryBanner'
 import { EntryDetailModal } from './EntryDetailModal'
 import { EntryTimeline } from './EntryTimeline'
@@ -40,6 +40,7 @@ import { RoutineGuideSection } from './RoutineGuideSection'
 import { StatsDashboard } from './StatsDashboard'
 import { TodaySummaryCard } from './TodaySummaryCard'
 import { ToastRegion } from './ToastRegion'
+import { TrackerCategoryBadge } from './TrackerCategoryBadge'
 import { TrackerSettingsView, type TrackerSettingsSubTab } from './TrackerSettingsView'
 import { UpdateBanner } from './UpdateBanner'
 import { EDGE_DIVIDER_STACK_CLASS } from './layoutStyles'
@@ -127,10 +128,10 @@ export function TrackerShell({
     updateController.getSnapshot,
   )
   const {
-    subjects,
+    trackers,
     selectedTrackerId,
     activeTracker,
-    loadingSubjects,
+    loadingTrackers,
     entries,
     entriesHasMore,
     loadingMoreEntries,
@@ -222,7 +223,7 @@ export function TrackerShell({
   useEffect(() => {
     const disconnectStore = store.connect()
     const disconnectUpdate = updateController.connect()
-    void store.loadSubjects(readLastTrackerId(member.id))
+    void store.loadTrackers(readLastTrackerId(member.id))
     return () => {
       disconnectStore()
       disconnectUpdate()
@@ -234,13 +235,13 @@ export function TrackerShell({
   }, [store, toastController, updateController, ownsUpdateController, member.id])
 
   useEffect(() => {
-    if (loadingSubjects) return
+    if (loadingTrackers) return
     if (selectedTrackerId !== null) {
       writeLastTrackerId(member.id, selectedTrackerId)
     } else if (storeSnapshot.error === null) {
       removeLastTrackerId(member.id)
     }
-  }, [member.id, loadingSubjects, selectedTrackerId, storeSnapshot.error])
+  }, [member.id, loadingTrackers, selectedTrackerId, storeSnapshot.error])
 
   const orderedActivityTypes = useMemo(() => {
     if (!activeTracker) return []
@@ -280,7 +281,7 @@ export function TrackerShell({
   const handleSelectTracker = (trackerId: number) => {
     writeLastTrackerId(member.id, trackerId)
     void store.selectTracker(trackerId)
-    const nextSummary = subjects.flatMap((s) => s.trackers).find((t) => t.id === trackerId)
+    const nextSummary = trackers.find((t) => t.id === trackerId)
     if (nextSummary) {
       setPrimaryView((prev) => {
         if (prev === 'settings' && nextSummary.my_role === 'Viewer') return 'log'
@@ -291,7 +292,7 @@ export function TrackerShell({
   }
 
   const handleRefreshAfterUpdate = async () => {
-    await store.loadSubjects(selectedTrackerId ?? undefined)
+    await store.loadTrackers(selectedTrackerId ?? undefined)
   }
 
   const handleSelectView = (view: PrimaryView) => {
@@ -352,7 +353,8 @@ export function TrackerShell({
     [entries, activeTimers],
   )
 
-  const ageLabel = activeTracker ? formatSubjectAgeLabel(activeTracker.subject.birth_date) : null
+  const ageLabel =
+    activeTracker && isBabycareTracker ? formatBabyAgeLabel(activeTracker.birth_date) : null
 
   const trackerNavItems: ReadonlyArray<PrimaryNavItem> = [
     ...(activeTracker ? [{ view: 'log' as const, label: '기록' }] : []),
@@ -408,8 +410,8 @@ export function TrackerShell({
     <div className="min-h-dvh bg-[var(--ft-bg-canvas)] text-[var(--ft-text-primary)] ft-safe-bottom">
       <NavigationShell
         member={member}
-        subjects={subjects}
-        loadingSubjects={loadingSubjects}
+        trackers={trackers}
+        loadingTrackers={loadingTrackers}
         selectedTrackerId={selectedTrackerId}
         activeTracker={activeTracker}
         effectiveView={effectiveView}
@@ -496,9 +498,9 @@ export function TrackerShell({
                     <h1 className="break-words text-xl font-extrabold tracking-tight text-[var(--ft-text-primary)]">
                       {activeTracker.name}
                     </h1>
-                    <p className="mt-0.5 text-xs text-[var(--ft-text-muted)]">
-                      {activeTracker.subject.name}
-                      {ageLabel ? ` · ${ageLabel}` : ''}
+                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--ft-text-muted)]">
+                      <TrackerCategoryBadge category={activeTracker.category} />
+                      {ageLabel && <span>{ageLabel}</span>}
                     </p>
                   </div>
                   {activeTracker.my_role === 'Viewer' ? (
@@ -534,12 +536,14 @@ export function TrackerShell({
                     }
                   />
 
-                  <ElapsedSummaryBanner
-                    trackerId={selectedTrackerId}
-                    activityTypes={orderedActivityTypes}
-                    entries={entries}
-                    activeTimers={activeTimers}
-                  />
+                  {isBabycareTracker && (
+                    <ElapsedSummaryBanner
+                      trackerId={selectedTrackerId}
+                      activityTypes={orderedActivityTypes}
+                      entries={entries}
+                      activeTimers={activeTimers}
+                    />
+                  )}
 
                   <RoutineGuideSection
                     triggeredCards={routineGuideProjection.triggeredCards}
@@ -594,11 +598,11 @@ export function TrackerShell({
             <section className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-6 text-center shadow-sm">
               <h1 className="text-lg font-bold text-[var(--ft-text-primary)]">FamilyTime 트래커</h1>
               <p className="mt-1 text-xs text-[var(--ft-text-muted)]">
-                {loadingSubjects
+                {loadingTrackers
                   ? '트래커를 불러오는 중...'
-                  : '새 대상자와 트래커를 만들어 기록을 시작하세요.'}
+                  : '새 트래커를 만들어 기록을 시작하세요.'}
               </p>
-              {!loadingSubjects && (
+              {!loadingTrackers && (
                 <>
                   <p className="mt-2 text-xs text-[var(--ft-text-muted)]">
                     기존 트래커를 공유받으려면 해당 트래커의 소유자가 &apos;트래커 설정&apos;에서 권한을 부여해야 합니다.
@@ -608,7 +612,7 @@ export function TrackerShell({
                     onClick={() => setCreateModalOpen(true)}
                     className="mt-4 rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
                   >
-                    새 대상자 / 트래커 만들기
+                    새 트래커 만들기
                   </button>
                 </>
               )}
@@ -617,13 +621,12 @@ export function TrackerShell({
       </NavigationShell>
 
       {createModalOpen && (
-        <CreateSubjectTrackerModal
-          subjects={subjects}
+        <CreateTrackerModal
           currentMemberId={member.id}
           onClose={() => setCreateModalOpen(false)}
           onCreated={async (trackerId) => {
             writeLastTrackerId(member.id, trackerId)
-            await store.loadSubjects(trackerId)
+            await store.loadTrackers(trackerId)
           }}
         />
       )}

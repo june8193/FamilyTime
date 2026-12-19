@@ -4,9 +4,9 @@ import type {
   EntryItem,
   EntryPrefillHints,
   RoutineRuleItem,
-  SubjectWithTrackers,
   TrackerDetail,
   TrackerNoticeItem,
+  TrackerSummary,
 } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import {
@@ -103,9 +103,9 @@ export function createHttpTrackerTransport(): TrackerTransport {
 
   return {
     clientId,
-    listSubjects: () =>
-      requestJson<SubjectWithTrackers[]>('/api/subjects', {
-        fallbackError: '대상자 목록을 불러오지 못했습니다.',
+    listTrackers: () =>
+      requestJson<TrackerSummary[]>('/api/trackers', {
+        fallbackError: '트래커 목록을 불러오지 못했습니다.',
       }),
 
     getTracker: (trackerId) =>

@@ -8,7 +8,6 @@ import type {
   EntryFieldPresetItem,
   EntryItem,
   MemberProfile,
-  SubjectWithTrackers,
   TrackerDetail,
   TrackerRole,
 } from './types/tracker'
@@ -79,31 +78,19 @@ function renderShell({
   initialPresets: EntryFieldPresetItem[]
   entries?: EntryItem[]
 }) {
-  const subjects: SubjectWithTrackers[] = [
-    {
-      id: 10,
-      name: '장현',
-      birth_date: '2026-06-15',
-      trackers: [
-        { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: role },
-      ],
-    },
-  ]
   const trackers: TrackerDetail[] = [
     {
       id: 100,
-      subject_id: 10,
       category: 'babycare',
       name: '장현 육아',
+      birth_date: '2026-06-15',
       my_role: role,
-      subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
       created_at: '2026-12-17T00:00:00Z',
       updated_at: '2026-12-17T00:00:00Z',
       activity_types: ACTIVITY_TYPES,
     },
   ]
   const transport = createInMemoryTrackerTransport({
-    subjects,
     trackers,
     entries,
     presets: initialPresets,

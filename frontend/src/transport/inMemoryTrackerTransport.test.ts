@@ -3,7 +3,6 @@ import type {
   ActivityTypeItem,
   EntryFieldPresetItem,
   RoutineRuleItem,
-  SubjectWithTrackers,
   TrackerDetail,
   TrackerNoticeItem,
 } from '../types/tracker'
@@ -58,27 +57,17 @@ function makeBaseActivityTypes(): ActivityTypeItem[] {
 }
 
 function makeSeedTracker(): {
-  subjects: SubjectWithTrackers[]
   trackers: TrackerDetail[]
 } {
   const activityTypes = makeBaseActivityTypes()
   return {
-    subjects: [
-      {
-        id: 1,
-        name: '장현',
-        birth_date: '2025-01-01',
-        trackers: [{ id: 1, subject_id: 1, category: 'babycare', name: '장현 육아', my_role: 'Owner' }],
-      },
-    ],
     trackers: [
       {
         id: 1,
-        subject_id: 1,
         category: 'babycare',
         name: '장현 육아',
+        birth_date: '2025-01-01',
         my_role: 'Owner',
-        subject: { id: 1, name: '장현', birth_date: '2025-01-01' },
         created_at: '2026-01-01T00:00:00Z',
         updated_at: '2026-01-01T00:00:00Z',
         activity_types: activityTypes,
@@ -88,12 +77,13 @@ function makeSeedTracker(): {
 }
 
 describe('InMemoryTrackerTransport', () => {
-  it('queries subjects, tracker detail, and manages activity types & colors', async () => {
+  it('queries trackers, tracker detail, and manages activity types & colors', async () => {
     const transport = createInMemoryTrackerTransport(makeSeedTracker())
 
-    const subjects = await transport.listSubjects()
-    expect(subjects).toHaveLength(1)
-    expect(subjects[0].trackers[0].name).toBe('장현 육아')
+    const trackers = await transport.listTrackers()
+    expect(trackers).toHaveLength(1)
+    expect(trackers[0].name).toBe('장현 육아')
+    expect(trackers[0].category).toBe('babycare')
 
     const created = await transport.createActivityType(1, {
       name: '체온 측정',

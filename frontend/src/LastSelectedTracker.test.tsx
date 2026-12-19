@@ -12,23 +12,15 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 interface MockTracker {
   id: number
-  subject_id: number
-  category: 'babycare' | 'diet' | 'exercise'
+  category: 'babycare' | 'workout' | 'general'
   name: string
+  birth_date: string | null
   my_role: 'Owner' | 'Editor' | 'Viewer'
 }
 
-interface MockSubject {
-  id: number
-  name: string
-  birth_date: string | null
-  trackers: MockTracker[]
-}
-
-function makeTrackerDetail(tracker: MockTracker, subjectName: string) {
+function makeTrackerDetail(tracker: MockTracker) {
   return {
     ...tracker,
-    subject: { id: tracker.subject_id, name: subjectName, birth_date: '2026-06-15' },
     created_at: '2026-06-15T00:00:00Z',
     updated_at: '2026-06-15T00:00:00Z',
     activity_types: [
@@ -55,7 +47,7 @@ interface MockMember {
 
 function setupMockFetch(options: {
   member: MockMember | (() => MockMember | null)
-  subjects: MockSubject[] | (() => MockSubject[])
+  trackers: MockTracker[] | (() => MockTracker[])
   onRequest?: (url: string, method: string, init?: RequestInit) => Response | undefined
 }) {
   const requestedTrackerIds: number[] = []
@@ -75,19 +67,17 @@ function setupMockFetch(options: {
     if (url === '/auth/dev/personas') {
       return jsonResponse({ detail: 'Not Found' }, 404)
     }
-    const subjects = typeof options.subjects === 'function' ? options.subjects() : options.subjects
-    if (url === '/api/subjects' && method === 'GET') {
-      return jsonResponse(subjects)
+    const trackers = typeof options.trackers === 'function' ? options.trackers() : options.trackers
+    if (url === '/api/trackers' && method === 'GET') {
+      return jsonResponse(trackers)
     }
     const trackerMatch = url.match(/^\/api\/trackers\/(\d+)$/)
     if (trackerMatch) {
       const trackerId = Number(trackerMatch[1])
       requestedTrackerIds.push(trackerId)
-      for (const subject of subjects) {
-        const found = subject.trackers.find((t) => t.id === trackerId)
-        if (found) {
-          return jsonResponse(makeTrackerDetail(found, subject.name))
-        }
+      const found = trackers.find((t) => t.id === trackerId)
+      if (found) {
+        return jsonResponse(makeTrackerDetail(found))
       }
       return jsonResponse({ detail: 'Not Found' }, 404)
     }
@@ -111,23 +101,16 @@ describe('Last selected tracker persistence and fallback', () => {
   })
 
   it('restores saved tracker ID on mount regardless of Tracker Role (Owner, Editor, Viewer)', async () => {
-    const subjects: MockSubject[] = [
-      {
-        id: 10,
-        name: '장현',
-        birth_date: '2026-06-15',
-        trackers: [
-          { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
-          { id: 101, subject_id: 10, category: 'diet', name: '장현 식단', my_role: 'Editor' },
-          { id: 102, subject_id: 10, category: 'exercise', name: '장현 운동', my_role: 'Viewer' },
-        ],
-      },
+    const trackers: MockTracker[] = [
+      { id: 100, category: 'babycare', name: '장현 육아', birth_date: '2026-06-15', my_role: 'Owner' },
+      { id: 101, category: 'general', name: '장현 식단', birth_date: null, my_role: 'Editor' },
+      { id: 102, category: 'workout', name: '장현 운동', birth_date: null, my_role: 'Viewer' },
     ]
 
     localStorage.setItem('familytime:last-tracker:2', '102')
     const { requestedTrackerIds } = setupMockFetch({
       member: { id: 2, email: 'mom@family.org', display_name: '엄마' },
-      subjects,
+      trackers,
     })
 
     render(<App />)
@@ -140,21 +123,14 @@ describe('Last selected tracker persistence and fallback', () => {
 
   it('persists newly selected tracker ID to localStorage and restores it on remount', async () => {
     const user = userEvent.setup()
-    const subjects: MockSubject[] = [
-      {
-        id: 10,
-        name: '장현',
-        birth_date: '2026-06-15',
-        trackers: [
-          { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
-          { id: 101, subject_id: 10, category: 'diet', name: '장현 식단', my_role: 'Editor' },
-        ],
-      },
+    const trackers: MockTracker[] = [
+      { id: 100, category: 'babycare', name: '장현 육아', birth_date: '2026-06-15', my_role: 'Owner' },
+      { id: 101, category: 'general', name: '장현 식단', birth_date: null, my_role: 'Editor' },
     ]
 
     setupMockFetch({
       member: { id: 1, email: 'dad@family.org', display_name: '아빠' },
-      subjects,
+      trackers,
     })
 
     const { unmount } = render(<App />)
@@ -177,32 +153,29 @@ describe('Last selected tracker persistence and fallback', () => {
 
   it('updates localStorage when Member creates a new tracker and auto-switches to it', async () => {
     const user = userEvent.setup()
-    const subjects: MockSubject[] = [
-      {
-        id: 10,
-        name: '장현',
-        birth_date: '2026-06-15',
-        trackers: [
-          { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
-        ],
-      },
+    const trackers: MockTracker[] = [
+      { id: 100, category: 'babycare', name: '장현 육아', birth_date: '2026-06-15', my_role: 'Owner' },
     ]
 
     setupMockFetch({
       member: { id: 1, email: 'dad@family.org', display_name: '아빠' },
-      subjects,
+      trackers,
       onRequest: (url, method, init) => {
         if (url === '/api/members/directory') return jsonResponse([])
         if (url === '/api/trackers' && method === 'POST') {
-          const body = JSON.parse(String(init?.body ?? '{}')) as { subject_id: number; name: string }
+          const body = JSON.parse(String(init?.body ?? '{}')) as {
+            category: 'babycare' | 'workout' | 'general'
+            name: string
+            birth_date: string | null
+          }
           const created: MockTracker = {
             id: 103,
-            subject_id: body.subject_id,
-            category: 'babycare',
+            category: body.category,
             name: body.name,
+            birth_date: body.birth_date,
             my_role: 'Owner',
           }
-          subjects[0].trackers.push(created)
+          trackers.push(created)
           return jsonResponse(created, 201)
         }
         return undefined
@@ -219,7 +192,7 @@ describe('Last selected tracker persistence and fallback', () => {
 
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByLabelText(/트래커 이름/), '장현 새 트래커')
-    await user.click(within(dialog).getByRole('button', { name: '생성' }))
+    await user.click(within(dialog).getByRole('button', { name: '트래커 만들기' }))
 
     expect(await within(mainColumn).findByRole('heading', { name: '장현 새 트래커' })).toBeInTheDocument()
     expect(localStorage.getItem('familytime:last-tracker:1')).toBe('103')
@@ -232,34 +205,20 @@ describe('Last selected tracker persistence and fallback', () => {
       email: 'dad@family.org',
       display_name: '아빠',
     }
-    const subjectsByMember: Record<number, MockSubject[]> = {
+    const trackersByMember: Record<number, MockTracker[]> = {
       1: [
-        {
-          id: 10,
-          name: '장현',
-          birth_date: '2026-06-15',
-          trackers: [
-            { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
-            { id: 101, subject_id: 10, category: 'diet', name: '장현 식단', my_role: 'Owner' },
-          ],
-        },
+        { id: 100, category: 'babycare', name: '장현 육아', birth_date: '2026-06-15', my_role: 'Owner' },
+        { id: 101, category: 'general', name: '장현 식단', birth_date: null, my_role: 'Owner' },
       ],
       2: [
-        {
-          id: 20,
-          name: '장준',
-          birth_date: '2024-01-10',
-          trackers: [
-            { id: 200, subject_id: 20, category: 'babycare', name: '장준 육아', my_role: 'Owner' },
-            { id: 201, subject_id: 20, category: 'exercise', name: '장준 운동', my_role: 'Editor' },
-          ],
-        },
+        { id: 200, category: 'babycare', name: '장준 육아', birth_date: '2024-01-10', my_role: 'Owner' },
+        { id: 201, category: 'workout', name: '장준 운동', birth_date: null, my_role: 'Editor' },
       ],
     }
 
     setupMockFetch({
       member: () => currentMember,
-      subjects: () => (currentMember ? subjectsByMember[currentMember.id] : []),
+      trackers: () => (currentMember ? trackersByMember[currentMember.id] : []),
       onRequest: (url, method, init) => {
         if (url === '/auth/dev/personas') {
           return jsonResponse({
@@ -316,22 +275,15 @@ describe('Last selected tracker persistence and fallback', () => {
   })
 
   it('falls back silently to first accessible tracker and updates localStorage when saved ID is missing or corrupt', async () => {
-    const subjects: MockSubject[] = [
-      {
-        id: 10,
-        name: '장현',
-        birth_date: '2026-06-15',
-        trackers: [
-          { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
-          { id: 101, subject_id: 10, category: 'diet', name: '장현 식단', my_role: 'Editor' },
-        ],
-      },
+    const trackers: MockTracker[] = [
+      { id: 100, category: 'babycare', name: '장현 육아', birth_date: '2026-06-15', my_role: 'Owner' },
+      { id: 101, category: 'general', name: '장현 식단', birth_date: null, my_role: 'Editor' },
     ]
 
     localStorage.setItem('familytime:last-tracker:1', '999')
     setupMockFetch({
       member: { id: 1, email: 'dad@family.org', display_name: '아빠' },
-      subjects,
+      trackers,
     })
 
     const { unmount } = render(<App />)
@@ -355,43 +307,36 @@ describe('Last selected tracker persistence and fallback', () => {
     localStorage.setItem('familytime:last-tracker:1', '999')
     setupMockFetch({
       member: { id: 1, email: 'dad@family.org', display_name: '아빠' },
-      subjects: [],
+      trackers: [],
     })
 
     render(<App />)
 
-    expect(await screen.findByText('새 대상자와 트래커를 만들어 기록을 시작하세요.')).toBeInTheDocument()
+    expect(await screen.findByText('새 트래커를 만들어 기록을 시작하세요.')).toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(localStorage.getItem('familytime:last-tracker:1')).toBeNull()
   })
 
-  it('preserves localStorage key when /api/subjects fails', async () => {
+  it('preserves localStorage key when /api/trackers fails', async () => {
     localStorage.setItem('familytime:last-tracker:1', '101')
     setupMockFetch({
       member: { id: 1, email: 'dad@family.org', display_name: '아빠' },
-      subjects: [],
-      onRequest: (url) => (url === '/api/subjects' ? jsonResponse({ detail: 'Server Error' }, 500) : undefined),
+      trackers: [],
+      onRequest: (url) => (url === '/api/trackers' ? jsonResponse({ detail: 'Server Error' }, 500) : undefined),
     })
 
     render(<App />)
 
-    expect(await screen.findByText('새 대상자와 트래커를 만들어 기록을 시작하세요.')).toBeInTheDocument()
+    expect(await screen.findByText('새 트래커를 만들어 기록을 시작하세요.')).toBeInTheDocument()
     expect(localStorage.getItem('familytime:last-tracker:1')).toBe('101')
   })
 
   it('degrades gracefully when localStorage getItem, setItem, and removeItem throw errors', async () => {
     const user = userEvent.setup()
-    const subjects: MockSubject[] = [
-      {
-        id: 10,
-        name: '장현',
-        birth_date: '2026-06-15',
-        trackers: [
-          { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
-          { id: 101, subject_id: 10, category: 'diet', name: '장현 식단', my_role: 'Editor' },
-        ],
-      },
+    const trackers: MockTracker[] = [
+      { id: 100, category: 'babycare', name: '장현 육아', birth_date: '2026-06-15', my_role: 'Owner' },
+      { id: 101, category: 'general', name: '장현 식단', birth_date: null, my_role: 'Editor' },
     ]
 
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
@@ -406,7 +351,7 @@ describe('Last selected tracker persistence and fallback', () => {
 
     setupMockFetch({
       member: { id: 1, email: 'dad@family.org', display_name: '아빠' },
-      subjects,
+      trackers,
     })
 
     const { unmount } = render(<App />)
@@ -420,9 +365,9 @@ describe('Last selected tracker persistence and fallback', () => {
     unmount()
     setupMockFetch({
       member: { id: 1, email: 'dad@family.org', display_name: '아빠' },
-      subjects: [],
+      trackers: [],
     })
     render(<App />)
-    expect(await screen.findByText('새 대상자와 트래커를 만들어 기록을 시작하세요.')).toBeInTheDocument()
+    expect(await screen.findByText('새 트래커를 만들어 기록을 시작하세요.')).toBeInTheDocument()
   })
 })

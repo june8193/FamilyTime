@@ -8,7 +8,6 @@ import type {
   ActivityTypeItem,
   EntryItem,
   MemberProfile,
-  SubjectWithTrackers,
   TrackerDetail,
 } from './types/tracker'
 
@@ -61,28 +60,19 @@ function makeEntry(overrides: Partial<EntryItem> = {}): EntryItem {
 }
 
 function makeSeed(entries: EntryItem[] = []) {
-  const subjects: SubjectWithTrackers[] = [
-    {
-      id: 10,
-      name: '장현',
-      birth_date: '2026-06-15',
-      trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Editor' }],
-    },
-  ]
   const trackers: TrackerDetail[] = [
     {
       id: 100,
-      subject_id: 10,
       category: 'babycare',
       name: '장현 육아',
+      birth_date: '2026-06-15',
       my_role: 'Editor',
-      subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
       created_at: '2026-06-15T00:00:00Z',
       updated_at: '2026-06-15T00:00:00Z',
       activity_types: NINE_ACTIVITY_TYPES,
     },
   ]
-  return { subjects, trackers, entries }
+  return { trackers, entries }
 }
 
 describe('Active Timers, SSE sync, conflict handling, overdue correction, and elapsed banner', () => {

@@ -8,7 +8,6 @@ import type {
   ActivityTypeItem,
   MemberProfile,
   RoutineRuleItem,
-  SubjectWithTrackers,
   TrackerDetail,
 } from './types/tracker'
 import type { TrackerTransport } from './transport/trackerTransport'
@@ -86,29 +85,19 @@ function setupMockFetch({
   activityTypes = ACTIVITY_TYPES,
   onReorder,
 }: MockOptions = {}) {
-  const subjects: SubjectWithTrackers[] = [
-    {
-      id: 10,
-      name: '장현',
-      birth_date: '2026-06-15',
-      trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: role }],
-    },
-  ]
   const trackers: TrackerDetail[] = [
     {
       id: 100,
-      subject_id: 10,
       category: 'babycare',
       name: '장현 육아',
+      birth_date: '2026-06-15',
       my_role: role,
-      subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
       created_at: '2026-06-15T00:00:00Z',
       updated_at: '2026-06-15T00:00:00Z',
       activity_types: activityTypes,
     },
   ]
   const transport = createInMemoryTrackerTransport({
-    subjects,
     trackers,
     entries: [],
     routineRules: initialRules,

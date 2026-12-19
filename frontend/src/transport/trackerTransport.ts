@@ -10,9 +10,9 @@ import type {
   RoutineRuleIntent,
   RoutineRuleItem,
   RoutineRuleType,
-  SubjectWithTrackers,
   TrackerDetail,
   TrackerNoticeItem,
+  TrackerSummary,
 } from '../types/tracker'
 
 export type TrackerEventName = 'tracker_updated' | 'routine_rules_updated' | 'notices_updated'
@@ -164,7 +164,7 @@ export interface SubscribeTrackerEventsOptions {
  */
 export interface TrackerTransport {
   readonly clientId: string
-  listSubjects(): Promise<SubjectWithTrackers[]>
+  listTrackers(): Promise<TrackerSummary[]>
   getTracker(trackerId: number): Promise<TrackerDetail>
 
   listActivityTypes(

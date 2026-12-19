@@ -6,7 +6,6 @@ import { createInMemoryTrackerTransport } from './transport/inMemoryTrackerTrans
 import type {
   ActivityTypeItem,
   MemberProfile,
-  SubjectWithTrackers,
   TrackerDetail,
   TrackerRole,
 } from './types/tracker'
@@ -54,28 +53,19 @@ interface ColorPatchRecord {
 
 function setupMockServer(role: TrackerRole = 'Owner') {
   const builtInTypes = makeNineBuiltInTypes()
-  const subjects: SubjectWithTrackers[] = [
-    {
-      id: 10,
-      name: '장현',
-      birth_date: '2026-06-15',
-      trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: role }],
-    },
-  ]
   const trackers: TrackerDetail[] = [
     {
       id: 100,
-      subject_id: 10,
       category: 'babycare',
       name: '장현 육아',
+      birth_date: '2026-06-15',
       my_role: role,
-      subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
       created_at: '2026-12-17T00:00:00Z',
       updated_at: '2026-12-17T00:00:00Z',
       activity_types: builtInTypes,
     },
   ]
-  const transport = createInMemoryTrackerTransport({ subjects, trackers })
+  const transport = createInMemoryTrackerTransport({ trackers })
   const colorPatchCalls: ColorPatchRecord[] = []
   let trackerFetchCount = 0
 

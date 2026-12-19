@@ -79,7 +79,8 @@ export function TrackerSettingsView({
   useAccessibleFormValidation(trackerFormRef)
   const isOwner = tracker.my_role === 'Owner'
   const canManageActivities = tracker.my_role === 'Owner' || tracker.my_role === 'Editor'
-  const hasSleepActivity = tracker.activity_types.some((a) => a.code === 'sleep')
+  const showSleepSettings =
+    tracker.category === 'babycare' && tracker.activity_types.some((a) => a.code === 'sleep')
   const visibleSubTabs = SETTINGS_SUB_TABS.filter((tab) => {
     if (tab.id === 'basic') return isOwner
     if (tab.id === 'activities') return canManageActivities
@@ -97,8 +98,7 @@ export function TrackerSettingsView({
     scrollElementIntoViewNearest(tabRefs.current[effectiveSubTab])
   }, [effectiveSubTab])
   const [trackerName, setTrackerName] = useState(tracker.name)
-  const [subjectName, setSubjectName] = useState(tracker.subject.name)
-  const [birthDate, setBirthDate] = useState(tracker.subject.birth_date ?? '')
+  const [birthDate, setBirthDate] = useState(tracker.birth_date ?? '')
   const [members, setMembers] = useState<TrackerMemberItem[]>([])
   const [directory, setDirectory] = useState<MemberDirectoryItem[]>([])
   const [selectedMemberId, setSelectedMemberId] = useState<string>('')
@@ -141,23 +141,13 @@ export function TrackerSettingsView({
         method: 'PATCH',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: trackerName }),
+        body: JSON.stringify({
+          name: trackerName,
+          ...(tracker.category === 'babycare' ? { birth_date: birthDate ? birthDate : null } : {}),
+        }),
       })
       if (!trRes.ok) {
         setError(await readErrorDetail(trRes, '트래커 설정을 저장하지 못했습니다.'))
-        return
-      }
-      const subRes = await fetch(`/api/subjects/${tracker.subject.id}`, {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: subjectName,
-          birth_date: birthDate ? birthDate : null,
-        }),
-      })
-      if (!subRes.ok) {
-        setError(await readErrorDetail(subRes, 'Subject 정보를 저장하지 못했습니다.'))
         return
       }
       await onUpdated()
@@ -314,33 +304,20 @@ export function TrackerSettingsView({
               className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)]"
             />
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {tracker.category === 'babycare' && (
             <div className="min-w-0">
-              <label htmlFor={`${titleId}-subject-name`} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
-                대상자 이름
-              </label>
-              <input
-                id={`${titleId}-subject-name`}
-                type="text"
-                required
-                value={subjectName}
-                onChange={(e) => setSubjectName(e.target.value)}
-                className="mt-1 w-full min-w-0 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)]"
-              />
-            </div>
-            <div className="min-w-0">
-              <label htmlFor={`${titleId}-subject-birth`} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
+              <label htmlFor={`${titleId}-tracker-birth`} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
                 생년월일 (선택)
               </label>
               <input
-                id={`${titleId}-subject-birth`}
+                id={`${titleId}-tracker-birth`}
                 type="date"
                 value={birthDate}
                 onChange={(e) => setBirthDate(e.target.value)}
                 className="mt-1 w-full min-w-0 max-w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] tabular-nums"
               />
             </div>
-          </div>
+          )}
           <div className="flex justify-end">
             <button
               type="submit"
@@ -444,7 +421,7 @@ export function TrackerSettingsView({
 
         {effectiveSubTab === 'activities' && canManageActivities && (
           <div className="divide-y divide-[var(--ft-border)] lg:divide-y-0 lg:space-y-6">
-            {hasSleepActivity && (
+            {showSleepSettings && (
               <div className="px-4 py-4 lg:p-0">
                 <TrackerSleepSettingsSection
                   store={store}
@@ -453,7 +430,7 @@ export function TrackerSettingsView({
                 />
               </div>
             )}
-            <div className={`px-4 py-4 lg:px-0 lg:pb-0 ${hasSleepActivity ? 'lg:border-t lg:border-[var(--ft-border)] lg:pt-5' : 'lg:pt-0'}`}>
+            <div className={`px-4 py-4 lg:px-0 lg:pb-0 ${showSleepSettings ? 'lg:border-t lg:border-[var(--ft-border)] lg:pt-5' : 'lg:pt-0'}`}>
               <BuiltInActivityColorsSection
                 store={store}
                 activityTypes={tracker.activity_types}

@@ -23,15 +23,15 @@ import type {
   EntryItem,
   EntryPrefillHints,
   RoutineRuleItem,
-  SubjectWithTrackers,
   TrackerDetail,
   TrackerNoticeItem,
+  TrackerSummary,
 } from '../types/tracker'
 import { buildDirectEntryDetails, resolveNightSleepWindow } from '../utils/activityCatalog'
 
 export interface TrackerStoreSnapshot {
-  subjects: SubjectWithTrackers[]
-  loadingSubjects: boolean
+  trackers: TrackerSummary[]
+  loadingTrackers: boolean
   loadingTrackerData: boolean
   selectedTrackerId: number | null
   activeTracker: TrackerDetail | null
@@ -73,7 +73,7 @@ export interface TrackerLiveStore {
   getSnapshot(): TrackerStoreSnapshot
   subscribe(listener: () => void): () => void
   connect(): () => void
-  loadSubjects(preferredTrackerId?: number): Promise<void>
+  loadTrackers(preferredTrackerId?: number): Promise<void>
   selectTracker(trackerId: number | null): Promise<void>
   refreshTrackerData(): Promise<void>
   loadMoreEntries(): Promise<void>
@@ -337,8 +337,8 @@ export function createTrackerLiveStore(
   options?: TrackerLiveStoreOptions,
 ): TrackerLiveStore {
   let snapshot: TrackerStoreSnapshot = {
-    subjects: [],
-    loadingSubjects: true,
+    trackers: [],
+    loadingTrackers: true,
     loadingTrackerData: false,
     selectedTrackerId: null,
     ...EMPTY_TRACKER_SLICES,
@@ -905,10 +905,10 @@ export function createTrackerLiveStore(
       }
     },
 
-    async loadSubjects(preferredTrackerId) {
+    async loadTrackers(preferredTrackerId) {
       try {
-        const subjects = await transport.listSubjects()
-        const allTrackerIds = subjects.flatMap((s) => s.trackers.map((t) => t.id))
+        const trackers = await transport.listTrackers()
+        const allTrackerIds = trackers.map((t) => t.id)
         const currentId = snapshot.selectedTrackerId
         let nextTrackerId: number | null = null
         if (preferredTrackerId !== undefined && allTrackerIds.includes(preferredTrackerId)) {
@@ -920,8 +920,8 @@ export function createTrackerLiveStore(
         }
 
         updateSnapshot({
-          subjects,
-          loadingSubjects: false,
+          trackers,
+          loadingTrackers: false,
           error: null,
         })
 
@@ -939,8 +939,8 @@ export function createTrackerLiveStore(
         }
       } catch (error) {
         updateSnapshot({
-          loadingSubjects: false,
-          error: toErrorMessage(error, '대상자 목록을 불러오지 못했습니다.'),
+          loadingTrackers: false,
+          error: toErrorMessage(error, '트래커 목록을 불러오지 못했습니다.'),
         })
       }
     },

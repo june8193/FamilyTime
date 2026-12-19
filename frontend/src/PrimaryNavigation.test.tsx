@@ -55,9 +55,23 @@ function mockNavigationFetch(options: MockFetchOptions = {}) {
   } = options
 
   const trackers = [
-    { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
+    {
+      id: 100,
+      category: 'babycare',
+      name: '장현 육아',
+      birth_date: '2026-08-19',
+      my_role: 'Owner',
+    },
     ...(includeFitnessTracker
-      ? [{ id: 101, subject_id: 10, category: 'fitness', name: '장현 운동', my_role: 'Viewer' }]
+      ? [
+          {
+            id: 101,
+            category: 'workout',
+            name: '장현 운동',
+            birth_date: null,
+            my_role: 'Viewer',
+          },
+        ]
       : []),
   ]
 
@@ -72,30 +86,26 @@ function mockNavigationFetch(options: MockFetchOptions = {}) {
       })
     }
     if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-    if (url === '/api/subjects') {
-      return jsonResponse([
-        { id: 10, name: '장현', birth_date: '2026-08-19', trackers },
-      ])
+    if (url === '/api/trackers') {
+      return jsonResponse(trackers)
     }
     if (url === '/api/trackers/100') {
       return jsonResponse({
         id: 100,
-        subject_id: 10,
         category: 'babycare',
         name: '장현 육아',
+        birth_date: '2026-08-19',
         my_role: 'Owner',
-        subject: { id: 10, name: '장현', birth_date: '2026-08-19' },
         activity_types: BABY_ACTIVITY_TYPES,
       })
     }
     if (url === '/api/trackers/101' && includeFitnessTracker) {
       return jsonResponse({
         id: 101,
-        subject_id: 10,
-        category: 'fitness',
+        category: 'workout',
         name: '장현 운동',
+        birth_date: null,
         my_role: 'Viewer',
-        subject: { id: 10, name: '장현', birth_date: '2026-08-19' },
         activity_types: [],
       })
     }
@@ -224,6 +234,9 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     expect(await within(mainColumn).findByText('가족 화이트리스트 관리')).toBeInTheDocument()
 
     const sidebar = screen.getByTestId('desktop-sidebar')
+    expect(within(sidebar).queryByText('대상자 · 트래커')).not.toBeInTheDocument()
+    expect(within(sidebar).getByText('육아')).toBeInTheDocument()
+    expect(within(sidebar).getByText('운동')).toBeInTheDocument()
     await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
     expect(await within(mainColumn).findByLabelText('트래커 이름')).toBeInTheDocument()
 
@@ -350,7 +363,7 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
           is_system_admin: false,
         })
       }
-      if (url === '/api/subjects') {
+      if (url === '/api/trackers') {
         return jsonResponse([])
       }
       return jsonResponse({}, 404)
@@ -439,7 +452,7 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     await within(mobileHeader).findByText('장현 육아')
     const logTrigger = within(mobileHeader).getByTestId('mobile-tracker-trigger')
     expect(logTrigger).toHaveTextContent('장현 육아')
-    expect(logTrigger).toHaveTextContent(/장현 · 생후/)
+    expect(logTrigger).toHaveTextContent(/생후 \d+(개월|일)/)
     expect(within(mobileHeader).getByRole('button', { name: '+ 공지' })).toBeInTheDocument()
     const bodyHeading = within(screen.getByTestId('main-column')).getByRole('heading', { name: '장현 육아' })
     expect(bodyHeading.parentElement).toHaveClass('sr-only', 'lg:not-sr-only')
@@ -450,7 +463,7 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     await user.click(within(bottomNav).getByRole('button', { name: '요약·통계' }))
     const summaryTrigger = within(mobileHeader).getByTestId('mobile-tracker-trigger')
     expect(summaryTrigger).toHaveTextContent('장현 육아')
-    expect(summaryTrigger).toHaveTextContent(/장현 · 생후/)
+    expect(summaryTrigger).toHaveTextContent(/생후 \d+(개월|일)/)
     expect(within(mobileHeader).queryByRole('button', { name: '+ 공지' })).not.toBeInTheDocument()
 
     // 3. 트래커 설정 view: title + compact tracker trigger

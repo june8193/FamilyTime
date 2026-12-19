@@ -119,7 +119,7 @@ function setupAppFetchMock({
     if (url === '/api/me') {
       return jsonResponse(member)
     }
-    if (url === '/api/subjects') {
+    if (url === '/api/trackers') {
       return jsonResponse([])
     }
     if (url === '/api/admin/logs/summary' && method === 'GET') {

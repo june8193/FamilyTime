@@ -7,7 +7,6 @@ import type {
   ActivityTypeItem,
   MemberProfile,
   RoutineRuleItem,
-  SubjectWithTrackers,
   TrackerDetail,
   TrackerNoticeItem,
   TrackerRole,
@@ -57,24 +56,13 @@ const DIAPER_TYPE: ActivityTypeItem = {
 }
 
 function makeSeed(role: TrackerRole = 'Owner') {
-  const subjects: SubjectWithTrackers[] = [
-    {
-      id: 10,
-      name: '장현',
-      birth_date: '2026-06-15',
-      trackers: [
-        { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: role },
-      ],
-    },
-  ]
   const trackers: TrackerDetail[] = [
     {
       id: 100,
-      subject_id: 10,
       category: 'babycare',
       name: '장현 육아',
+      birth_date: '2026-06-15',
       my_role: role,
-      subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
       created_at: '2026-12-18T00:00:00Z',
       updated_at: '2026-12-18T00:00:00Z',
       activity_types: [SLEEP_TYPE, FORMULA_TYPE, DIAPER_TYPE],
@@ -118,7 +106,7 @@ function makeSeed(role: TrackerRole = 'Owner') {
       updated_at: '2026-12-18T00:00:00Z',
     },
   ]
-  return { subjects, trackers, routineRules, notices }
+  return { trackers, routineRules, notices }
 }
 
 function stubMemberDirectoryFetch() {

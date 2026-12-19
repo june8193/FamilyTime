@@ -10,7 +10,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
-describe('Option B responsive layout shell and Subject/Tracker/Role management', () => {
+describe('Option B responsive layout shell and Tracker/Role management', () => {
   afterEach(() => {
     localStorage.clear()
     vi.restoreAllMocks()
@@ -28,32 +28,24 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
         })
       }
       if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-      if (url === '/api/subjects') {
+      if (url === '/api/trackers') {
         return jsonResponse([
           {
-            id: 10,
-            name: '장현',
+            id: 100,
+            category: 'babycare',
+            name: '장현 육아',
             birth_date: '2026-06-15',
-            trackers: [
-              {
-                id: 100,
-                subject_id: 10,
-                category: 'babycare',
-                name: '장현 육아',
-                my_role: 'Owner',
-              },
-            ],
+            my_role: 'Owner',
           },
         ])
       }
       if (url === '/api/trackers/100') {
         return jsonResponse({
           id: 100,
-          subject_id: 10,
           category: 'babycare',
           name: '장현 육아',
+          birth_date: '2026-06-15',
           my_role: 'Owner',
-          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
           created_at: '2026-06-15T00:00:00Z',
           updated_at: '2026-06-15T00:00:00Z',
           activity_types: [
@@ -73,12 +65,12 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
 
     expect(screen.queryByTestId('aux-column')).not.toBeInTheDocument()
 
-    expect(await within(sidebar).findByText('장현')).toBeInTheDocument()
-    expect(within(sidebar).getByText('장현 육아')).toBeInTheDocument()
+    expect(await within(sidebar).findByText('장현 육아')).toBeInTheDocument()
+    expect(within(sidebar).getByText('육아')).toBeInTheDocument()
     expect(within(sidebar).getByText('소유자')).toBeInTheDocument()
 
     expect(await within(mainColumn).findByRole('heading', { name: '장현 육아' })).toBeInTheDocument()
-    expect(within(mainColumn).getByText(/장현 · 생후/)).toBeInTheDocument()
+    expect(within(mainColumn).getByText(/생후/)).toBeInTheDocument()
     expect(within(mainColumn).getByRole('region', { name: '경과 요약' })).toBeInTheDocument()
 
     // Ensure no unnecessary SSE member count text exists anywhere
@@ -86,17 +78,10 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     expect(screen.queryByText(/가족 \d+명/)).not.toBeInTheDocument()
   })
 
-  it('hides Owner settings for Viewer and allows Owner to manage Subject, Tracker, and Tracker Roles', async () => {
-    let subjects = [
-      {
-        id: 10,
-        name: '장현',
-        birth_date: '2026-06-15',
-        trackers: [
-          { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
-          { id: 101, subject_id: 10, category: 'babycare', name: '장현 수면전용', my_role: 'Viewer' },
-        ],
-      },
+  it('hides Owner settings for Viewer and allows Owner to manage Tracker and Tracker Roles', async () => {
+    let trackers = [
+      { id: 100, category: 'babycare', name: '장현 육아', birth_date: '2026-06-15', my_role: 'Owner' },
+      { id: 101, category: 'babycare', name: '장현 수면전용', birth_date: '2026-06-15', my_role: 'Viewer' },
     ]
     let trackerMembers = [
       { member_id: 1, email: 'dad@family.org', display_name: '아빠', role: 'Owner' },
@@ -109,7 +94,7 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
         return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
       }
       if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-      if (url === '/api/subjects' && method === 'GET') return jsonResponse(subjects)
+      if (url === '/api/trackers' && method === 'GET') return jsonResponse(trackers)
       if (url === '/api/members/directory') {
         return jsonResponse([
           { id: 1, email: 'dad@family.org', display_name: '아빠' },
@@ -118,62 +103,38 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
         ])
       }
       if (url === '/api/trackers/100' && method === 'GET') {
-        const t = subjects[0].trackers[0]
+        const t = trackers[0]
         return jsonResponse({
           ...t,
-          subject: { id: 10, name: subjects[0].name, birth_date: subjects[0].birth_date },
           created_at: '2026-06-15T00:00:00Z',
           updated_at: '2026-06-15T00:00:00Z',
           activity_types: [],
         })
       }
       if (url === '/api/trackers/101' && method === 'GET') {
+        const t = trackers[1]
         return jsonResponse({
-          id: 101,
-          subject_id: 10,
-          category: 'babycare',
-          name: '장현 수면전용',
-          my_role: 'Viewer',
-          subject: { id: 10, name: subjects[0].name, birth_date: subjects[0].birth_date },
+          ...t,
           created_at: '2026-06-15T00:00:00Z',
           updated_at: '2026-06-15T00:00:00Z',
           activity_types: [],
         })
       }
       if (url === '/api/trackers/100' && method === 'PATCH') {
-        const body = JSON.parse(String(init?.body)) as { name: string }
-        subjects = [
-          {
-            ...subjects[0],
-            trackers: subjects[0].trackers.map((t) =>
-              t.id === 100 ? { ...t, name: body.name } : t,
-            ),
-          },
-        ]
+        const body = JSON.parse(String(init?.body)) as { name?: string; birth_date?: string | null }
+        trackers = trackers.map((t) =>
+          t.id === 100
+            ? {
+                ...t,
+                name: body.name ?? t.name,
+                birth_date: 'birth_date' in body ? (body.birth_date ?? '') : t.birth_date,
+              }
+            : t,
+        )
         return jsonResponse({
-          id: 100,
-          subject_id: 10,
-          category: 'babycare',
-          name: body.name,
-          my_role: 'Owner',
-          subject: { id: 10, name: subjects[0].name, birth_date: subjects[0].birth_date },
+          ...trackers[0],
           created_at: '2026-06-15T00:00:00Z',
           updated_at: '2026-06-15T00:00:00Z',
-        })
-      }
-      if (url === '/api/subjects/10' && method === 'PATCH') {
-        const body = JSON.parse(String(init?.body)) as { name?: string; birth_date?: string | null }
-        subjects = [
-          {
-            ...subjects[0],
-            name: body.name ?? subjects[0].name,
-            birth_date: body.birth_date ?? subjects[0].birth_date,
-          },
-        ]
-        return jsonResponse({
-          id: 10,
-          name: subjects[0].name,
-          birth_date: subjects[0].birth_date,
         })
       }
       if (url === '/api/trackers/100/members' && method === 'GET') {
@@ -292,27 +253,19 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
         return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
       }
       if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-      if (url === '/api/subjects') {
+      if (url === '/api/trackers') {
         return jsonResponse([
-          {
-            id: 10,
-            name: '장현',
-            birth_date: '2026-06-15',
-            trackers: [
-              { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
-              { id: 101, subject_id: 10, category: 'babycare', name: '장현 수면', my_role: 'Viewer' },
-            ],
-          },
+          { id: 100, category: 'babycare', name: '장현 육아', birth_date: '2026-06-15', my_role: 'Owner' },
+          { id: 101, category: 'babycare', name: '장현 수면', birth_date: '2026-06-15', my_role: 'Viewer' },
         ])
       }
       if (url === '/api/trackers/100') {
         return jsonResponse({
           id: 100,
-          subject_id: 10,
           category: 'babycare',
           name: '장현 육아',
+          birth_date: '2026-06-15',
           my_role: 'Owner',
-          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
           created_at: '2026-06-15T00:00:00Z',
           updated_at: '2026-06-15T00:00:00Z',
           activity_types: [],
@@ -401,27 +354,19 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
         })
       }
       if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-      if (url === '/api/subjects') {
+      if (url === '/api/trackers') {
         return jsonResponse([
-          {
-            id: 10,
-            name: '장현',
-            birth_date: '2026-06-15',
-            trackers: [
-              { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
-              { id: 101, subject_id: 10, category: 'sleep', name: '장현 수면전용', my_role: 'Viewer' },
-            ],
-          },
+          { id: 100, category: 'babycare', name: '장현 육아', birth_date: '2026-06-15', my_role: 'Owner' },
+          { id: 101, category: 'babycare', name: '장현 수면전용', birth_date: '2026-06-15', my_role: 'Viewer' },
         ])
       }
       if (url === '/api/trackers/100') {
         return jsonResponse({
           id: 100,
-          subject_id: 10,
           category: 'babycare',
           name: '장현 육아',
+          birth_date: '2026-06-15',
           my_role: 'Owner',
-          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
           activity_types: [],
         })
       }
@@ -476,7 +421,7 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     })
   })
 
-  it('computes Subject age in days and months using Temporal.PlainDate', async () => {
+  it('computes babycare age in days and months using Temporal.PlainDate', async () => {
     expect(typeof Temporal).not.toBe('undefined')
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date('2026-07-10T12:00:00'))
@@ -488,24 +433,18 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
           return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
         }
         if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-        if (url === '/api/subjects') {
+        if (url === '/api/trackers') {
           return jsonResponse([
-            {
-              id: 10,
-              name: '장현',
-              birth_date: '2026-06-15',
-              trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' }],
-            },
+            { id: 100, category: 'babycare', name: '장현 육아', birth_date: '2026-06-15', my_role: 'Owner' },
           ])
         }
         if (url === '/api/trackers/100') {
           return jsonResponse({
             id: 100,
-            subject_id: 10,
             category: 'babycare',
             name: '장현 육아',
+            birth_date: '2026-06-15',
             my_role: 'Owner',
-            subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
             activity_types: [],
           })
         }
@@ -520,14 +459,14 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
       })
 
       const { unmount } = render(<App />)
-      expect(await within(await screen.findByTestId('main-column')).findByText('장현 · 생후 25일')).toBeInTheDocument()
-      expect(within(screen.getByTestId('mobile-header')).getByText('장현 · 생후 25일')).toBeInTheDocument()
+      expect(await within(await screen.findByTestId('main-column')).findByText('생후 25일')).toBeInTheDocument()
+      expect(within(screen.getByTestId('mobile-header')).getByText('생후 25일')).toBeInTheDocument()
       unmount()
 
       vi.setSystemTime(new Date('2026-08-15T12:00:00'))
       render(<App />)
-      expect(await within(await screen.findByTestId('main-column')).findByText('장현 · 생후 2개월')).toBeInTheDocument()
-      expect(within(screen.getByTestId('mobile-header')).getByText('장현 · 생후 2개월')).toBeInTheDocument()
+      expect(await within(await screen.findByTestId('main-column')).findByText('생후 2개월')).toBeInTheDocument()
+      expect(within(screen.getByTestId('mobile-header')).getByText('생후 2개월')).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }
@@ -535,11 +474,12 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
 
   it('fetches family directory in create tracker modal, defaults roles to 미공유, and submits selected members', async () => {
     let createdTrackerPayload: Record<string, unknown> | null = null
-    let subjects: Array<{
+    let trackers: Array<{
       id: number
+      category: string
       name: string
       birth_date: string | null
-      trackers: Array<{ id: number; subject_id: number; category: string; name: string; my_role: string }>
+      my_role: string
     }> = []
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -549,7 +489,7 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
         return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
       }
       if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-      if (url === '/api/subjects' && method === 'GET') return jsonResponse(subjects)
+      if (url === '/api/trackers' && method === 'GET') return jsonResponse(trackers)
       if (url === '/api/members/directory') {
         return jsonResponse([
           { id: 1, email: 'dad@family.org', display_name: '아빠' },
@@ -557,32 +497,23 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
           { id: 3, email: 'aunt@family.org', display_name: '고모' },
         ])
       }
-      if (url === '/api/subjects' && method === 'POST') {
-        return jsonResponse({ id: 10, name: '장현', birth_date: null }, 201)
-      }
       if (url === '/api/trackers' && method === 'POST') {
         createdTrackerPayload = JSON.parse(String(init?.body)) as Record<string, unknown>
-        subjects = [
-          {
-            id: 10,
-            name: '장현',
-            birth_date: null,
-            trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' }],
-          },
+        trackers = [
+          { id: 100, category: 'babycare', name: '장현 육아', birth_date: null, my_role: 'Owner' },
         ]
         return jsonResponse(
-          { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
+          { id: 100, category: 'babycare', name: '장현 육아', birth_date: null, my_role: 'Owner' },
           201,
         )
       }
       if (url === '/api/trackers/100' && method === 'GET') {
         return jsonResponse({
           id: 100,
-          subject_id: 10,
           category: 'babycare',
           name: '장현 육아',
+          birth_date: null,
           my_role: 'Owner',
-          subject: { id: 10, name: '장현', birth_date: null },
           created_at: '2026-06-15T00:00:00Z',
           updated_at: '2026-06-15T00:00:00Z',
           activity_types: [],
@@ -594,10 +525,10 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     const user = userEvent.setup()
     render(<App />)
 
-    const createBtn = await screen.findByRole('button', { name: '새 대상자 / 트래커 만들기' })
+    const createBtn = await screen.findByRole('button', { name: '새 트래커 만들기' })
     await user.click(createBtn)
 
-    const dialog = await screen.findByRole('dialog', { name: '새 대상자 / 트래커' })
+    const dialog = await screen.findByRole('dialog', { name: '새 트래커 만들기' })
     const momSelect = await within(dialog).findByLabelText('엄마 역할')
     const auntSelect = within(dialog).getByLabelText('고모 역할')
 
@@ -606,15 +537,14 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     expect(auntSelect).toHaveValue('')
 
     await user.selectOptions(momSelect, 'Editor')
-    await user.type(within(dialog).getByLabelText('대상자 이름'), '장현')
     await user.type(within(dialog).getByLabelText('트래커 이름'), '장현 육아')
-    await user.click(within(dialog).getByRole('button', { name: '생성' }))
+    await user.click(within(dialog).getByRole('button', { name: '트래커 만들기' }))
 
     await waitFor(() => {
       expect(createdTrackerPayload).toEqual({
-        subject_id: 10,
         category: 'babycare',
         name: '장현 육아',
+        birth_date: null,
         members: [{ member_id: 2, role: 'Editor' }],
       })
     })
@@ -627,7 +557,7 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
         return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
       }
       if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-      if (url === '/api/subjects') return jsonResponse([])
+      if (url === '/api/trackers') return jsonResponse([])
       if (url === '/api/members/directory') {
         return jsonResponse([{ id: 1, email: 'dad@family.org', display_name: '아빠' }])
       }
@@ -637,8 +567,8 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     const user = userEvent.setup()
     render(<App />)
 
-    await user.click(await screen.findByRole('button', { name: '새 대상자 / 트래커 만들기' }))
-    const dialog = await screen.findByRole('dialog', { name: '새 대상자 / 트래커' })
+    await user.click(await screen.findByRole('button', { name: '새 트래커 만들기' }))
+    const dialog = await screen.findByRole('dialog', { name: '새 트래커 만들기' })
 
     expect(
       await within(dialog).findByText(/화이트리스트.*트래커 설정/),
@@ -652,7 +582,7 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
         return jsonResponse({ id: 2, email: 'mom@family.org', display_name: '엄마', is_system_admin: false })
       }
       if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-      if (url === '/api/subjects') return jsonResponse([])
+      if (url === '/api/trackers') return jsonResponse([])
       return jsonResponse({}, 404)
     })
 
@@ -671,27 +601,19 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
         return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
       }
       if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-      if (url === '/api/subjects') {
+      if (url === '/api/trackers') {
         return jsonResponse([
-          {
-            id: 10,
-            name: '장현',
-            birth_date: '2026-06-15',
-            trackers: [
-              { id: 100, subject_id: 10, category: 'babycare', name: '아주긴트래커이름테스트', my_role: 'Owner' },
-              { id: 101, subject_id: 10, category: 'babycare', name: '읽기전용트래커', my_role: 'Viewer' },
-            ],
-          },
+          { id: 100, category: 'babycare', name: '아주긴트래커이름테스트', birth_date: '2026-06-15', my_role: 'Owner' },
+          { id: 101, category: 'babycare', name: '읽기전용트래커', birth_date: '2026-06-15', my_role: 'Viewer' },
         ])
       }
       if (url === '/api/trackers/100') {
         return jsonResponse({
           id: 100,
-          subject_id: 10,
           category: 'babycare',
           name: '아주긴트래커이름테스트',
+          birth_date: '2026-06-15',
           my_role: 'Owner',
-          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
           created_at: '2026-06-15T00:00:00Z',
           updated_at: '2026-06-15T00:00:00Z',
           activity_types: [],
@@ -700,11 +622,10 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
       if (url === '/api/trackers/101') {
         return jsonResponse({
           id: 101,
-          subject_id: 10,
           category: 'babycare',
           name: '읽기전용트래커',
+          birth_date: '2026-06-15',
           my_role: 'Viewer',
-          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
           created_at: '2026-06-15T00:00:00Z',
           updated_at: '2026-06-15T00:00:00Z',
           activity_types: [],
@@ -731,14 +652,14 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     expect(readOnlyBadge).toHaveClass('shrink-0', 'whitespace-nowrap')
   })
 
-  it('stacks subject/birth inputs on mobile and prevents role select/button shrink in CreateSubjectTrackerModal', async () => {
+  it('constrains birth input and prevents role select/button shrink in CreateTrackerModal', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
       if (url === '/api/me') {
         return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
       }
       if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-      if (url === '/api/subjects') return jsonResponse([])
+      if (url === '/api/trackers') return jsonResponse([])
       if (url === '/api/members/directory') {
         return jsonResponse([
           { id: 1, email: 'dad@family.org', display_name: '아빠' },
@@ -751,19 +672,17 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
     const user = userEvent.setup()
     render(<App />)
 
-    await user.click(await screen.findByRole('button', { name: '새 대상자 / 트래커 만들기' }))
-    const dialog = await screen.findByRole('dialog', { name: '새 대상자 / 트래커' })
+    await user.click(await screen.findByRole('button', { name: '새 트래커 만들기' }))
+    const dialog = await screen.findByRole('dialog', { name: '새 트래커 만들기' })
 
-    const subjectInput = within(dialog).getByLabelText('대상자 이름')
     const birthInput = within(dialog).getByLabelText('생년월일 (선택)')
-    expect(subjectInput.parentElement?.parentElement).toHaveClass('grid-cols-1', 'sm:grid-cols-2')
     expect(birthInput).toHaveClass('min-w-0', 'max-w-full')
 
     const roleSelect = await within(dialog).findByRole('combobox', {
       name: '아주긴가족구성원호칭테스트 역할',
     })
     expect(roleSelect).toHaveClass('shrink-0')
-    expect(within(dialog).getByRole('button', { name: '생성' })).toHaveClass(
+    expect(within(dialog).getByRole('button', { name: '트래커 만들기' })).toHaveClass(
       'shrink-0',
       'whitespace-nowrap',
     )
@@ -776,24 +695,18 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
         return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
       }
       if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-      if (url === '/api/subjects') {
+      if (url === '/api/trackers') {
         return jsonResponse([
-          {
-            id: 10,
-            name: '장현',
-            birth_date: '2026-06-15',
-            trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' }],
-          },
+          { id: 100, category: 'babycare', name: '장현 육아', birth_date: '2026-06-15', my_role: 'Owner' },
         ])
       }
       if (url === '/api/trackers/100') {
         return jsonResponse({
           id: 100,
-          subject_id: 10,
           category: 'babycare',
           name: '장현 육아',
+          birth_date: '2026-06-15',
           my_role: 'Owner',
-          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
           created_at: '2026-06-15T00:00:00Z',
           updated_at: '2026-06-15T00:00:00Z',
           activity_types: [

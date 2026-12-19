@@ -77,11 +77,10 @@ const ACTIVITY_TYPES: ActivityTypeItem[] = [
 
 const TRACKER: TrackerDetail = {
   id: 100,
-  subject_id: 10,
   category: 'babycare',
   name: '장현 육아',
+  birth_date: '2026-06-15',
   my_role: 'Owner',
-  subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
   created_at: '2026-12-17T00:00:00Z',
   updated_at: '2026-12-17T00:00:00Z',
   activity_types: ACTIVITY_TYPES,
@@ -123,11 +122,9 @@ describe('TrackerSettingsView mobile responsive forms & 2-tier management cards'
     const heading = within(settingsView).getByRole('heading', { name: '트래커 설정' })
     expect(heading.parentElement).toHaveClass('hidden', 'lg:block')
 
-    const subjectInput = screen.getByLabelText('대상자 이름')
+    const trackerInput = screen.getByLabelText('트래커 이름')
     const birthInput = screen.getByLabelText('생년월일 (선택)')
-    const subjectGrid = subjectInput.closest('div.grid')
-    expect(subjectGrid?.className).toContain('grid-cols-1')
-    expect(subjectGrid?.className).toContain('sm:grid-cols-2')
+    expect(trackerInput).toBeInTheDocument()
     expect(birthInput.className).toContain('min-w-0')
     expect(birthInput.className).toContain('max-w-full')
 

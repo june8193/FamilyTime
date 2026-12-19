@@ -15,27 +15,24 @@ export const TRACKER_ROLE_LABEL: Record<TrackerRole, string> = {
   Viewer: '읽기 전용',
 }
 
-export interface SubjectSummary {
-  id: number
-  name: string
-  birth_date: string | null
+export type TrackerCategory = 'babycare' | 'workout' | 'general'
+
+export const TRACKER_CATEGORIES: readonly TrackerCategory[] = ['babycare', 'workout', 'general']
+
+export const TRACKER_CATEGORY_LABEL: Record<TrackerCategory, string> = {
+  babycare: '육아',
+  workout: '운동',
+  general: '일반',
 }
 
 export interface TrackerSummary {
   id: number
-  subject_id: number
-  category: string
+  category: TrackerCategory
   name: string
+  birth_date: string | null
   my_role: TrackerRole
   night_sleep_start?: string
   night_sleep_end?: string
-}
-
-export interface SubjectWithTrackers {
-  id: number
-  name: string
-  birth_date: string | null
-  trackers: TrackerSummary[]
 }
 
 export type CustomFieldType = 'number' | 'text' | 'select' | 'boolean'
@@ -67,13 +64,12 @@ export interface ActivityTypeItem {
 
 export interface TrackerDetail {
   id: number
-  subject_id: number
-  category: string
+  category: TrackerCategory
   name: string
+  birth_date: string | null
   my_role: TrackerRole
   night_sleep_start?: string
   night_sleep_end?: string
-  subject: SubjectSummary
   created_at: string
   updated_at: string
   activity_types: ActivityTypeItem[]

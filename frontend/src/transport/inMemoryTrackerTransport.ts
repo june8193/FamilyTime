@@ -5,9 +5,9 @@ import type {
   EntryItem,
   EntryPrefillHints,
   RoutineRuleItem,
-  SubjectWithTrackers,
   TrackerDetail,
   TrackerNoticeItem,
+  TrackerSummary,
 } from '../types/tracker'
 import {
   createClientId,
@@ -19,7 +19,6 @@ import {
 
 export interface InMemoryTrackerSeed {
   clientId?: string
-  subjects?: SubjectWithTrackers[]
   trackers?: TrackerDetail[]
   entries?: EntryItem[]
   presets?: EntryFieldPresetItem[]
@@ -91,7 +90,6 @@ function reorderItems<T extends { id: number; display_order: number }>(
 export function createInMemoryTrackerTransport(
   seed: InMemoryTrackerSeed = {},
 ): InMemoryTrackerTransport {
-  const subjects: SubjectWithTrackers[] = clone(seed.subjects ?? [])
   const trackers = new Map<number, TrackerDetail>(
     (seed.trackers ?? []).map((t) => [t.id, clone(t)]),
   )
@@ -228,9 +226,18 @@ export function createInMemoryTrackerTransport(
       }
     },
 
-    async listSubjects() {
-      takeFailure('listSubjects')
-      return clone(subjects)
+    async listTrackers() {
+      takeFailure('listTrackers')
+      const summaries: TrackerSummary[] = Array.from(trackers.values()).map((t) => ({
+        id: t.id,
+        category: t.category,
+        name: t.name,
+        birth_date: t.birth_date,
+        my_role: t.my_role,
+        night_sleep_start: t.night_sleep_start,
+        night_sleep_end: t.night_sleep_end,
+      }))
+      return clone(summaries)
     },
 
     async getTracker(trackerId) {
@@ -317,13 +324,6 @@ export function createInMemoryTrackerTransport(
       const tracker = requireTracker(trackerId)
       tracker.night_sleep_start = payload.night_sleep_start
       tracker.night_sleep_end = payload.night_sleep_end
-      for (const subject of subjects) {
-        const summary = subject.trackers.find((t) => t.id === trackerId)
-        if (summary) {
-          summary.night_sleep_start = payload.night_sleep_start
-          summary.night_sleep_end = payload.night_sleep_end
-        }
-      }
     },
 
     async listEntries(trackerId, options) {

@@ -22,24 +22,24 @@ function mockFetchForAiCopy(aiCopyRequests: string[]) {
       return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
     }
     if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
-    if (url === '/api/subjects') {
+    if (url === '/api/trackers') {
       return jsonResponse([
         {
-          id: 10,
-          name: '장현',
+          id: 100,
+          category: 'babycare',
+          name: '장현 육아',
           birth_date: '2026-08-19',
-          trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Editor' }],
+          my_role: 'Editor',
         },
       ])
     }
     if (url === '/api/trackers/100') {
       return jsonResponse({
         id: 100,
-        subject_id: 10,
         category: 'babycare',
         name: '장현 육아',
+        birth_date: '2026-08-19',
         my_role: 'Editor',
-        subject: { id: 10, name: '장현', birth_date: '2026-08-19' },
         created_at: '2026-08-19T00:00:00Z',
         updated_at: '2026-08-19T00:00:00Z',
         activity_types: BABY_ACTIVITY_TYPES,

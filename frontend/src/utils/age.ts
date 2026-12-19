@@ -1,4 +1,4 @@
-export function formatSubjectAgeLabel(birthDate: string | null): string | null {
+export function formatBabyAgeLabel(birthDate: string | null): string | null {
   if (!birthDate) return null
 
   if (typeof Temporal !== 'undefined') {

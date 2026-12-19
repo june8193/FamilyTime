@@ -9,7 +9,6 @@ import { createInMemoryTrackerTransport } from './transport/inMemoryTrackerTrans
 import type {
   ActivityTypeItem,
   MemberProfile,
-  SubjectWithTrackers,
   TrackerDetail,
   TrackerRole,
 } from './types/tracker'
@@ -37,28 +36,19 @@ const ACTIVITY_TYPES: ActivityTypeItem[] = [
 ]
 
 function makeTransport(role: TrackerRole = 'Owner') {
-  const subjects: SubjectWithTrackers[] = [
-    {
-      id: 10,
-      name: '장현',
-      birth_date: '2026-06-15',
-      trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: role }],
-    },
-  ]
   const trackers: TrackerDetail[] = [
     {
       id: 100,
-      subject_id: 10,
       category: 'babycare',
       name: '장현 육아',
+      birth_date: '2026-06-15',
       my_role: role,
-      subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
       created_at: '2026-06-15T00:00:00Z',
       updated_at: '2026-06-15T00:00:00Z',
       activity_types: ACTIVITY_TYPES,
     },
   ]
-  return createInMemoryTrackerTransport({ subjects, trackers })
+  return createInMemoryTrackerTransport({ trackers })
 }
 
 function stubMemberFetch(role: TrackerRole) {
@@ -229,11 +219,10 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
         store={createTrackerLiveStore(makeTransport('Viewer'), createToastController())}
         tracker={{
           id: 100,
-          subject_id: 10,
           category: 'babycare',
           name: '장현 육아',
+          birth_date: '2026-06-15',
           my_role: 'Viewer',
-          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
           created_at: '2026-06-15T00:00:00Z',
           updated_at: '2026-06-15T00:00:00Z',
           activity_types: ACTIVITY_TYPES,
@@ -280,11 +269,10 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
         store={createTrackerLiveStore(makeTransport('Owner'), createToastController())}
         tracker={{
           id: 100,
-          subject_id: 10,
           category: 'babycare',
           name: '장현 육아',
+          birth_date: '2026-06-15',
           my_role: 'Owner',
-          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
           created_at: '2026-06-15T00:00:00Z',
           updated_at: '2026-06-15T00:00:00Z',
           activity_types: ACTIVITY_TYPES,
@@ -378,11 +366,10 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
         store={createTrackerLiveStore(makeTransport('Owner'), createToastController())}
         tracker={{
           id: 100,
-          subject_id: 10,
           category: 'babycare',
           name: '장현 육아',
+          birth_date: '2026-06-15',
           my_role: 'Owner',
-          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
           created_at: '2026-06-15T00:00:00Z',
           updated_at: '2026-06-15T00:00:00Z',
           activity_types: ACTIVITY_TYPES,

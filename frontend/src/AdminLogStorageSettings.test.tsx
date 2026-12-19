@@ -43,7 +43,7 @@ function setupAppWithLogSettings({ initialSettings, putHandler }: MockSettingsOp
     if (url === '/api/me') {
       return jsonResponse(ADMIN_MEMBER)
     }
-    if (url === '/api/subjects') {
+    if (url === '/api/trackers') {
       return jsonResponse([])
     }
     if (url === '/api/admin/logs/summary' && method === 'GET') {

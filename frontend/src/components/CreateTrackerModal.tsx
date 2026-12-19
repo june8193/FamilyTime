@@ -1,46 +1,44 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import {
+  TRACKER_CATEGORIES,
   TRACKER_ROLE_LABEL,
   TRACKER_ROLES,
   type MemberDirectoryItem,
-  type SubjectWithTrackers,
+  type TrackerCategory,
   type TrackerRole,
   type TrackerSummary,
 } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import { NativeDialog } from './NativeDialog'
+import { TrackerCategoryBadge } from './TrackerCategoryBadge'
 
-interface CreateSubjectTrackerModalProps {
-  subjects: SubjectWithTrackers[]
+const CATEGORY_PLACEHOLDER: Record<TrackerCategory, string> = {
+  babycare: '예: 장현 육아',
+  workout: '예: 내 운동',
+  general: '예: 일상 기록',
+}
+
+interface CreateTrackerModalProps {
   currentMemberId: number
   onClose: () => void
   onCreated: (trackerId: number) => Promise<void>
 }
 
-export function CreateSubjectTrackerModal({
-  subjects,
+export function CreateTrackerModal({
   currentMemberId,
   onClose,
   onCreated,
-}: CreateSubjectTrackerModalProps) {
+}: CreateTrackerModalProps) {
   const titleId = useId()
-  const existingSubjectId = `${titleId}-existing-subject`
-  const newSubjectNameId = `${titleId}-new-subject-name`
-  const newSubjectBirthId = `${titleId}-new-subject-birth`
-  const newTrackerNameId = `${titleId}-new-tracker-name`
+  const trackerNameId = `${titleId}-tracker-name`
+  const birthDateId = `${titleId}-birth-date`
   const formRef = useRef<HTMLFormElement>(null)
   useAccessibleFormValidation(formRef)
-  const ownedSubjects = subjects.filter((s) => s.trackers.some((t) => t.my_role === 'Owner'))
-  const [subjectMode, setSubjectMode] = useState<'new' | 'existing'>(
-    ownedSubjects.length > 0 ? 'existing' : 'new',
-  )
-  const [selectedSubjectId, setSelectedSubjectId] = useState<string>(
-    ownedSubjects[0] ? String(ownedSubjects[0].id) : '',
-  )
-  const [subjectName, setSubjectName] = useState('')
-  const [birthDate, setBirthDate] = useState('')
+
+  const [category, setCategory] = useState<TrackerCategory>('babycare')
   const [trackerName, setTrackerName] = useState('')
+  const [birthDate, setBirthDate] = useState('')
   const [otherMembers, setOtherMembers] = useState<MemberDirectoryItem[]>([])
   const [directoryLoaded, setDirectoryLoaded] = useState(false)
   const [memberRoles, setMemberRoles] = useState<Record<number, TrackerRole | ''>>({})
@@ -71,25 +69,6 @@ export function CreateSubjectTrackerModal({
     setSubmitting(true)
     setError(null)
     try {
-      let subjectId = Number(selectedSubjectId)
-      if (subjectMode === 'new' || !subjectId) {
-        const subRes = await fetch('/api/subjects', {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: subjectName,
-            birth_date: birthDate ? birthDate : null,
-          }),
-        })
-        if (!subRes.ok) {
-          setError(await readErrorDetail(subRes, 'Subject 생성에 실패했습니다.'))
-          return
-        }
-        const createdSubject = (await subRes.json()) as { id: number }
-        subjectId = createdSubject.id
-      }
-
       const members = otherMembers
         .filter((m) => memberRoles[m.id])
         .map((m) => ({ member_id: m.id, role: memberRoles[m.id] as TrackerRole }))
@@ -99,14 +78,14 @@ export function CreateSubjectTrackerModal({
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          subject_id: subjectId,
-          category: 'babycare',
+          category,
           name: trackerName,
+          birth_date: category === 'babycare' && birthDate ? birthDate : null,
           members,
         }),
       })
       if (!trRes.ok) {
-        setError(await readErrorDetail(trRes, 'Tracker 생성에 실패했습니다.'))
+        setError(await readErrorDetail(trRes, '트래커 생성에 실패했습니다.'))
         return
       }
       const createdTracker = (await trRes.json()) as TrackerSummary
@@ -128,7 +107,7 @@ export function CreateSubjectTrackerModal({
       <div className="w-full rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 text-[var(--ft-text-primary)] shadow-xl sm:p-6">
         <div className="flex items-center justify-between gap-2 border-b border-[var(--ft-border)] pb-3">
           <h2 id={titleId} className="min-w-0 truncate text-lg font-semibold text-[var(--ft-text-primary)]">
-            새 대상자 / 트래커
+            새 트래커 만들기
           </h2>
           <button
             type="button"
@@ -146,96 +125,61 @@ export function CreateSubjectTrackerModal({
         )}
 
         <form ref={formRef} onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
-          {ownedSubjects.length > 0 && (
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setSubjectMode('existing')}
-                className={`flex-1 rounded-lg border px-3 py-1.5 text-xs font-medium ${
-                  subjectMode === 'existing'
-                    ? 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-                    : 'border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
-                }`}
-              >
-                기존 대상자 선택
-              </button>
-              <button
-                type="button"
-                onClick={() => setSubjectMode('new')}
-                className={`flex-1 rounded-lg border px-3 py-1.5 text-xs font-medium ${
-                  subjectMode === 'new'
-                    ? 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-                    : 'border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
-                }`}
-              >
-                새 대상자 만들기
-              </button>
+          <div>
+            <span className="block text-xs font-medium text-[var(--ft-text-secondary)]">
+              카테고리
+            </span>
+            <div className="mt-1.5 grid grid-cols-3 gap-2">
+              {TRACKER_CATEGORIES.map((cat) => {
+                const selected = category === cat
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setCategory(cat)}
+                    className={`flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${
+                      selected
+                        ? 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+                        : 'border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
+                    }`}
+                  >
+                    <TrackerCategoryBadge category={cat} />
+                  </button>
+                )
+              })}
             </div>
-          )}
-
-          {subjectMode === 'existing' && ownedSubjects.length > 0 ? (
-            <div>
-              <label htmlFor={existingSubjectId} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
-                대상자
-              </label>
-              <select
-                id={existingSubjectId}
-                value={selectedSubjectId}
-                onChange={(e) => setSelectedSubjectId(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)]"
-              >
-                {ownedSubjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label htmlFor={newSubjectNameId} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
-                  대상자 이름
-                </label>
-                <input
-                  id={newSubjectNameId}
-                  type="text"
-                  required
-                  placeholder="예: 장현"
-                  value={subjectName}
-                  onChange={(e) => setSubjectName(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)]"
-                />
-              </div>
-              <div>
-                <label htmlFor={newSubjectBirthId} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
-                  생년월일 (선택)
-                </label>
-                <input
-                  id={newSubjectBirthId}
-                  type="date"
-                  value={birthDate}
-                  onChange={(e) => setBirthDate(e.target.value)}
-                  className="mt-1 w-full min-w-0 max-w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)]"
-                />
-              </div>
-            </div>
-          )}
+          </div>
 
           <div>
-            <label htmlFor={newTrackerNameId} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
+            <label htmlFor={trackerNameId} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
               트래커 이름
             </label>
             <input
-              id={newTrackerNameId}
+              id={trackerNameId}
               type="text"
               required
-              placeholder="예: 장현 육아"
+              placeholder={CATEGORY_PLACEHOLDER[category]}
               value={trackerName}
               onChange={(e) => setTrackerName(e.target.value)}
               className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)]"
             />
           </div>
+
+          {category === 'babycare' && (
+            <div>
+              <label htmlFor={birthDateId} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
+                생년월일 (선택)
+              </label>
+              <input
+                id={birthDateId}
+                type="date"
+                value={birthDate}
+                onChange={(e) => setBirthDate(e.target.value)}
+                className="mt-1 w-full min-w-0 max-w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)]"
+              />
+            </div>
+          )}
 
           {directoryLoaded && (
             <div className="space-y-2 border-t border-[var(--ft-border)] pt-3">
@@ -293,7 +237,7 @@ export function CreateSubjectTrackerModal({
               disabled={submitting}
               className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
             >
-              생성
+              트래커 만들기
             </button>
           </div>
         </form>

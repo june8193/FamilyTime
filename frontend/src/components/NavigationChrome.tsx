@@ -3,12 +3,13 @@ import { appMetadata } from 'virtual:app-metadata'
 import {
   TRACKER_ROLE_LABEL,
   type MemberProfile,
-  type SubjectWithTrackers,
   type TrackerDetail,
   type TrackerRole,
+  type TrackerSummary,
 } from '../types/tracker'
 import { BottomSheetDialog } from './NativeDialog'
 import { PrimaryNavIcon, type PrimaryView } from './PrimaryNavIcon'
+import { TrackerCategoryBadge } from './TrackerCategoryBadge'
 import { UnreadErrorBadge } from './UnreadErrorBadge'
 import { UpdateNotificationDot } from './UpdateNotificationDot'
 
@@ -67,69 +68,67 @@ function LogoutButton({ onLogout }: LogoutButtonProps) {
 }
 
 interface TrackerListNavProps {
-  subjects: SubjectWithTrackers[]
-  loadingSubjects: boolean
+  trackers: TrackerSummary[]
+  loadingTrackers: boolean
   selectedTrackerId: number | null
   onSelectTracker: (trackerId: number) => void
 }
 
 function TrackerListNav({
-  subjects,
-  loadingSubjects,
+  trackers,
+  loadingTrackers,
   selectedTrackerId,
   onSelectTracker,
 }: TrackerListNavProps) {
   return (
-    <nav aria-label="대상자 및 트래커 목록" className="mt-2 space-y-3">
-      {subjects.length === 0 && !loadingSubjects && (
+    <nav aria-label="트래커 목록" className="mt-2">
+      {trackers.length === 0 && !loadingTrackers && (
         <p className="px-2 py-3 text-xs text-[var(--ft-text-muted)]">
           접근 가능한 트래커가 없습니다.
         </p>
       )}
-      {subjects.map((subject) => (
-        <div key={subject.id}>
-          <p className="px-2 text-xs font-bold text-[var(--ft-text-secondary)]">{subject.name}</p>
-          <ul className="mt-1 space-y-1">
-            {subject.trackers.map((tracker) => {
-              const isActive = tracker.id === selectedTrackerId
-              return (
-                <li key={tracker.id}>
-                  <button
-                    type="button"
-                    aria-current={isActive ? 'true' : undefined}
-                    onClick={() => onSelectTracker(tracker.id)}
-                    className={`flex w-full items-center justify-between rounded-xl border-l-4 px-2.5 py-2 text-left text-xs font-semibold transition ${
-                      isActive
-                        ? 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-                        : 'border-transparent text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
-                    }`}
+      {trackers.length > 0 && (
+        <ul className="space-y-1">
+          {trackers.map((tracker) => {
+            const isActive = tracker.id === selectedTrackerId
+            return (
+              <li key={tracker.id}>
+                <button
+                  type="button"
+                  aria-current={isActive ? 'true' : undefined}
+                  onClick={() => onSelectTracker(tracker.id)}
+                  className={`flex w-full items-center justify-between gap-2 rounded-xl border-l-4 px-2.5 py-2 text-left text-xs font-semibold transition ${
+                    isActive
+                      ? 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+                      : 'border-transparent text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    {isActive && (
+                      <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />
+                    )}
+                    <TrackerCategoryBadge category={tracker.category} />
+                    <span className="truncate">{tracker.name}</span>
+                  </span>
+                  <span
+                    className={`shrink-0 rounded-full border px-2 py-0.5 ft-text-2xs font-semibold ${ROLE_BADGE_CLASS[tracker.my_role]}`}
                   >
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      {isActive && (
-                        <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />
-                      )}
-                      <span className="truncate">{tracker.name}</span>
-                    </span>
-                    <span
-                      className={`ml-2 shrink-0 rounded-full border px-2 py-0.5 ft-text-2xs font-semibold ${ROLE_BADGE_CLASS[tracker.my_role]}`}
-                    >
-                      {TRACKER_ROLE_LABEL[tracker.my_role]}
-                    </span>
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-      ))}
+                    {TRACKER_ROLE_LABEL[tracker.my_role]}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </nav>
   )
 }
 
 interface NavigationShellProps {
   member: MemberProfile
-  subjects: SubjectWithTrackers[]
-  loadingSubjects: boolean
+  trackers: TrackerSummary[]
+  loadingTrackers: boolean
   selectedTrackerId: number | null
   activeTracker: TrackerDetail | null
   effectiveView: PrimaryView
@@ -154,8 +153,8 @@ interface NavigationShellProps {
  */
 export function NavigationShell({
   member,
-  subjects,
-  loadingSubjects,
+  trackers,
+  loadingTrackers,
   selectedTrackerId,
   activeTracker,
   effectiveView,
@@ -239,7 +238,7 @@ export function NavigationShell({
               className="inline-flex min-w-0 items-center gap-1 rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-text-primary)]"
             >
               <span className="truncate">
-                {activeTracker ? `${activeTracker.subject.name} · ${activeTracker.name}` : '트래커 선택'}
+                {activeTracker ? activeTracker.name : '트래커 선택'}
               </span>
               <span aria-hidden="true" className="shrink-0 text-[var(--ft-text-muted)]">▾</span>
             </button>
@@ -255,10 +254,9 @@ export function NavigationShell({
               </span>
               <span aria-hidden="true" className="shrink-0 text-[var(--ft-text-muted)]">▾</span>
             </span>
-            {activeTracker && (
+            {activeTracker && ageLabel && (
               <span className="max-w-full truncate ft-text-2xs text-[var(--ft-text-muted)]">
-                {activeTracker.subject.name}
-                {ageLabel ? ` · ${ageLabel}` : ''}
+                {ageLabel}
               </span>
             )}
           </button>
@@ -356,8 +354,8 @@ export function NavigationShell({
           </div>
           <div className="max-h-[60dvh] overflow-y-auto pt-2">
             <TrackerListNav
-              subjects={subjects}
-              loadingSubjects={loadingSubjects}
+              trackers={trackers}
+              loadingTrackers={loadingTrackers}
               selectedTrackerId={selectedTrackerId}
               onSelectTracker={handleSelectTrackerFromChrome}
             />
@@ -381,7 +379,7 @@ export function NavigationShell({
 
           <div className="mt-4 flex items-center justify-between px-1">
             <span className="ft-text-xs font-bold tracking-wider text-[var(--ft-text-muted)]">
-              대상자 · 트래커
+              트래커
             </span>
             <button
               type="button"
@@ -393,8 +391,8 @@ export function NavigationShell({
           </div>
 
           <TrackerListNav
-            subjects={subjects}
-            loadingSubjects={loadingSubjects}
+            trackers={trackers}
+            loadingTrackers={loadingTrackers}
             selectedTrackerId={selectedTrackerId}
             onSelectTracker={handleSelectTrackerFromChrome}
           />

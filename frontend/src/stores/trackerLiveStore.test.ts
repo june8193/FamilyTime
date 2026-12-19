@@ -6,7 +6,6 @@ import type {
   ActivityTypeItem,
   EntryItem,
   RoutineRuleItem,
-  SubjectWithTrackers,
   TrackerDetail,
   TrackerNoticeItem,
 } from '../types/tracker'
@@ -61,36 +60,23 @@ function makeEntry(overrides: Partial<EntryItem> = {}): EntryItem {
 }
 
 function makeSeed() {
-  const subjects: SubjectWithTrackers[] = [
-    {
-      id: 10,
-      name: '장현',
-      birth_date: '2026-06-15',
-      trackers: [
-        { id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' },
-        { id: 101, subject_id: 10, category: 'babycare', name: '장현 수면', my_role: 'Viewer' },
-      ],
-    },
-  ]
   const trackers: TrackerDetail[] = [
     {
       id: 100,
-      subject_id: 10,
       category: 'babycare',
       name: '장현 육아',
+      birth_date: '2026-06-15',
       my_role: 'Owner',
-      subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
       created_at: '2026-06-15T00:00:00Z',
       updated_at: '2026-06-15T00:00:00Z',
       activity_types: [SLEEP_TYPE, FORMULA_TYPE],
     },
     {
       id: 101,
-      subject_id: 10,
       category: 'babycare',
       name: '장현 수면',
+      birth_date: '2026-06-15',
       my_role: 'Viewer',
-      subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
       created_at: '2026-06-15T00:00:00Z',
       updated_at: '2026-06-15T00:00:00Z',
       activity_types: [SLEEP_TYPE],
@@ -176,21 +162,21 @@ function makeSeed() {
       updated_at: '2026-12-18T00:00:00Z',
     },
   ]
-  return { subjects, trackers, entries, routineRules, notices }
+  return { trackers, entries, routineRules, notices }
 }
 
 describe('TrackerLiveStore', () => {
-  it('loads subjects, selects the first tracker, and populates all tracker slices', async () => {
+  it('loads trackers, selects the first tracker, and populates all tracker slices', async () => {
     const transport = createInMemoryTrackerTransport(makeSeed())
     const toast = createToastController()
     const store = createTrackerLiveStore(transport, toast)
 
-    expect(store.getSnapshot().loadingSubjects).toBe(true)
-    await store.loadSubjects()
+    expect(store.getSnapshot().loadingTrackers).toBe(true)
+    await store.loadTrackers()
 
     const snap = store.getSnapshot()
-    expect(snap.loadingSubjects).toBe(false)
-    expect(snap.subjects).toHaveLength(1)
+    expect(snap.loadingTrackers).toBe(false)
+    expect(snap.trackers).toHaveLength(2)
     expect(snap.selectedTrackerId).toBe(100)
     expect(snap.activeTracker?.name).toBe('장현 육아')
     expect(snap.entries.map((e) => e.id)).toEqual([500])
@@ -216,7 +202,7 @@ describe('TrackerLiveStore', () => {
     const toast = createToastController()
     const store = createTrackerLiveStore(transport, toast)
 
-    await store.loadSubjects()
+    await store.loadTrackers()
     transport.failNext('listEntries', new TransportError('기록 조회 실패', 500))
     await store.refreshTrackerData()
 
@@ -232,7 +218,7 @@ describe('TrackerLiveStore', () => {
     const toast = createToastController()
     const store = createTrackerLiveStore(transport, toast)
 
-    await store.loadSubjects()
+    await store.loadTrackers()
     const disconnect = store.connect()
 
     const getTrackerSpy = vi.spyOn(transport, 'getTracker')
@@ -343,7 +329,7 @@ describe('TrackerLiveStore', () => {
     const toast = createToastController()
     const store = createTrackerLiveStore(transport, toast)
 
-    await store.loadSubjects()
+    await store.loadTrackers()
 
     await store.createDirectEntry(FORMULA_TYPE)
     expect(store.getSnapshot().entries.length).toBe(2)
@@ -373,7 +359,7 @@ describe('TrackerLiveStore', () => {
     const toast = createToastController()
     const store = createTrackerLiveStore(transport, toast)
 
-    await store.loadSubjects()
+    await store.loadTrackers()
 
     // Create an ongoing sleep timer entry, then optimistically soft-delete it
     const sleepEntry = await transport.createEntry(100, {
@@ -425,7 +411,7 @@ describe('TrackerLiveStore', () => {
     const toast = createToastController()
     const store = createTrackerLiveStore(transport, toast)
 
-    await store.loadSubjects()
+    await store.loadTrackers()
 
     // Notices: create, update, reorder (success + rollback), delete
     const noticeErr = await store.createNotice({ content: '손 씻기', level: 'warn' })
@@ -497,7 +483,7 @@ describe('TrackerLiveStore', () => {
     const toast = createToastController()
     const store = createTrackerLiveStore(transport, toast)
 
-    await store.loadSubjects()
+    await store.loadTrackers()
 
     // Presets: create, reorder (with rollback), delete
     expect(await store.createPreset({ activity_type_id: 2, field_key: 'amount_ml', value: '120' })).toBeNull()
@@ -555,7 +541,7 @@ describe('TrackerLiveStore', () => {
     const toast = createToastController()
     const store = createTrackerLiveStore(transport, toast)
 
-    await store.loadSubjects()
+    await store.loadTrackers()
     const disconnect = store.connect()
 
     const getTrackerSpy = vi.spyOn(transport, 'getTracker')
@@ -596,7 +582,7 @@ describe('TrackerLiveStore', () => {
       const toast = createToastController()
       const store = createTrackerLiveStore(transport, toast)
 
-      await store.loadSubjects()
+      await store.loadTrackers()
       const disconnect = store.connect()
 
       let resolveFirstEntries!: (page: EntryPageResponse) => void
@@ -646,7 +632,7 @@ describe('TrackerLiveStore', () => {
     const toast = createToastController()
     const store = createTrackerLiveStore(transport, toast)
 
-    await store.loadSubjects()
+    await store.loadTrackers()
 
     const getTrackerSpy = vi.spyOn(transport, 'getTracker')
     const listEntriesSpy = vi.spyOn(transport, 'listEntries')
@@ -761,7 +747,7 @@ describe('TrackerLiveStore', () => {
     const toast = createToastController()
     const store = createTrackerLiveStore(transport, toast)
 
-    await store.loadSubjects()
+    await store.loadTrackers()
 
     const getTrackerSpy = vi.spyOn(transport, 'getTracker')
     const listEntriesSpy = vi.spyOn(transport, 'listEntries')
@@ -877,7 +863,7 @@ describe('TrackerLiveStore', () => {
     const toast = createToastController()
     const store = createTrackerLiveStore(transport, toast)
 
-    await store.loadSubjects()
+    await store.loadTrackers()
     expect(store.getSnapshot().activeTimers.map((t) => t.id)).toEqual([600])
 
     const getTrackerSpy = vi.spyOn(transport, 'getTracker')
@@ -971,7 +957,7 @@ describe('TrackerLiveStore', () => {
     const toast = createToastController()
     const store = createTrackerLiveStore(transport, toast)
 
-    await store.loadSubjects()
+    await store.loadTrackers()
 
     const getTrackerSpy = vi.spyOn(transport, 'getTracker')
     const listEntriesSpy = vi.spyOn(transport, 'listEntries')
@@ -1046,7 +1032,7 @@ describe('TrackerLiveStore', () => {
     const toast = createToastController()
     const store = createTrackerLiveStore(transport, toast)
 
-    await store.loadSubjects()
+    await store.loadTrackers()
 
     const getTrackerSpy = vi.spyOn(transport, 'getTracker')
     const listEntriesSpy = vi.spyOn(transport, 'listEntries')
@@ -1111,7 +1097,7 @@ describe('TrackerLiveStore', () => {
     const toast = createToastController()
     const store = createTrackerLiveStore(transport, toast)
 
-    await store.loadSubjects()
+    await store.loadTrackers()
 
     const getTrackerSpy = vi.spyOn(transport, 'getTracker')
     const listEntriesSpy = vi.spyOn(transport, 'listEntries')
@@ -1215,7 +1201,7 @@ describe('TrackerLiveStore', () => {
     const toast = createToastController()
     const store = createTrackerLiveStore(transport, toast)
 
-    await store.loadSubjects()
+    await store.loadTrackers()
     const snap1 = store.getSnapshot()
     expect(snap1.entries).toHaveLength(50)
     expect(snap1.entriesHasMore).toBe(true)
@@ -1281,7 +1267,7 @@ describe('TrackerLiveStore', () => {
     const store = createTrackerLiveStore(transport, toast)
     const disconnect = store.connect()
 
-    await store.loadSubjects()
+    await store.loadTrackers()
     // Scroll to load page 2 (items 50..99, leaving 20 items on page 3)
     await store.loadMoreEntries()
     expect(store.getSnapshot().entries).toHaveLength(100)
