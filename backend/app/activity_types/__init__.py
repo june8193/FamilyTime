@@ -7,6 +7,7 @@ from app.activity_types.lookup import (
 )
 from app.activity_types.spec import (
     BUILTIN_BABYCARE_SPECS,
+    BUILTIN_WORKOUT_SPECS,
     ActivityTypeSpec,
     FieldKind,
     FieldSpec,
@@ -16,6 +17,7 @@ from app.activity_types.spec import (
 
 __all__ = [
     "BUILTIN_BABYCARE_SPECS",
+    "BUILTIN_WORKOUT_SPECS",
     "ActivityTypeSpec",
     "FieldKind",
     "FieldSpec",

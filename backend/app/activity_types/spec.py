@@ -2,7 +2,58 @@ import math
 from dataclasses import dataclass
 from typing import Any, Literal
 
-FieldKind = Literal["text", "number", "select", "boolean"]
+FieldKind = Literal["text", "number", "select", "boolean", "workout_sets"]
+
+_WORKOUT_SET_ALLOWED_KEYS = frozenset({"weight_kg", "reps"})
+
+
+def _validate_finite_number(
+    raw: Any,
+    label: str,
+    *,
+    integer_only: bool = False,
+    min_value: float | None = None,
+    max_value: float | None = None,
+) -> int | float:
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw):
+        raise ValueError(f"{label} must be a finite number")
+    val: int | float = raw
+    if integer_only and isinstance(raw, float):
+        if not raw.is_integer():
+            raise ValueError(f"{label} must be an integer")
+        val = int(raw)
+    if min_value is not None and val < min_value:
+        raise ValueError(f"{label} must be >= {min_value}")
+    if max_value is not None and val > max_value:
+        raise ValueError(f"{label} must be <= {max_value}")
+    return val
+
+
+def _validate_workout_sets(raw: Any, label: str) -> list[dict[str, int | float]]:
+    if not isinstance(raw, list) or not raw:
+        raise ValueError(f"{label} must be a non-empty list")
+
+    normalized_sets: list[dict[str, int | float]] = []
+    for idx, item in enumerate(raw, start=1):
+        if not isinstance(item, dict):
+            raise TypeError(f"{label}[{idx}] must be an object")
+        unknown = set(item.keys()) - _WORKOUT_SET_ALLOWED_KEYS
+        if unknown:
+            raise ValueError(f"{label}[{idx}] has unknown fields: {sorted(unknown)}")
+
+        raw_reps = item.get("reps")
+        if raw_reps is None:
+            raise ValueError(f"{label}[{idx}].reps is required")
+        reps = int(_validate_finite_number(raw_reps, f"{label}[{idx}].reps", integer_only=True, min_value=1))
+
+        normalized_item: dict[str, int | float] = {"reps": reps}
+        raw_weight = item.get("weight_kg")
+        if raw_weight is not None:
+            normalized_item["weight_kg"] = _validate_finite_number(
+                raw_weight, f"{label}[{idx}].weight_kg", min_value=0
+            )
+        normalized_sets.append(normalized_item)
+    return normalized_sets
 
 
 def _normalize_memo(memo: str | None) -> str | None:
@@ -43,15 +94,16 @@ class FieldSpec:
             return stripped
 
         if self.field_type == "number":
-            if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw):
-                raise ValueError(f"{self.label} must be a finite number")
-            val: int | float = raw
-            if self.integer_only and isinstance(raw, float):
-                if not raw.is_integer():
-                    raise ValueError(f"{self.label} must be an integer")
-                val = int(raw)
-            self._validate_number_bounds(val)
-            return val
+            return _validate_finite_number(
+                raw,
+                self.label,
+                integer_only=self.integer_only,
+                min_value=self.min_value,
+                max_value=self.max_value,
+            )
+
+        if self.field_type == "workout_sets":
+            return _validate_workout_sets(raw, self.label)
 
         if self.field_type == "select":
             if not isinstance(raw, str):
@@ -262,6 +314,75 @@ BUILTIN_BABYCARE_SPECS: dict[str, ActivityTypeSpec] = {
     "memo": ActivityTypeSpec(fields=()),
 }
 
+BUILTIN_WORKOUT_SPECS: dict[str, ActivityTypeSpec] = {
+    "strength": ActivityTypeSpec(
+        fields=(
+            FieldSpec(
+                key="exercise_name",
+                label="exercise_name",
+                field_type="text",
+                required=True,
+                max_length=120,
+            ),
+            FieldSpec(
+                key="body_part",
+                label="body_part",
+                field_type="select",
+                required=False,
+                options=("가슴", "등", "하체", "어깨", "팔", "코어", "전신"),
+            ),
+            FieldSpec(
+                key="sets",
+                label="sets",
+                field_type="workout_sets",
+                required=True,
+            ),
+        )
+    ),
+    "cardio": ActivityTypeSpec(
+        fields=(
+            FieldSpec(
+                key="exercise_name",
+                label="exercise_name",
+                field_type="text",
+                required=False,
+                max_length=120,
+            ),
+            FieldSpec(
+                key="distance_km",
+                label="distance_km",
+                field_type="number",
+                required=False,
+                min_value=0,
+            ),
+            FieldSpec(
+                key="calories_kcal",
+                label="calories_kcal",
+                field_type="number",
+                required=False,
+                integer_only=True,
+                min_value=0,
+            ),
+        )
+    ),
+    "mobility": ActivityTypeSpec(
+        fields=(
+            FieldSpec(
+                key="exercise_name",
+                label="exercise_name",
+                field_type="text",
+                required=False,
+                max_length=120,
+            ),
+        )
+    ),
+}
+
+BUILTIN_SPECS: dict[str, ActivityTypeSpec] = {
+    **BUILTIN_BABYCARE_SPECS,
+    **BUILTIN_WORKOUT_SPECS,
+}
+
 
 def _build_custom_spec(
     field_schema: list[dict[str, Any]] | dict[str, Any] | None,
@@ -305,7 +426,7 @@ def get_activity_type_spec(
     """Resolve an ActivityTypeSpec from source_type, code, and optional custom field_schema."""
     if source_type == "custom":
         return _build_custom_spec(field_schema)
-    spec = BUILTIN_BABYCARE_SPECS.get(code)
+    spec = BUILTIN_SPECS.get(code)
     if spec is None:
         raise ValueError(f"Unsupported built-in Activity Type: {code}")
     return spec
