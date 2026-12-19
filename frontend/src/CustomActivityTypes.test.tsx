@@ -256,19 +256,12 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
       return origStartTimer(trackerId, payload)
     })
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      if (url === '/api/trackers/100/entries/201' && method === 'PATCH') {
-        const body = JSON.parse(String(init?.body)) as { details: Record<string, unknown> }
-        patchedDetails = body.details
-        const updated = await transport.updateEntry(100, 201, { details: body.details })
-        return new Response(JSON.stringify(updated), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
+    const origUpdateEntry = transport.updateEntry.bind(transport)
+    vi.spyOn(transport, 'updateEntry').mockImplementation(async (trackerId, entryId, payload) => {
+      if (entryId === 201) {
+        patchedDetails = payload.details ?? null
       }
-      throw new Error(`Unexpected fetch in transport test: ${method} ${url}`)
+      return origUpdateEntry(trackerId, entryId, payload)
     })
 
     const user = userEvent.setup()

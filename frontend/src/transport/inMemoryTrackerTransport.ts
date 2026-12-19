@@ -10,12 +10,15 @@ import type {
   TrackerNoticeItem,
 } from '../types/tracker'
 import {
+  createClientId,
   TransportError,
   type TrackerEventName,
+  type TrackerEventPayload,
   type TrackerTransport,
 } from './trackerTransport'
 
 export interface InMemoryTrackerSeed {
+  clientId?: string
   subjects?: SubjectWithTrackers[]
   trackers?: TrackerDetail[]
   entries?: EntryItem[]
@@ -27,11 +30,38 @@ export interface InMemoryTrackerSeed {
 export interface InMemoryTrackerTransport extends TrackerTransport {
   failNext(operation: keyof TrackerTransport, error: Error): void
   clearFailures(operation?: keyof TrackerTransport): void
-  emitEvent(trackerId: number, event: TrackerEventName): void
+  emitEvent(trackerId: number, event: TrackerEventName, payload?: TrackerEventPayload): void
 }
 
 function clone<T>(value: T): T {
   return structuredClone(value)
+}
+
+function encodeEntryCursor(entry: EntryItem): string {
+  return btoa(JSON.stringify({ started_at: entry.started_at, id: entry.id }))
+}
+
+function decodeEntryCursor(cursor: string): { startedAtMs: number; id: number } {
+  try {
+    const parsed = JSON.parse(atob(cursor)) as { started_at?: unknown; id?: unknown }
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      typeof parsed.started_at !== 'string' ||
+      typeof parsed.id !== 'number' ||
+      !Number.isInteger(parsed.id) ||
+      parsed.id <= 0
+    ) {
+      throw new Error('invalid')
+    }
+    const startedAtMs = Date.parse(parsed.started_at)
+    if (Number.isNaN(startedAtMs)) {
+      throw new Error('invalid')
+    }
+    return { startedAtMs, id: parsed.id }
+  } catch {
+    throw new TransportError('Invalid pagination cursor', 422)
+  }
 }
 
 function reorderItems<T extends { id: number; display_order: number }>(
@@ -71,7 +101,11 @@ export function createInMemoryTrackerTransport(
   const notices: TrackerNoticeItem[] = clone(seed.notices ?? [])
 
   const failureQueues = new Map<keyof TrackerTransport, Error[]>()
-  const eventListeners = new Map<number, Set<(event: TrackerEventName) => void>>()
+  const eventListeners = new Map<
+    number,
+    Set<(event: TrackerEventName, payload?: TrackerEventPayload) => void>
+  >()
+  const clientId = seed.clientId ?? createClientId()
 
   let nextId =
     Math.max(
@@ -166,6 +200,8 @@ export function createInMemoryTrackerTransport(
   }
 
   return {
+    clientId,
+
     failNext(operation, error) {
       const queue = failureQueues.get(operation) ?? []
       queue.push(error)
@@ -180,11 +216,15 @@ export function createInMemoryTrackerTransport(
       }
     },
 
-    emitEvent(trackerId, event) {
+    emitEvent(trackerId, event, payload) {
       const listeners = eventListeners.get(trackerId)
       if (!listeners) return
       for (const listener of Array.from(listeners)) {
-        listener(event)
+        if (payload !== undefined) {
+          listener(event, payload)
+        } else {
+          listener(event)
+        }
       }
     },
 
@@ -286,12 +326,43 @@ export function createInMemoryTrackerTransport(
       }
     },
 
-    async listEntries(trackerId) {
+    async listEntries(trackerId, options) {
       takeFailure('listEntries')
-      const list = entries
+      const limit = options?.limit ?? 50
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+        throw new TransportError('limit must be between 1 and 100', 422)
+      }
+      const decodedCursor = options?.cursor ? decodeEntryCursor(options.cursor) : null
+
+      const sorted = entries
         .filter((e) => e.tracker_id === trackerId && e.deleted_at === null)
-        .sort((a, b) => b.started_at.localeCompare(a.started_at) || b.id - a.id)
-      return clone(list)
+        .sort(
+          (a, b) =>
+            Date.parse(b.started_at) - Date.parse(a.started_at) || b.id - a.id,
+        )
+
+      const filtered = decodedCursor
+        ? sorted.filter((e) => {
+            const ms = Date.parse(e.started_at)
+            return (
+              ms < decodedCursor.startedAtMs ||
+              (ms === decodedCursor.startedAtMs && e.id < decodedCursor.id)
+            )
+          })
+        : sorted
+
+      const hasMore = filtered.length > limit
+      const pageItems = filtered.slice(0, limit)
+      const nextCursor =
+        hasMore && pageItems.length > 0
+          ? encodeEntryCursor(pageItems[pageItems.length - 1])
+          : null
+
+      return {
+        items: clone(pageItems),
+        next_cursor: nextCursor,
+        has_more: hasMore,
+      }
     },
 
     async getPrefill(trackerId) {

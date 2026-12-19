@@ -275,4 +275,30 @@ describe('QuickActionBar activity colors', () => {
     expect(screen.getByRole('button', { name: '분유' })).toHaveAttribute('data-activity-color', 'amber')
     expect(screen.getByRole('button', { name: '기저귀' })).toHaveAttribute('data-activity-color', 'yellow')
   })
+
+  it('disables only timer activity types in pendingTimerActivityTypeIds while allowing consecutive clicks on others', () => {
+    const onSelect = vi.fn()
+    render(
+      <QuickActionBar
+        activityTypes={SAMPLE_TYPES}
+        myRole="Editor"
+        largeTextMode={false}
+        pendingTimerActivityTypeIds={new Set([1])}
+        onOpenReorder={vi.fn()}
+        onSelectActivityType={onSelect}
+      />,
+    )
+
+    const sleepBtn = screen.getByRole('button', { name: '수면' })
+    const formulaBtn = screen.getByRole('button', { name: '분유' })
+    const diaperBtn = screen.getByRole('button', { name: '기저귀' })
+
+    expect(sleepBtn).toBeDisabled()
+    expect(formulaBtn).not.toBeDisabled()
+    expect(diaperBtn).not.toBeDisabled()
+
+    fireEvent.click(formulaBtn)
+    fireEvent.click(diaperBtn)
+    expect(onSelect).toHaveBeenCalledTimes(2)
+  })
 })

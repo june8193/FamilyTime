@@ -389,4 +389,111 @@ describe('EntryTimeline duration display', () => {
       within(screen.getByTestId('entry-row-302')).getByText('13:00 ~ 14:20 (1시간 20분)'),
     ).toBeInTheDocument()
   })
+
+  it('disables detail click and shows subtle syncing indicator for entries in pendingEntryIds', () => {
+    const onSelectEntry = vi.fn()
+    render(
+      <EntryTimeline
+        entries={[
+          makeEntry({
+            id: -1,
+            activity_type_id: 2,
+            activity_type_code: 'formula',
+            activity_type_name: '분유',
+            started_at: '2026-04-10T09:00:00Z',
+          }),
+        ]}
+        activityTypes={[]}
+        largeTextMode={false}
+        pendingEntryIds={new Set([-1])}
+        onSelectEntry={onSelectEntry}
+      />,
+    )
+
+    const row = screen.getByTestId('entry-row--1')
+    expect(row).toBeDisabled()
+    expect(row).toHaveAttribute('data-pending', 'true')
+    expect(within(row).getByText(/동기화 중/)).toBeInTheDocument()
+  })
+
+  it('triggers onLoadMore when bottom IntersectionObserver sentinel intersects, shows loading state, and offers retry button on error', () => {
+    let observerCallback: IntersectionObserverCallback | null = null
+    const observeSpy = vi.fn()
+    const disconnectSpy = vi.fn()
+    const originalIO = globalThis.IntersectionObserver
+
+    class MockIntersectionObserver implements IntersectionObserver {
+      readonly root = null
+      readonly rootMargin = ''
+      readonly thresholds = []
+      constructor(cb: IntersectionObserverCallback) {
+        observerCallback = cb
+      }
+      observe = observeSpy
+      unobserve = vi.fn()
+      disconnect = disconnectSpy
+      takeRecords = () => []
+    }
+    globalThis.IntersectionObserver = MockIntersectionObserver as unknown as typeof IntersectionObserver
+
+    try {
+      const onLoadMore = vi.fn()
+      const entries = [makeEntry({ id: 1, activity_type_id: 1, activity_type_code: 'formula' })]
+
+      const { rerender } = render(
+        <EntryTimeline
+          entries={entries}
+          activityTypes={[]}
+          largeTextMode={false}
+          hasMore={true}
+          loadingMore={false}
+          loadMoreError={null}
+          onLoadMore={onLoadMore}
+          onSelectEntry={vi.fn()}
+        />,
+      )
+
+      const sentinel = screen.getByTestId('timeline-load-more-sentinel')
+      expect(observeSpy).toHaveBeenCalledWith(sentinel)
+
+      observerCallback?.(
+        [{ isIntersecting: true, target: sentinel } as unknown as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      )
+      expect(onLoadMore).toHaveBeenCalledTimes(1)
+
+      rerender(
+        <EntryTimeline
+          entries={entries}
+          activityTypes={[]}
+          largeTextMode={false}
+          hasMore={true}
+          loadingMore={true}
+          loadMoreError={null}
+          onLoadMore={onLoadMore}
+          onSelectEntry={vi.fn()}
+        />,
+      )
+      expect(screen.getByText(/이전 기록을 불러오는 중/)).toBeInTheDocument()
+
+      rerender(
+        <EntryTimeline
+          entries={entries}
+          activityTypes={[]}
+          largeTextMode={false}
+          hasMore={true}
+          loadingMore={false}
+          loadMoreError="네트워크 오류"
+          onLoadMore={onLoadMore}
+          onSelectEntry={vi.fn()}
+        />,
+      )
+      expect(screen.getByText('네트워크 오류')).toBeInTheDocument()
+      const retryBtn = screen.getByRole('button', { name: '다시 시도' })
+      retryBtn.click()
+      expect(onLoadMore).toHaveBeenCalledTimes(2)
+    } finally {
+      globalThis.IntersectionObserver = originalIO
+    }
+  })
 })

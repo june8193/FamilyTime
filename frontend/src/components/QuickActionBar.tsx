@@ -9,7 +9,7 @@ interface QuickActionBarProps {
   activityTypes: ActivityTypeItem[]
   myRole: TrackerRole
   largeTextMode: boolean
-  submitting?: boolean
+  pendingTimerActivityTypeIds?: ReadonlySet<number>
   ruleStatusByActivityTypeId?: Record<number, QuickActionRuleBadgeStatus>
   onOpenReorder: () => void
   onSelectActivityType: (activityType: ActivityTypeItem) => void
@@ -19,7 +19,7 @@ export function QuickActionBar({
   activityTypes,
   myRole,
   largeTextMode,
-  submitting = false,
+  pendingTimerActivityTypeIds,
   ruleStatusByActivityTypeId = {},
   onOpenReorder,
   onSelectActivityType,
@@ -54,12 +54,14 @@ export function QuickActionBar({
           const ruleStatus = ruleStatusByActivityTypeId[at.id]
           const badge = ruleStatus ? ROUTINE_BADGE_META[ruleStatus] : null
           const colorKey = resolveActivityTypeColor(at)
+          const isPendingTimer = pendingTimerActivityTypeIds?.has(at.id) ?? false
           return (
             <button
               key={at.id}
               type="button"
               data-activity-color={colorKey}
-              disabled={myRole === 'Viewer' || submitting}
+              disabled={myRole === 'Viewer' || isPendingTimer}
+              aria-busy={isPendingTimer || undefined}
               onClick={() => onSelectActivityType(at)}
               className={`relative flex shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border px-3.5 py-2.5 font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-at-bar)] hover:bg-[var(--ft-at-bg)] disabled:cursor-not-allowed disabled:opacity-60 ${
                 badge

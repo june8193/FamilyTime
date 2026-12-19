@@ -148,11 +148,39 @@ describe('InMemoryTrackerTransport', () => {
     expect(updated.memo).toBe('완분')
 
     await transport.deleteEntry(1, formula.id)
-    expect((await transport.listEntries(1)).some((e) => e.id === formula.id)).toBe(false)
+    expect((await transport.listEntries(1)).items.some((e) => e.id === formula.id)).toBe(false)
 
     const restored = await transport.restoreEntry(1, formula.id)
     expect(restored.deleted_at).toBeNull()
-    expect((await transport.listEntries(1)).some((e) => e.id === formula.id)).toBe(true)
+    expect((await transport.listEntries(1)).items.some((e) => e.id === formula.id)).toBe(true)
+  })
+
+  it('paginates entries with (started_at, id) keyset cursor and default limit 50', async () => {
+    const transport = createInMemoryTrackerTransport(makeSeedTracker())
+    const baseMs = Date.parse('2026-05-01T00:00:00Z')
+    for (let i = 0; i < 55; i += 1) {
+      const minuteOffset = i >= 25 && i <= 27 ? 30 : i
+      await transport.createEntry(1, {
+        activity_type_id: 10,
+        started_at: new Date(baseMs + minuteOffset * 60_000).toISOString(),
+        ended_at: null,
+        memo: null,
+        details: { amount_ml: 100 + i },
+      })
+    }
+
+    const page1 = await transport.listEntries(1)
+    expect(page1.items).toHaveLength(50)
+    expect(page1.has_more).toBe(true)
+    expect(page1.next_cursor).toBeTruthy()
+
+    const page2 = await transport.listEntries(1, { cursor: page1.next_cursor })
+    expect(page2.items).toHaveLength(5)
+    expect(page2.has_more).toBe(false)
+    expect(page2.next_cursor).toBeNull()
+
+    const allIds = [...page1.items, ...page2.items].map((e) => e.id)
+    expect(new Set(allIds).size).toBe(55)
   })
 
   it('normalizes ended_at = started_at for non-timer activity types on createEntry and updateEntry', async () => {
@@ -264,7 +292,7 @@ describe('InMemoryTrackerTransport', () => {
     })
     await transport.cancelTimer(1, timer2.id)
     expect(await transport.listTimers(1)).toHaveLength(0)
-    expect((await transport.listEntries(1)).some((e) => e.id === timer2.id)).toBe(false)
+    expect((await transport.listEntries(1)).items.some((e) => e.id === timer2.id)).toBe(false)
   })
 
   it('manages presets, routine rules, and notices including reorder', async () => {

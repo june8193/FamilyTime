@@ -132,11 +132,15 @@ export function TrackerShell({
     activeTracker,
     loadingSubjects,
     entries,
+    entriesHasMore,
+    loadingMoreEntries,
+    loadMoreEntriesError,
     activeTimers,
     presets,
     routineRules,
     notices,
-    quickSubmitting,
+    pendingEntryIds,
+    pendingTimerActivityTypeIds,
   } = storeSnapshot
   const { statusToast, alertToast, undoToast } = toastSnapshot
   const [createModalOpen, setCreateModalOpen] = useState(false)
@@ -309,7 +313,9 @@ export function TrackerShell({
     if (activityType.supports_timer) {
       const runningTimer = activeTimers.find((t) => t.activity_type_id === activityType.id)
       if (runningTimer) {
-        setSelectedActiveTimer(runningTimer)
+        if (!pendingEntryIds.has(runningTimer.id)) {
+          setSelectedActiveTimer(runningTimer)
+        }
         return
       }
       void store.startDirectTimer(activityType)
@@ -319,6 +325,7 @@ export function TrackerShell({
   }
 
   const handleSelectTimelineEntry = (entry: EntryItem) => {
+    if (pendingEntryIds.has(entry.id)) return
     const matchedType = activeTracker?.activity_types.find((a) => a.id === entry.activity_type_id)
     if (entry.ended_at === null && matchedType?.supports_timer) {
       setSelectedActiveTimer(entry)
@@ -547,15 +554,20 @@ export function TrackerShell({
                     activityTypes={activeTracker.activity_types}
                     myRole={activeTracker.my_role}
                     largeTextMode={largeTextMode}
+                    pendingEntryIds={pendingEntryIds}
                     onStopTimer={store.stopTimer}
-                    onSelectTimer={setSelectedActiveTimer}
+                    onSelectTimer={(timer) => {
+                      if (!pendingEntryIds.has(timer.id)) {
+                        setSelectedActiveTimer(timer)
+                      }
+                    }}
                   />
 
                   <QuickActionBar
                     activityTypes={orderedActivityTypes}
                     myRole={activeTracker.my_role}
                     largeTextMode={largeTextMode}
-                    submitting={quickSubmitting}
+                    pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
                     ruleStatusByActivityTypeId={routineGuideProjection.quickActionStatusMap}
                     onOpenReorder={() => setReorderModalOpen(true)}
                     onSelectActivityType={handleSelectActivityType}
@@ -565,6 +577,11 @@ export function TrackerShell({
                     entries={entries}
                     activityTypes={activeTracker.activity_types}
                     largeTextMode={largeTextMode}
+                    pendingEntryIds={pendingEntryIds}
+                    hasMore={entriesHasMore}
+                    loadingMore={loadingMoreEntries}
+                    loadMoreError={loadMoreEntriesError}
+                    onLoadMore={() => void store.loadMoreEntries()}
                     onSelectEntry={handleSelectTimelineEntry}
                     onQuickCopy24h={handleQuickCopyTimelineRoutine}
                     onOpenCopyModal={() => openAiCopyModal()}
@@ -647,7 +664,6 @@ export function TrackerShell({
           <>
             {selectedActiveTimer && activeTracker && (
               <ActiveTimerSheet
-                trackerId={activeTracker.id}
                 timer={selectedActiveTimer}
                 canEdit={activeTracker.my_role !== 'Viewer'}
                 fieldSchema={
@@ -657,14 +673,14 @@ export function TrackerShell({
                 fieldPresets={buildPresetsForActivity(selectedActiveTimer.activity_type_id)}
                 nightSleepWindow={resolveNightSleepWindow(activeTracker)}
                 onClose={() => setSelectedActiveTimer(null)}
-                onUpdated={store.refreshTrackerData}
-                onConflict={(msg) => toastController.showToast(msg, 'alert')}
+                onSaveProgress={store.updateTimer}
+                onStopWithCorrection={store.stopTimerWithCorrection}
+                onCancelTimer={store.cancelTimer}
               />
             )}
 
             {selectedEntry && activeTracker && (
               <EntryDetailModal
-                trackerId={activeTracker.id}
                 entry={selectedEntry}
                 canEdit={activeTracker.my_role !== 'Viewer'}
                 supportsTimer={
@@ -678,8 +694,8 @@ export function TrackerShell({
                 fieldPresets={buildPresetsForActivity(selectedEntry.activity_type_id)}
                 nightSleepWindow={resolveNightSleepWindow(activeTracker)}
                 onClose={() => setSelectedEntry(null)}
-                onUpdated={store.refreshTrackerData}
-                onSoftDeleted={store.handleSoftDeleted}
+                onSave={store.updateEntry}
+                onDelete={(target) => void store.deleteEntry(target)}
               />
             )}
           </>

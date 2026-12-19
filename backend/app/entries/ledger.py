@@ -1,7 +1,10 @@
+import base64
+import binascii
+import json
 from datetime import datetime
 from typing import Any, NoReturn
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -12,6 +15,7 @@ from app.activity_types import (
 )
 from app.entries.schemas import (
     EntryCreateRequest,
+    EntryListResponse,
     EntryPrefillResponse,
     EntryResponse,
     EntryUpdateRequest,
@@ -103,6 +107,42 @@ _BREASTFEEDING_SIDES = next(
 
 def _resolve_member_name(member_names: dict[int, str], member_id: int | None) -> str | None:
     return member_names.get(member_id) if member_id is not None else None
+
+
+def _encode_entry_cursor(entry: Entry) -> str:
+    payload = json.dumps(
+        {"started_at": ensure_utc(entry.started_at).isoformat(), "id": entry.id},
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+
+
+def _decode_entry_cursor(cursor: str) -> tuple[datetime, int]:
+    if not cursor or not cursor.isascii():
+        raise EntryValidationError("Invalid pagination cursor")
+    try:
+        padded = cursor + "=" * (-len(cursor) % 4)
+        raw = base64.urlsafe_b64decode(padded.encode("ascii"))
+        data = json.loads(raw.decode("utf-8"))
+    except (binascii.Error, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise EntryValidationError("Invalid pagination cursor") from exc
+
+    if not isinstance(data, dict):
+        raise EntryValidationError("Invalid pagination cursor")
+    started_at_raw = data.get("started_at")
+    entry_id = data.get("id")
+    if (
+        not isinstance(started_at_raw, str)
+        or not isinstance(entry_id, int)
+        or isinstance(entry_id, bool)
+        or entry_id <= 0
+    ):
+        raise EntryValidationError("Invalid pagination cursor")
+    try:
+        started_at = ensure_utc(datetime.fromisoformat(started_at_raw))
+    except ValueError as exc:
+        raise EntryValidationError("Invalid pagination cursor") from exc
+    return started_at, entry_id
 
 
 def _validate_time_range(
@@ -313,13 +353,19 @@ class EntryLedger:
         self,
         *filters: Any,
         order_by: tuple[Any, ...],
-    ) -> list[EntryResponse]:
-        rows = self._db.execute(
+        limit: int | None = None,
+    ) -> list[tuple[Entry, ActivityType]]:
+        stmt = (
             select(Entry, ActivityType)
             .join(ActivityType, ActivityType.id == Entry.activity_type_id)
             .where(*filters)
             .order_by(*order_by)
-        ).all()
+        )
+        if limit is not None:
+            stmt = stmt.limit(limit)
+        return list(self._db.execute(stmt).all())
+
+    def _serialize_rows(self, rows: list[tuple[Entry, ActivityType]]) -> list[EntryResponse]:
         names = self._load_member_names([entry for entry, _ in rows])
         return [self._to_response(entry, activity_type, names) for entry, activity_type in rows]
 
@@ -349,12 +395,42 @@ class EntryLedger:
         self._db.add(entry)
         return self._finalize(entry, activity_type, check_timer_conflict=True)
 
-    def list_entries(self, tracker_id: int) -> list[EntryResponse]:
-        """List non-deleted Entries for a Tracker ordered newest first."""
-        return self._list_entries_where(
+    def list_entries(
+        self,
+        tracker_id: int,
+        *,
+        limit: int = 50,
+        cursor: str | None = None,
+    ) -> EntryListResponse:
+        """List non-deleted Entries for a Tracker ordered newest first with keyset pagination."""
+        if limit < 1 or limit > 100:
+            raise EntryValidationError("limit must be between 1 and 100")
+
+        filters: list[Any] = [
             Entry.tracker_id == tracker_id,
             Entry.deleted_at.is_(None),
+        ]
+        if cursor is not None:
+            cursor_started_at, cursor_id = _decode_entry_cursor(cursor)
+            filters.append(
+                or_(
+                    Entry.started_at < cursor_started_at,
+                    and_(Entry.started_at == cursor_started_at, Entry.id < cursor_id),
+                )
+            )
+
+        rows = self._list_entries_where(
+            *filters,
             order_by=(Entry.started_at.desc(), Entry.id.desc()),
+            limit=limit + 1,
+        )
+        has_more = len(rows) > limit
+        page_rows = rows[:limit]
+        next_cursor = _encode_entry_cursor(page_rows[-1][0]) if has_more and page_rows else None
+        return EntryListResponse(
+            items=self._serialize_rows(page_rows),
+            next_cursor=next_cursor,
+            has_more=has_more,
         )
 
     def update_entry(
@@ -397,12 +473,13 @@ class EntryLedger:
 
     def list_active_timers(self, tracker_id: int) -> list[EntryResponse]:
         """List currently running Active Timers for a Tracker ordered oldest first."""
-        return self._list_entries_where(
+        rows = self._list_entries_where(
             Entry.tracker_id == tracker_id,
             Entry.ended_at.is_(None),
             Entry.deleted_at.is_(None),
             order_by=(Entry.started_at.asc(), Entry.id.asc()),
         )
+        return self._serialize_rows(rows)
 
     def start_timer(
         self, tracker: Tracker, member_id: int, payload: TimerStartRequest

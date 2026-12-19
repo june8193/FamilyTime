@@ -1,39 +1,40 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import { useEntryDraft } from '../hooks/useEntryDraft'
+import type { TimerStopPayload, TimerUpdatePayload } from '../transport/trackerTransport'
 import type { FieldPresetsController } from '../utils/presets'
 import type { CustomFieldDefinition, EntryItem } from '../types/tracker'
 import {
   serializeEntryDraftDetails,
   type NightSleepWindow,
 } from '../utils/activityCatalog'
-import { executeTimerMutation, fromLocalDateTimeInputValue } from '../utils/babycare'
+import { fromLocalDateTimeInputValue } from '../utils/babycare'
 import { ActivityIcon } from './ActivityIcon'
 import { EntryFieldsSection } from './EntryFieldsSection'
 import { BottomSheetDialog } from './NativeDialog'
 
 interface ActiveTimerSheetProps {
-  trackerId: number
   timer: EntryItem
   canEdit: boolean
   fieldSchema?: CustomFieldDefinition[] | null
   fieldPresets?: FieldPresetsController
   nightSleepWindow?: NightSleepWindow
   onClose: () => void
-  onUpdated: () => Promise<void>
-  onConflict: (message: string) => void
+  onSaveProgress: (timerId: number, payload: TimerUpdatePayload) => Promise<string | null>
+  onStopWithCorrection: (timerId: number, payload: TimerStopPayload) => Promise<string | null>
+  onCancelTimer: (timerId: number) => Promise<string | null>
 }
 
 export function ActiveTimerSheet({
-  trackerId,
   timer,
   canEdit,
   fieldSchema,
   fieldPresets,
   nightSleepWindow,
   onClose,
-  onUpdated,
-  onConflict,
+  onSaveProgress,
+  onStopWithCorrection,
+  onCancelTimer,
 }: ActiveTimerSheetProps) {
   const titleId = useId()
   const formRef = useRef<HTMLFormElement>(null)
@@ -48,61 +49,45 @@ export function ActiveTimerSheet({
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  const runTimerAction = async (
-    url: string,
-    method: 'POST' | 'PATCH' | 'DELETE',
-    body: Record<string, unknown> | undefined,
-    fallbackError: string,
-  ) => {
-    await executeTimerMutation({
-      url,
-      method,
-      body,
-      fallbackError,
-      conflictStatuses: [404, 409],
-      onUpdated,
-      onConflict,
-      onClose,
-      setError,
-      setSubmitting,
-    })
+  const runTimerAction = async (action: () => Promise<string | null>) => {
+    setError(null)
+    setSubmitting(true)
+    try {
+      const err = await action()
+      if (err) {
+        setError(err)
+        return
+      }
+      onClose()
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const handleStopWithCorrection = async (e: FormEvent) => {
     e.preventDefault()
-    await runTimerAction(
-      `/api/trackers/${trackerId}/timers/${timer.id}/stop`,
-      'POST',
-      {
+    await runTimerAction(() =>
+      onStopWithCorrection(timer.id, {
         started_at: fromLocalDateTimeInputValue(draft.startedAt),
         ended_at: fromLocalDateTimeInputValue(draft.endedAt),
         memo: draft.memo.trim() || null,
         details: serializeEntryDraftDetails(activityType, draft),
-      },
-      '타이머 종료에 실패했습니다.',
+      }),
     )
   }
 
   const handleSaveStartOnly = async () => {
-    await runTimerAction(
-      `/api/trackers/${trackerId}/timers/${timer.id}`,
-      'PATCH',
-      {
+    await runTimerAction(() =>
+      onSaveProgress(timer.id, {
         started_at: fromLocalDateTimeInputValue(draft.startedAt),
         memo: draft.memo.trim() || null,
         details: serializeEntryDraftDetails(activityType, draft),
-      },
-      '타이머 수정에 실패했습니다.',
+      }),
     )
   }
 
   const handleCancelTimer = async () => {
-    await runTimerAction(
-      `/api/trackers/${trackerId}/timers/${timer.id}`,
-      'DELETE',
-      undefined,
-      '타이머 취소에 실패했습니다.',
-    )
+    await runTimerAction(() => onCancelTimer(timer.id))
   }
 
   return (

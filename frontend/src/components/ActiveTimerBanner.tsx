@@ -12,6 +12,7 @@ interface ActiveTimerBannerProps {
   activityTypes?: ActivityTypeItem[]
   myRole: TrackerRole
   largeTextMode: boolean
+  pendingEntryIds?: ReadonlySet<number>
   onStopTimer: (timer: EntryItem) => Promise<void>
   onSelectTimer: (timer: EntryItem) => void
 }
@@ -21,6 +22,7 @@ export function ActiveTimerBanner({
   activityTypes,
   myRole,
   largeTextMode,
+  pendingEntryIds,
   onStopTimer,
   onSelectTimer,
 }: ActiveTimerBannerProps) {
@@ -48,23 +50,27 @@ export function ActiveTimerBanner({
         const elapsed = formatTimerElapsed(timer.started_at, nowMs)
         const summary = formatEntrySummary(timer, activityTypes)
         const colorKey = resolveEntryColor(timer, activityTypeById.get(timer.activity_type_id))
+        const isPending = pendingEntryIds?.has(timer.id) ?? false
 
         return (
           <div
             key={timer.id}
             data-testid={`active-timer-${timer.id}`}
             data-overdue={overdue ? 'true' : 'false'}
+            data-pending={isPending ? 'true' : undefined}
             data-activity-color={overdue ? undefined : colorKey}
             className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 shadow-sm transition ${
               overdue
                 ? 'border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] text-[var(--ft-warn-text)]'
                 : 'border-[var(--ft-at-border)] bg-[var(--ft-at-bg)] text-[var(--ft-at-fg)]'
-            }`}
+            } ${isPending ? 'opacity-80' : ''}`}
           >
             <button
               type="button"
+              disabled={isPending}
+              aria-busy={isPending || undefined}
               onClick={() => onSelectTimer(timer)}
-              className="flex min-w-0 flex-1 items-center gap-3 text-left"
+              className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:cursor-default"
             >
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--ft-bg-surface)] shadow-xs">
                 <ActivityIcon code={timer.activity_type_code} className="h-5 w-5" />
@@ -80,6 +86,11 @@ export function ActiveTimerBanner({
                     </span>
                   )}
                   <span className="font-mono text-xs font-bold tabular-nums">{elapsed}</span>
+                  {isPending && (
+                    <span className="shrink-0 whitespace-nowrap ft-text-xs font-semibold opacity-75">
+                      동기화 중...
+                    </span>
+                  )}
                   {overdue && (
                     <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-bg-surface)]/70 px-2 py-0.5 ft-text-xs font-bold text-[var(--ft-warn-text)]">
                       종료를 잊으셨나요?
@@ -96,6 +107,7 @@ export function ActiveTimerBanner({
             {myRole !== 'Viewer' && (
               <button
                 type="button"
+                disabled={isPending}
                 onClick={() => {
                   if (overdue) {
                     onSelectTimer(timer)
@@ -103,7 +115,7 @@ export function ActiveTimerBanner({
                     void onStopTimer(timer)
                   }
                 }}
-                className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition hover:opacity-90 ${
+                className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 ${
                   overdue
                     ? 'bg-[var(--ft-accent)] text-white'
                     : 'bg-[var(--ft-at-fg)] text-[var(--ft-at-bg)]'

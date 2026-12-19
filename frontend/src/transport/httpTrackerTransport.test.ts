@@ -157,4 +157,131 @@ describe('HttpTrackerTransport', () => {
     unsubscribe()
     expect(removeListenerSpy).toHaveBeenCalledWith('open', expect.any(Function))
   })
+
+  it('generates a unique clientId per instance and sends X-Client-Id header on mutation requests', async () => {
+    const mockFetch = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ id: 1 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    )
+    globalThis.fetch = mockFetch as unknown as typeof fetch
+
+    const transportA = createHttpTrackerTransport()
+    const transportB = createHttpTrackerTransport()
+    expect(transportA.clientId).toBeTruthy()
+    expect(transportB.clientId).toBeTruthy()
+    expect(transportA.clientId).not.toBe(transportB.clientId)
+
+    await transportA.createEntry(1, {
+      activity_type_id: 2,
+      started_at: '2026-12-18T10:00:00Z',
+      ended_at: null,
+      memo: null,
+      details: {},
+    })
+    await transportA.deleteEntry(1, 10)
+    await transportA.restoreEntry(1, 10)
+    await transportA.startTimer(1, {
+      activity_type_id: 1,
+      started_at: '2026-12-18T10:00:00Z',
+      memo: null,
+      details: {},
+    })
+    await transportA.stopTimer(1, 11)
+    await transportA.updateTimer(1, 11, { memo: 'ok' })
+    await transportA.cancelTimer(1, 11)
+
+    expect(mockFetch).toHaveBeenCalledTimes(7)
+    for (const call of mockFetch.mock.calls) {
+      const init = call[1] as RequestInit
+      const headers = init.headers as Record<string, string>
+      expect(headers['X-Client-Id']).toBe(transportA.clientId)
+    }
+  })
+
+  it('passes parsed SSE event payload (origin_client_id, reason, entry_id) to onEvent', () => {
+    const listeners = new Map<string, Set<(e: Event) => void>>()
+    class FakeEventSource {
+      constructor(_url: string) {}
+      addEventListener(type: string, cb: EventListenerOrEventListenerObject) {
+        if (!listeners.has(type)) listeners.set(type, new Set())
+        listeners.get(type)!.add(cb as (e: Event) => void)
+      }
+      close() {}
+    }
+
+    globalThis.EventSource = FakeEventSource as unknown as typeof EventSource
+
+    const transport = createHttpTrackerTransport()
+    const received: Array<{ event: string; payload: unknown }> = []
+    const unsubscribe = transport.subscribeTrackerEvents(12, (event, payload) => {
+      received.push({ event, payload })
+    })
+
+    for (const cb of listeners.get('tracker_updated') ?? []) {
+      cb(
+        new MessageEvent('tracker_updated', {
+          data: JSON.stringify({
+            tracker_id: 12,
+            reason: 'entry_created',
+            entry_id: 42,
+            origin_client_id: 'other-tab',
+          }),
+        }),
+      )
+      cb(new MessageEvent('tracker_updated', { data: 'not-json' }))
+    }
+
+    expect(received).toEqual([
+      {
+        event: 'tracker_updated',
+        payload: {
+          tracker_id: 12,
+          reason: 'entry_created',
+          entry_id: 42,
+          origin_client_id: 'other-tab',
+        },
+      },
+      {
+        event: 'tracker_updated',
+        payload: undefined,
+      },
+    ])
+
+    unsubscribe()
+  })
+
+  it('passes limit and cursor query params to listEntries and returns EntryPageResponse', async () => {
+    const pagePayload = {
+      items: [],
+      next_cursor: 'cursor-2',
+      has_more: true,
+    }
+    const mockFetch = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify(pagePayload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    )
+    globalThis.fetch = mockFetch as unknown as typeof fetch
+
+    const transport = createHttpTrackerTransport()
+    const first = await transport.listEntries(7)
+    expect(first).toEqual(pagePayload)
+    expect(mockFetch).toHaveBeenLastCalledWith(
+      '/api/trackers/7/entries',
+      expect.objectContaining({ credentials: 'include' }),
+    )
+
+    await transport.listEntries(7, { limit: 25, cursor: 'cursor-1' })
+    expect(mockFetch).toHaveBeenLastCalledWith(
+      '/api/trackers/7/entries?limit=25&cursor=cursor-1',
+      expect.objectContaining({ credentials: 'include' }),
+    )
+  })
 })

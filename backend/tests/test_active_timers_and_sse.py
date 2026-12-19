@@ -269,15 +269,159 @@ def test_sse_broadcasts_timer_updates_and_closes_on_member_deactivation(
         "tracker_id": tracker_id,
         "reason": "entry_created",
         "entry_id": created_entry_id,
+        "origin_client_id": None,
     } in payloads
     assert {
         "tracker_id": tracker_id,
         "reason": "timer_started",
         "entry_id": started_timer_id,
+        "origin_client_id": None,
     } in payloads
     assert {
         "tracker_id": tracker_id,
         "reason": "timer_stopped",
         "entry_id": started_timer_id,
+        "origin_client_id": None,
     } in payloads
+
+
+def test_sse_broadcasts_origin_client_id_from_x_client_id_header(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, _owner, editor, viewer, _outsider = _setup_tracker(client, db_session)
+
+    viewer_client = TestClient(client.app)
+    _login_as(viewer_client, db_session, viewer)
+
+    connected_event = threading.Event()
+    received_lines: list[str] = []
+
+    def _consume_sse() -> None:
+        with viewer_client.stream("GET", f"/api/trackers/{tracker_id}/events") as response:
+            assert response.status_code == 200
+            for line in response.iter_lines():
+                received_lines.append(line)
+                if line.startswith("event: connected"):
+                    connected_event.set()
+
+    headers = {"X-Client-Id": "tab-alpha-123"}
+    t0 = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(_consume_sse)
+        assert connected_event.wait(timeout=3.0), "SSE stream did not emit connected event"
+
+        _login_as(client, db_session, editor)
+
+        # 1. POST /entries
+        create_res = client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            headers=headers,
+            json={
+                "activity_type_id": activity_map["formula"],
+                "started_at": t0.isoformat(),
+                "details": {"amount_ml": 150},
+            },
+        )
+        assert create_res.status_code == 201
+        entry_id = create_res.json()["id"]
+
+        # 2. PATCH /entries/{id}
+        assert (
+            client.patch(
+                f"/api/trackers/{tracker_id}/entries/{entry_id}",
+                headers=headers,
+                json={"memo": "updated"},
+            ).status_code
+            == 200
+        )
+
+        # 3. DELETE /entries/{id}
+        assert (
+            client.delete(
+                f"/api/trackers/{tracker_id}/entries/{entry_id}",
+                headers=headers,
+            ).status_code
+            == 200
+        )
+
+        # 4. POST /entries/{id}/restore
+        assert (
+            client.post(
+                f"/api/trackers/{tracker_id}/entries/{entry_id}/restore",
+                headers=headers,
+            ).status_code
+            == 200
+        )
+
+        # 5. POST /timers/start
+        start_res = client.post(
+            f"/api/trackers/{tracker_id}/timers/start",
+            headers=headers,
+            json={"activity_type_id": activity_map["sleep"], "details": {"sleep_type": "낮잠"}},
+        )
+        assert start_res.status_code == 201
+        timer_id = start_res.json()["id"]
+
+        # 6. PATCH /timers/{id}
+        assert (
+            client.patch(
+                f"/api/trackers/{tracker_id}/timers/{timer_id}",
+                headers=headers,
+                json={"memo": "sleepy"},
+            ).status_code
+            == 200
+        )
+
+        # 7. POST /timers/{id}/stop
+        assert (
+            client.post(
+                f"/api/trackers/{tracker_id}/timers/{timer_id}/stop",
+                headers=headers,
+            ).status_code
+            == 200
+        )
+
+        # 8. POST /timers/start + DELETE /timers/{id} (cancel)
+        cancel_start_res = client.post(
+            f"/api/trackers/{tracker_id}/timers/start",
+            headers={"X-Client-Id": "   "},
+            json={"activity_type_id": activity_map["breastfeeding"], "details": {"side": "좌"}},
+        )
+        assert cancel_start_res.status_code == 201
+        cancel_timer_id = cancel_start_res.json()["id"]
+
+        assert (
+            client.delete(
+                f"/api/trackers/{tracker_id}/timers/{cancel_timer_id}",
+                headers=headers,
+            ).status_code
+            == 200
+        )
+
+        _login_as(client, db_session, _owner)
+        assert (
+            client.patch(
+                f"/api/admin/members/{viewer.id}",
+                json={"is_active": False},
+            ).status_code
+            == 200
+        )
+        future.result(timeout=3.0)
+
+    data_lines = [line[len("data: ") :] for line in received_lines if line.startswith("data: ")]
+    payloads = [json.loads(dl) for dl in data_lines if dl.strip()]
+    expected = [
+        {"tracker_id": tracker_id, "reason": "entry_created", "entry_id": entry_id, "origin_client_id": "tab-alpha-123"},
+        {"tracker_id": tracker_id, "reason": "entry_updated", "entry_id": entry_id, "origin_client_id": "tab-alpha-123"},
+        {"tracker_id": tracker_id, "reason": "entry_deleted", "entry_id": entry_id, "origin_client_id": "tab-alpha-123"},
+        {"tracker_id": tracker_id, "reason": "entry_restored", "entry_id": entry_id, "origin_client_id": "tab-alpha-123"},
+        {"tracker_id": tracker_id, "reason": "timer_started", "entry_id": timer_id, "origin_client_id": "tab-alpha-123"},
+        {"tracker_id": tracker_id, "reason": "timer_updated", "entry_id": timer_id, "origin_client_id": "tab-alpha-123"},
+        {"tracker_id": tracker_id, "reason": "timer_stopped", "entry_id": timer_id, "origin_client_id": "tab-alpha-123"},
+        {"tracker_id": tracker_id, "reason": "timer_started", "entry_id": cancel_timer_id, "origin_client_id": None},
+        {"tracker_id": tracker_id, "reason": "timer_cancelled", "entry_id": cancel_timer_id, "origin_client_id": "tab-alpha-123"},
+    ]
+    for item in expected:
+        assert item in payloads
 

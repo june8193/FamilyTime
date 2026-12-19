@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type { ActivityTypeItem, EntryItem } from '../types/tracker'
 import { formatEntrySummary } from '../utils/activityCatalog'
 import {
@@ -14,6 +14,11 @@ interface EntryTimelineProps {
   entries: EntryItem[]
   activityTypes?: ActivityTypeItem[]
   largeTextMode: boolean
+  pendingEntryIds?: ReadonlySet<number>
+  hasMore?: boolean
+  loadingMore?: boolean
+  loadMoreError?: string | null
+  onLoadMore?: () => void
   onSelectEntry: (entry: EntryItem) => void
   onQuickCopy24h?: () => void
   onOpenCopyModal?: () => void
@@ -24,11 +29,36 @@ export function EntryTimeline({
   entries,
   activityTypes,
   largeTextMode,
+  pendingEntryIds,
+  hasMore = false,
+  loadingMore = false,
+  loadMoreError = null,
+  onLoadMore,
   onSelectEntry,
   onQuickCopy24h,
   onOpenCopyModal,
   copyingRoutine = false,
 }: EntryTimelineProps) {
+  const sentinelRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!hasMore || loadingMore || loadMoreError || !onLoadMore) return
+    const target = sentinelRef.current
+    if (!target || typeof IntersectionObserver === 'undefined') return
+
+    const observer = new IntersectionObserver(
+      (observerEntries) => {
+        if (observerEntries.some((entry) => entry.isIntersecting)) {
+          onLoadMore()
+        }
+      },
+      { rootMargin: '120px 0px' },
+    )
+    observer.observe(target)
+    return () => {
+      observer.disconnect()
+    }
+  }, [hasMore, loadingMore, loadMoreError, onLoadMore])
   const activityTypeById = useMemo(() => {
     const map = new Map<number, ActivityTypeItem>()
     if (activityTypes) {
@@ -123,6 +153,7 @@ export function EntryTimeline({
                     entry.started_at,
                     activityType?.supports_timer === false ? null : entry.ended_at,
                   )
+                  const isPending = pendingEntryIds?.has(entry.id) ?? false
 
                   return (
                     <li key={entry.id}>
@@ -130,8 +161,11 @@ export function EntryTimeline({
                         type="button"
                         data-testid={`entry-row-${entry.id}`}
                         data-activity-color={colorKey}
+                        data-pending={isPending ? 'true' : undefined}
+                        disabled={isPending}
+                        aria-busy={isPending || undefined}
                         onClick={() => onSelectEntry(entry)}
-                        className="flex w-full items-center justify-between gap-3 px-1.5 py-3 text-left transition hover:bg-[var(--ft-bg-subtle)]/70 focus-visible:outline-2 focus-visible:outline-[var(--ft-accent)]"
+                        className="flex w-full items-center justify-between gap-3 px-1.5 py-3 text-left transition hover:bg-[var(--ft-bg-subtle)]/70 focus-visible:outline-2 focus-visible:outline-[var(--ft-accent)] disabled:cursor-default disabled:opacity-75"
                       >
                         <div className="flex min-w-0 items-center gap-3 self-stretch">
                           <span
@@ -153,6 +187,11 @@ export function EntryTimeline({
                                 {entry.activity_type_name}
                               </span>
                               <span className="text-xs font-medium text-[var(--ft-text-muted)] tabular-nums">{timeText}</span>
+                              {isPending && (
+                                <span className="shrink-0 whitespace-nowrap ft-text-xs font-medium text-[var(--ft-text-muted)]">
+                                  동기화 중...
+                                </span>
+                              )}
                             </div>
                             {(summary || (entry.activity_type_code !== 'memo' && entry.memo)) && (
                               <p
@@ -181,6 +220,43 @@ export function EntryTimeline({
               </ul>
             </div>
           ))}
+          {(hasMore || loadingMore || loadMoreError) && (
+            <div className="pt-2 text-center">
+              {loadingMore && (
+                <p
+                  data-testid="timeline-loading-more"
+                  className="py-2 text-xs text-[var(--ft-text-muted)]"
+                >
+                  이전 기록을 불러오는 중...
+                </p>
+              )}
+              {!loadingMore && loadMoreError && (
+                <div
+                  data-testid="timeline-load-more-error"
+                  className="flex flex-col items-center gap-2 py-2"
+                >
+                  <p className="text-xs text-[var(--ft-danger)]">{loadMoreError}</p>
+                  {onLoadMore && (
+                    <button
+                      type="button"
+                      onClick={onLoadMore}
+                      className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-text-primary)] hover:opacity-90"
+                    >
+                      다시 시도
+                    </button>
+                  )}
+                </div>
+              )}
+              {hasMore && !loadingMore && !loadMoreError && (
+                <div
+                  ref={sentinelRef}
+                  data-testid="timeline-load-more-sentinel"
+                  aria-hidden="true"
+                  className="h-4"
+                />
+              )}
+            </div>
+          )}
         </div>
       )}
     </section>

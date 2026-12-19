@@ -49,7 +49,9 @@ function handleCommonTrackerFetch(
       activity_types: options.activityTypes ?? NINE_ACTIVITY_TYPES,
     })
   }
-  if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(options.entries)
+  if (url === '/api/trackers/100/entries' && method === 'GET') {
+    return jsonResponse({ items: options.entries, next_cursor: null, has_more: false })
+  }
   if (url === '/api/trackers/100/entries/prefill' && method === 'GET') {
     return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
   }
@@ -127,7 +129,7 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
         })
       }
       if (url === '/api/trackers/100/entries' && method === 'GET') {
-        return jsonResponse(entries)
+        return jsonResponse({ items: entries, next_cursor: null, has_more: false })
       }
       if (url === '/api/trackers/100/timers' && method === 'GET') {
         return jsonResponse(activeTimers)
@@ -404,7 +406,11 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
         })
       }
       if (url === '/api/trackers/100/entries' && method === 'GET') {
-        return jsonResponse(entries.filter((e) => e.deleted_at === null))
+        return jsonResponse({
+          items: entries.filter((e) => e.deleted_at === null),
+          next_cursor: null,
+          has_more: false,
+        })
       }
       if (url === '/api/trackers/100/entries/prefill' && method === 'GET') {
         return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: 150 })
@@ -841,7 +847,7 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
         })
       }
       if (url === '/api/trackers/100/entries' && method === 'GET') {
-        return jsonResponse(entries)
+        return jsonResponse({ items: entries, next_cursor: null, has_more: false })
       }
       if (url === '/api/trackers/100/entries/prefill' && method === 'GET') {
         return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: 160 })
@@ -1034,11 +1040,14 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     const quickBar = await screen.findByTestId('quick-action-bar')
     const bathBtn = within(quickBar).getByRole('button', { name: /목욕/ })
 
-    // Rapid double click while POST is in-flight sends only 1 POST
+    // Non-timer quick action stays enabled for consecutive clicks while pending row is protected
     await user.click(bathBtn)
-    expect(bathBtn).toBeDisabled()
-    await user.click(bathBtn)
+    expect(bathBtn).not.toBeDisabled()
     expect(postCallCount).toBe(1)
+    const timelineDuringPost = screen.getByTestId('entries-timeline')
+    const pendingRow = timelineDuringPost.querySelector('[data-pending="true"]')
+    expect(pendingRow).not.toBeNull()
+    expect(pendingRow).toBeDisabled()
 
     resolvePendingPost!(
       jsonResponse(
@@ -1067,7 +1076,7 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     )
 
     await waitFor(() => {
-      expect(bathBtn).not.toBeDisabled()
+      expect(within(screen.getByTestId('entries-timeline')).getByTestId('entry-row-72')).not.toBeDisabled()
     })
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
 
