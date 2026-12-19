@@ -11,7 +11,9 @@ import type { ActivityColorKey } from './activityColor'
 import { fromLocalDateTimeInputValue, toLocalDateTimeInputValue } from './babycare'
 import type { PresetApplyMode } from './presets'
 
-export type ActivityTypeDescriptor = Pick<ActivityTypeItem, 'code' | 'field_schema'>
+export type ActivityTypeDescriptor = Pick<ActivityTypeItem, 'code' | 'field_schema'> & {
+  supports_timer?: boolean
+}
 
 export type EntryDraftDetailValue = string | boolean
 export type EntryDraftDetails = Record<string, EntryDraftDetailValue>
@@ -424,7 +426,7 @@ export function hydrateEntryDraft(options: HydrateEntryDraftOptions): EntryDraft
       startedAt: toLocalDateTimeInputValue(entry.started_at),
       endedAt: isActiveTimer
         ? toLocalDateTimeInputValue(now)
-        : entry.ended_at
+        : activityType.supports_timer !== false && entry.ended_at
           ? toLocalDateTimeInputValue(entry.ended_at)
           : '',
       memo: entry.memo ?? '',
@@ -489,7 +491,10 @@ export function serializeEntryDraftPayload(
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     started_at: fromLocalDateTimeInputValue(draft.startedAt),
-    ended_at: draft.endedAt ? fromLocalDateTimeInputValue(draft.endedAt) : null,
+    ended_at:
+      activityType.supports_timer !== false && draft.endedAt
+        ? fromLocalDateTimeInputValue(draft.endedAt)
+        : null,
     memo: draft.memo.trim() || null,
     details: serializeEntryDraftDetails(activityType, draft),
   }

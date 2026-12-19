@@ -39,7 +39,11 @@ export function EntryDetailModal({
   const confirmTitleId = useId()
   const formRef = useRef<HTMLFormElement>(null)
   useAccessibleFormValidation(formRef)
-  const activityType = { code: entry.activity_type_code, field_schema: fieldSchema ?? null }
+  const activityType = {
+    code: entry.activity_type_code,
+    field_schema: fieldSchema ?? null,
+    supports_timer: supportsTimer,
+  }
   const [draft, setDraft] = useState<EntryDraft>(() =>
     hydrateEntryDraft({ activityType, entry }),
   )

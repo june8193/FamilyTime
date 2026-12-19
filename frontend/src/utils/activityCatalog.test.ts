@@ -220,6 +220,26 @@ describe('activityCatalog', () => {
       })
     })
 
+    it('clears endedAt on hydrate and serializes ended_at as null when supports_timer is false', () => {
+      const formula = makeBuiltIn('formula')
+      const draft = hydrateEntryDraft({
+        activityType: formula,
+        entry: {
+          started_at: '2026-04-10T01:00:00.000Z',
+          ended_at: '2026-04-10T02:30:00.000Z',
+          memo: '160ml',
+          details: { amount_ml: 160 },
+        },
+      })
+      expect(draft.endedAt).toBe('')
+
+      const payload = serializeEntryDraftPayload(formula, {
+        ...draft,
+        endedAt: '2026-04-10T11:30',
+      })
+      expect(payload.ended_at).toBeNull()
+    })
+
     it('preserves existing details when hydrating an Active Timer and defaults endedAt to now', () => {
       const now = new Date(2026, 3, 10, 14, 30)
       const formulaType = makeBuiltIn('formula')
