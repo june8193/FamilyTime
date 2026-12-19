@@ -3,7 +3,7 @@ import logging
 from datetime import date, timedelta
 from pathlib import Path
 
-from app.config import Settings
+from app.config import REPO_ROOT, Settings
 from app.logging_config import LoggingManager, emit_structured_log
 
 
@@ -216,6 +216,7 @@ def test_ops_events_for_backup_migration_and_app_lifespan(tmp_path: Path) -> Non
         frontend_dist_dir=tmp_path / "dist-not-built",
         backup_dir=tmp_path / "app_backups",
         log_dir=app_log_dir,
+        logging_config_path=tmp_path / "app_logging_config.json",
     )
     app = create_app(settings=settings)
     with TestClient(app):
@@ -268,6 +269,7 @@ def test_http_request_tracing_noise_filtering_and_pii_protection(tmp_path: Path)
         frontend_dist_dir=dist_dir,
         backup_dir=tmp_path / "backups",
         log_dir=log_dir,
+        logging_config_path=tmp_path / "http_logging_config.json",
         slow_request_threshold_ms=25.0,
     )
     app = create_app(settings=settings)
@@ -414,6 +416,15 @@ def test_http_request_tracing_noise_filtering_and_pii_protection(tmp_path: Path)
     ]
     assert len(auth_crash_events) == 1
     assert auth_crash_events[0]["member_id"] == member_id
+
+
+def test_pytest_isolates_default_logging_paths_from_repo_data(tmp_path: Path) -> None:
+    """Default Settings under pytest must not point at repo data/ logging paths."""
+    settings = Settings(_env_file=None)
+    assert settings.logging_config_path != REPO_ROOT / "data" / "logging_config.json"
+    assert settings.log_dir != REPO_ROOT / "data" / "logs"
+    assert settings.logging_config_path.is_relative_to(tmp_path)
+    assert settings.log_dir.is_relative_to(tmp_path)
 
 
 

@@ -23,6 +23,13 @@ def run_migrations_on_connection(connection) -> None:
     command.upgrade(alembic_cfg, "head")
 
 
+@pytest.fixture(autouse=True)
+def _isolate_runtime_logging(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Isolate default log directory and runtime logging config from repo data/."""
+    monkeypatch.setenv("LOG_DIR", str(tmp_path / "isolated_logs"))
+    monkeypatch.setenv("LOGGING_CONFIG_PATH", str(tmp_path / "isolated_logging_config.json"))
+
+
 @pytest.fixture()
 def db_engine() -> Generator[Engine, None, None]:
     """Provide an isolated in-memory SQLite engine with Alembic migrations applied."""
