@@ -274,7 +274,7 @@ describe('PWA auto-update & update banner integration', () => {
       .fn()
       .mockResolvedValueOnce(makeManifestResponse('1.6.1', 'build-1'))
       .mockRejectedValueOnce(new Error('network down'))
-      .mockResolvedValueOnce(makeManifestResponse('1.7.0', 'build-2'))
+      .mockResolvedValueOnce(makeManifestResponse('9.9.9', 'build-2'))
     globalThis.fetch = fetchMock as unknown as typeof fetch
 
     const reload = vi.fn()
@@ -308,7 +308,7 @@ describe('PWA auto-update & update banner integration', () => {
     // 3. New version detected -> manual apply reloads
     await user.click(within(settingsView).getByRole('button', { name: '업데이트 확인' }))
     await waitFor(() => {
-      expect(within(settingsView).getByText('v1.7.0 가능')).toBeInTheDocument()
+      expect(within(settingsView).getByText('v9.9.9 가능')).toBeInTheDocument()
     })
     expect(reload).not.toHaveBeenCalled()
 
