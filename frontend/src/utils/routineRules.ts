@@ -49,11 +49,28 @@ function parseHhmmToMinutes(hhmm: string): number | null {
   return Number(match[1]) * 60 + Number(match[2])
 }
 
+function localTimeMsFromMinutes(base: Date, dayOffset: number, totalMinutes: number): number {
+  return new Date(
+    base.getFullYear(),
+    base.getMonth(),
+    base.getDate() + dayOffset,
+    Math.floor(totalMinutes / 60),
+    totalMinutes % 60,
+    0,
+    0,
+  ).getTime()
+}
+
 function evaluateDailyWindow(
   startHHMM: string,
   endHHMM: string,
   nowMs: number,
-): { inWindow: boolean; nextAtMs: number } | null {
+): {
+  inWindow: boolean
+  nextAtMs: number
+  windowStartMs: number | null
+  windowEndMs: number | null
+} | null {
   const startMin = parseHhmmToMinutes(startHHMM)
   const endMin = parseHhmmToMinutes(endHHMM)
   if (startMin === null || endMin === null || startMin === endMin) {
@@ -66,16 +83,24 @@ function evaluateDailyWindow(
       ? currentMin >= startMin && currentMin < endMin
       : currentMin >= startMin || currentMin < endMin
   const dayOffset = currentMin < startMin ? 0 : 1
-  const nextAtMs = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate() + dayOffset,
-    Math.floor(startMin / 60),
-    startMin % 60,
-    0,
-    0,
-  ).getTime()
-  return { inWindow, nextAtMs }
+  const nextAtMs = localTimeMsFromMinutes(now, dayOffset, startMin)
+
+  let windowStartMs: number | null = null
+  let windowEndMs: number | null = null
+  if (inWindow) {
+    if (startMin < endMin) {
+      windowStartMs = localTimeMsFromMinutes(now, 0, startMin)
+      windowEndMs = localTimeMsFromMinutes(now, 0, endMin)
+    } else if (currentMin >= startMin) {
+      windowStartMs = localTimeMsFromMinutes(now, 0, startMin)
+      windowEndMs = localTimeMsFromMinutes(now, 1, endMin)
+    } else {
+      windowStartMs = localTimeMsFromMinutes(now, -1, startMin)
+      windowEndMs = localTimeMsFromMinutes(now, 0, endMin)
+    }
+  }
+
+  return { inWindow, nextAtMs, windowStartMs, windowEndMs }
 }
 
 /** Checks whether the local time at `nowMs` falls within `[startHHMM, endHHMM)` (supports midnight wraparound). */
@@ -89,6 +114,7 @@ function resolveRuleActivityIds(
 ): {
   sourceIds: number[]
   targetIds: number[]
+  hasExplicitTargets: boolean
   hasOrphanedExplicitTargets: boolean
 } {
   const sourceIds = activeIds
@@ -101,6 +127,7 @@ function resolveRuleActivityIds(
   return {
     sourceIds,
     targetIds: hasExplicitTargets ? explicitTargetIds : sourceIds,
+    hasExplicitTargets,
     hasOrphanedExplicitTargets: hasExplicitTargets && explicitTargetIds.length === 0,
   }
 }
@@ -125,6 +152,7 @@ function matchesDetailFilters(
 }
 
 interface LatestReference {
+  entryId: number
   ms: number
   activityName: string
   anchor: EvaluatedRoutineReferenceAnchor
@@ -152,6 +180,7 @@ function findLatestReference(
     if (!prev || ms > prev.ref.ms) {
       latestByActivity.set(entry.activity_type_id, {
         ref: {
+          entryId: entry.id,
           ms,
           activityName: entry.activity_type_name,
           anchor: refAnchor,
@@ -278,12 +307,53 @@ function evaluateCountIntervalRule(
   }
 }
 
+function hasTargetEntryInWindow(
+  entries: readonly EntryItem[],
+  targetIds: readonly number[],
+  windowStartMs: number,
+  windowEndMs: number,
+): boolean {
+  if (targetIds.length === 0) return false
+  const targetSet = new Set(targetIds)
+  for (const entry of entries) {
+    if (entry.deleted_at !== null || !targetSet.has(entry.activity_type_id)) continue
+    const ms = new Date(entry.started_at).getTime()
+    if (!Number.isNaN(ms) && ms >= windowStartMs && ms < windowEndMs) {
+      return true
+    }
+  }
+  return false
+}
+
+function hasTargetEntryAfterReference(
+  entries: readonly EntryItem[],
+  targetIds: readonly number[],
+  sourceIds: readonly number[],
+  ref: LatestReference,
+): boolean {
+  if (targetIds.length === 0) return false
+  const targetSet = new Set(targetIds)
+  const sourceSet = new Set(sourceIds)
+  for (const entry of entries) {
+    if (entry.deleted_at !== null || entry.id === ref.entryId || !targetSet.has(entry.activity_type_id)) {
+      continue
+    }
+    const ms = new Date(entry.started_at).getTime()
+    if (Number.isNaN(ms)) continue
+    const matches = sourceSet.has(entry.activity_type_id) ? ms > ref.ms : ms >= ref.ms
+    if (matches) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Evaluates a single routine rule against current entries, active timers, and local wall-clock time. */
 export function evaluateRoutineRule(
   rule: RoutineRuleItem,
   context: RoutineEvaluationContext,
 ): EvaluatedRoutineRule {
-  const { sourceIds, targetIds, hasOrphanedExplicitTargets } = resolveRuleActivityIds(
+  const { sourceIds, targetIds, hasExplicitTargets, hasOrphanedExplicitTargets } = resolveRuleActivityIds(
     rule,
     context.activeActivityTypeIds,
   )
@@ -308,6 +378,25 @@ export function evaluateRoutineRule(
       return inactiveResult(rule, targetIds)
     }
     if (windowState.inWindow) {
+      if (
+        rule.intent === 'recommended' &&
+        hasExplicitTargets &&
+        targetIds.length > 0 &&
+        windowState.windowStartMs !== null &&
+        windowState.windowEndMs !== null &&
+        hasTargetEntryInWindow(
+          context.entries,
+          targetIds,
+          windowState.windowStartMs,
+          windowState.windowEndMs,
+        )
+      ) {
+        return {
+          ...inactiveResult(rule, targetIds),
+          status: 'upcoming',
+          nextAtMs: windowState.nextAtMs,
+        }
+      }
       return {
         ...inactiveResult(rule, targetIds),
         status: rule.intent === 'restricted' ? 'restricted' : 'active',
@@ -347,6 +436,15 @@ export function evaluateRoutineRule(
     rule.source_activity_filters,
   )
   if (latestRef === null) {
+    return inactiveResult(rule, targetIds)
+  }
+
+  if (
+    rule.intent === 'recommended' &&
+    hasExplicitTargets &&
+    targetIds.length > 0 &&
+    hasTargetEntryAfterReference(context.entries, targetIds, sourceIds, latestRef)
+  ) {
     return inactiveResult(rule, targetIds)
   }
 
