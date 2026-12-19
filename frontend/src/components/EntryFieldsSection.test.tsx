@@ -87,4 +87,111 @@ describe('EntryFieldsSection schema-driven renderer', () => {
     expect(screen.queryByLabelText('종료 시각 (선택)')).not.toBeInTheDocument()
     expect(screen.queryByTestId('entry-duration-display')).not.toBeInTheDocument()
   })
+
+  it('renders strength workout_sets field and supports add, duplicate, delete, and bodyweight editing', () => {
+    const onChange = vi.fn()
+    const { rerender } = render(
+      <EntryFieldsSection
+        activityType={{ code: 'strength', field_schema: null }}
+        supportsTimer
+        draft={makeDraft({
+          exercise_name: '스쿼트',
+          body_part: '하체',
+          sets: [{ weightKg: '80', reps: '5' }],
+        })}
+        onChange={onChange}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByLabelText('종목명 (필수)')).toHaveValue('스쿼트')
+    expect(screen.getByRole('radio', { name: '하체' })).toBeChecked()
+    expect(screen.getByLabelText('1세트 중량 (kg)')).toHaveValue(80)
+    expect(screen.getByLabelText('1세트 횟수')).toHaveValue(5)
+
+    // Delete button is disabled when only 1 set exists
+    expect(screen.getByRole('button', { name: '1세트 삭제' })).toBeDisabled()
+
+    // Duplicate 1st set -> emits 2 identical sets
+    fireEvent.click(screen.getByRole('button', { name: '1세트 복제' }))
+    expect(onChange).toHaveBeenLastCalledWith({
+      details: {
+        exercise_name: '스쿼트',
+        body_part: '하체',
+        sets: [
+          { weightKg: '80', reps: '5' },
+          { weightKg: '80', reps: '5' },
+        ],
+      },
+    })
+
+    // Rerender with 2 sets, then add a 3rd empty set, then delete 2nd set
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'strength', field_schema: null }}
+        supportsTimer
+        draft={makeDraft({
+          exercise_name: '스쿼트',
+          body_part: '하체',
+          sets: [
+            { weightKg: '80', reps: '5' },
+            { weightKg: '', reps: '10' },
+          ],
+        })}
+        onChange={onChange}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /세트 추가/ }))
+    expect(onChange).toHaveBeenLastCalledWith({
+      details: {
+        exercise_name: '스쿼트',
+        body_part: '하체',
+        sets: [
+          { weightKg: '80', reps: '5' },
+          { weightKg: '', reps: '10' },
+          { weightKg: '', reps: '' },
+        ],
+      },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: '1세트 삭제' }))
+    expect(onChange).toHaveBeenLastCalledWith({
+      details: {
+        exercise_name: '스쿼트',
+        body_part: '하체',
+        sets: [{ weightKg: '', reps: '10' }],
+      },
+    })
+  })
+
+  it('renders cardio and mobility fields from workout catalog', () => {
+    const onChange = vi.fn()
+    const { rerender } = render(
+      <EntryFieldsSection
+        activityType={{ code: 'cardio', field_schema: null }}
+        supportsTimer
+        draft={makeDraft({ exercise_name: '러닝', distance_km: '5.2', calories_kcal: '320' })}
+        onChange={onChange}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByLabelText('종목명 (선택)')).toHaveValue('러닝')
+    expect(screen.getByLabelText('거리 (km, 선택)')).toHaveValue(5.2)
+    expect(screen.getByLabelText('칼로리 (kcal, 선택)')).toHaveValue(320)
+
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'mobility', field_schema: null }}
+        supportsTimer
+        draft={makeDraft({ exercise_name: '폼롤러' })}
+        onChange={onChange}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByLabelText('부위/종목명 (선택)')).toHaveValue('폼롤러')
+  })
 })

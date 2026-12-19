@@ -6,6 +6,7 @@ import type {
   EntryItem,
   EntryPrefillHints,
   SleepType,
+  WorkoutSet,
 } from '../types/tracker'
 import type { ActivityColorKey } from './activityColor'
 import { fromLocalDateTimeInputValue, toLocalDateTimeInputValue } from './babycare'
@@ -15,7 +16,16 @@ export type ActivityTypeDescriptor = Pick<ActivityTypeItem, 'code' | 'field_sche
   supports_timer?: boolean
 }
 
-export type EntryDraftDetailValue = string | boolean
+export interface WorkoutSetDraft {
+  weightKg: string
+  reps: string
+}
+
+export function createEmptyWorkoutSet(): WorkoutSetDraft {
+  return { weightKg: '', reps: '' }
+}
+
+export type EntryDraftDetailValue = string | boolean | WorkoutSetDraft[]
 export type EntryDraftDetails = Record<string, EntryDraftDetailValue>
 
 export interface EntryDraft {
@@ -63,7 +73,10 @@ export interface HydrateEntryDraftOptions {
   now?: Date
 }
 
-export interface CatalogFieldDescriptor extends CustomFieldDefinition {
+export type CatalogFieldType = CustomFieldDefinition['type'] | 'workout_sets'
+
+export interface CatalogFieldDescriptor extends Omit<CustomFieldDefinition, 'type'> {
+  type: CatalogFieldType
   placeholder?: string
   errorMessage?: string
   min?: number
@@ -94,6 +107,7 @@ export interface ResolvedActivityCatalog {
   memoLabel: string
   staticSummary?: string
   usesMemoAsSummary?: boolean
+  requiresQuickEntryModal?: boolean
   resolveDefaultFieldValue?: (
     fieldKey: string,
     ctx: { now: Date; prefill?: EntryPrefillHints; nightSleepWindow?: NightSleepWindow },
@@ -179,6 +193,79 @@ function toTextField(
     supportsPreset: true,
     presetMode: field.presetMode ?? 'replace',
   }
+}
+
+export interface WorkoutStrengthSummary {
+  exerciseName: string
+  bodyPart: string | null
+  setCount: number
+  totalVolumeKg: number
+  hasWeightedSets: boolean
+  setLabels: string[]
+}
+
+/** Extracts normalized set summary, total volume (kg), and labels from a strength Entry's details. */
+export function summarizeWorkoutStrength(details: Record<string, unknown>): WorkoutStrengthSummary {
+  const exerciseName =
+    typeof details.exercise_name === 'string' ? details.exercise_name.trim() : ''
+  const bodyPart =
+    typeof details.body_part === 'string' && details.body_part.trim()
+      ? details.body_part.trim()
+      : null
+  const rawSets = Array.isArray(details.sets) ? details.sets : []
+
+  let setCount = 0
+  let totalVolumeKg = 0
+  let hasWeightedSets = false
+  const setLabels: string[] = []
+
+  for (const raw of rawSets) {
+    if (typeof raw !== 'object' || raw === null) continue
+    const record = raw as Record<string, unknown>
+    const reps = typeof record.reps === 'number' && Number.isFinite(record.reps) ? record.reps : 0
+    if (reps < 1) continue
+    const weight =
+      typeof record.weight_kg === 'number' && Number.isFinite(record.weight_kg) && record.weight_kg >= 0
+        ? record.weight_kg
+        : null
+    setCount += 1
+    if (weight !== null && weight > 0) {
+      hasWeightedSets = true
+      totalVolumeKg += weight * reps
+      setLabels.push(`${weight}kg×${reps}`)
+    } else {
+      setLabels.push(`맨몸×${reps}`)
+    }
+  }
+
+  return {
+    exerciseName,
+    bodyPart,
+    setCount,
+    totalVolumeKg: Math.round(totalVolumeKg * 100) / 100,
+    hasWeightedSets,
+    setLabels,
+  }
+}
+
+export function formatWorkoutVolumeLabel(
+  summary: Pick<WorkoutStrengthSummary, 'hasWeightedSets' | 'totalVolumeKg'>,
+  prefix = '',
+): string {
+  return summary.hasWeightedSets
+    ? `${prefix}${summary.totalVolumeKg.toLocaleString('en-US')}kg`
+    : '맨몸'
+}
+
+function formatStrengthSummaryText(details: Record<string, unknown>): string {
+  const summary = summarizeWorkoutStrength(details)
+  const titlePart = summary.bodyPart
+    ? `${summary.exerciseName} (${summary.bodyPart})`
+    : summary.exerciseName
+  if (summary.setCount === 0) return titlePart
+  return [titlePart, `${summary.setCount}세트`, formatWorkoutVolumeLabel(summary)]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 const TEMPERATURE_FIELD = toNumberField({
@@ -444,6 +531,98 @@ const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
     memoLabel: '메모 내용',
     usesMemoAsSummary: true,
   },
+  strength: {
+    code: 'strength',
+    fields: [
+      toTextField({
+        key: 'exercise_name',
+        label: '종목명',
+        required: true,
+        placeholder: '예: 벤치프레스',
+        presetMode: 'replace',
+      }),
+      {
+        key: 'body_part',
+        label: '부위',
+        filterLabel: '부위',
+        type: 'select',
+        required: false,
+        options: ['가슴', '등', '하체', '어깨', '팔', '코어', '전신'],
+        display_mode: 'chip',
+        tone: 'blue',
+        layout: 'wrap',
+        supportsPreset: false,
+      },
+      {
+        key: 'sets',
+        label: '세트',
+        type: 'workout_sets',
+        required: true,
+        supportsPreset: false,
+      },
+    ],
+    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
+    defaultColor: 'orange',
+    memoLabel: '메모 (선택)',
+    requiresQuickEntryModal: true,
+    formatDetailsSummary: (entry) => formatStrengthSummaryText(entry.details),
+  },
+  cardio: {
+    code: 'cardio',
+    fields: [
+      toTextField({
+        key: 'exercise_name',
+        label: '종목명',
+        required: false,
+        placeholder: '예: 러닝, 사이클',
+        presetMode: 'replace',
+      }),
+      {
+        ...toNumberField({
+          key: 'distance_km',
+          label: '거리',
+          required: false,
+          unit: 'km',
+          min: 0,
+          step: 'any',
+          inputMode: 'decimal',
+        }),
+        rowGroup: 'cardio_metrics',
+      },
+      {
+        ...toNumberField({
+          key: 'calories_kcal',
+          label: '칼로리',
+          required: false,
+          unit: 'kcal',
+          min: 0,
+          step: '1',
+          inputMode: 'numeric',
+        }),
+        rowGroup: 'cardio_metrics',
+      },
+    ],
+    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
+    defaultColor: 'emerald',
+    memoLabel: '메모 (선택)',
+    requiresQuickEntryModal: true,
+  },
+  mobility: {
+    code: 'mobility',
+    fields: [
+      toTextField({
+        key: 'exercise_name',
+        label: '부위/종목명',
+        required: false,
+        placeholder: '예: 햄스트링, 폼롤러',
+        presetMode: 'replace',
+      }),
+    ],
+    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
+    defaultColor: 'sky',
+    memoLabel: '메모 (선택)',
+    requiresQuickEntryModal: true,
+  },
 }
 
 function normalizeCustomField(field: CustomFieldDefinition): CatalogFieldDescriptor {
@@ -486,11 +665,33 @@ export function resolveActivityCatalog(
   return BUILT_IN_CATALOG[activityType.code] ?? createDefaultCatalog(activityType.code, [])
 }
 
+function hydrateWorkoutSets(rawVal: unknown): WorkoutSetDraft[] {
+  if (!Array.isArray(rawVal) || rawVal.length === 0) {
+    return [createEmptyWorkoutSet()]
+  }
+  const hydrated: WorkoutSetDraft[] = []
+  for (const item of rawVal) {
+    if (typeof item !== 'object' || item === null) continue
+    const rec = item as Record<string, unknown>
+    const weightKg =
+      typeof rec.weight_kg === 'number' && Number.isFinite(rec.weight_kg)
+        ? String(rec.weight_kg)
+        : ''
+    const reps =
+      typeof rec.reps === 'number' && Number.isFinite(rec.reps) ? String(rec.reps) : ''
+    hydrated.push({ weightKg, reps })
+  }
+  return hydrated.length > 0 ? hydrated : [createEmptyWorkoutSet()]
+}
+
 function hydrateFieldValue(
   field: CatalogFieldDescriptor,
   rawVal: unknown,
   defaultVal: EntryDraftDetailValue | undefined,
 ): EntryDraftDetailValue | undefined {
+  if (field.type === 'workout_sets') {
+    return hydrateWorkoutSets(rawVal)
+  }
   if (field.type === 'boolean') {
     if (typeof rawVal === 'boolean') return rawVal
     return typeof defaultVal === 'boolean' ? defaultVal : undefined
@@ -553,6 +754,8 @@ export function hydrateEntryDraft(options: HydrateEntryDraftOptions): EntryDraft
     })
     if (defaultVal !== undefined) {
       details[field.key] = defaultVal
+    } else if (field.type === 'workout_sets') {
+      details[field.key] = [createEmptyWorkoutSet()]
     } else if (field.type !== 'boolean') {
       details[field.key] = ''
     }
@@ -576,6 +779,27 @@ export function serializeEntryDraftDetails(
 
   for (const field of catalog.fields) {
     const raw = draft.details[field.key]
+    if (field.type === 'workout_sets') {
+      if (!Array.isArray(raw)) continue
+      const serializedSets: WorkoutSet[] = []
+      for (const item of raw) {
+        const repsNum = Number(item.reps.trim())
+        if (!item.reps.trim() || !Number.isInteger(repsNum) || repsNum < 1) continue
+        const setObj: WorkoutSet = { reps: repsNum }
+        const trimmedWeight = item.weightKg.trim()
+        if (trimmedWeight !== '') {
+          const weightNum = Number(trimmedWeight)
+          if (Number.isFinite(weightNum) && weightNum >= 0) {
+            setObj.weight_kg = weightNum
+          }
+        }
+        serializedSets.push(setObj)
+      }
+      if (serializedSets.length > 0) {
+        out[field.key] = serializedSets
+      }
+      continue
+    }
     if (field.type === 'boolean') {
       if (typeof raw === 'boolean') {
         out[field.key] = raw
@@ -794,6 +1018,11 @@ export function getBuiltInDefaultColor(code: string): ActivityColorKey | null {
 /** Returns the overdue timer threshold in milliseconds for an Activity Type code. */
 export function getOverdueThresholdMs(activityTypeCode: string): number {
   return BUILT_IN_CATALOG[activityTypeCode]?.overdueThresholdMs ?? DEFAULT_OVERDUE_THRESHOLD_MS
+}
+
+/** Returns true when tapping the activity in QuickActionBar should open a quick-entry modal. */
+export function requiresQuickEntryModal(code: string): boolean {
+  return Boolean(BUILT_IN_CATALOG[code]?.requiresQuickEntryModal)
 }
 
 /** Returns true when an Active Timer has exceeded its Activity Type overdue threshold. */

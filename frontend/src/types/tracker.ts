@@ -37,6 +37,11 @@ export interface TrackerSummary {
 
 export type CustomFieldType = 'number' | 'text' | 'select' | 'boolean'
 
+export interface WorkoutSet {
+  weight_kg?: number | null
+  reps: number
+}
+
 export interface CustomFieldDefinition {
   key: string
   label: string

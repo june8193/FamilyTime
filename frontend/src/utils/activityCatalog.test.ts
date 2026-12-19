@@ -591,4 +591,136 @@ describe('activityCatalog', () => {
       expect(isTimerOverdue({ activity_type_code: 'sleep', started_at: 'invalid' }, nowMs)).toBe(false)
     })
   })
+
+  describe('workout built-in catalog (strength, cardio, mobility)', () => {
+    it('hydrates and serializes strength, cardio, and mobility drafts including bodyweight sets', () => {
+      const strength = makeBuiltIn('strength')
+      const strengthDraft = hydrateEntryDraft({
+        activityType: strength,
+        entry: {
+          started_at: '2026-12-19T08:00:00.000Z',
+          ended_at: '2026-12-19T08:40:00.000Z',
+          memo: '폼 좋았음',
+          details: {
+            exercise_name: '벤치프레스',
+            body_part: '가슴',
+            sets: [
+              { weight_kg: 60, reps: 10 },
+              { weight_kg: 80, reps: 8 },
+              { reps: 12 },
+            ],
+          },
+        },
+      })
+      expect(serializeEntryDraftDetails(strength, strengthDraft)).toEqual({
+        exercise_name: '벤치프레스',
+        body_part: '가슴',
+        sets: [
+          { weight_kg: 60, reps: 10 },
+          { weight_kg: 80, reps: 8 },
+          { reps: 12 },
+        ],
+      })
+
+      const newStrengthDraft = hydrateEntryDraft({ activityType: strength })
+      expect(Array.isArray(newStrengthDraft.details.sets)).toBe(true)
+      expect((newStrengthDraft.details.sets as Array<unknown>).length).toBe(1)
+
+      const cardio = makeBuiltIn('cardio')
+      const cardioDraft = hydrateEntryDraft({
+        activityType: cardio,
+        entry: {
+          started_at: '2026-12-19T09:00:00.000Z',
+          ended_at: '2026-12-19T09:30:00.000Z',
+          memo: null,
+          details: { exercise_name: '러닝', distance_km: 5.2, calories_kcal: 320 },
+        },
+      })
+      expect(serializeEntryDraftDetails(cardio, cardioDraft)).toEqual({
+        exercise_name: '러닝',
+        distance_km: 5.2,
+        calories_kcal: 320,
+      })
+
+      const mobility = makeBuiltIn('mobility')
+      const mobilityDraft = hydrateEntryDraft({
+        activityType: mobility,
+        entry: {
+          started_at: '2026-12-19T09:40:00.000Z',
+          ended_at: '2026-12-19T09:50:00.000Z',
+          memo: null,
+          details: { exercise_name: '폼롤러' },
+        },
+      })
+      expect(serializeEntryDraftDetails(mobility, mobilityDraft)).toEqual({
+        exercise_name: '폼롤러',
+      })
+    })
+
+    it('exposes exercise_name as presettable on strength, cardio, and mobility', () => {
+      expect(getSupportedPresetFields(makeBuiltIn('strength')).map((f) => f.key)).toEqual([
+        'exercise_name',
+        'memo',
+      ])
+      expect(getSupportedPresetFields(makeBuiltIn('cardio')).map((f) => f.key)).toEqual([
+        'exercise_name',
+        'distance_km',
+        'calories_kcal',
+        'memo',
+      ])
+      expect(getSupportedPresetFields(makeBuiltIn('mobility')).map((f) => f.key)).toEqual([
+        'exercise_name',
+        'memo',
+      ])
+    })
+
+    it('formats workout summaries with set count, total volume, and cardio/mobility details', () => {
+      expect(
+        formatEntrySummary({
+          activity_type_id: 1,
+          activity_type_code: 'strength',
+          details: {
+            exercise_name: '벤치프레스',
+            body_part: '가슴',
+            sets: [
+              { weight_kg: 60, reps: 10 },
+              { weight_kg: 80, reps: 8 },
+            ],
+          },
+          memo: null,
+        }),
+      ).toBe('벤치프레스 (가슴) · 2세트 · 1,240kg')
+
+      expect(
+        formatEntrySummary({
+          activity_type_id: 1,
+          activity_type_code: 'strength',
+          details: {
+            exercise_name: '턱걸이',
+            body_part: '등',
+            sets: [{ reps: 10 }, { weight_kg: 0, reps: 8 }],
+          },
+          memo: null,
+        }),
+      ).toBe('턱걸이 (등) · 2세트 · 맨몸')
+
+      expect(
+        formatEntrySummary({
+          activity_type_id: 2,
+          activity_type_code: 'cardio',
+          details: { exercise_name: '러닝', distance_km: 5.2, calories_kcal: 320 },
+          memo: null,
+        }),
+      ).toBe('러닝 · 5.2km · 320kcal')
+
+      expect(
+        formatEntrySummary({
+          activity_type_id: 3,
+          activity_type_code: 'mobility',
+          details: { exercise_name: '폼롤러' },
+          memo: null,
+        }),
+      ).toBe('폼롤러')
+    })
+  })
 })

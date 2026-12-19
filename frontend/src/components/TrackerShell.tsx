@@ -19,7 +19,7 @@ import type {
 import { formatBabyAgeLabel } from '../utils/age'
 import { copyAsyncTextWithGesture } from '../utils/clipboard'
 import { buildFieldPresetsController } from '../utils/presets'
-import { resolveNightSleepWindow } from '../utils/activityCatalog'
+import { resolveNightSleepWindow, requiresQuickEntryModal } from '../utils/activityCatalog'
 import { projectRoutineGuide } from '../utils/routineRules'
 import { fetchTrackerAiCopy } from '../utils/stats'
 import { ActiveTimerBanner } from './ActiveTimerBanner'
@@ -35,6 +35,7 @@ import { NoticeManagementModal } from './NoticeManagementModal'
 import { TrackerNoticeSection } from './TrackerNoticeSection'
 import type { PrimaryView } from './PrimaryNavIcon'
 import { QuickActionBar } from './QuickActionBar'
+import { QuickEntryModal } from './QuickEntryModal'
 import { QuickOrderModal } from './QuickOrderModal'
 import { RoutineGuideSection } from './RoutineGuideSection'
 import { StatsDashboard } from './StatsDashboard'
@@ -157,6 +158,7 @@ export function TrackerShell({
   const [unacknowledgedErrorCount, setUnacknowledgedErrorCount] = useState(0)
   const [selectedEntry, setSelectedEntry] = useState<EntryItem | null>(null)
   const [selectedActiveTimer, setSelectedActiveTimer] = useState<EntryItem | null>(null)
+  const [quickEntryActivityType, setQuickEntryActivityType] = useState<ActivityTypeItem | null>(null)
   const [reorderModalOpen, setReorderModalOpen] = useState(false)
   const [aiCopyModalState, setAiCopyModalState] = useState<{
     initialResult: AiCopyResponse | null
@@ -319,6 +321,12 @@ export function TrackerShell({
         }
         return
       }
+    }
+    if (requiresQuickEntryModal(activityType.code)) {
+      setQuickEntryActivityType(activityType)
+      return
+    }
+    if (activityType.supports_timer) {
       void store.startDirectTimer(activityType)
       return
     }
@@ -665,6 +673,17 @@ export function TrackerShell({
 
         return (
           <>
+            {quickEntryActivityType && activeTracker && (
+              <QuickEntryModal
+                activityType={quickEntryActivityType}
+                fieldPresets={buildPresetsForActivity(quickEntryActivityType.id)}
+                nightSleepWindow={resolveNightSleepWindow(activeTracker)}
+                onClose={() => setQuickEntryActivityType(null)}
+                onCreateEntry={store.createEntry}
+                onStartTimer={store.startTimer}
+              />
+            )}
+
             {selectedActiveTimer && activeTracker && (
               <ActiveTimerSheet
                 timer={selectedActiveTimer}

@@ -4,6 +4,7 @@ import {
   TransportError,
   type ActivityColorUpdatePayload,
   type ActivityTypePayload,
+  type EntryCreatePayload,
   type EntryPageResponse,
   type EntryUpdatePayload,
   type SleepSettingsUpdatePayload,
@@ -11,6 +12,7 @@ import {
   type NoticeUpdatePayload,
   type PresetCreatePayload,
   type RoutineRulePayload,
+  type TimerStartPayload,
   type TimerStopPayload,
   type TimerUpdatePayload,
   type TrackerEventName,
@@ -79,6 +81,8 @@ export interface TrackerLiveStore {
   loadMoreEntries(): Promise<void>
   createDirectEntry(activityType: ActivityTypeItem): Promise<void>
   startDirectTimer(activityType: ActivityTypeItem): Promise<void>
+  createEntry(payload: EntryCreatePayload): Promise<string | null>
+  startTimer(payload: TimerStartPayload): Promise<string | null>
   stopTimer(timer: EntryItem): Promise<void>
   updateEntry(entryId: number, payload: EntryUpdatePayload): Promise<string | null>
   updateTimer(timerId: number, payload: TimerUpdatePayload): Promise<string | null>
@@ -732,6 +736,22 @@ export function createTrackerLiveStore(
     }
   }
 
+  const runDirectCreateAction = (
+    fallbackError: string,
+    create: (trackerId: number) => Promise<EntryItem>,
+  ): Promise<string | null> =>
+    runDirectPatchAction({
+      fallbackError,
+      commit: async (trackerId) => {
+        const created = await create(trackerId)
+        return {
+          entries: upsertEntry(snapshot.entries, created),
+          activeTimers: syncActiveTimersForEntry(snapshot.activeTimers, snapshot.activeTracker, created),
+          prefill: applyPrefillFromEntry(snapshot.prefill, created),
+        }
+      },
+    })
+
   const runSettingsAction = async (
     fallbackError: string,
     action: (trackerId: number) => Promise<void>,
@@ -979,6 +999,16 @@ export function createTrackerLiveStore(
           }),
       })
     },
+
+    createEntry: (payload) =>
+      runDirectCreateAction('기록 추가에 실패했습니다.', (trackerId) =>
+        transport.createEntry(trackerId, payload),
+      ),
+
+    startTimer: (payload) =>
+      runDirectCreateAction('타이머 시작에 실패했습니다.', (trackerId) =>
+        transport.startTimer(trackerId, payload),
+      ),
 
     async stopTimer(timer) {
       const trackerId = snapshot.selectedTrackerId

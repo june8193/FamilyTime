@@ -497,4 +497,66 @@ describe('EntryTimeline duration display', () => {
       globalThis.IntersectionObserver = originalIO
     }
   })
+
+  it('renders strength workout cards with exercise name, body_part badge, total sets, total volume, and set summary, plus cardio & mobility details', () => {
+    const entries: EntryItem[] = [
+      makeEntry({
+        id: 101,
+        activity_type_id: 1,
+        activity_type_code: 'strength',
+        activity_type_name: '근력 운동',
+        started_at: '2026-12-19T08:00:00Z',
+        ended_at: '2026-12-19T08:40:00Z',
+        details: {
+          exercise_name: '벤치프레스',
+          body_part: '가슴',
+          sets: [
+            { weight_kg: 60, reps: 10 },
+            { weight_kg: 80, reps: 8 },
+          ],
+        },
+      }),
+      makeEntry({
+        id: 102,
+        activity_type_id: 2,
+        activity_type_code: 'cardio',
+        activity_type_name: '유산소',
+        started_at: '2026-12-19T09:00:00Z',
+        ended_at: '2026-12-19T09:30:00Z',
+        details: { exercise_name: '러닝', distance_km: 5.2, calories_kcal: 320 },
+      }),
+      makeEntry({
+        id: 103,
+        activity_type_id: 3,
+        activity_type_code: 'mobility',
+        activity_type_name: '스트레칭/회복',
+        started_at: '2026-12-19T09:40:00Z',
+        ended_at: '2026-12-19T09:50:00Z',
+        details: { exercise_name: '폼롤러' },
+      }),
+    ]
+
+    render(
+      <EntryTimeline
+        entries={entries}
+        activityTypes={[]}
+        largeTextMode={false}
+        onSelectEntry={vi.fn()}
+      />,
+    )
+
+    const strengthRow = screen.getByTestId('entry-row-101')
+    expect(within(strengthRow).getByText('벤치프레스')).toBeInTheDocument()
+    expect(within(strengthRow).getByTestId('workout-body-part-badge')).toHaveTextContent('가슴')
+    expect(within(strengthRow).getByTestId('workout-volume-summary')).toHaveTextContent(
+      '2세트 · 총 1,240kg',
+    )
+    expect(within(strengthRow).getByText(/60kg×10 · 80kg×8/)).toBeInTheDocument()
+
+    const cardioRow = screen.getByTestId('entry-row-102')
+    expect(within(cardioRow).getByText(/러닝 · 5\.2km · 320kcal/)).toBeInTheDocument()
+
+    const mobilityRow = screen.getByTestId('entry-row-103')
+    expect(within(mobilityRow).getByText(/폼롤러/)).toBeInTheDocument()
+  })
 })

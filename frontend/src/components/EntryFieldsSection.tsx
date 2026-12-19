@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react'
 import type { EntryPrefillHints } from '../types/tracker'
 import {
+  createEmptyWorkoutSet,
   resolveActivityCatalog,
   type ActivityTypeDescriptor,
   type CatalogFieldDescriptor,
@@ -11,6 +12,7 @@ import {
 import { formatDurationBetween } from '../utils/babycare'
 import type { FieldPresetsController, PresetApplyMode } from '../utils/presets'
 import { FieldPresetChips } from './FieldPresetChips'
+import { WorkoutSetsField } from './WorkoutSetsField'
 
 interface EntryFieldsSectionProps {
   activityType: ActivityTypeDescriptor
@@ -173,6 +175,19 @@ export function EntryFieldsSection({
     const inputId = `${idPrefix}-field-${field.key}`
     const labelText = formatFieldLabel(field, isCustomSchema)
 
+    if (field.type === 'workout_sets') {
+      const setsVal = Array.isArray(rawVal) ? rawVal : [createEmptyWorkoutSet()]
+      return (
+        <WorkoutSetsField
+          key={field.key}
+          label={field.label}
+          sets={setsVal}
+          readOnly={readOnly}
+          onChange={(nextSets) => updateDetail(field.key, nextSets)}
+        />
+      )
+    }
+
     if (field.type === 'number' || field.type === 'text') {
       return (
         <div key={field.key}>
@@ -189,6 +204,7 @@ export function EntryFieldsSection({
             step={field.step}
             min={field.min}
             max={field.max}
+            required={field.required && !isCustomSchema}
             placeholder={field.placeholder}
             disabled={readOnly}
             value={strVal}

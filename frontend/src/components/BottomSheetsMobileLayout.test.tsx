@@ -165,4 +165,37 @@ describe('Bottom sheets & EntryFieldsSection mobile responsive layout', () => {
     const rightGroup = within(timerDialog).getByRole('button', { name: '진행 정보 저장' }).parentElement
     expect(rightGroup).toHaveClass('flex-wrap')
   })
+
+  it('keeps strength workout set rows min-w-0 and flex-wrapped with non-wrapping action buttons for mobile and largeTextMode', () => {
+    render(
+      <EntryFieldsSection
+        activityType={{ code: 'strength', field_schema: null }}
+        supportsTimer
+        draft={{
+          ...baseDraft,
+          details: {
+            exercise_name: '스쿼트',
+            body_part: '하체',
+            sets: [{ weightKg: '80', reps: '5' }],
+          },
+        }}
+        onChange={vi.fn()}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+
+    const row = screen.getByTestId('workout-set-row-1')
+    expect(row).toHaveClass('min-w-0')
+    expect(row.firstElementChild).toHaveClass('flex-wrap', 'min-w-0')
+    expect(screen.getByLabelText('1세트 중량 (kg)')).toHaveClass('min-w-0')
+    expect(screen.getByLabelText('1세트 횟수')).toHaveClass('min-w-0')
+    expect(screen.getByRole('button', { name: '1세트 복제' })).toHaveClass(
+      'shrink-0',
+      'whitespace-nowrap',
+    )
+    expect(screen.getByRole('button', { name: '1세트 삭제' })).toHaveClass(
+      'shrink-0',
+      'whitespace-nowrap',
+    )
+  })
 })
