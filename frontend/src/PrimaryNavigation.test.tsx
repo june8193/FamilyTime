@@ -154,6 +154,7 @@ function mockNavigationFetch(options: MockFetchOptions = {}) {
 
 describe('Single-focus 4-view separation, whitelist isolation, and tracker-switch fallback', () => {
   afterEach(() => {
+    localStorage.clear()
     window.history.pushState({}, '', '/')
     vi.restoreAllMocks()
   })
