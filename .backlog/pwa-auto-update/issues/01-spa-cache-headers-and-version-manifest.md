@@ -6,11 +6,11 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] SPA 루트(`/`), 임의 클라이언트 라우트(SPA fallback), `index.html`, `version.json`, `manifest.webmanifest` 응답에 `Cache-Control: no-cache`가 포함된다.
-- [ ] `/assets/*` 하위 해시 정적 자산 응답에 `Cache-Control: public, max-age=31536000, immutable`이 포함된다.
-- [ ] 존재하지 않는 `/api/*`, `/auth/*` 경로는 기존과 동일하게 404를 반환한다.
-- [ ] 프론트엔드 번들 메타데이터(`appMetadata`)에 `version`과 비어 있지 않은 고유 `buildId`가 포함된다.
-- [ ] 프론트엔드 빌드 산출물 루트 및 개발 서버에서 `/version.json` 요청 시 `{ "version": "...", "buildId": "..." }` JSON을 반환하며, 번들 메타데이터의 `version`·`buildId`와 일치한다.
-- [ ] 백엔드 SPA HTTP 테스트 심 및 프론트엔드 메타데이터/빌드 계약 테스트 심으로 위 계약을 검증한다.
+- [x] SPA 루트(`/`), 임의 클라이언트 라우트(SPA fallback), `index.html`, `version.json`, `manifest.webmanifest` 응답에 `Cache-Control: no-cache`가 포함된다.
+- [x] `/assets/*` 하위 해시 정적 자산 응답에 `Cache-Control: public, max-age=31536000, immutable`이 포함된다.
+- [x] 존재하지 않는 `/api/*`, `/auth/*` 경로는 기존과 동일하게 404를 반환한다.
+- [x] 프론트엔드 번들 메타데이터(`appMetadata`)에 `version`과 비어 있지 않은 고유 `buildId`가 포함된다.
+- [x] 프론트엔드 빌드 산출물 루트 및 개발 서버에서 `/version.json` 요청 시 `{ "version": "...", "buildId": "..." }` JSON을 반환하며, 번들 메타데이터의 `version`·`buildId`와 일치한다.
+- [x] 백엔드 SPA HTTP 테스트 심 및 프론트엔드 메타데이터/빌드 계약 테스트 심으로 위 계약을 검증한다.
