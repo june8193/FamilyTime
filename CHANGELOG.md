@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [1.8.0] - 2026-12-19
+
+### Added
+- **활동 기록·타임라인 0ms 낙관적 반응 및 키셋 커서 무한스크롤** ([상세 스펙](.backlog/done/entry-timeline-responsiveness/spec.md))
+  - 기록 바의 즉시 기록·타이머 시작, 타이머 배너 종료, `Entry` 삭제·복구에 0ms 낙관적 UI 반영과 실패 롤백·`409` 충돌 복구를 적용하고, 동기화 중 임시 항목 보호 및 동일 `Activity Type` 타이머 중복 시작 방지 가드를 추가
+  - `GET /api/trackers/{tracker_id}/entries`에 `(started_at, id)` 기반 불투명 키셋 커서 페이지네이션(`limit` 기본 50건·상한 100건, `next_cursor`, `has_more`)과 타임라인 하단 `IntersectionObserver` 자동 무한스크롤(오류 시 `다시 시도` 버튼 포함)을 도입
+- **모바일·태블릿 Edge-to-Edge 플랫 레이아웃 및 컨텍스트 기반 모바일 크롬** ([상세 스펙](.backlog/done/mobile-layout-overhaul/spec.md))
+  - `1024px` 미만 화면에서 `기록`, `요약·통계`, `트래커 설정`, `앱 설정` 뷰를 얇은 구분선(Divider) 기반 플랫 섹션으로 전환하고(`요약·통계` 4칸 핵심 지표 타일 및 `>= 1024px` 데스크톱 카드 프레임 유지), 컨텍스트별 상단 헤더(`앱 설정` 내 Tracker 선택기 생략, `기록` 내 Subject·월령·`+ 공지` 통합) 및 하단 내비게이션 활성 캡슐(Pill) 인디케이터를 적용
+
+### Changed
+- **SSE 발신자 에코 필터링 및 모달·시트 스토어 단일 패치** ([상세 스펙](.backlog/done/entry-timeline-responsiveness/spec.md))
+  - 모든 `Entry`·`Active Timer` 변경 요청의 `X-Client-Id` 헤더와 SSE `tracker_updated` 이벤트의 `origin_client_id`로 본인 탭 에코를 무시하고, 타인 기기 변경 시에만 최신 1페이지 `Entry`·`Active Timer`·프리필을 경량 동기화
+  - `EntryDetailModal` 및 `ActiveTimerSheet`의 수정·종료·취소를 `TrackerLiveStore` 액션으로 통합해 서버 1회 응답 확인 후 타임라인을 직접 패치하고 불필요한 전체 스냅샷 재조회를 제거
+- **`가족 계정`·`시스템 로그` 온디맨드 접기 및 액션 압축** ([상세 스펙](.backlog/done/mobile-layout-overhaul/spec.md))
+  - `가족 계정`에서 `구성원 추가` 폼을 `+ 구성원 추가` 토글 뒤로 접고 Member별 관리 액션을 행 우측 `⋯` 메뉴로 수납
+  - `시스템 로그` 필터를 한 줄 가로 스크롤 칩 바로 압축하고 `로그 보관 설정`을 기본 접힘 상태로 전환(`is_fallback === true` 경로 폴백 경고 시 자동 펼침 및 경고 배너 즉시 노출)
+
+### Fixed
+- **모바일 서브탭 폭 축소·겹침 및 화이트리스트 세로 줄바꿈 수정** ([상세 스펙](.backlog/done/mobile-layout-overhaul/spec.md))
+  - 전역 터치 타겟(`24px` / `pointer: coarse` `44px`) CSS 규칙을 `@layer base`로 격리하고 `앱 설정`·`트래커 설정` 서브탭을 자연 폭 가로 스크롤 Pill 칩 스트립으로 전환해 탭 라벨·미확인 오류 배지 겹침을 해소
+  - `가족 계정` Member 행 및 섹션 헤더·배너의 `flex-wrap` + `min-w-0 flex-1` 폭 축소 충돌을 교정해 좁은 모바일 화면에서도 1글자 세로 줄바꿈과 배지 겹침이 발생하지 않도록 수정
+
 ## [1.7.0] - 2026-12-19
 
 ### Added
