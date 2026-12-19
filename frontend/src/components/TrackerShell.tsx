@@ -326,6 +326,7 @@ export function TrackerShell({
         onOpenCreateTracker={() => setCreateModalOpen(true)}
         onLogout={onLogout}
         unacknowledgedErrorCount={unacknowledgedErrorCount}
+        hasAppUpdate={updateSnapshot.updateAvailable}
       >
           {updateSnapshot.bannerVisible && updateSnapshot.bannerMessage && (
             <UpdateBanner
@@ -356,6 +357,9 @@ export function TrackerShell({
               onLogout={onLogout}
               unacknowledgedErrorCount={unacknowledgedErrorCount}
               onLogsAcknowledged={() => setUnacknowledgedErrorCount(0)}
+              updateSnapshot={updateSnapshot}
+              onCheckUpdate={() => updateController.checkForUpdate()}
+              onApplyUpdate={() => updateController.applyUpdate()}
             />
           ) : activeTracker ? (
             effectiveView === 'summary' && isBabycareTracker ? (

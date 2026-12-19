@@ -207,6 +207,52 @@ describe('AppUpdateController', () => {
     controller.dispose()
   })
 
+  it('supports manual checkForUpdate: transitions through checking to up-to-date, update-available (without auto-reload), and error', async () => {
+    let resolveFetch!: (res: Response) => void
+    const fetchMock = vi.fn().mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve
+        }),
+    )
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+
+    const reload = vi.fn()
+    const controller = createAppUpdateController({
+      currentMetadata: { version: '1.6.1', buildId: 'build-1' },
+      reload,
+      isBusy: () => false,
+    })
+
+    const firstCheck = controller.checkForUpdate()
+    expect(controller.getSnapshot().status).toBe('checking')
+    expect(fetchMock).toHaveBeenCalledWith('/version.json', { cache: 'no-store' })
+
+    resolveFetch(makeManifestResponse('1.6.1', 'build-1'))
+    await firstCheck
+    expect(controller.getSnapshot().status).toBe('up-to-date')
+    expect(controller.getSnapshot().updateAvailable).toBe(false)
+
+    // Manual check detects new version without auto-reloading even when not busy
+    fetchMock.mockResolvedValueOnce(makeManifestResponse('1.6.2', 'build-2'))
+    await controller.checkForUpdate()
+    expect(controller.getSnapshot().status).toBe('update-available')
+    expect(controller.getSnapshot().updateAvailable).toBe(true)
+    expect(controller.getSnapshot().availableManifest).toEqual({
+      version: '1.6.2',
+      buildId: 'build-2',
+    })
+    expect(reload).not.toHaveBeenCalled()
+
+    // Manual check failure sets error status while preserving updateAvailable
+    fetchMock.mockRejectedValueOnce(new Error('network error'))
+    await controller.checkForUpdate()
+    expect(controller.getSnapshot().status).toBe('error')
+    expect(controller.getSnapshot().updateAvailable).toBe(true)
+
+    controller.dispose()
+  })
+
   it('detects open dialogs and focused editable elements in isDefaultUserBusy', () => {
     expect(isDefaultUserBusy()).toBe(false)
 

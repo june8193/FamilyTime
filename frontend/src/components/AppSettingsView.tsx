@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { appMetadata } from 'virtual:app-metadata'
+import type { AppUpdateSnapshot } from '../controllers/appUpdateController'
 import {
   scrollElementIntoViewNearest,
   useHorizontalScrollFade,
@@ -12,6 +13,7 @@ import { AdminWhitelistPanel } from './AdminWhitelistPanel'
 import { AppSettingsAboutSection } from './AppSettingsAboutSection'
 import { AppSettingsGeneralSection } from './AppSettingsGeneralSection'
 import { UnreadErrorBadge } from './UnreadErrorBadge'
+import { UpdateNotificationDot } from './UpdateNotificationDot'
 
 export type AppSettingsSubTab = 'general' | 'family' | 'logs' | 'about'
 
@@ -49,6 +51,9 @@ export interface AppSettingsViewProps {
   metadata?: AppMetadata
   unacknowledgedErrorCount?: number
   onLogsAcknowledged?: () => void
+  updateSnapshot?: AppUpdateSnapshot
+  onCheckUpdate?: () => void | Promise<void>
+  onApplyUpdate?: () => void
 }
 
 export function AppSettingsView({
@@ -63,6 +68,9 @@ export function AppSettingsView({
   metadata = appMetadata,
   unacknowledgedErrorCount = 0,
   onLogsAcknowledged,
+  updateSnapshot,
+  onCheckUpdate,
+  onApplyUpdate,
 }: AppSettingsViewProps) {
   const titleId = useId()
   const tabRefs = useRef<Partial<Record<AppSettingsSubTab, HTMLButtonElement | null>>>({})
@@ -140,6 +148,9 @@ export function AppSettingsView({
                 {tab.id === 'logs' && member.is_system_admin && (
                   <UnreadErrorBadge count={unacknowledgedErrorCount} />
                 )}
+                {tab.id === 'about' && updateSnapshot?.updateAvailable && (
+                  <UpdateNotificationDot />
+                )}
               </span>
             </button>
           )
@@ -172,7 +183,13 @@ export function AppSettingsView({
         )}
 
         {activeSubTab === 'about' && (
-          <AppSettingsAboutSection idPrefix={titleId} metadata={metadata} />
+          <AppSettingsAboutSection
+            idPrefix={titleId}
+            metadata={metadata}
+            updateSnapshot={updateSnapshot}
+            onCheckUpdate={onCheckUpdate}
+            onApplyUpdate={onApplyUpdate}
+          />
         )}
       </div>
     </section>

@@ -1,9 +1,9 @@
 import { appMetadata } from 'virtual:app-metadata'
 import type { AppMetadata, VersionManifest } from '../utils/appMetadata'
 
-export type AppUpdateStatus = 'idle' | 'up-to-date' | 'update-available'
+export type AppUpdateStatus = 'idle' | 'checking' | 'up-to-date' | 'update-available' | 'error'
 
-export type UpdateCheckTrigger = 'resume' | 'sse-reconnect'
+export type UpdateCheckTrigger = 'resume' | 'sse-reconnect' | 'manual'
 
 export interface AppUpdateSnapshot {
   status: AppUpdateStatus
@@ -20,6 +20,7 @@ export interface AppUpdateController {
   subscribe(listener: () => void): () => void
   connect(): () => void
   handleSseReconnect(): void
+  checkForUpdate(): Promise<void>
   applyUpdate(): void
   dismissBanner(): void
   dispose(): void
@@ -84,7 +85,7 @@ async function fetchVersionManifest(): Promise<VersionManifest> {
   return { version: data.version.trim(), buildId: data.buildId.trim() }
 }
 
-function formatBannerMessage(
+export function formatUpdateAvailableMessage(
   currentVersion: string,
   manifest: VersionManifest,
 ): string {
@@ -162,6 +163,7 @@ export function createAppUpdateController(
 
   const listeners = new Set<() => void>()
   let inFlightCheck: Promise<void> | null = null
+  let manualCheckRequested = false
   let disposed = false
 
   const notify = () => {
@@ -177,6 +179,12 @@ export function createAppUpdateController(
 
   const runCheck = (trigger: UpdateCheckTrigger): Promise<void> => {
     if (disposed) return Promise.resolve()
+    if (trigger === 'manual') {
+      manualCheckRequested = true
+      if (snapshot.status !== 'checking') {
+        updateSnapshot({ status: 'checking' })
+      }
+    }
     if (inFlightCheck) return inFlightCheck
 
     inFlightCheck = (async () => {
@@ -198,9 +206,10 @@ export function createAppUpdateController(
           return
         }
 
-        const bannerMessage = formatBannerMessage(current.version, manifest)
+        const bannerMessage = formatUpdateAvailableMessage(current.version, manifest)
         const shouldAutoReload =
           trigger === 'resume' &&
+          !manualCheckRequested &&
           !isBusy() &&
           !hasReloadCooldown(storage, manifest.buildId, now(), cooldownMs)
 
@@ -218,9 +227,13 @@ export function createAppUpdateController(
           bannerMessage,
         })
       } catch {
-        // Automatic update checks fail silently so transient offline/network errors never disrupt the user.
+        // Automatic update checks fail silently; manual checks surface an error state.
+        if (!disposed && manualCheckRequested) {
+          updateSnapshot({ status: 'error' })
+        }
       } finally {
         inFlightCheck = null
+        manualCheckRequested = false
       }
     })()
 
@@ -263,6 +276,10 @@ export function createAppUpdateController(
 
     handleSseReconnect() {
       void runCheck('sse-reconnect')
+    },
+
+    checkForUpdate() {
+      return runCheck('manual')
     },
 
     applyUpdate() {

@@ -10,6 +10,7 @@ import {
 import { BottomSheetDialog } from './NativeDialog'
 import { PrimaryNavIcon, type PrimaryView } from './PrimaryNavIcon'
 import { UnreadErrorBadge } from './UnreadErrorBadge'
+import { UpdateNotificationDot } from './UpdateNotificationDot'
 
 export interface PrimaryNavItem {
   view: PrimaryView
@@ -140,6 +141,7 @@ interface NavigationShellProps {
   onOpenCreateTracker: () => void
   onLogout: () => Promise<void>
   unacknowledgedErrorCount?: number
+  hasAppUpdate?: boolean
   children: ReactNode
 }
 
@@ -162,6 +164,7 @@ export function NavigationShell({
   onOpenCreateTracker,
   onLogout,
   unacknowledgedErrorCount = 0,
+  hasAppUpdate = false,
   children,
 }: NavigationShellProps) {
   const mobileTrackerSheetId = useId()
@@ -381,6 +384,7 @@ export function NavigationShell({
                 <span className="flex items-center gap-2">
                   <PrimaryNavIcon view="app-settings" />
                   <span>앱 설정</span>
+                  {hasAppUpdate && <UpdateNotificationDot />}
                   {member.is_system_admin && (
                     <UnreadErrorBadge count={unacknowledgedErrorCount} />
                   )}
@@ -413,6 +417,7 @@ export function NavigationShell({
         >
           {mobileNavItems.map(({ view, label }) => {
             const isActive = effectiveView === view
+            const showUpdateDot = view === 'app-settings' && hasAppUpdate
             return (
               <button
                 key={view}
@@ -425,7 +430,12 @@ export function NavigationShell({
                     : 'text-[var(--ft-text-muted)] hover:text-[var(--ft-text-primary)]'
                 }`}
               >
-                <PrimaryNavIcon view={view} className="h-5 w-5" />
+                <span className="relative inline-flex">
+                  <PrimaryNavIcon view={view} className="h-5 w-5" />
+                  {showUpdateDot && (
+                    <UpdateNotificationDot className="absolute -right-1 -top-0.5" />
+                  )}
+                </span>
                 <span className="max-w-full truncate ft-text-2xs font-semibold">{label}</span>
               </button>
             )

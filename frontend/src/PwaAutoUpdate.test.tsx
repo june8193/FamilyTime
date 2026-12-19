@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TrackerShell } from './components/TrackerShell'
@@ -265,5 +265,107 @@ describe('PWA auto-update & update banner integration', () => {
       expect(screen.getByText('새 버전(v1.6.2)이 준비되었습니다.')).toBeInTheDocument()
     })
     expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('supports manual update check (up-to-date, failure, update detected) and apply in 앱 설정 > 앱 정보', async () => {
+    const user = userEvent.setup()
+    const transport = createInMemoryTrackerTransport(makeSeed())
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(makeManifestResponse('1.6.1', 'build-1'))
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValueOnce(makeManifestResponse('1.7.0', 'build-2'))
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+
+    const reload = vi.fn()
+    const updateController = createAppUpdateController({
+      currentMetadata: { version: '1.6.1', buildId: 'build-1' },
+      reload,
+    })
+
+    renderShell(transport, updateController)
+    await screen.findByText('장현 육아')
+
+    const sidebar = screen.getByTestId('desktop-sidebar')
+    await user.click(within(sidebar).getByRole('button', { name: /앱 설정/ }))
+
+    const settingsView = screen.getByTestId('app-settings-view')
+    await user.click(within(settingsView).getByRole('tab', { name: '앱 정보' }))
+
+    // 1. Up-to-date
+    await user.click(within(settingsView).getByRole('button', { name: '업데이트 확인' }))
+    await waitFor(() => {
+      expect(within(settingsView).getByText('현재 최신 버전을 사용 중입니다.')).toBeInTheDocument()
+    })
+    expect(fetchMock).toHaveBeenCalledWith('/version.json', { cache: 'no-store' })
+
+    // 2. Failure
+    await user.click(within(settingsView).getByRole('button', { name: '업데이트 확인' }))
+    await waitFor(() => {
+      expect(within(settingsView).getByText('확인 실패')).toBeInTheDocument()
+    })
+
+    // 3. New version detected -> manual apply reloads
+    await user.click(within(settingsView).getByRole('button', { name: '업데이트 확인' }))
+    await waitFor(() => {
+      expect(within(settingsView).getByText('v1.7.0 가능')).toBeInTheDocument()
+    })
+    expect(reload).not.toHaveBeenCalled()
+
+    await user.click(within(settingsView).getByRole('button', { name: '지금 업데이트' }))
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps update notification dots on desktop/mobile settings tabs and about subtab after dismissing top banner', async () => {
+    const user = userEvent.setup()
+    const transport = createInMemoryTrackerTransport(makeSeed())
+    let capturedOnReconnect: (() => void) | undefined
+    const origSubscribe = transport.subscribeTrackerEvents.bind(transport)
+    vi.spyOn(transport, 'subscribeTrackerEvents').mockImplementation((trackerId, onEvent, options) => {
+      capturedOnReconnect = options?.onReconnect
+      return origSubscribe(trackerId, onEvent, options)
+    })
+
+    globalThis.fetch = vi
+      .fn()
+      .mockImplementation(() => Promise.resolve(makeManifestResponse('1.7.0', 'build-2'))) as unknown as typeof fetch
+
+    const reload = vi.fn()
+    const updateController = createAppUpdateController({
+      currentMetadata: { version: '1.6.1', buildId: 'build-1' },
+      reload,
+    })
+
+    renderShell(transport, updateController)
+    await screen.findByText('장현 육아')
+
+    const sidebar = screen.getByTestId('desktop-sidebar')
+    const bottomNav = screen.getByTestId('mobile-bottom-nav')
+    expect(within(sidebar).queryByTestId('update-notification-dot')).not.toBeInTheDocument()
+    expect(within(bottomNav).queryByTestId('update-notification-dot')).not.toBeInTheDocument()
+
+    capturedOnReconnect?.()
+
+    await waitFor(() => {
+      expect(screen.getByText('새 버전(v1.7.0)이 준비되었습니다.')).toBeInTheDocument()
+    })
+
+    // Dismiss top banner
+    await user.click(screen.getByRole('button', { name: '나중에' }))
+    expect(screen.queryByTestId('pwa-update-banner')).not.toBeInTheDocument()
+
+    // Notification dots remain visible on both desktop sidebar and mobile bottom nav
+    expect(within(sidebar).getByTestId('update-notification-dot')).toBeInTheDocument()
+    expect(within(bottomNav).getByTestId('update-notification-dot')).toBeInTheDocument()
+
+    // Navigating to 앱 설정 shows the notification dot on the 앱 정보 subtab and manual update button inside it
+    await user.click(within(bottomNav).getByRole('button', { name: '앱 설정' }))
+    const settingsView = screen.getByTestId('app-settings-view')
+    const aboutTab = within(settingsView).getByRole('tab', { name: '앱 정보' })
+    expect(within(aboutTab).getByTestId('update-notification-dot')).toBeInTheDocument()
+
+    await user.click(aboutTab)
+    await user.click(within(settingsView).getByRole('button', { name: '지금 업데이트' }))
+    expect(reload).toHaveBeenCalledTimes(1)
   })
 })
