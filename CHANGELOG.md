@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [2.0.0] - 2026-12-19
+
+### Added
+- **트래커 카테고리 체계(`babycare` · `workout` · `general`) 도입** ([상세 스펙](.backlog/done/tracker-categories-and-workout/spec.md))
+  - 트래커 생성 시 `육아(babycare)` · `운동(workout)` · `일반(general)` 카테고리를 선택하고, 사이드바 및 전환 목록에서 카테고리 배지/아이콘과 함께 트래커를 한눈에 구분·전환할 수 있도록 구현
+- **운동(`workout`) 트래커 전용 기록·통계 및 AI 일지 복사** ([상세 스펙](.backlog/done/tracker-categories-and-workout/spec.md))
+  - 기본 활동 유형 3종(`근력 운동`, `유산소`, `스트레칭/회복`, 모두 타이머 지원) 시드 및 동적 세트(`weight_kg`, `reps`) 입력·복제·삭제와 백엔드 스키마 검증(`sets` 배열, 맨몸 운동 0/빈 값 허용) 추가
+  - 타임라인 세트·볼륨 요약 표시 및 `요약·통계` 대시보드(주간 운동 빈도, 기간별 총 세트·총 볼륨, 부위별 분포, 유산소 시간·거리·칼로리 요약)와 운동 일지 Markdown AI 복사 제공
+- **일반(`general`) 트래커 통계 대시보드 및 AI 복사** ([상세 스펙](.backlog/done/tracker-categories-and-workout/spec.md))
+  - 기본 활동 유형 없이 사용자가 자유롭게 커스텀 활동 유형을 구성할 수 있으며, 활동 유형별 기록 횟수·총 추적 시간·주간 기록 일수 대시보드와 범용 Markdown AI 복사 제공
+
+### Changed
+- **`Tracker` 중심 구조 개편 및 카테고리별 설정·위젯 격리** ([상세 스펙](.backlog/done/tracker-categories-and-workout/spec.md))
+  - `Subject` 없이 `카테고리 → 이름 (+ babycare 선택 시 생년월일) → 가족 공유` 순으로 트래커를 생성하도록 `CreateTrackerModal` 및 사이드바/상단 크롬 개편
+  - `birth_date`를 `trackers`로 이관하고(`0015` Alembic 마이그레이션으로 기존 `subjects.birth_date` 무손실 이관), `birth_date`·밤잠 시간대·육아 경과 배너가 `babycare` 카테고리에만 노출되도록 격리
+
+### Removed
+- **`Subject` 엔티티 및 `/api/subjects` API 제거** ([상세 스펙](.backlog/done/tracker-categories-and-workout/spec.md))
+  - `subjects` 테이블, `trackers.subject_id` 컬럼 및 `/api/subjects` 엔드포인트를 제거하고 `GET/POST/PATCH /api/trackers` 중심으로 API 계약 통합
+
 ## [1.9.1] - 2026-12-19
 
 ### Fixed
