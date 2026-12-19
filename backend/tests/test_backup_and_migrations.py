@@ -216,3 +216,129 @@ def test_daily_backup_loop_runs_and_prunes_until_cancelled(tmp_path: Path) -> No
     remaining = list(backup_dir.glob("*.db"))
     assert 1 <= len(remaining) <= 2
 
+
+def test_migration_0012_normalizes_non_timer_entries_on_startup(tmp_path: Path) -> None:
+    """Startup migration 0012 backs up WAL DB, normalizes non-timer entries once, and is idempotent."""
+    db_file = tmp_path / "familytime.db"
+    db_url = f"sqlite:///{db_file}"
+    backup_dir = tmp_path / "migration_backups"
+
+    alembic_cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    alembic_cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    alembic_cfg.set_main_option("sqlalchemy.url", db_url)
+    command.upgrade(alembic_cfg, "0011_tracker_activity_color_overrides")
+
+    ts = "2026-12-17T06:30:00+00:00"
+    end_bad = "2026-12-17T09:30:00+00:00"
+    end_sleep = "2026-12-17T08:00:00+00:00"
+    deleted_ts = "2026-12-17T10:00:00+00:00"
+
+    conn = sqlite3.connect(db_file)
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute(
+            "INSERT INTO subjects (id, name, created_at, updated_at) VALUES (1, '장현', ?, ?)",
+            (ts, ts),
+        )
+        conn.execute(
+            "INSERT INTO trackers (id, subject_id, category, name, created_at, updated_at) "
+            "VALUES (1, 1, 'babycare', '장현 육아', ?, ?)",
+            (ts, ts),
+        )
+        formula_type_id = conn.execute(
+            "SELECT id FROM activity_types WHERE code = 'formula' AND supports_timer = 0"
+        ).fetchone()[0]
+        sleep_type_id = conn.execute(
+            "SELECT id FROM activity_types WHERE code = 'sleep' AND supports_timer = 1"
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO activity_types "
+            "(id, tracker_id, category, code, name, source_type, supports_timer, display_order, is_active, created_at, updated_at) "
+            "VALUES (99, 1, 'babycare', 'custom_temp', '체온', 'custom', 0, 99, 1, ?, ?)",
+            (ts, ts),
+        )
+
+        # 1: built-in non-timer with ended_at != started_at
+        # 2: custom non-timer with ended_at IS NULL
+        # 3: soft-deleted non-timer with ended_at != started_at
+        # 4: timer completed (must stay untouched)
+        # 5: timer active (ended_at IS NULL, must stay untouched)
+        rows = [
+            (1, 1, formula_type_id, ts, end_bad, None, '{"amount_ml": 160}', None, ts, ts),
+            (2, 1, 99, ts, None, None, "{}", None, ts, ts),
+            (3, 1, formula_type_id, ts, end_bad, None, '{"amount_ml": 120}', deleted_ts, ts, ts),
+            (4, 1, sleep_type_id, ts, end_sleep, None, '{"sleep_type": "낮잠"}', None, ts, ts),
+            (5, 1, sleep_type_id, ts, None, None, '{"sleep_type": "밤잠"}', None, ts, ts),
+        ]
+        conn.executemany(
+            "INSERT INTO entries "
+            "(id, tracker_id, activity_type_id, started_at, ended_at, memo, details, deleted_at, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            rows,
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    settings = Settings(
+        _env_file=None,
+        app_env="production",
+        database_url=db_url,
+        backup_dir=backup_dir,
+        frontend_dist_dir=tmp_path / "dist-not-built",
+    )
+    with TestClient(create_app(settings=settings)):
+        pass
+
+    backups = list(backup_dir.glob("familytime_pre_migration_*.db"))
+    assert len(backups) == 1
+
+    bak_conn = sqlite3.connect(backups[0])
+    try:
+        assert (
+            bak_conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
+            == "0011_tracker_activity_color_overrides"
+        )
+        assert bak_conn.execute("SELECT ended_at FROM entries WHERE id = 1").fetchone()[0] == end_bad
+    finally:
+        bak_conn.close()
+
+    live_conn = sqlite3.connect(db_file)
+    try:
+        rev = live_conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
+        assert rev.startswith("0012_")
+        result = dict(live_conn.execute("SELECT id, ended_at FROM entries ORDER BY id").fetchall())
+        assert result[1] == ts
+        assert result[2] == ts
+        assert result[3] == ts
+        assert result[4] == end_sleep
+        assert result[5] is None
+    finally:
+        live_conn.close()
+
+    # Second startup must skip backup and migration idempotently
+    second_backup_dir = tmp_path / "second_backups"
+    settings_again = Settings(
+        _env_file=None,
+        app_env="production",
+        database_url=db_url,
+        backup_dir=second_backup_dir,
+        frontend_dist_dir=tmp_path / "dist-not-built",
+    )
+    with TestClient(create_app(settings=settings_again)):
+        pass
+    assert not second_backup_dir.exists() or list(second_backup_dir.glob("*.db")) == []
+
+    # Downgrade is a no-op
+    command.downgrade(alembic_cfg, "0011_tracker_activity_color_overrides")
+    down_conn = sqlite3.connect(db_file)
+    try:
+        assert (
+            down_conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
+            == "0011_tracker_activity_color_overrides"
+        )
+        assert down_conn.execute("SELECT ended_at FROM entries WHERE id = 1").fetchone()[0] == ts
+    finally:
+        down_conn.close()
+
+
