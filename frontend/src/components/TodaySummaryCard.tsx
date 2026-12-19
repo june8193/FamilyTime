@@ -5,6 +5,12 @@ import { fetchTrackerStats, formatMinutesAsDuration, getLocalDateString } from '
 import { RoutineBlockStrip } from './RoutineBlockStrip'
 import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
 
+const AI_COPY_BUTTON_LABEL: Record<string, string> = {
+  workout: 'AI 운동 복사',
+  general: 'AI 복사',
+  babycare: 'AI 일과 복사',
+}
+
 interface TodaySummaryCardProps {
   trackerId: number | null
   refreshTrigger: string
@@ -38,8 +44,11 @@ export function TodaySummaryCard({
   }, [trackerId, todayStr, refreshTrigger])
 
   const activeStats = trackerId !== null && todayStats?.tracker_id === trackerId ? todayStats : null
-  const isWorkoutStats = activeStats?.category === 'workout' && Boolean(activeStats.workout)
+  const activeCategory = activeStats?.category ?? 'babycare'
+  const isWorkoutStats = activeCategory === 'workout' && Boolean(activeStats?.workout)
+  const isGeneralStats = activeCategory === 'general' && Boolean(activeStats?.general)
   const workoutDay = activeStats?.workout?.daily[0]
+  const generalDay = activeStats?.general?.daily[0]
   const day = activeStats?.daily[0]
   const routineDay = activeStats?.routine_days[0]
 
@@ -61,12 +70,12 @@ export function TodaySummaryCard({
             onClick={onOpenAiCopy}
             className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-accent-soft)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-accent-text)] hover:opacity-90"
           >
-            {isWorkoutStats ? 'AI 운동 복사' : 'AI 일과 복사'}
+            {AI_COPY_BUTTON_LABEL[activeCategory] ?? 'AI 일과 복사'}
           </button>
         )}
       </div>
 
-      {trackerId === null || (!day && !workoutDay) ? (
+      {trackerId === null || (!day && !workoutDay && !generalDay) ? (
         <p className="mt-2 text-xs text-[var(--ft-text-muted)]">
           {trackerId === null ? '트래커를 선택하면 오늘 요약이 표시됩니다.' : '오늘 요약 불러오는 중...'}
         </p>
@@ -90,6 +99,24 @@ export function TodaySummaryCard({
               {formatMinutesAsDuration(workoutDay.cardio_minutes)} · {workoutDay.cardio_distance_km}km
             </p>
           </div>
+        </div>
+      ) : isGeneralStats && generalDay && activeStats?.general ? (
+        <div className="mt-3 grid grid-cols-2 gap-2 min-[360px]:grid-cols-3">
+          {[
+            { label: '오늘 기록', value: `${generalDay.entry_count}건` },
+            { label: '총 소요 시간', value: formatMinutesAsDuration(generalDay.duration_minutes) },
+            { label: '활동 유형', value: `${activeStats.general.by_activity_type.length}종` },
+          ].map((tile) => (
+            <div
+              key={tile.label}
+              className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5"
+            >
+              <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">{tile.label}</p>
+              <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
+                {tile.value}
+              </p>
+            </div>
+          ))}
         </div>
       ) : day ? (
         <div className="mt-3 space-y-3">

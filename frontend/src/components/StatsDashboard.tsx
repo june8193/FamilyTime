@@ -9,6 +9,7 @@ import {
   ROUTINE_BLOCK_LEGEND,
   shiftDateString,
 } from '../utils/stats'
+import { GeneralStatsSection } from './GeneralStatsSection'
 import { RoutineBlockStrip, RoutineHourAxis } from './RoutineBlockStrip'
 import { WorkoutStatsSection } from './WorkoutStatsSection'
 import {
@@ -181,7 +182,11 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
         <WorkoutStatsSection workout={stats.workout} />
       )}
 
-      {stats && stats.category !== 'workout' && stats.kpi && (
+      {stats && stats.category === 'general' && stats.general && (
+        <GeneralStatsSection general={stats.general} />
+      )}
+
+      {stats && (!stats.category || stats.category === 'babycare') && stats.kpi && (
         <>
           {/* 1. 핵심 요약 KPI 카드 */}
           <div className={EDGE_STRIP_SECTION_CLASS}>

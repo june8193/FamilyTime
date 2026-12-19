@@ -344,8 +344,7 @@ export function TrackerShell({
   }
 
   const isBabycareTracker = activeTracker?.category === 'babycare'
-  const isWorkoutTracker = activeTracker?.category === 'workout'
-  const hasSummaryTab = isBabycareTracker || isWorkoutTracker
+  const hasSummaryTab = Boolean(activeTracker)
   const canAccessTrackerSettings =
     activeTracker?.my_role === 'Owner' || activeTracker?.my_role === 'Editor'
   const effectiveView: PrimaryView = (() => {

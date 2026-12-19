@@ -10,6 +10,7 @@ from app.stats.aggregator import (
     elapsed_minutes,
     validate_date_range,
 )
+from app.stats.general import summarize_general_window
 from app.stats.schemas import AiCopyPreset
 from app.stats.workout import (
     extract_strength_sets_metrics,
@@ -288,6 +289,63 @@ _WORKOUT_BULLET_FORMATTERS: dict[str, Callable[[WindowEntry], str]] = {
 }
 
 
+def _append_chronological_entry_bullets(
+    lines: list[str],
+    agg: WindowAggregationResult,
+    formatters: dict[str, Callable[[WindowEntry], str]],
+    empty_message: str,
+) -> None:
+    has_bullets = False
+    for day_metrics in agg.daily:
+        if not day_metrics.entries:
+            continue
+        has_bullets = True
+        lines.extend(["", f"## {day_metrics.day.isoformat()}"])
+        day_bullets = []
+        for entry in day_metrics.entries:
+            formatter = formatters.get(entry.code, _format_generic_bullet)
+            body = formatter(entry)
+            bullet = f"- {body} — {entry.memo}" if entry.memo else f"- {body}"
+            start_min = entry.start_local.hour * 60 + entry.start_local.minute
+            day_bullets.append((start_min, bullet))
+        for _, bullet in sorted(day_bullets, key=lambda item: item[0]):
+            lines.append(bullet)
+
+    if not has_bullets:
+        lines.extend(["", empty_message])
+
+
+def _build_general_ai_copy_markdown(
+    tracker_name: str,
+    agg: WindowAggregationResult,
+    window: AiCopyWindow,
+) -> str:
+    payload = summarize_general_window(agg)
+    kpi = payload.kpi
+    header_parts = [f"총 기록: {kpi.total_entries}건", f"활동 일수: {kpi.active_days}일"]
+    if kpi.total_duration_minutes > 0:
+        header_parts.append(f"총 소요 시간: {format_duration_ko(kpi.total_duration_minutes)}")
+
+    summary_lines = [f"- {' · '.join(header_parts)}"]
+    for item in payload.by_activity_type:
+        if item.total_duration_minutes >= 1:
+            summary_lines.append(
+                f"- {item.name}: {item.count}회 (총 {format_duration_ko(item.total_duration_minutes)})"
+            )
+        else:
+            summary_lines.append(f"- {item.name}: {item.count}회")
+
+    lines = [
+        f"# {tracker_name} 기록",
+        f"기간: {window.start_label} ~ {window.end_label}",
+        "",
+        "## 요약",
+        *summary_lines,
+    ]
+    _append_chronological_entry_bullets(lines, agg, {}, "- 기록된 내용이 없습니다.")
+    return "\n".join(lines)
+
+
 def _build_workout_ai_copy_markdown(
     tracker_name: str,
     agg: WindowAggregationResult,
@@ -324,27 +382,16 @@ def _build_workout_ai_copy_markdown(
         "## 요약",
         *summary_lines,
     ]
-
-    has_bullets = False
-    for day_metrics in agg.daily:
-        if not day_metrics.entries:
-            continue
-        has_bullets = True
-        lines.extend(["", f"## {day_metrics.day.isoformat()}"])
-        day_bullets = []
-        for entry in day_metrics.entries:
-            formatter = _WORKOUT_BULLET_FORMATTERS.get(entry.code, _format_generic_bullet)
-            body = formatter(entry)
-            bullet = f"- {body} — {entry.memo}" if entry.memo else f"- {body}"
-            start_min = entry.start_local.hour * 60 + entry.start_local.minute
-            day_bullets.append((start_min, bullet))
-        for _, bullet in sorted(day_bullets, key=lambda item: item[0]):
-            lines.append(bullet)
-
-    if not has_bullets:
-        lines.extend(["", "- 기록된 운동이 없습니다."])
-
+    _append_chronological_entry_bullets(
+        lines, agg, _WORKOUT_BULLET_FORMATTERS, "- 기록된 운동이 없습니다."
+    )
     return "\n".join(lines)
+
+
+_CATEGORY_AI_COPY_BUILDERS: dict[str, Callable[[str, WindowAggregationResult, AiCopyWindow], str]] = {
+    "workout": _build_workout_ai_copy_markdown,
+    "general": _build_general_ai_copy_markdown,
+}
 
 
 def build_ai_copy_markdown(
@@ -356,8 +403,9 @@ def build_ai_copy_markdown(
 ) -> str:
     """Build structured Markdown for AI consultation, excluding Active Timers and Member names."""
     agg = aggregate_window_metrics(rows, window.start_local, window.end_local)
-    if category == "workout":
-        return _build_workout_ai_copy_markdown(tracker_name, agg, window)
+    category_builder = _CATEGORY_AI_COPY_BUILDERS.get(category)
+    if category_builder is not None:
+        return category_builder(tracker_name, agg, window)
     age_suffix = format_subject_age_suffix(birth_date, window.end_local.date())
     summary_lines = (
         _build_babycare_summary_lines(agg)

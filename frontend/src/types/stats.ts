@@ -111,6 +111,43 @@ export interface WorkoutStatsPayload {
   cardio_summary: WorkoutCardioSummary
 }
 
+export interface GeneralKpiSummary {
+  total_entries: number
+  active_days: number
+  weekly_active_days: number
+  total_duration_minutes: number
+}
+
+export interface GeneralActivityTypeItem {
+  code: string
+  name: string
+  count: number
+  total_duration_minutes: number
+  share_pct: number
+}
+
+export interface GeneralDailyItem {
+  date: string
+  label: string
+  entry_count: number
+  duration_minutes: number
+}
+
+export interface GeneralWeeklyItem {
+  week_start: string
+  label: string
+  active_days: number
+  entry_count: number
+  duration_minutes: number
+}
+
+export interface GeneralStatsPayload {
+  kpi: GeneralKpiSummary
+  by_activity_type: GeneralActivityTypeItem[]
+  weekly: GeneralWeeklyItem[]
+  daily: GeneralDailyItem[]
+}
+
 export interface TrackerStatsResponse {
   tracker_id: number
   category?: TrackerCategory
@@ -121,6 +158,7 @@ export interface TrackerStatsResponse {
   daily: DailyStatsItem[]
   routine_days: RoutineDayItem[]
   workout?: WorkoutStatsPayload | null
+  general?: GeneralStatsPayload | null
 }
 
 export type AiCopyPreset = 'today' | 'last_24h' | 'last_3d' | 'last_7d' | 'custom'

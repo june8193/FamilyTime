@@ -138,6 +138,53 @@ class WorkoutStatsPayload(BaseModel):
     cardio_summary: WorkoutCardioSummary
 
 
+class GeneralKpiSummary(BaseModel):
+    """Aggregated KPI metrics for a general Tracker over the selected date range."""
+
+    total_entries: int
+    active_days: int
+    weekly_active_days: float
+    total_duration_minutes: int
+
+
+class GeneralActivityTypeItem(BaseModel):
+    """Entry count and tracked duration distribution for a single Activity Type."""
+
+    code: str
+    name: str
+    count: int
+    total_duration_minutes: int
+    share_pct: float
+
+
+class GeneralDailyItem(BaseModel):
+    """Per-day aggregated general tracker statistics."""
+
+    date: str
+    label: str
+    entry_count: int
+    duration_minutes: int
+
+
+class GeneralWeeklyItem(BaseModel):
+    """Per-week active days, entry count, and duration summary."""
+
+    week_start: str
+    label: str
+    active_days: int
+    entry_count: int
+    duration_minutes: int
+
+
+class GeneralStatsPayload(BaseModel):
+    """Complete general tracker statistics payload."""
+
+    kpi: GeneralKpiSummary
+    by_activity_type: list[GeneralActivityTypeItem]
+    weekly: list[GeneralWeeklyItem]
+    daily: list[GeneralDailyItem]
+
+
 class TrackerStatsResponse(BaseModel):
     """Complete category-aware statistics payload for a Tracker and date range."""
 
@@ -150,6 +197,7 @@ class TrackerStatsResponse(BaseModel):
     daily: list[DailyStatsItem] = Field(default_factory=list)
     routine_days: list[RoutineDayItem] = Field(default_factory=list)
     workout: WorkoutStatsPayload | None = None
+    general: GeneralStatsPayload | None = None
 
 
 AiCopyPreset = Literal["today", "last_24h", "last_3d", "last_7d", "custom"]

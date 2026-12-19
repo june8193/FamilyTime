@@ -11,11 +11,17 @@ from app.models import ActivityType, Entry, Member
 from app.stats.aggregator import resolve_tz, utc_window_for_local_dates
 from app.stats.ai_copy import build_ai_copy_markdown, resolve_ai_copy_window
 from app.stats.engine import compute_tracker_stats
+from app.stats.general import compute_general_stats
 from app.stats.schemas import AiCopyPreset, AiCopyResponse, TrackerStatsResponse
 from app.stats.workout import compute_workout_stats
 from app.trackers.rbac import get_tracker_access
 
 stats_router = APIRouter(prefix="/api/trackers/{tracker_id}/stats", tags=["stats"])
+
+_STATS_COMPUTERS = {
+    "workout": compute_workout_stats,
+    "general": compute_general_stats,
+}
 
 
 def _fetch_completed_entries(
@@ -62,15 +68,8 @@ def get_tracker_stats(
             resolved_start, resolved_end, tz
         )
         rows = _fetch_completed_entries(db, tracker_id, window_start_utc, window_end_utc)
-        if tracker.category == "workout":
-            return compute_workout_stats(
-                tracker_id=tracker_id,
-                rows=rows,
-                start_date=resolved_start,
-                end_date=resolved_end,
-                tz=tz,
-            )
-        return compute_tracker_stats(
+        compute_fn = _STATS_COMPUTERS.get(tracker.category, compute_tracker_stats)
+        return compute_fn(
             tracker_id=tracker_id,
             rows=rows,
             start_date=resolved_start,
