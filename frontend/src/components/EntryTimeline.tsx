@@ -14,6 +14,9 @@ interface EntryTimelineProps {
   activityTypes?: ActivityTypeItem[]
   largeTextMode: boolean
   onSelectEntry: (entry: EntryItem) => void
+  onQuickCopy24h?: () => void
+  onOpenCopyModal?: () => void
+  copyingRoutine?: boolean
 }
 
 export function EntryTimeline({
@@ -21,6 +24,9 @@ export function EntryTimeline({
   activityTypes,
   largeTextMode,
   onSelectEntry,
+  onQuickCopy24h,
+  onOpenCopyModal,
+  copyingRoutine = false,
 }: EntryTimelineProps) {
   const activityTypeById = useMemo(() => {
     const map = new Map<number, ActivityTypeItem>()
@@ -58,10 +64,42 @@ export function EntryTimeline({
       data-testid="entries-timeline"
       className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm"
     >
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--ft-text-muted)]">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="shrink-0 whitespace-nowrap text-xs font-bold uppercase tracking-wider text-[var(--ft-text-muted)]">
           타임라인
         </h2>
+        {onQuickCopy24h && onOpenCopyModal && (
+          <div
+            role="group"
+            aria-label="일과 복사"
+            className="inline-flex shrink-0 items-stretch overflow-hidden rounded-lg border border-[var(--ft-border)] bg-[var(--ft-accent-soft)]"
+          >
+            <button
+              type="button"
+              disabled={copyingRoutine}
+              aria-busy={copyingRoutine}
+              onClick={onQuickCopy24h}
+              className="inline-flex min-h-7 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-accent-text)] transition hover:opacity-90 disabled:opacity-50"
+            >
+              일과 복사
+            </button>
+            <span aria-hidden="true" className="w-px self-stretch bg-[var(--ft-border)]" />
+            <button
+              type="button"
+              onClick={onOpenCopyModal}
+              className="inline-flex min-h-7 shrink-0 items-center gap-1 whitespace-nowrap px-2 py-1 ft-text-xs font-semibold text-[var(--ft-accent-text)] transition hover:opacity-90"
+            >
+              <span>기간</span>
+              <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" className="h-3 w-3 shrink-0">
+                <path
+                  fillRule="evenodd"
+                  d="M4.22 6.22a.75.75 0 0 1 1.06 0L8 8.94l2.72-2.72a.75.75 0 1 1 1.06 1.06l-3.25 3.25a.75.75 0 0 1-1.06 0L4.22 7.28a.75.75 0 0 1 0-1.06Z"
+                  clipRule="evenodd"
+                />
+              </svg>
+            </button>
+          </div>
+        )}
       </div>
 
       {groupedDays.length === 0 ? (
