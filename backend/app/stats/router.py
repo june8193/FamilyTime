@@ -106,6 +106,7 @@ def get_tracker_ai_copy(
             birth_date=tracker.subject.birth_date,
             rows=rows,
             window=window,
+            category=tracker.category,
         )
     except ValueError as exc:
         raise HTTPException(
