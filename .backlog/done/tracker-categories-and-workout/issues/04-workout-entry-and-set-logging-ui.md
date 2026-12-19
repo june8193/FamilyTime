@@ -6,7 +6,7 @@
 
 **Blocked by:** 02-tracker-centered-navigation-create-modal-and-settings, 03-workout-builtin-types-and-set-logging-backend
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `근력 운동` 기록/편집/진행 중 타이머 시트에서 종목명(프리셋 칩 지원), 부위(선택), 그리고 동적 세트 목록(행 추가, 이전 세트 복제, 행 삭제, 중량 kg 선택/맨몸 허용, 횟수 필수)을 입력·수정할 수 있다.
 - [ ] `유산소`(종목명, 거리 km, 칼로리 kcal) 및 `스트레칭/회복`(부위/종목명) 입력 UI가 빠른 기록·상세 모달·타이머 시트에서 동작한다.

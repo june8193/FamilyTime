@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-tracker-category-and-subject-removal-backend
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `workout` 카테고리용 기본 `Activity Type` 3종(`strength` 근력 운동, `cardio` 유산소, `mobility` 스트레칭/회복, 모두 `supports_timer = true`)이 DB 마이그레이션/시드 및 조회 경로에 등록되어 운동 트래커 생성 즉시 사용 가능하다.
 - [ ] `strength` 스펙이 `exercise_name`(필수 text), `body_part`(선택 select: `가슴`·`등`·`하체`·`어깨`·`팔`·`코어`·`전신`), `sets`(필수 비어 있지 않은 배열 `[{ weight_kg?: number >= 0, reps: int >= 1 }]`)를 검증·정규화하며, 잘못된 세트 입력(빈 배열, `reps < 1`, `weight_kg < 0`) 시 `422`를 반환한다.

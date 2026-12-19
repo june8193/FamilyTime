@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `GLOSSARY.md`에서 `Subject (대상자)` 항목을 제거하고 `Tracker`와 `Category` (`babycare`, `workout`, `general`) 정의를 갱신한다.
 - [ ] Alembic 마이그레이션을 작성하여 `trackers.birth_date` (nullable Date)를 추가하고, 기존 `subjects.birth_date` 데이터를 연결된 `babycare` 트래커로 무손실 이관한 뒤 `trackers.subject_id` 및 `subjects` 테이블을 제거한다.

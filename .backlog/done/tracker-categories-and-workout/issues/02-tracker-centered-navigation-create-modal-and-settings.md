@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-tracker-category-and-subject-removal-backend
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 프론트엔드 타입, 트랜스포트, 스토어가 `/api/subjects` 대신 `/api/trackers`를 사용해 트래커 목록과 상세 정보를 로드·갱신한다.
 - [ ] 사이드바 및 트래커 전환 UI가 `Subject` 그룹 헤더 없이 단순 트래커 목록 + 카테고리 배지/아이콘(`육아`·`운동`·`일반`)으로 표시되고 원탭 전환이 동작한다.

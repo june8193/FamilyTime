@@ -6,7 +6,7 @@
 
 **Blocked by:** 02-tracker-centered-navigation-create-modal-and-settings
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `general` 트래커 생성 시 기본 제공 `Activity Type`이 없으며, 사용자가 생성한 커스텀 `Activity Type`만으로 기록·집계가 동작한다.
 - [ ] 백엔드 통계 API가 `general` 트래커에 대해 기간 내 총 기록 횟수, 주간 기록 일수, 총 소요 시간, 활동 유형별 횟수·소요 시간 분포 및 일별 기록 추이를 집계해 반환한다.

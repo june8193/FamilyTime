@@ -6,7 +6,7 @@
 
 **Blocked by:** 03-workout-builtin-types-and-set-logging-backend, 04-workout-entry-and-set-logging-ui
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 백엔드 통계 API가 `workout` 트래커에 대해 기간 내 주간 운동 빈도(주별 운동 일수), 총 세트 수, 총 볼륨($\sum \text{weight\_kg} \times \text{reps}$), 일별 볼륨/세트 추이, 부위별 세트·볼륨 비중, 유산소 요약(총 시간·거리·칼로리)을 정확히 집계해 반환한다.
 - [ ] 백엔드 AI 복사 API가 `workout` 트래커 요청 시 운동 일지 전용 Markdown(기간 요약, 주간 빈도·총 세트·총 볼륨, 종목/세트별 상세 로그, 유산소·스트레칭 요약)을 생성한다.
