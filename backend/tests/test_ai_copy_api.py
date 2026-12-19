@@ -5,9 +5,10 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.models import ActivityType, Subject, Tracker, TrackerMembership
 from app.stats.aggregator import resolve_tz
 from app.stats.ai_copy import resolve_ai_copy_window
-from tests.test_stats_api import _login_as, _setup_tracker_with_roles
+from tests.test_stats_api import _login_as, _make_member, _setup_tracker_with_roles
 
 
 def test_ai_copy_default_last_24h_formats_age_summary_and_chronological_bullets(
