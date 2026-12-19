@@ -123,6 +123,10 @@ export interface ActivityColorUpdatePayload {
   subtype_colors?: Record<string, string | null> | null
 }
 
+export interface SubscribeTrackerEventsOptions {
+  onReconnect?: () => void
+}
+
 /**
  * Domain-level transport port abstracting Tracker state queries, mutations, and live SSE events.
  */
@@ -188,5 +192,6 @@ export interface TrackerTransport {
   subscribeTrackerEvents(
     trackerId: number,
     onEvent: (event: TrackerEventName) => void,
+    options?: SubscribeTrackerEventsOptions,
   ): () => void
 }

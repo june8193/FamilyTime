@@ -1,4 +1,8 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import {
+  createAppUpdateController,
+  type AppUpdateController,
+} from '../controllers/appUpdateController'
 import { createToastController } from '../controllers/toastController'
 import { useThemePreference } from '../hooks/useThemePreference'
 import { useVisibilityNow } from '../hooks/useVisibilityNow'
@@ -33,12 +37,14 @@ import { StatsDashboard } from './StatsDashboard'
 import { TodaySummaryCard } from './TodaySummaryCard'
 import { ToastRegion } from './ToastRegion'
 import { TrackerSettingsView, type TrackerSettingsSubTab } from './TrackerSettingsView'
+import { UpdateBanner } from './UpdateBanner'
 
 interface TrackerShellProps {
   member: MemberProfile
   isAdminRoute: boolean
   onLogout: () => Promise<void>
   transport?: TrackerTransport
+  updateController?: AppUpdateController
 }
 
 const LARGE_TEXT_STORAGE_KEY = 'familytime:large-text'
@@ -58,15 +64,31 @@ function readSavedQuickOrder(trackerId: number): string[] {
   }
 }
 
-export function TrackerShell({ member, isAdminRoute, onLogout, transport }: TrackerShellProps) {
+export function TrackerShell({
+  member,
+  isAdminRoute,
+  onLogout,
+  transport,
+  updateController: providedUpdateController,
+}: TrackerShellProps) {
   const [toastController] = useState(() => createToastController())
+  const [ownsUpdateController] = useState(() => providedUpdateController === undefined)
+  const [updateController] = useState<AppUpdateController>(
+    () => providedUpdateController ?? createAppUpdateController(),
+  )
   const [store] = useState(() =>
-    createTrackerLiveStore(transport ?? createHttpTrackerTransport(), toastController),
+    createTrackerLiveStore(transport ?? createHttpTrackerTransport(), toastController, {
+      onSseReconnect: () => updateController.handleSseReconnect(),
+    }),
   )
   const storeSnapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const toastSnapshot = useSyncExternalStore(
     toastController.subscribe,
     toastController.getSnapshot,
+  )
+  const updateSnapshot = useSyncExternalStore(
+    updateController.subscribe,
+    updateController.getSnapshot,
   )
   const {
     subjects,
@@ -153,13 +175,18 @@ export function TrackerShell({ member, isAdminRoute, onLogout, transport }: Trac
   }, [member.is_system_admin])
 
   useEffect(() => {
-    const disconnect = store.connect()
+    const disconnectStore = store.connect()
+    const disconnectUpdate = updateController.connect()
     void store.loadSubjects()
     return () => {
-      disconnect()
+      disconnectStore()
+      disconnectUpdate()
       toastController.dispose()
+      if (ownsUpdateController) {
+        updateController.dispose()
+      }
     }
-  }, [store, toastController])
+  }, [store, toastController, updateController, ownsUpdateController])
 
   const orderedActivityTypes = useMemo(() => {
     if (!activeTracker) return []
@@ -300,6 +327,14 @@ export function TrackerShell({ member, isAdminRoute, onLogout, transport }: Trac
         onLogout={onLogout}
         unacknowledgedErrorCount={unacknowledgedErrorCount}
       >
+          {updateSnapshot.bannerVisible && updateSnapshot.bannerMessage && (
+            <UpdateBanner
+              message={updateSnapshot.bannerMessage}
+              onUpdate={() => updateController.applyUpdate()}
+              onDismiss={() => updateController.dismissBanner()}
+            />
+          )}
+
           {isAdminRoute && !member.is_system_admin && (
             <div className="rounded-2xl border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] p-4 text-center">
               <p className="text-sm font-medium text-[var(--ft-danger-text)]">접근 권한이 없습니다 (403)</p>

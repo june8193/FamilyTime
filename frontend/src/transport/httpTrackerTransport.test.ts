@@ -116,4 +116,45 @@ describe('HttpTrackerTransport', () => {
     unsubscribe()
     expect(closeSpy).toHaveBeenCalledTimes(1)
   })
+
+  it('invokes onReconnect only on the second and subsequent EventSource open events', () => {
+    const listeners = new Map<string, Set<() => void>>()
+    const removeListenerSpy = vi.fn((type: string, cb: EventListenerOrEventListenerObject) => {
+      listeners.get(type)?.delete(cb as () => void)
+    })
+    class FakeEventSource {
+      url: string
+      constructor(url: string) {
+        this.url = url
+      }
+      addEventListener(type: string, cb: EventListenerOrEventListenerObject) {
+        if (!listeners.has(type)) listeners.set(type, new Set())
+        listeners.get(type)!.add(cb as () => void)
+      }
+      removeEventListener = removeListenerSpy
+      close() {}
+    }
+
+    globalThis.EventSource = FakeEventSource as unknown as typeof EventSource
+
+    const onReconnect = vi.fn()
+    const transport = createHttpTrackerTransport()
+    const unsubscribe = transport.subscribeTrackerEvents(12, () => {}, { onReconnect })
+
+    const fireOpen = () => {
+      for (const cb of listeners.get('open') ?? []) cb()
+    }
+
+    fireOpen()
+    expect(onReconnect).not.toHaveBeenCalled()
+
+    fireOpen()
+    expect(onReconnect).toHaveBeenCalledTimes(1)
+
+    fireOpen()
+    expect(onReconnect).toHaveBeenCalledTimes(2)
+
+    unsubscribe()
+    expect(removeListenerSpy).toHaveBeenCalledWith('open', expect.any(Function))
+  })
 })

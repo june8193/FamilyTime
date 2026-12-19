@@ -107,7 +107,11 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     )
 
     const quickBar = await screen.findByTestId('quick-action-bar')
-    expect(subscribeSpy).toHaveBeenCalledWith(100, expect.any(Function))
+    expect(subscribeSpy).toHaveBeenCalledWith(
+      100,
+      expect.any(Function),
+      expect.objectContaining({ onReconnect: expect.any(Function) }),
+    )
 
     // Try starting sleep timer directly -> 409 conflict toast + auto sync shows timer
     await user.click(within(quickBar).getByRole('button', { name: /수면/ }))
