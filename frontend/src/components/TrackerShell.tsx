@@ -344,12 +344,14 @@ export function TrackerShell({
   }
 
   const isBabycareTracker = activeTracker?.category === 'babycare'
+  const isWorkoutTracker = activeTracker?.category === 'workout'
+  const hasSummaryTab = isBabycareTracker || isWorkoutTracker
   const canAccessTrackerSettings =
     activeTracker?.my_role === 'Owner' || activeTracker?.my_role === 'Editor'
   const effectiveView: PrimaryView = (() => {
     if (primaryView === 'app-settings') return 'app-settings'
     if (!activeTracker) return 'log'
-    if (primaryView === 'summary' && isBabycareTracker) return 'summary'
+    if (primaryView === 'summary' && hasSummaryTab) return 'summary'
     if (primaryView === 'settings' && canAccessTrackerSettings) return 'settings'
     return 'log'
   })()
@@ -366,7 +368,7 @@ export function TrackerShell({
 
   const trackerNavItems: ReadonlyArray<PrimaryNavItem> = [
     ...(activeTracker ? [{ view: 'log' as const, label: '기록' }] : []),
-    ...(activeTracker && isBabycareTracker ? [{ view: 'summary' as const, label: '요약·통계' }] : []),
+    ...(activeTracker && hasSummaryTab ? [{ view: 'summary' as const, label: '요약·통계' }] : []),
     ...(activeTracker && canAccessTrackerSettings
       ? [{ view: 'settings' as const, label: '트래커 설정' }]
       : []),
@@ -470,7 +472,7 @@ export function TrackerShell({
               onApplyUpdate={() => updateController.applyUpdate()}
             />
           ) : activeTracker ? (
-            effectiveView === 'summary' && isBabycareTracker ? (
+            effectiveView === 'summary' && hasSummaryTab ? (
               <div
                 data-testid="summary-view-sections"
                 className={EDGE_DIVIDER_STACK_CLASS}

@@ -38,6 +38,8 @@ export function TodaySummaryCard({
   }, [trackerId, todayStr, refreshTrigger])
 
   const activeStats = trackerId !== null && todayStats?.tracker_id === trackerId ? todayStats : null
+  const isWorkoutStats = activeStats?.category === 'workout' && Boolean(activeStats.workout)
+  const workoutDay = activeStats?.workout?.daily[0]
   const day = activeStats?.daily[0]
   const routineDay = activeStats?.routine_days[0]
 
@@ -48,7 +50,9 @@ export function TodaySummaryCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <h2 className="shrink-0 text-xs font-bold text-[var(--ft-text-secondary)]">오늘 요약</h2>
+          <h2 className="shrink-0 text-xs font-bold text-[var(--ft-text-secondary)]">
+            {isWorkoutStats ? '오늘 운동 요약' : '오늘 요약'}
+          </h2>
           <span className="truncate ft-text-xs font-medium text-[var(--ft-text-muted)] tabular-nums">{todayStr}</span>
         </div>
         {trackerId !== null && onOpenAiCopy && (
@@ -57,16 +61,37 @@ export function TodaySummaryCard({
             onClick={onOpenAiCopy}
             className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-accent-soft)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-accent-text)] hover:opacity-90"
           >
-            AI 일과 복사
+            {isWorkoutStats ? 'AI 운동 복사' : 'AI 일과 복사'}
           </button>
         )}
       </div>
 
-      {trackerId === null || !day ? (
+      {trackerId === null || (!day && !workoutDay) ? (
         <p className="mt-2 text-xs text-[var(--ft-text-muted)]">
           {trackerId === null ? '트래커를 선택하면 오늘 요약이 표시됩니다.' : '오늘 요약 불러오는 중...'}
         </p>
-      ) : (
+      ) : isWorkoutStats && workoutDay ? (
+        <div className="mt-3 grid grid-cols-2 gap-2 min-[360px]:grid-cols-3">
+          <div className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+            <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">오늘 세트</p>
+            <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
+              {workoutDay.total_sets}세트
+            </p>
+          </div>
+          <div className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+            <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">오늘 볼륨</p>
+            <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
+              {Math.round(workoutDay.total_volume_kg).toLocaleString('ko-KR')}kg
+            </p>
+          </div>
+          <div className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+            <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">유산소</p>
+            <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
+              {formatMinutesAsDuration(workoutDay.cardio_minutes)} · {workoutDay.cardio_distance_km}km
+            </p>
+          </div>
+        </div>
+      ) : day ? (
         <div className="mt-3 space-y-3">
           <div className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-3">
             <div className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
@@ -99,7 +124,7 @@ export function TodaySummaryCard({
             />
           </div>
         </div>
-      )}
+      ) : null}
     </section>
   )
 }

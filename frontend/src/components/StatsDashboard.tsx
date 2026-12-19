@@ -10,6 +10,7 @@ import {
   shiftDateString,
 } from '../utils/stats'
 import { RoutineBlockStrip, RoutineHourAxis } from './RoutineBlockStrip'
+import { WorkoutStatsSection } from './WorkoutStatsSection'
 import {
   EDGE_CARD_SECTION_CLASS,
   EDGE_DIVIDER_STACK_CLASS,
@@ -176,7 +177,11 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
         </div>
       )}
 
-      {stats && (
+      {stats && stats.category === 'workout' && stats.workout && (
+        <WorkoutStatsSection workout={stats.workout} />
+      )}
+
+      {stats && stats.category !== 'workout' && stats.kpi && (
         <>
           {/* 1. 핵심 요약 KPI 카드 */}
           <div className={EDGE_STRIP_SECTION_CLASS}>

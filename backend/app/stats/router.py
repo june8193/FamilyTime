@@ -12,6 +12,7 @@ from app.stats.aggregator import resolve_tz, utc_window_for_local_dates
 from app.stats.ai_copy import build_ai_copy_markdown, resolve_ai_copy_window
 from app.stats.engine import compute_tracker_stats
 from app.stats.schemas import AiCopyPreset, AiCopyResponse, TrackerStatsResponse
+from app.stats.workout import compute_workout_stats
 from app.trackers.rbac import get_tracker_access
 
 stats_router = APIRouter(prefix="/api/trackers/{tracker_id}/stats", tags=["stats"])
@@ -49,8 +50,9 @@ def get_tracker_stats(
     tz_offset_minutes: Annotated[int, Query(ge=-720, le=840)] = 540,
     time_zone: str | None = None,
 ) -> TrackerStatsResponse:
-    """Return babycare statistics for an accessible Tracker."""
-    get_tracker_access(db, tracker_id, current_member)
+    """Return category-aware statistics for an accessible Tracker."""
+    access = get_tracker_access(db, tracker_id, current_member)
+    tracker = access.tracker
 
     try:
         tz = resolve_tz(tz_offset_minutes, time_zone)
@@ -60,6 +62,14 @@ def get_tracker_stats(
             resolved_start, resolved_end, tz
         )
         rows = _fetch_completed_entries(db, tracker_id, window_start_utc, window_end_utc)
+        if tracker.category == "workout":
+            return compute_workout_stats(
+                tracker_id=tracker_id,
+                rows=rows,
+                start_date=resolved_start,
+                end_date=resolved_end,
+                tz=tz,
+            )
         return compute_tracker_stats(
             tracker_id=tracker_id,
             rows=rows,

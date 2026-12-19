@@ -243,7 +243,7 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     await user.click(within(sidebar).getByRole('button', { name: /장현 운동/ }))
     expect(await within(mainColumn).findByRole('heading', { name: '장현 운동' })).toBeInTheDocument()
     expect(within(mainColumn).queryByLabelText('트래커 이름')).not.toBeInTheDocument()
-    expect(within(sidebar).queryByRole('button', { name: '요약·통계' })).not.toBeInTheDocument()
+    expect(within(sidebar).getByRole('button', { name: '요약·통계' })).toBeInTheDocument()
     expect(within(sidebar).queryByRole('button', { name: '트래커 설정' })).not.toBeInTheDocument()
   })
 
@@ -333,7 +333,7 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     await user.click(within(trackerSheet).getByRole('button', { name: /장현 운동/ }))
 
     await waitFor(() => {
-      expect(within(bottomNav).queryByRole('button', { name: '요약·통계' })).not.toBeInTheDocument()
+      expect(within(bottomNav).getByRole('button', { name: '요약·통계' })).toBeInTheDocument()
       expect(within(bottomNav).queryByRole('button', { name: '트래커 설정' })).not.toBeInTheDocument()
       expect(within(bottomNav).getByRole('button', { name: '앱 설정' })).toBeInTheDocument()
     })

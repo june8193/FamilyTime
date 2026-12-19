@@ -1,3 +1,5 @@
+import type { TrackerCategory } from './tracker'
+
 export type RoutineBlockKind =
   | 'night_sleep'
   | 'nap_sleep'
@@ -52,14 +54,73 @@ export interface RoutineDayItem {
   blocks: RoutineBlockItem[]
 }
 
+export interface WorkoutKpiSummary {
+  active_days: number
+  weekly_frequency: number
+  total_workouts: number
+  total_sets: number
+  total_volume_kg: number
+  total_cardio_minutes: number
+  total_cardio_distance_km: number
+  total_cardio_calories_kcal: number
+  total_mobility_count: number
+  total_mobility_minutes: number
+}
+
+export interface WorkoutWeeklyItem {
+  week_start: string
+  label: string
+  active_days: number
+  workout_count: number
+  total_sets: number
+  total_volume_kg: number
+}
+
+export interface WorkoutDailyItem {
+  date: string
+  label: string
+  workout_count: number
+  total_sets: number
+  total_volume_kg: number
+  cardio_minutes: number
+  cardio_distance_km: number
+  cardio_calories_kcal: number
+  mobility_minutes: number
+}
+
+export interface WorkoutBodyPartItem {
+  body_part: string
+  sets: number
+  volume_kg: number
+  set_share_pct: number
+  volume_share_pct: number
+}
+
+export interface WorkoutCardioSummary {
+  session_count: number
+  total_minutes: number
+  total_distance_km: number
+  total_calories_kcal: number
+}
+
+export interface WorkoutStatsPayload {
+  kpi: WorkoutKpiSummary
+  weekly: WorkoutWeeklyItem[]
+  daily: WorkoutDailyItem[]
+  body_parts: WorkoutBodyPartItem[]
+  cardio_summary: WorkoutCardioSummary
+}
+
 export interface TrackerStatsResponse {
   tracker_id: number
+  category?: TrackerCategory
   start_date: string
   end_date: string
   days: number
-  kpi: StatsKpiSummary
+  kpi?: StatsKpiSummary | null
   daily: DailyStatsItem[]
   routine_days: RoutineDayItem[]
+  workout?: WorkoutStatsPayload | null
 }
 
 export type AiCopyPreset = 'today' | 'last_24h' | 'last_3d' | 'last_7d' | 'custom'

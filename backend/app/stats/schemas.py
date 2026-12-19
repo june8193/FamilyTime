@@ -1,7 +1,9 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+StatsCategory = Literal["babycare", "workout", "general"]
 
 RoutineBlockKind = Literal[
     "night_sleep",
@@ -67,16 +69,87 @@ class RoutineDayItem(BaseModel):
     blocks: list[RoutineBlockItem]
 
 
+class WorkoutKpiSummary(BaseModel):
+    """Aggregated KPI metrics for a workout Tracker over the selected date range."""
+
+    active_days: int
+    weekly_frequency: float
+    total_workouts: int
+    total_sets: int
+    total_volume_kg: float
+    total_cardio_minutes: int
+    total_cardio_distance_km: float
+    total_cardio_calories_kcal: int
+    total_mobility_count: int
+    total_mobility_minutes: int
+
+
+class WorkoutWeeklyItem(BaseModel):
+    """Per-week workout frequency and load summary."""
+
+    week_start: str
+    label: str
+    active_days: int
+    workout_count: int
+    total_sets: int
+    total_volume_kg: float
+
+
+class WorkoutDailyItem(BaseModel):
+    """Per-day aggregated workout statistics."""
+
+    date: str
+    label: str
+    workout_count: int
+    total_sets: int
+    total_volume_kg: float
+    cardio_minutes: int
+    cardio_distance_km: float
+    cardio_calories_kcal: int
+    mobility_minutes: int
+
+
+class WorkoutBodyPartItem(BaseModel):
+    """Strength set and volume distribution for a single body part."""
+
+    body_part: str
+    sets: int
+    volume_kg: float
+    set_share_pct: float
+    volume_share_pct: float
+
+
+class WorkoutCardioSummary(BaseModel):
+    """Aggregated cardio metrics across the selected date range."""
+
+    session_count: int
+    total_minutes: int
+    total_distance_km: float
+    total_calories_kcal: int
+
+
+class WorkoutStatsPayload(BaseModel):
+    """Complete workout statistics payload."""
+
+    kpi: WorkoutKpiSummary
+    weekly: list[WorkoutWeeklyItem]
+    daily: list[WorkoutDailyItem]
+    body_parts: list[WorkoutBodyPartItem]
+    cardio_summary: WorkoutCardioSummary
+
+
 class TrackerStatsResponse(BaseModel):
-    """Complete babycare statistics payload for a Tracker and date range."""
+    """Complete category-aware statistics payload for a Tracker and date range."""
 
     tracker_id: int
+    category: StatsCategory = "babycare"
     start_date: date
     end_date: date
     days: int
-    kpi: StatsKpiSummary
-    daily: list[DailyStatsItem]
-    routine_days: list[RoutineDayItem]
+    kpi: StatsKpiSummary | None = None
+    daily: list[DailyStatsItem] = Field(default_factory=list)
+    routine_days: list[RoutineDayItem] = Field(default_factory=list)
+    workout: WorkoutStatsPayload | None = None
 
 
 AiCopyPreset = Literal["today", "last_24h", "last_3d", "last_7d", "custom"]

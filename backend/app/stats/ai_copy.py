@@ -11,6 +11,12 @@ from app.stats.aggregator import (
     validate_date_range,
 )
 from app.stats.schemas import AiCopyPreset
+from app.stats.workout import (
+    extract_strength_sets_metrics,
+    summarize_workout_window,
+    to_non_negative_float,
+    to_non_negative_int,
+)
 
 
 @dataclass(frozen=True)
@@ -210,6 +216,137 @@ def _build_generic_summary_lines(agg: WindowAggregationResult) -> list[str]:
     return summary_lines
 
 
+def _format_number_clean(val: float) -> str:
+    if float(val).is_integer():
+        return f"{int(val):,}"
+    return f"{val:,.1f}"
+
+
+def _format_workout_set(item: object) -> str | None:
+    if not isinstance(item, dict):
+        return None
+    reps = to_non_negative_int(item.get("reps"))
+    if reps <= 0:
+        return None
+    weight = to_non_negative_float(item.get("weight_kg"))
+    if weight > 0:
+        return f"{_format_number_clean(weight)}kg×{reps}회"
+    return f"맨몸×{reps}회"
+
+
+def _format_entry_time_part(entry: WindowEntry) -> tuple[str, int]:
+    start_str = entry.start_local.strftime("%H:%M")
+    duration_min = elapsed_minutes(entry.start_local, entry.end_local)
+    time_part = f"{start_str} ~ {entry.end_local.strftime('%H:%M')}" if duration_min > 0 else start_str
+    return time_part, duration_min
+
+
+def _format_strength_bullet(entry: WindowEntry) -> str:
+    time_part, _ = _format_entry_time_part(entry)
+    details = entry.details
+    ex_name = str(details.get("exercise_name") or entry.name)
+    body_part = str(details.get("body_part") or "").strip()
+    bp_part = f" [{body_part}]" if body_part else ""
+    set_count, volume_kg = extract_strength_sets_metrics(details)
+    raw_sets = details.get("sets") if isinstance(details.get("sets"), list) else []
+    set_strs = [s for s in (_format_workout_set(item) for item in raw_sets) if s is not None]
+    vol_part = f", 총 {_format_number_clean(volume_kg)}kg" if volume_kg > 0 else ""
+    sets_detail = f": {', '.join(set_strs)}" if set_strs else ""
+    return f"{time_part} {entry.name} — {ex_name}{bp_part} ({set_count}세트{vol_part}){sets_detail}"
+
+
+def _format_cardio_bullet(entry: WindowEntry) -> str:
+    time_part, duration_min = _format_entry_time_part(entry)
+    details = entry.details
+    ex_name = str(details.get("exercise_name") or "").strip()
+    title = f"{entry.name} — {ex_name}" if ex_name else entry.name
+    meta: list[str] = []
+    if duration_min > 0:
+        meta.append(format_duration_ko(duration_min))
+    dist = to_non_negative_float(details.get("distance_km"))
+    if dist > 0:
+        meta.append(f"{_format_number_clean(dist)}km")
+    kcal = to_non_negative_int(details.get("calories_kcal"))
+    if kcal > 0:
+        meta.append(f"{kcal}kcal")
+    suffix = f" ({', '.join(meta)})" if meta else ""
+    return f"{time_part} {title}{suffix}"
+
+
+def _format_mobility_bullet(entry: WindowEntry) -> str:
+    time_part, duration_min = _format_entry_time_part(entry)
+    ex_name = str(entry.details.get("exercise_name") or "").strip()
+    title = f"{entry.name} — {ex_name}" if ex_name else entry.name
+    suffix = f" ({format_duration_ko(duration_min)})" if duration_min > 0 else ""
+    return f"{time_part} {title}{suffix}"
+
+
+_WORKOUT_BULLET_FORMATTERS: dict[str, Callable[[WindowEntry], str]] = {
+    "strength": _format_strength_bullet,
+    "cardio": _format_cardio_bullet,
+    "mobility": _format_mobility_bullet,
+}
+
+
+def _build_workout_ai_copy_markdown(
+    tracker_name: str,
+    agg: WindowAggregationResult,
+    window: AiCopyWindow,
+) -> str:
+    payload = summarize_workout_window(agg)
+    kpi = payload.kpi
+    cardio = payload.cardio_summary
+
+    summary_lines = [
+        f"- 운동 일수: {kpi.active_days}일 (주 {kpi.weekly_frequency}회)",
+        f"- 근력 운동: 총 {kpi.total_sets}세트 · 총 볼륨 {_format_number_clean(kpi.total_volume_kg)}kg",
+    ]
+    if payload.body_parts:
+        bp_parts = [
+            f"{bp.body_part} {bp.sets}세트 ({_format_number_clean(bp.volume_kg)}kg)"
+            for bp in payload.body_parts
+        ]
+        summary_lines.append(f"- 부위별: {', '.join(bp_parts)}")
+    if cardio.session_count > 0:
+        summary_lines.append(
+            f"- 유산소: {cardio.session_count}회 · {format_duration_ko(cardio.total_minutes)} · "
+            f"{_format_number_clean(cardio.total_distance_km)}km · {cardio.total_calories_kcal}kcal"
+        )
+    if kpi.total_mobility_count > 0:
+        summary_lines.append(
+            f"- 스트레칭/회복: {kpi.total_mobility_count}회 ({format_duration_ko(kpi.total_mobility_minutes)})"
+        )
+
+    lines = [
+        f"# {tracker_name} 운동 일지",
+        f"기간: {window.start_label} ~ {window.end_label}",
+        "",
+        "## 요약",
+        *summary_lines,
+    ]
+
+    has_bullets = False
+    for day_metrics in agg.daily:
+        if not day_metrics.entries:
+            continue
+        has_bullets = True
+        lines.extend(["", f"## {day_metrics.day.isoformat()}"])
+        day_bullets = []
+        for entry in day_metrics.entries:
+            formatter = _WORKOUT_BULLET_FORMATTERS.get(entry.code, _format_generic_bullet)
+            body = formatter(entry)
+            bullet = f"- {body} — {entry.memo}" if entry.memo else f"- {body}"
+            start_min = entry.start_local.hour * 60 + entry.start_local.minute
+            day_bullets.append((start_min, bullet))
+        for _, bullet in sorted(day_bullets, key=lambda item: item[0]):
+            lines.append(bullet)
+
+    if not has_bullets:
+        lines.extend(["", "- 기록된 운동이 없습니다."])
+
+    return "\n".join(lines)
+
+
 def build_ai_copy_markdown(
     tracker_name: str,
     birth_date: date | None,
@@ -219,6 +356,8 @@ def build_ai_copy_markdown(
 ) -> str:
     """Build structured Markdown for AI consultation, excluding Active Timers and Member names."""
     agg = aggregate_window_metrics(rows, window.start_local, window.end_local)
+    if category == "workout":
+        return _build_workout_ai_copy_markdown(tracker_name, agg, window)
     age_suffix = format_subject_age_suffix(birth_date, window.end_local.date())
     summary_lines = (
         _build_babycare_summary_lines(agg)
