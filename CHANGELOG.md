@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [1.9.0] - 2026-12-19
+
+### Added
+- **일과 안내 카드 시간 범위·규칙 조건 표기**
+  - `elapsed_interval` 일과 안내 카드 및 예정 안내에서 단순 경과 시간 대신 권장·제한 시작~종료 시간 범위(`HH:MM ~ HH:MM` / `HH:MM부터`, `어제`·`내일`·`M/D` 상대 날짜 포함)와 기준 활동 대비 시간 조건(`N~M 후`, `N 이후`)을 표시하도록 개선
+- **권장 일과 규칙 대상 활동 완료 시 안내 자동 해제**
+  - 대상 활동을 별도 지정한 `recommended` 의도의 `daily_window`·`elapsed_interval` 규칙에서 현재 시간대 또는 기준 활동 이후 대상 활동이 기록되면 권장 안내를 자동 해제(`daily_window`는 다음 예정 상태로 전환)하도록 동기화
+
+### Changed
+- **일과 규칙 모달 대상 활동 UI 문구 정비**
+  - `RoutineRuleModal`의 별도 대상 지정 옵션을 `대상 활동 따로 지정`으로 변경하고, 권장 규칙에서 대상 활동 기록 시 안내가 자동 해제됨을 설명하는 안내 문구를 추가
+
 ## [1.8.0] - 2026-12-19
 
 ### Added
