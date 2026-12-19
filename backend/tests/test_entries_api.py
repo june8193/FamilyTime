@@ -435,3 +435,144 @@ def test_bath_entry_requires_valid_bath_type_and_preserves_legacy_empty_details(
     assert by_id[entry_id]["details"] == {"bath_type": "거품목욕"}
 
 
+def test_create_non_timer_entry_normalizes_ended_at_to_started_at(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, _editor, _viewer, _outsider = _setup_tracker_with_roles(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    custom_res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={"name": "체온 측정", "supports_timer": False, "field_schema": []},
+    )
+    assert custom_res.status_code == 201
+    custom_type_id = custom_res.json()["id"]
+
+    started = datetime(2026, 12, 17, 9, 0, tzinfo=UTC)
+    cases: list[tuple[int, dict[str, object]]] = [
+        (activity_map["formula"], {"details": {"amount_ml": 120}}),
+        (activity_map["formula"], {"ended_at": None, "details": {"amount_ml": 120}}),
+        (
+            activity_map["formula"],
+            {"ended_at": (started + timedelta(hours=2)).isoformat(), "details": {"amount_ml": 120}},
+        ),
+        (
+            activity_map["formula"],
+            {"ended_at": (started - timedelta(hours=1)).isoformat(), "details": {"amount_ml": 120}},
+        ),
+        (
+            custom_type_id,
+            {"ended_at": (started + timedelta(minutes=30)).isoformat(), "details": {}},
+        ),
+        (
+            custom_type_id,
+            {"ended_at": (started - timedelta(minutes=30)).isoformat(), "details": {}},
+        ),
+    ]
+
+    for activity_type_id, extra in cases:
+        res = client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_type_id,
+                "started_at": started.isoformat(),
+                **extra,
+            },
+        )
+        assert res.status_code == 201
+        body = res.json()
+        assert body["ended_at"] == body["started_at"]
+
+
+def test_patch_non_timer_entry_normalizes_ended_at_and_preserves_timer_validation(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, _editor, _viewer, _outsider = _setup_tracker_with_roles(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    custom_timer_res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={"name": "커스텀 타이머", "supports_timer": True, "field_schema": []},
+    )
+    assert custom_timer_res.status_code == 201
+    custom_timer_id = custom_timer_res.json()["id"]
+
+    t0 = datetime(2026, 12, 17, 10, 0, tzinfo=UTC)
+    formula_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": activity_map["formula"],
+            "started_at": t0.isoformat(),
+            "details": {"amount_ml": 150},
+        },
+    )
+    assert formula_res.status_code == 201
+    formula_id = formula_res.json()["id"]
+
+    # Move started_at earlier while passing stale ended_at -> 200 and ended_at == started_at
+    earlier = t0 - timedelta(hours=3)
+    patch_earlier = client.patch(
+        f"/api/trackers/{tracker_id}/entries/{formula_id}",
+        json={"started_at": earlier.isoformat(), "ended_at": t0.isoformat()},
+    )
+    assert patch_earlier.status_code == 200
+    assert patch_earlier.json()["started_at"] == earlier.isoformat().replace("+00:00", "Z")
+    assert patch_earlier.json()["ended_at"] == patch_earlier.json()["started_at"]
+
+    # Move started_at later than stale ended_at -> 200 (no 422) and ended_at == started_at
+    later = t0 + timedelta(hours=2)
+    patch_later = client.patch(
+        f"/api/trackers/{tracker_id}/entries/{formula_id}",
+        json={"started_at": later.isoformat(), "ended_at": t0.isoformat()},
+    )
+    assert patch_later.status_code == 200
+    assert patch_later.json()["started_at"] == later.isoformat().replace("+00:00", "Z")
+    assert patch_later.json()["ended_at"] == patch_later.json()["started_at"]
+
+    # Timer-capable types keep ended_at < started_at -> 422, duration storage, and Active Timer (None)
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": custom_timer_id,
+                "started_at": t0.isoformat(),
+                "ended_at": (t0 - timedelta(minutes=10)).isoformat(),
+                "details": {},
+            },
+        ).status_code
+        == 422
+    )
+
+    sleep_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": activity_map["sleep"],
+            "started_at": t0.isoformat(),
+            "ended_at": (t0 + timedelta(minutes=45)).isoformat(),
+            "details": {"sleep_type": "낮잠"},
+        },
+    )
+    assert sleep_res.status_code == 201
+    sleep_id = sleep_res.json()["id"]
+    assert sleep_res.json()["ended_at"] != sleep_res.json()["started_at"]
+
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/entries/{sleep_id}",
+            json={"started_at": (t0 + timedelta(hours=1)).isoformat()},
+        ).status_code
+        == 422
+    )
+
+    active_res = client.patch(
+        f"/api/trackers/{tracker_id}/entries/{sleep_id}",
+        json={"ended_at": None},
+    )
+    assert active_res.status_code == 200
+    assert active_res.json()["ended_at"] is None
+
+

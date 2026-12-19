@@ -327,7 +327,10 @@ export function createInMemoryTrackerTransport(
       takeFailure('createEntry')
       const tracker = requireTracker(trackerId)
       const activityType = requireActivityType(tracker, payload.activity_type_id)
-      const item = buildEntryItem(trackerId, activityType, payload)
+      const item = buildEntryItem(trackerId, activityType, {
+        ...payload,
+        ended_at: activityType.supports_timer ? payload.ended_at : payload.started_at,
+      })
       entries.push(item)
       return clone(item)
     },
@@ -340,15 +343,20 @@ export function createInMemoryTrackerTransport(
       if (!item) {
         throw new TransportError('기록을 찾을 수 없습니다.', 404)
       }
+      const tracker = trackers.get(trackerId)
+      let activityType = tracker?.activity_types.find((a) => a.id === item.activity_type_id)
       if (payload.activity_type_id !== undefined) {
-        const tracker = requireTracker(trackerId)
-        const activityType = requireActivityType(tracker, payload.activity_type_id)
+        const requiredTracker = requireTracker(trackerId)
+        activityType = requireActivityType(requiredTracker, payload.activity_type_id)
         item.activity_type_id = activityType.id
         item.activity_type_code = activityType.code
         item.activity_type_name = activityType.name
       }
       if (payload.started_at !== undefined) item.started_at = payload.started_at
       if (payload.ended_at !== undefined) item.ended_at = payload.ended_at
+      if (activityType && !activityType.supports_timer) {
+        item.ended_at = item.started_at
+      }
       if (payload.memo !== undefined) item.memo = payload.memo
       if (payload.details !== undefined) item.details = clone(payload.details)
       item.updated_at = nowIso()

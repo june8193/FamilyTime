@@ -72,4 +72,19 @@ describe('EntryFieldsSection schema-driven renderer', () => {
     fireEvent.click(within(headUpGroup).getByRole('radio', { name: '아니오' }))
     expect(onChange).toHaveBeenCalledWith({ details: { weight: '7.4', head_up: false } })
   })
+
+  it('hides endedAt input and duration display when supportsTimer is false even if draft has endedAt', () => {
+    render(
+      <EntryFieldsSection
+        activityType={{ code: 'diaper', field_schema: null }}
+        supportsTimer={false}
+        draft={makeDraft({ diaper_type: '소변' })}
+        onChange={vi.fn()}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByLabelText('종료 시각 (선택)')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('entry-duration-display')).not.toBeInTheDocument()
+  })
 })

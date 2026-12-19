@@ -283,7 +283,9 @@ export function EntryFieldsSection({
 
   const fieldBlocks = groupFieldsForLayout(catalog.fields)
   const durationText =
-    draft.startedAt && draft.endedAt ? formatDurationBetween(draft.startedAt, draft.endedAt) : null
+    supportsTimer && draft.startedAt && draft.endedAt
+      ? formatDurationBetween(draft.startedAt, draft.endedAt)
+      : null
 
   return (
     <>

@@ -116,8 +116,12 @@ export function EntryTimeline({
               <ul className="divide-y divide-[var(--ft-border)]">
                 {group.items.map((entry) => {
                   const summary = formatEntrySummary(entry, activityTypes)
-                  const colorKey = resolveEntryColor(entry, activityTypeById.get(entry.activity_type_id))
-                  const timeText = formatEntryTimeRange(entry.started_at, entry.ended_at)
+                  const activityType = activityTypeById.get(entry.activity_type_id)
+                  const colorKey = resolveEntryColor(entry, activityType)
+                  const timeText = formatEntryTimeRange(
+                    entry.started_at,
+                    activityType?.supports_timer === false ? null : entry.ended_at,
+                  )
 
                   return (
                     <li key={entry.id}>

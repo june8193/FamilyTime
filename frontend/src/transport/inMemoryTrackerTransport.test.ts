@@ -155,6 +155,49 @@ describe('InMemoryTrackerTransport', () => {
     expect((await transport.listEntries(1)).some((e) => e.id === formula.id)).toBe(true)
   })
 
+  it('normalizes ended_at = started_at for non-timer activity types on createEntry and updateEntry', async () => {
+    const transport = createInMemoryTrackerTransport(makeSeedTracker())
+
+    const createdNull = await transport.createEntry(1, {
+      activity_type_id: 10,
+      started_at: '2026-05-01T08:00:00Z',
+      ended_at: null,
+      memo: null,
+      details: { amount_ml: 120 },
+    })
+    expect(createdNull.ended_at).toBe('2026-05-01T08:00:00Z')
+
+    const createdDirty = await transport.createEntry(1, {
+      activity_type_id: 10,
+      started_at: '2026-05-01T08:30:00Z',
+      ended_at: '2026-05-01T09:30:00Z',
+      memo: null,
+      details: { amount_ml: 150 },
+    })
+    expect(createdDirty.ended_at).toBe('2026-05-01T08:30:00Z')
+
+    const updatedEarlier = await transport.updateEntry(1, createdDirty.id, {
+      started_at: '2026-05-01T07:15:00Z',
+      ended_at: null,
+    })
+    expect(updatedEarlier.ended_at).toBe('2026-05-01T07:15:00Z')
+
+    const updatedWithDirtyEnd = await transport.updateEntry(1, createdDirty.id, {
+      started_at: '2026-05-01T10:00:00Z',
+      ended_at: '2026-05-01T11:00:00Z',
+    })
+    expect(updatedWithDirtyEnd.ended_at).toBe('2026-05-01T10:00:00Z')
+
+    const sleep = await transport.createEntry(1, {
+      activity_type_id: 11,
+      started_at: '2026-05-01T13:00:00Z',
+      ended_at: '2026-05-01T14:20:00Z',
+      memo: null,
+      details: { sleep_type: '낮잠' },
+    })
+    expect(sleep.ended_at).toBe('2026-05-01T14:20:00Z')
+  })
+
   it('enforces 409 conflict on duplicate active timer and on restoring conflicting timer', async () => {
     const transport = createInMemoryTrackerTransport(makeSeedTracker())
 

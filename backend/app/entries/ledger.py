@@ -115,6 +115,17 @@ def _validate_time_range(
     return norm_start, norm_end
 
 
+def _normalize_entry_timestamps(
+    activity_type: ActivityType,
+    started_at: datetime,
+    ended_at: datetime | None,
+) -> tuple[datetime, datetime | None]:
+    if not activity_type.supports_timer:
+        norm_start = ensure_utc(started_at)
+        return norm_start, norm_start
+    return _validate_time_range(started_at, ended_at)
+
+
 def _validate_entry_payload(
     activity_type: ActivityType, details: dict[str, Any], memo: str | None
 ) -> tuple[dict[str, Any], str | None]:
@@ -258,9 +269,7 @@ class EntryLedger:
             if "started_at" in payload.model_fields_set and payload.started_at is not None
             else entry.started_at
         )
-        if not activity_type.supports_timer and next_ended is None:
-            next_ended = next_started
-        started_at, ended_at = _validate_time_range(next_started, next_ended)
+        started_at, ended_at = _normalize_entry_timestamps(activity_type, next_started, next_ended)
 
         next_details = (
             payload.details
@@ -319,9 +328,9 @@ class EntryLedger:
     ) -> EntryResponse:
         """Create a new Entry (or Active Timer if ended_at is None on a timer-capable type)."""
         activity_type = self._require_activity_type(tracker, payload.activity_type_id)
-        started_at, ended_at = _validate_time_range(payload.started_at, payload.ended_at)
-        if not activity_type.supports_timer and ended_at is None:
-            ended_at = started_at
+        started_at, ended_at = _normalize_entry_timestamps(
+            activity_type, payload.started_at, payload.ended_at
+        )
 
         validated_details, normalized_memo = _validate_entry_payload(
             activity_type, payload.details, payload.memo
@@ -357,9 +366,7 @@ class EntryLedger:
     ) -> EntryResponse:
         """Update an Entry's timestamps, details, or memo using LWW partial merge."""
         entry, activity_type = self._get_entry_with_type(tracker_id, entry_id)
-        if not activity_type.supports_timer and (
-            "ended_at" not in payload.model_fields_set or payload.ended_at is None
-        ):
+        if not activity_type.supports_timer:
             next_ended = None
         else:
             next_ended = (
