@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createToastController } from '../controllers/toastController'
 import { useThemePreference } from '../hooks/useThemePreference'
 import { useVisibilityNow } from '../hooks/useVisibilityNow'
@@ -6,18 +6,21 @@ import { createTrackerLiveStore } from '../stores/trackerLiveStore'
 import { createHttpTrackerTransport } from '../transport/httpTrackerTransport'
 import type { TrackerTransport } from '../transport/trackerTransport'
 import type { LogSummaryResponse } from '../types/logs'
+import type { AiCopyResponse } from '../types/stats'
 import type {
   ActivityTypeItem,
   EntryItem,
   MemberProfile,
 } from '../types/tracker'
 import { formatSubjectAgeLabel } from '../utils/age'
+import { copyAsyncTextWithGesture } from '../utils/clipboard'
 import { buildFieldPresetsController } from '../utils/presets'
 import { projectRoutineGuide } from '../utils/routineRules'
+import { fetchTrackerAiCopy } from '../utils/stats'
 import { ActiveTimerBanner } from './ActiveTimerBanner'
 import { ActiveTimerSheet } from './ActiveTimerSheet'
 import { AppSettingsView, type AppSettingsSubTab } from './AppSettingsView'
-import { AiCopyModal } from './AiCopyModal'
+import { AiCopyModal, type AiCopyFeedback } from './AiCopyModal'
 import { CreateSubjectTrackerModal } from './CreateSubjectTrackerModal'
 import { ElapsedSummaryBanner } from './ElapsedSummaryBanner'
 import { EntryDetailModal } from './EntryDetailModal'
@@ -95,7 +98,12 @@ export function TrackerShell({ member, isAdminRoute, onLogout, transport }: Trac
   const [selectedEntry, setSelectedEntry] = useState<EntryItem | null>(null)
   const [selectedActiveTimer, setSelectedActiveTimer] = useState<EntryItem | null>(null)
   const [reorderModalOpen, setReorderModalOpen] = useState(false)
-  const [aiCopyModalOpen, setAiCopyModalOpen] = useState(false)
+  const [aiCopyModalState, setAiCopyModalState] = useState<{
+    initialResult: AiCopyResponse | null
+    initialFeedback: AiCopyFeedback | null
+  } | null>(null)
+  const [copyingTimelineRoutine, setCopyingTimelineRoutine] = useState(false)
+  const copyingTimelineRef = useRef(false)
   const [noticeModalOpen, setNoticeModalOpen] = useState(false)
   const [quickOrderOverride, setQuickOrderOverride] = useState<{
     trackerId: number
@@ -282,6 +290,43 @@ export function TrackerShell({ member, isAdminRoute, onLogout, transport }: Trac
     { view: 'app-settings' as const, label: '앱 설정' },
   ]
 
+  const openAiCopyModal = (
+    initialResult: AiCopyResponse | null = null,
+    initialFeedback: AiCopyFeedback | null = null,
+  ) => {
+    setAiCopyModalState({ initialResult, initialFeedback })
+  }
+
+  const handleQuickCopyTimelineRoutine = () => {
+    if (!activeTracker || copyingTimelineRef.current) return
+    const trackerId = activeTracker.id
+    copyingTimelineRef.current = true
+    setCopyingTimelineRoutine(true)
+
+    void copyAsyncTextWithGesture(
+      () => fetchTrackerAiCopy(trackerId, { preset: 'last_24h' }),
+      (data) => data.markdown,
+    )
+      .then((outcome) => {
+        if (outcome.status === 'copied') {
+          toastController.showToast('최근 24시간 일과가 클립보드에 복사되었습니다.', 'status')
+          return
+        }
+        if (outcome.status === 'fetch_failed') {
+          toastController.showToast('일과를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.', 'alert')
+          return
+        }
+        openAiCopyModal(outcome.value, {
+          kind: 'error',
+          message: '클립보드 복사에 실패했습니다. 아래 텍스트를 직접 선택해 복사해주세요.',
+        })
+      })
+      .finally(() => {
+        copyingTimelineRef.current = false
+        setCopyingTimelineRoutine(false)
+      })
+  }
+
   return (
     <div className="min-h-dvh bg-[var(--ft-bg-canvas)] text-[var(--ft-text-primary)] ft-safe-bottom">
       <NavigationShell
@@ -329,7 +374,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout, transport }: Trac
                   trackerId={activeTracker.id}
                   refreshTrigger={statsRefreshKey}
                   activityTypes={activeTracker.activity_types}
-                  onOpenAiCopy={() => setAiCopyModalOpen(true)}
+                  onOpenAiCopy={() => openAiCopyModal()}
                 />
                 <StatsDashboard
                   trackerId={activeTracker.id}
@@ -427,6 +472,9 @@ export function TrackerShell({ member, isAdminRoute, onLogout, transport }: Trac
                     activityTypes={activeTracker.activity_types}
                     largeTextMode={largeTextMode}
                     onSelectEntry={handleSelectTimelineEntry}
+                    onQuickCopy24h={handleQuickCopyTimelineRoutine}
+                    onOpenCopyModal={() => openAiCopyModal()}
+                    copyingRoutine={copyingTimelineRoutine}
                   />
                 </div>
               </>
@@ -476,10 +524,12 @@ export function TrackerShell({ member, isAdminRoute, onLogout, transport }: Trac
         />
       )}
 
-      {aiCopyModalOpen && activeTracker && (
+      {aiCopyModalState && activeTracker && (
         <AiCopyModal
           trackerId={activeTracker.id}
-          onClose={() => setAiCopyModalOpen(false)}
+          initialResult={aiCopyModalState.initialResult}
+          initialFeedback={aiCopyModalState.initialFeedback}
+          onClose={() => setAiCopyModalState(null)}
           onCopied={() => toastController.showToast('클립보드에 복사되었습니다.', 'status')}
         />
       )}

@@ -5,9 +5,10 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.models import ActivityType, Subject, Tracker, TrackerMembership
 from app.stats.aggregator import resolve_tz
 from app.stats.ai_copy import resolve_ai_copy_window
-from tests.test_stats_api import _login_as, _setup_tracker_with_roles
+from tests.test_stats_api import _login_as, _make_member, _setup_tracker_with_roles
 
 
 def test_ai_copy_default_last_24h_formats_age_summary_and_chronological_bullets(
@@ -457,6 +458,7 @@ def test_stats_and_ai_copy_parity_across_boundaries_and_10_metrics(
     assert "999ml" not in md
 
 
+<<<<<<< HEAD
 def test_ai_copy_formats_bath_type_and_legacy_empty_details(
     client: TestClient, db_session: Session
 ) -> None:
@@ -470,31 +472,124 @@ def test_ai_copy_formats_bath_type_and_legacy_empty_details(
     _login_as(client, db_session, owner)
 
     # New bath entries with bath_type
+=======
+def _setup_non_babycare_tracker(
+    db_session: Session,
+    *,
+    category: str = "exercise",
+    tracker_name: str = "장현 운동",
+) -> tuple[int, dict[str, int], dict[str, object]]:
+    owner = _make_member(db_session, "owner-ex@family.org", "엄마")
+    editor = _make_member(db_session, "editor-ex@family.org", "아빠")
+    viewer = _make_member(db_session, "viewer-ex@family.org", "할머니")
+    outsider = _make_member(db_session, "outsider-ex@family.org", "외부인")
+
+    subject = Subject(name="장현", birth_date=None)
+    db_session.add(subject)
+    db_session.flush()
+
+    tracker = Tracker(subject_id=subject.id, category=category, name=tracker_name)
+    db_session.add(tracker)
+    db_session.flush()
+
+    for member, role in ((owner, "Owner"), (editor, "Editor"), (viewer, "Viewer")):
+        db_session.add(TrackerMembership(tracker_id=tracker.id, member_id=member.id, role=role))
+
+    running = ActivityType(
+        tracker_id=tracker.id,
+        category=category,
+        code="custom_running",
+        name="달리기",
+        source_type="custom",
+        supports_timer=True,
+        display_order=1,
+    )
+    stretching = ActivityType(
+        tracker_id=tracker.id,
+        category=category,
+        code="custom_stretching",
+        name="스트레칭",
+        source_type="custom",
+        supports_timer=True,
+        display_order=2,
+    )
+    water = ActivityType(
+        tracker_id=tracker.id,
+        category=category,
+        code="custom_water",
+        name="수분 섭취",
+        source_type="custom",
+        supports_timer=False,
+        display_order=3,
+    )
+    db_session.add_all([running, stretching, water])
+    db_session.commit()
+
+    activity_map = {
+        "running": running.id,
+        "stretching": stretching.id,
+        "water": water.id,
+    }
+    members = {
+        "owner": owner,
+        "editor": editor,
+        "viewer": viewer,
+        "outsider": outsider,
+    }
+    return tracker.id, activity_map, members
+
+
+def test_ai_copy_non_babycare_aggregates_total_count_and_per_activity_summary(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, members = _setup_non_babycare_tracker(db_session)
+    _login_as(client, db_session, members["owner"])  # type: ignore[arg-type]
+
+    # 1) 2026-12-16 14:00 ~ 14:40 달리기 (40분)
+>>>>>>> copy_routine_clipboard_timeline
     assert (
         client.post(
             f"/api/trackers/{tracker_id}/entries",
             json={
+<<<<<<< HEAD
                 "activity_type_id": activity_map["bath"],
                 "started_at": "2026-12-16T19:00:00+09:00",
                 "ended_at": "2026-12-16T19:00:00+09:00",
                 "details": {"bath_type": "물목욕"},
+=======
+                "activity_type_id": activity_map["running"],
+                "started_at": "2026-12-16T14:00:00+09:00",
+                "ended_at": "2026-12-16T14:40:00+09:00",
+                "memo": "컨디션 좋음",
+>>>>>>> copy_routine_clipboard_timeline
             },
         ).status_code
         == 201
     )
+<<<<<<< HEAD
+=======
+    # 2) 2026-12-16 15:00 수분 섭취 (0분)
+>>>>>>> copy_routine_clipboard_timeline
     assert (
         client.post(
             f"/api/trackers/{tracker_id}/entries",
             json={
+<<<<<<< HEAD
                 "activity_type_id": activity_map["bath"],
                 "started_at": "2026-12-16T20:00:00+09:00",
                 "ended_at": "2026-12-16T20:00:00+09:00",
                 "memo": "거품 놀이",
                 "details": {"bath_type": "거품목욕"},
+=======
+                "activity_type_id": activity_map["water"],
+                "started_at": "2026-12-16T15:00:00+09:00",
+                "ended_at": "2026-12-16T15:00:00+09:00",
+>>>>>>> copy_routine_clipboard_timeline
             },
         ).status_code
         == 201
     )
+<<<<<<< HEAD
 
     # Legacy bath entry with empty details={}
     db_session.add(
@@ -509,6 +604,32 @@ def test_ai_copy_formats_bath_type_and_legacy_empty_details(
         )
     )
     db_session.commit()
+=======
+    # 3) 2026-12-17 08:00 ~ 08:30 달리기 (30분 -> 총 70분 = 1시간 10분)
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["running"],
+                "started_at": "2026-12-17T08:00:00+09:00",
+                "ended_at": "2026-12-17T08:30:00+09:00",
+            },
+        ).status_code
+        == 201
+    )
+    # 4) 2026-12-17 09:00 ~ 09:15 스트레칭 (15분)
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["stretching"],
+                "started_at": "2026-12-17T09:00:00+09:00",
+                "ended_at": "2026-12-17T09:15:00+09:00",
+            },
+        ).status_code
+        == 201
+    )
+>>>>>>> copy_routine_clipboard_timeline
 
     res = client.get(
         f"/api/trackers/{tracker_id}/stats/ai-copy",
@@ -516,7 +637,105 @@ def test_ai_copy_formats_bath_type_and_legacy_empty_details(
     )
     assert res.status_code == 200
     md = res.json()["markdown"]
+<<<<<<< HEAD
     assert "- 18:00 목욕\n" in md
     assert "- 19:00 목욕 (물목욕)\n" in md
     assert "- 20:00 목욕 (거품목욕) — 거품 놀이" in md
 
+=======
+
+    assert "# 장현 운동 일과\n" in md
+    assert "총 분유량" not in md
+    assert "총 수면시간" not in md
+    assert "기저귀" not in md
+    assert "## 요약\n- 총 기록: 4건\n- 달리기: 2회 (총 1시간 10분)\n- 수분 섭취: 1회\n- 스트레칭: 1회 (총 15분)" in md
+    assert "## 2026-12-16" in md
+    assert "- 14:00 ~ 14:40 달리기 (40분) — 컨디션 좋음" in md
+    assert "- 15:00 수분 섭취" in md
+    assert "## 2026-12-17" in md
+    assert "- 08:00 ~ 08:30 달리기 (30분)" in md
+    assert "- 09:00 ~ 09:15 스트레칭 (15분)" in md
+
+
+def test_ai_copy_non_babycare_empty_entries_returns_zero_summary_and_empty_notice(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, _activity_map, members = _setup_non_babycare_tracker(
+        db_session, category="diet", tracker_name="장현 식단"
+    )
+    _login_as(client, db_session, members["owner"])  # type: ignore[arg-type]
+
+    res = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={"preset": "last_24h", "tz_offset_minutes": 540, "now_iso": "2026-12-17T11:00:00+09:00"},
+    )
+    assert res.status_code == 200
+    md = res.json()["markdown"]
+    assert "# 장현 식단 일과\n" in md
+    assert "## 요약\n- 총 기록: 0건\n\n- 기록된 일과가 없습니다." in md
+
+
+def test_ai_copy_non_babycare_excludes_active_timer_soft_deleted_member_name_and_enforces_rbac(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, members = _setup_non_babycare_tracker(db_session)
+    _login_as(client, db_session, members["owner"])  # type: ignore[arg-type]
+
+    # Completed entry
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["running"],
+                "started_at": "2026-12-17T07:00:00+09:00",
+                "ended_at": "2026-12-17T07:25:00+09:00",
+                "memo": "아침 조깅",
+            },
+        ).status_code
+        == 201
+    )
+
+    # Soft-deleted entry (must be excluded)
+    del_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": activity_map["stretching"],
+            "started_at": "2026-12-17T08:00:00+09:00",
+            "ended_at": "2026-12-17T08:20:00+09:00",
+        },
+    )
+    assert del_res.status_code == 201
+    assert (
+        client.delete(f"/api/trackers/{tracker_id}/entries/{del_res.json()['id']}").status_code
+        == 200
+    )
+
+    # Active timer (must be excluded)
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/timers/start",
+            json={
+                "activity_type_id": activity_map["running"],
+                "started_at": "2026-12-17T10:00:00+09:00",
+            },
+        ).status_code
+        == 201
+    )
+
+    params = {"preset": "today", "tz_offset_minutes": 540, "now_iso": "2026-12-17T11:00:00+09:00"}
+    for role_key in ("owner", "editor", "viewer"):
+        _login_as(client, db_session, members[role_key])  # type: ignore[arg-type]
+        res = client.get(f"/api/trackers/{tracker_id}/stats/ai-copy", params=params)
+        assert res.status_code == 200
+        md = res.json()["markdown"]
+        assert "## 요약\n- 총 기록: 1건\n- 달리기: 1회 (총 25분)" in md
+        assert "- 07:00 ~ 07:25 달리기 (25분) — 아침 조깅" in md
+        assert "스트레칭" not in md
+        assert "10:00" not in md
+        assert "엄마" not in md
+        assert "아빠" not in md
+        assert "할머니" not in md
+
+    _login_as(client, db_session, members["outsider"])  # type: ignore[arg-type]
+    assert client.get(f"/api/trackers/{tracker_id}/stats/ai-copy", params=params).status_code == 404
+>>>>>>> copy_routine_clipboard_timeline

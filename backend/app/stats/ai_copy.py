@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime, time, timedelta, tzinfo
 
 from app.models import ActivityType, Entry, ensure_utc
 from app.stats.aggregator import (
+    WindowAggregationResult,
     WindowEntry,
     aggregate_window_metrics,
     elapsed_minutes,
@@ -162,26 +163,13 @@ def _format_generic_bullet(entry: WindowEntry) -> str:
     return f"{start_str} {entry.name}{suffix}"
 
 
-def build_ai_copy_markdown(
-    tracker_name: str,
-    birth_date: date | None,
-    rows: list[tuple[Entry, ActivityType]],
-    window: AiCopyWindow,
-) -> str:
-    """Build structured Markdown for AI consultation, excluding Active Timers and Member names."""
-    agg = aggregate_window_metrics(rows, window.start_local, window.end_local)
+def _build_babycare_summary_lines(agg: WindowAggregationResult) -> list[str]:
     totals = agg.totals
     total_sleep = totals.night_sleep_minutes + totals.nap_sleep_minutes
     total_diaper = (
         totals.diaper_pee_count + totals.diaper_poop_count + totals.diaper_mixed_count
     )
-    age_suffix = format_subject_age_suffix(birth_date, window.end_local.date())
-
-    lines = [
-        f"# {tracker_name} 일과{age_suffix}",
-        f"기간: {window.start_label} ~ {window.end_label}",
-        "",
-        "## 요약",
+    return [
         (
             f"- 총 분유량: {totals.formula_ml}ml ({totals.formula_count}회) | "
             f"모유수유: {totals.breastfeeding_count}회 "
@@ -199,6 +187,51 @@ def build_ai_copy_markdown(
             f"대변 {totals.diaper_poop_count}, "
             f"혼합 {totals.diaper_mixed_count})"
         ),
+    ]
+
+
+def _build_generic_summary_lines(agg: WindowAggregationResult) -> list[str]:
+    total_count = 0
+    activity_totals: dict[tuple[str, str], list[int]] = {}
+    for day_metrics in agg.daily:
+        for entry in day_metrics.entries:
+            total_count += 1
+            duration_min = elapsed_minutes(entry.start_local, entry.end_local)
+            bucket = activity_totals.setdefault((entry.code, entry.name), [0, 0])
+            bucket[0] += 1
+            bucket[1] += duration_min
+
+    summary_lines = [f"- 총 기록: {total_count}건"]
+    for (_code, name), (count, total_minutes) in activity_totals.items():
+        if total_minutes >= 1:
+            summary_lines.append(f"- {name}: {count}회 (총 {format_duration_ko(total_minutes)})")
+        else:
+            summary_lines.append(f"- {name}: {count}회")
+    return summary_lines
+
+
+def build_ai_copy_markdown(
+    tracker_name: str,
+    birth_date: date | None,
+    rows: list[tuple[Entry, ActivityType]],
+    window: AiCopyWindow,
+    category: str = "babycare",
+) -> str:
+    """Build structured Markdown for AI consultation, excluding Active Timers and Member names."""
+    agg = aggregate_window_metrics(rows, window.start_local, window.end_local)
+    age_suffix = format_subject_age_suffix(birth_date, window.end_local.date())
+    summary_lines = (
+        _build_babycare_summary_lines(agg)
+        if category == "babycare"
+        else _build_generic_summary_lines(agg)
+    )
+
+    lines = [
+        f"# {tracker_name} 일과{age_suffix}",
+        f"기간: {window.start_label} ~ {window.end_label}",
+        "",
+        "## 요약",
+        *summary_lines,
     ]
 
     has_bullets = False

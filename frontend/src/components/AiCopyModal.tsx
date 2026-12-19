@@ -1,10 +1,17 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { AiCopyPreset, AiCopyResponse } from '../types/stats'
 import { fetchTrackerAiCopy, getLocalDateString, shiftDateString } from '../utils/stats'
 import { NativeDialog } from './NativeDialog'
 
+export interface AiCopyFeedback {
+  kind: 'success' | 'error'
+  message: string
+}
+
 interface AiCopyModalProps {
   trackerId: number
+  initialResult?: AiCopyResponse | null
+  initialFeedback?: AiCopyFeedback | null
   onClose: () => void
   onCopied: () => void
 }
@@ -17,24 +24,33 @@ const PRESET_OPTIONS: Array<{ value: AiCopyPreset; label: string }> = [
   { value: 'custom', label: '직접 선택' },
 ]
 
-export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) {
+export function AiCopyModal({
+  trackerId,
+  initialResult = null,
+  initialFeedback = null,
+  onClose,
+  onCopied,
+}: AiCopyModalProps) {
   const titleId = useId()
   const previewLabelId = useId()
   const todayStr = getLocalDateString()
   const [preset, setPreset] = useState<AiCopyPreset>('last_24h')
   const [startDate, setStartDate] = useState<string>(() => shiftDateString(todayStr, -1))
   const [endDate, setEndDate] = useState<string>(todayStr)
-  const [result, setResult] = useState<AiCopyResponse | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [copyFeedback, setCopyFeedback] = useState<{
-    kind: 'success' | 'error'
-    message: string
-  } | null>(null)
+  const [result, setResult] = useState<AiCopyResponse | null>(initialResult)
+  const [loading, setLoading] = useState(!initialResult)
+  const [copyFeedback, setCopyFeedback] = useState<AiCopyFeedback | null>(initialFeedback)
+  const skipInitialFetchRef = useRef(Boolean(initialResult))
 
   const isCustomValid = preset !== 'custom' || (Boolean(startDate) && Boolean(endDate) && startDate <= endDate)
 
   useEffect(() => {
     if (!isCustomValid) return
+    if (skipInitialFetchRef.current && preset === 'last_24h') {
+      skipInitialFetchRef.current = false
+      return
+    }
+    skipInitialFetchRef.current = false
     let cancelled = false
     async function load() {
       setLoading(true)
@@ -88,7 +104,7 @@ export function AiCopyModal({ trackerId, onClose, onCopied }: AiCopyModalProps) 
               AI 상담용 일과 복사
             </h2>
             <p className="mt-0.5 text-xs text-[var(--ft-text-muted)]">
-              완료된 육아 기록만 구조화된 마크다운으로 정리합니다.
+              완료된 기록만 구조화된 마크다운으로 정리합니다.
             </p>
           </div>
           <button
