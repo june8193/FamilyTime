@@ -360,6 +360,215 @@ describe('routineRules evaluation engine', () => {
     expect(buildQuickActionStatusMap(onlyActive)).toEqual({ 4: 'active' })
   })
 
+  it('marks elapsed_interval recommended rule with explicit targets inactive once target activity is logged after reference', () => {
+    const snackRule = makeRule({
+      id: 1,
+      name: '간식 권장',
+      intent: 'recommended',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [3, 4], // 분유, 이유식
+      target_activity_type_ids: [10], // 간식
+      anchor: 'end_or_start',
+      min_minutes: 120,
+      max_minutes: 150,
+    })
+    const formula = makeEntry({
+      id: 1,
+      activity_type_id: 3,
+      activity_type_code: 'formula',
+      activity_type_name: '분유',
+      started_at: '2026-12-19T12:00:00',
+    })
+    const earlierSnack = makeEntry({
+      id: 2,
+      activity_type_id: 10,
+      activity_type_code: 'snack',
+      activity_type_name: '간식',
+      started_at: '2026-12-19T11:30:00',
+    })
+    const deletedSnackAfter = makeEntry({
+      id: 3,
+      activity_type_id: 10,
+      activity_type_code: 'snack',
+      activity_type_name: '간식',
+      started_at: '2026-12-19T13:50:00',
+      deleted_at: '2026-12-19T13:55:00',
+    })
+
+    // Before min_minutes (13:50, 10m early) without valid post-reference snack -> upcoming
+    const beforeSnack = evaluateRoutineRules([snackRule], {
+      entries: [formula, earlierSnack, deletedSnackAfter],
+      activeTimers: [],
+      nowMs: new Date('2026-12-19T13:50:00').getTime(),
+    })
+    expect(beforeSnack[0]?.status).toBe('upcoming')
+
+    // Logged snack 10m early (13:50) -> immediately inactive (no upcoming, no active, no badge)
+    const earlySnack = makeEntry({
+      id: 4,
+      activity_type_id: 10,
+      activity_type_code: 'snack',
+      activity_type_name: '간식',
+      started_at: '2026-12-19T13:50:00',
+    })
+    for (const timeStr of ['2026-12-19T13:50:00', '2026-12-19T14:10:00', '2026-12-19T15:00:00']) {
+      const afterEarlySnack = evaluateRoutineRules([snackRule], {
+        entries: [formula, earlySnack],
+        activeTimers: [],
+        nowMs: new Date(timeStr).getTime(),
+      })
+      expect(afterEarlySnack[0]?.status).toBe('inactive')
+      expect(buildQuickActionStatusMap(afterEarlySnack)).toEqual({})
+    }
+
+    // New source entry starts a new cycle
+    const babyFood = makeEntry({
+      id: 5,
+      activity_type_id: 4,
+      activity_type_code: 'baby_food',
+      activity_type_name: '이유식',
+      started_at: '2026-12-19T16:00:00',
+    })
+    const newCycle = evaluateRoutineRules([snackRule], {
+      entries: [formula, earlySnack, babyFood],
+      activeTimers: [],
+      nowMs: new Date('2026-12-19T17:30:00').getTime(),
+    })
+    expect(newCycle[0]?.status).toBe('upcoming')
+
+    // Restricted rule with explicit target stays restricted even after target entry
+    const restrictedRule = makeRule({
+      ...snackRule,
+      id: 2,
+      intent: 'restricted',
+    })
+    const restrictedEval = evaluateRoutineRules([restrictedRule], {
+      entries: [formula, earlySnack],
+      activeTimers: [],
+      nowMs: new Date('2026-12-19T14:10:00').getTime(),
+    })
+    expect(restrictedEval[0]?.status).toBe('restricted')
+
+    // Same-activity recommended rule (target_activity_type_ids: []) keeps existing behavior
+    const sameActivityRule = makeRule({
+      id: 3,
+      intent: 'recommended',
+      source_activity_type_ids: [3],
+      target_activity_type_ids: [],
+      min_minutes: 120,
+      max_minutes: 150,
+    })
+    const sameEval = evaluateRoutineRules([sameActivityRule], {
+      entries: [formula],
+      activeTimers: [],
+      nowMs: new Date('2026-12-19T14:10:00').getTime(),
+    })
+    expect(sameEval[0]?.status).toBe('active')
+  })
+
+  it('transitions daily_window recommended rule with targets to next upcoming when target entry is logged in window', () => {
+    const daySnackRule = makeRule({
+      id: 10,
+      name: '오후 간식',
+      intent: 'recommended',
+      rule_type: 'daily_window',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [10],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      daily_start: '15:00',
+      daily_end: '16:30',
+    })
+    const beforeWindowSnack = makeEntry({
+      id: 1,
+      activity_type_id: 10,
+      activity_type_code: 'snack',
+      started_at: '2026-12-19T14:30:00',
+    })
+    const deletedInWindowSnack = makeEntry({
+      id: 2,
+      activity_type_id: 10,
+      activity_type_code: 'snack',
+      started_at: '2026-12-19T15:10:00',
+      deleted_at: '2026-12-19T15:15:00',
+    })
+
+    // Inside window without valid in-window snack -> active
+    const activeEval = evaluateRoutineRules([daySnackRule], {
+      entries: [beforeWindowSnack, deletedInWindowSnack],
+      activeTimers: [],
+      nowMs: new Date('2026-12-19T15:20:00').getTime(),
+    })
+    expect(activeEval[0]?.status).toBe('active')
+
+    // Valid snack logged inside [15:00, 16:30) -> transitions to upcoming for tomorrow 15:00
+    const validInWindowSnack = makeEntry({
+      id: 3,
+      activity_type_id: 10,
+      activity_type_code: 'snack',
+      started_at: '2026-12-19T15:15:00',
+    })
+    const completedEval = evaluateRoutineRules([daySnackRule], {
+      entries: [beforeWindowSnack, validInWindowSnack],
+      activeTimers: [],
+      nowMs: new Date('2026-12-19T15:20:00').getTime(),
+    })
+    expect(completedEval[0]?.status).toBe('upcoming')
+    expect(completedEval[0]?.nextAtMs).toBe(new Date('2026-12-20T15:00:00').getTime())
+    expect(buildQuickActionStatusMap(completedEval)).toEqual({})
+
+    // Midnight wraparound window (22:00 ~ 02:00): snack at 23:00 completes evaluation at 00:30 next day
+    const nightRule = makeRule({
+      ...daySnackRule,
+      id: 11,
+      daily_start: '22:00',
+      daily_end: '02:00',
+    })
+    const lateSnack = makeEntry({
+      id: 4,
+      activity_type_id: 10,
+      activity_type_code: 'snack',
+      started_at: '2026-12-19T23:00:00',
+    })
+    const afterMidnightEval = evaluateRoutineRules([nightRule], {
+      entries: [lateSnack],
+      activeTimers: [],
+      nowMs: new Date('2026-12-20T00:30:00').getTime(),
+    })
+    expect(afterMidnightEval[0]?.status).toBe('upcoming')
+    expect(afterMidnightEval[0]?.nextAtMs).toBe(new Date('2026-12-20T22:00:00').getTime())
+
+    // Restricted daily_window stays restricted even when target entry exists in window
+    const restrictedDayRule = makeRule({
+      ...daySnackRule,
+      id: 12,
+      intent: 'restricted',
+    })
+    expect(
+      evaluateRoutineRules([restrictedDayRule], {
+        entries: [validInWindowSnack],
+        activeTimers: [],
+        nowMs: new Date('2026-12-19T15:20:00').getTime(),
+      })[0]?.status,
+    ).toBe('restricted')
+
+    // Recommended daily_window with no target_activity_type_ids stays active (even if source_activity_type_ids is non-empty)
+    const noTargetDayRule = makeRule({
+      ...daySnackRule,
+      id: 13,
+      source_activity_type_ids: [10],
+      target_activity_type_ids: [],
+    })
+    expect(
+      evaluateRoutineRules([noTargetDayRule], {
+        entries: [validInWindowSnack],
+        activeTimers: [],
+        nowMs: new Date('2026-12-19T15:20:00').getTime(),
+      })[0]?.status,
+    ).toBe('active')
+  })
+
   it('safely ignores inactive or unknown Activity Type IDs when activeActivityTypeIds is provided', () => {
     const nowMs = new Date('2026-12-18T12:00:00').getTime()
     const inactiveEntry = makeEntry({

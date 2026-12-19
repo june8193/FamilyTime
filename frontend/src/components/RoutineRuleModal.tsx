@@ -628,15 +628,22 @@ export function RoutineRuleModal({
                   onChange={(e) => dispatch({ type: 'set_use_separate_targets', enabled: e.target.checked })}
                   className="accent-[var(--ft-accent)]"
                 />
-                <span>강조할 버튼 따로 지정</span>
+                <span>대상 활동 따로 지정</span>
               </label>
               {draft.useSeparateTargets && (
-                <ActivityCheckboxGroup
-                  legend="강조할 버튼 활동"
-                  activityTypes={activeTypes}
-                  selectedIds={draft.targetIds}
-                  onToggle={(id) => dispatch({ type: 'toggle_target_id', activityTypeId: id })}
-                />
+                <>
+                  <ActivityCheckboxGroup
+                    legend="대상 활동"
+                    activityTypes={activeTypes}
+                    selectedIds={draft.targetIds}
+                    onToggle={(id) => dispatch({ type: 'toggle_target_id', activityTypeId: id })}
+                  />
+                  {draft.intent === 'recommended' && (
+                    <p className="ft-text-xs text-[var(--ft-text-muted)]">
+                      권장 규칙에서는 선택한 대상 활동이 기록되면 안내가 자동으로 해제됩니다.
+                    </p>
+                  )}
+                </>
               )}
             </div>
           )}

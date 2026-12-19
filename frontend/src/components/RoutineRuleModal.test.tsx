@@ -148,9 +148,18 @@ describe('RoutineRuleModal', () => {
     expect(within(preview).getByText('13:00부터')).toBeInTheDocument()
     expect(within(preview).getByText('기준: 분유 (예시 10:00) · 3시간 이후')).toBeInTheDocument()
 
-    await user.click(within(dialog).getByRole('checkbox', { name: '강조할 버튼 따로 지정' }))
-    const targetGroup = within(dialog).getByRole('group', { name: '강조할 버튼 활동' })
+    await user.click(within(dialog).getByRole('checkbox', { name: '대상 활동 따로 지정' }))
+    const targetGroup = within(dialog).getByRole('group', { name: '대상 활동' })
     await user.click(within(targetGroup).getByRole('checkbox', { name: '간식' }))
+    expect(
+      within(dialog).queryByText('권장 규칙에서는 선택한 대상 활동이 기록되면 안내가 자동으로 해제됩니다.'),
+    ).not.toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('radio', { name: '권장' }))
+    expect(
+      within(dialog).getByText('권장 규칙에서는 선택한 대상 활동이 기록되면 안내가 자동으로 해제됩니다.'),
+    ).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('radio', { name: '제한' }))
 
     // Toggle ruleType to daily_window and back, ensuring elapsed inputs persist
     const minGroup = within(dialog).getByRole('group', { name: '최소 경과' })
@@ -296,7 +305,7 @@ describe('RoutineRuleModal', () => {
     // Elapsed / daily / separate-target controls are hidden; count_interval controls are visible
     expect(within(dialog).queryByRole('group', { name: '최소 경과' })).not.toBeInTheDocument()
     expect(within(dialog).queryByLabelText('시작 시각')).not.toBeInTheDocument()
-    expect(within(dialog).queryByRole('checkbox', { name: '강조할 버튼 따로 지정' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('checkbox', { name: '대상 활동 따로 지정' })).not.toBeInTheDocument()
     expect(within(dialog).getByLabelText(/누적 횟수/)).toHaveValue(3)
 
     // Missing source -> blocked with role="alert"

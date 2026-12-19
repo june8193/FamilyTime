@@ -383,9 +383,9 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     const sourceGroup = within(dialog).getByRole('group', { name: '기준 활동' })
     await user.click(within(sourceGroup).getByRole('checkbox', { name: '분유' }))
 
-    // Toggle 강조할 버튼 따로 지정 and pick 간식
-    await user.click(within(dialog).getByRole('checkbox', { name: '강조할 버튼 따로 지정' }))
-    const targetGroup = within(dialog).getByRole('group', { name: '강조할 버튼 활동' })
+    // Toggle 대상 활동 따로 지정 and pick 간식
+    await user.click(within(dialog).getByRole('checkbox', { name: '대상 활동 따로 지정' }))
+    const targetGroup = within(dialog).getByRole('group', { name: '대상 활동' })
     await user.click(within(targetGroup).getByRole('checkbox', { name: '간식' }))
 
     // Toggle 특정 시간대만 적용
@@ -515,8 +515,8 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
       await user.type(startInput, '18:00')
       await user.clear(endInput)
       await user.type(endInput, '21:00')
-      await user.click(within(dialog).getByRole('checkbox', { name: '강조할 버튼 따로 지정' }))
-      const targetGroup = within(dialog).getByRole('group', { name: '강조할 버튼 활동' })
+      await user.click(within(dialog).getByRole('checkbox', { name: '대상 활동 따로 지정' }))
+      const targetGroup = within(dialog).getByRole('group', { name: '대상 활동' })
       await user.click(within(targetGroup).getByRole('checkbox', { name: '간식' }))
       await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
 
