@@ -31,13 +31,12 @@ describe('EntryDetailModal duration display', () => {
   it('displays duration for a completed entry and updates live when endedAt changes', () => {
     render(
       <EntryDetailModal
-        trackerId={1}
         entry={makeEntry()}
         canEdit={true}
         supportsTimer={true}
         onClose={vi.fn()}
-        onUpdated={vi.fn(async () => {})}
-        onSoftDeleted={vi.fn(async () => {})}
+        onSave={vi.fn(async () => null)}
+        onDelete={vi.fn()}
       />,
     )
 
@@ -55,13 +54,12 @@ describe('EntryDetailModal duration display', () => {
   it('hides duration when endedAt is earlier than or equal to startedAt', () => {
     render(
       <EntryDetailModal
-        trackerId={1}
         entry={makeEntry()}
         canEdit={true}
         supportsTimer={true}
         onClose={vi.fn()}
-        onUpdated={vi.fn(async () => {})}
-        onSoftDeleted={vi.fn(async () => {})}
+        onSave={vi.fn(async () => null)}
+        onDelete={vi.fn()}
       />,
     )
 
@@ -76,13 +74,12 @@ describe('EntryDetailModal duration display', () => {
   it('displays duration in read-only mode when completed and hides when ended_at is null', () => {
     const { rerender } = render(
       <EntryDetailModal
-        trackerId={1}
         entry={makeEntry()}
         canEdit={false}
         supportsTimer={true}
         onClose={vi.fn()}
-        onUpdated={vi.fn(async () => {})}
-        onSoftDeleted={vi.fn(async () => {})}
+        onSave={vi.fn(async () => null)}
+        onDelete={vi.fn()}
       />,
     )
 
@@ -91,13 +88,12 @@ describe('EntryDetailModal duration display', () => {
     rerender(
       <EntryDetailModal
         key="no-end"
-        trackerId={1}
         entry={makeEntry({ id: 2, ended_at: null })}
         canEdit={false}
         supportsTimer={true}
         onClose={vi.fn()}
-        onUpdated={vi.fn(async () => {})}
-        onSoftDeleted={vi.fn(async () => {})}
+        onSave={vi.fn(async () => null)}
+        onDelete={vi.fn()}
       />,
     )
 
@@ -107,7 +103,6 @@ describe('EntryDetailModal duration display', () => {
   it('auto-syncs sleep_type when startedAt changes unless manually overridden', () => {
     render(
       <EntryDetailModal
-        trackerId={1}
         entry={makeEntry({
           started_at: '2026-04-10T17:30:00',
           ended_at: '2026-04-10T18:00:00',
@@ -117,8 +112,8 @@ describe('EntryDetailModal duration display', () => {
         supportsTimer={true}
         nightSleepWindow={{ start: '18:00', end: '05:00' }}
         onClose={vi.fn()}
-        onUpdated={vi.fn(async () => {})}
-        onSoftDeleted={vi.fn(async () => {})}
+        onSave={vi.fn(async () => null)}
+        onDelete={vi.fn()}
       />,
     )
 
@@ -145,20 +140,11 @@ describe('EntryDetailModal non-timer entries (supportsTimer=false)', () => {
   })
 
   it('hides duration display even when legacy entry has ended_at !== started_at and sends ended_at: null on start time edit', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ ok: true }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    )
-    vi.stubGlobal('fetch', fetchMock)
-
-    const onUpdated = vi.fn(async () => {})
+    const onSave = vi.fn(async () => null)
     const onClose = vi.fn()
 
     render(
       <EntryDetailModal
-        trackerId={1}
         entry={makeEntry({
           id: 99,
           activity_type_code: 'diaper',
@@ -170,8 +156,8 @@ describe('EntryDetailModal non-timer entries (supportsTimer=false)', () => {
         canEdit={true}
         supportsTimer={false}
         onClose={onClose}
-        onUpdated={onUpdated}
-        onSoftDeleted={vi.fn(async () => {})}
+        onSave={onSave}
+        onDelete={vi.fn()}
       />,
     )
 
@@ -182,12 +168,42 @@ describe('EntryDetailModal non-timer entries (supportsTimer=false)', () => {
     fireEvent.change(startInput, { target: { value: '2026-04-10T06:30' } })
     fireEvent.click(screen.getByRole('button', { name: '저장' }))
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
-    expect(url).toBe('/api/trackers/1/entries/99')
-    expect(init.method).toBe('PATCH')
-    const sentBody = JSON.parse(String(init.body)) as Record<string, unknown>
-    expect(sentBody.ended_at).toBeNull()
-    expect(sentBody.started_at).toBe(new Date('2026-04-10T06:30').toISOString())
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave).toHaveBeenCalledWith(
+      99,
+      expect.objectContaining({
+        ended_at: null,
+        started_at: new Date('2026-04-10T06:30').toISOString(),
+      }),
+    )
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps modal open with inline error on save failure and closes immediately on delete confirmation', async () => {
+    const onSave = vi.fn(async () => '종료 시각은 시작 시각 이후여야 합니다.')
+    const onDelete = vi.fn()
+    const onClose = vi.fn()
+    const entry = makeEntry({ id: 101 })
+
+    render(
+      <EntryDetailModal
+        entry={entry}
+        canEdit={true}
+        supportsTimer={true}
+        onClose={onClose}
+        onSave={onSave}
+        onDelete={onDelete}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '저장' }))
+    expect(await screen.findByText('종료 시각은 시작 시각 이후여야 합니다.')).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: '삭제' }))
+    fireEvent.click(screen.getByRole('button', { name: '삭제 확인' }))
+
+    expect(onDelete).toHaveBeenCalledWith(entry)
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

@@ -121,13 +121,12 @@ describe('Bottom sheets & EntryFieldsSection mobile responsive layout', () => {
   it('prevents vertical wrapping on EntryDetailModal and ActiveTimerSheet footer action buttons', () => {
     const { unmount } = render(
       <EntryDetailModal
-        trackerId={100}
         entry={makeEntry()}
         canEdit
         supportsTimer
         onClose={vi.fn()}
-        onUpdated={vi.fn(async () => {})}
-        onSoftDeleted={vi.fn(async () => {})}
+        onSave={vi.fn(async () => null)}
+        onDelete={vi.fn()}
       />,
     )
 
@@ -147,12 +146,12 @@ describe('Bottom sheets & EntryFieldsSection mobile responsive layout', () => {
 
     render(
       <ActiveTimerSheet
-        trackerId={100}
         timer={makeEntry({ ended_at: null, activity_type_code: 'sleep', activity_type_name: '수면' })}
         canEdit
         onClose={vi.fn()}
-        onUpdated={vi.fn(async () => {})}
-        onConflict={vi.fn()}
+        onSaveProgress={vi.fn(async () => null)}
+        onStopWithCorrection={vi.fn(async () => null)}
+        onCancelTimer={vi.fn(async () => null)}
       />,
     )
 

@@ -4,11 +4,14 @@ import {
   TransportError,
   type ActivityColorUpdatePayload,
   type ActivityTypePayload,
+  type EntryUpdatePayload,
   type SleepSettingsUpdatePayload,
   type NoticeCreatePayload,
   type NoticeUpdatePayload,
   type PresetCreatePayload,
   type RoutineRulePayload,
+  type TimerStopPayload,
+  type TimerUpdatePayload,
   type TrackerEventName,
   type TrackerEventPayload,
   type TrackerTransport,
@@ -67,7 +70,11 @@ export interface TrackerLiveStore {
   createDirectEntry(activityType: ActivityTypeItem): Promise<void>
   startDirectTimer(activityType: ActivityTypeItem): Promise<void>
   stopTimer(timer: EntryItem): Promise<void>
-  handleSoftDeleted(deletedEntry: EntryItem): Promise<void>
+  updateEntry(entryId: number, payload: EntryUpdatePayload): Promise<string | null>
+  updateTimer(timerId: number, payload: TimerUpdatePayload): Promise<string | null>
+  stopTimerWithCorrection(timerId: number, payload: TimerStopPayload): Promise<string | null>
+  cancelTimer(timerId: number): Promise<string | null>
+  deleteEntry(entry: EntryItem): Promise<void>
   undoDelete(): Promise<void>
   createNotice(payload: NoticeCreatePayload): Promise<string | null>
   updateNotice(noticeId: number, payload: NoticeUpdatePayload): Promise<string | null>
@@ -237,6 +244,32 @@ function mergePendingTempItems(
   return [...pendingTempItems.filter((item) => !serverIds.has(item.id)), ...serverItems]
 }
 
+function sortEntriesDesc(items: EntryItem[]): EntryItem[] {
+  return [...items].sort(
+    (a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime() || b.id - a.id,
+  )
+}
+
+function upsertEntry(items: EntryItem[], entry: EntryItem): EntryItem[] {
+  return sortEntriesDesc([entry, ...items.filter((item) => item.id !== entry.id)])
+}
+
+function isTimerCapable(tracker: TrackerDetail | null, activityTypeId: number): boolean {
+  return tracker?.activity_types.some((a) => a.id === activityTypeId && a.supports_timer) ?? false
+}
+
+function syncActiveTimersForEntry(
+  activeTimers: EntryItem[],
+  tracker: TrackerDetail | null,
+  entry: EntryItem,
+): EntryItem[] {
+  const shouldBeActiveTimer =
+    entry.ended_at === null && isTimerCapable(tracker, entry.activity_type_id)
+  return shouldBeActiveTimer
+    ? upsertEntry(activeTimers, entry)
+    : activeTimers.filter((t) => t.id !== entry.id)
+}
+
 /**
  * Single authoritative live store for Tracker state, synchronized via TrackerTransport.
  */
@@ -258,6 +291,7 @@ export function createTrackerLiveStore(
   }
 
   const listeners = new Set<() => void>()
+  const deletedEntryCache = new Map<number, EntryItem>()
   let loadGeneration = 0
   let nextTempEntryId = -1
   let isConnected = false
@@ -435,8 +469,13 @@ export function createTrackerLiveStore(
     updateSnapshot(patch)
   }
 
-  const resyncOn409 = async (trackerId: number, error: unknown, message: string) => {
-    if (error instanceof TransportError && error.status === 409) {
+  const resyncOnConflict = async (
+    trackerId: number,
+    error: unknown,
+    message: string,
+    statuses: readonly number[] = [409],
+  ) => {
+    if (error instanceof TransportError && error.status !== undefined && statuses.includes(error.status)) {
       await syncEntrySlices(trackerId)
       if (snapshot.selectedTrackerId === trackerId) {
         updateSnapshot({ error: message })
@@ -524,6 +563,7 @@ export function createTrackerLiveStore(
   const selectTracker = async (trackerId: number | null) => {
     if (trackerId === null) {
       clearPendingSync()
+      deletedEntryCache.clear()
       loadGeneration++
       updateSnapshot({
         selectedTrackerId: null,
@@ -537,6 +577,7 @@ export function createTrackerLiveStore(
     const changed = snapshot.selectedTrackerId !== trackerId
     if (changed) {
       clearPendingSync()
+      deletedEntryCache.clear()
       updateSnapshot({
         selectedTrackerId: trackerId,
         loadingTrackerData: true,
@@ -552,22 +593,28 @@ export function createTrackerLiveStore(
     await loadSlices(snapshot.selectedTrackerId, { includeSecondary: true, bumpGeneration: true })
   }
 
-  const executeMutation = async (params: {
-    trackerId: number
-    action: () => Promise<unknown>
+  const runDirectPatchAction = async (params: {
     fallbackError: string
-    refreshOn409?: boolean
-  }) => {
+    commit: (trackerId: number) => Promise<Partial<TrackerStoreSnapshot>>
+  }): Promise<string | null> => {
+    const trackerId = snapshot.selectedTrackerId
+    if (trackerId === null) return params.fallbackError
     try {
-      await params.action()
-      await refreshTrackerData()
+      const patch = await params.commit(trackerId)
+      if (snapshot.selectedTrackerId === trackerId) {
+        updateSnapshot({ ...patch, error: null })
+      }
+      return null
     } catch (error) {
       const message = toErrorMessage(error, params.fallbackError)
-      toast.showToast(message, 'alert')
-      if (params.refreshOn409 && error instanceof TransportError && error.status === 409) {
-        await refreshTrackerData()
+      if (snapshot.selectedTrackerId === trackerId) {
+        if (error instanceof TransportError && (error.status === 409 || error.status === 404)) {
+          toast.showToast(message, 'alert')
+        }
+        updateSnapshot({ error: message })
+        await resyncOnConflict(trackerId, error, message, [409, 404])
       }
-      updateSnapshot({ error: message })
+      return message
     }
   }
 
@@ -703,7 +750,7 @@ export function createTrackerLiveStore(
         error: message,
       })
       if (params.isTimer) {
-        await resyncOn409(trackerId, error, message)
+        await resyncOnConflict(trackerId, error, message)
       }
     }
   }
@@ -859,29 +906,142 @@ export function createTrackerLiveStore(
           pendingEntryIds: removeIdFromSet(snapshot.pendingEntryIds, timer.id),
           error: message,
         })
-        await resyncOn409(trackerId, error, message)
+        await resyncOnConflict(trackerId, error, message)
       }
     },
 
-    async handleSoftDeleted(deletedEntry) {
-      await refreshTrackerData()
-      toast.showUndoToast({
-        entryId: deletedEntry.id,
-        name: deletedEntry.activity_type_name,
+    updateEntry: (entryId, payload) =>
+      runDirectPatchAction({
+        fallbackError: '기록 수정에 실패했습니다.',
+        commit: async (trackerId) => {
+          const updated = await transport.updateEntry(trackerId, entryId, payload)
+          return {
+            entries: upsertEntry(snapshot.entries, updated),
+            activeTimers: syncActiveTimersForEntry(snapshot.activeTimers, snapshot.activeTracker, updated),
+            prefill: applyPrefillFromEntry(snapshot.prefill, updated),
+          }
+        },
+      }),
+
+    updateTimer: (timerId, payload) =>
+      runDirectPatchAction({
+        fallbackError: '타이머 수정에 실패했습니다.',
+        commit: async (trackerId) => {
+          const updated = await transport.updateTimer(trackerId, timerId, payload)
+          return {
+            activeTimers: upsertEntry(snapshot.activeTimers, updated),
+            entries: upsertEntry(snapshot.entries, updated),
+            prefill: applyPrefillFromEntry(snapshot.prefill, updated),
+          }
+        },
+      }),
+
+    stopTimerWithCorrection: (timerId, payload) =>
+      runDirectPatchAction({
+        fallbackError: '타이머 종료에 실패했습니다.',
+        commit: async (trackerId) => {
+          const stopped = await transport.stopTimer(trackerId, timerId, payload)
+          return {
+            activeTimers: snapshot.activeTimers.filter((t) => t.id !== stopped.id),
+            entries: upsertEntry(snapshot.entries, stopped),
+            prefill: applyPrefillFromEntry(snapshot.prefill, stopped),
+          }
+        },
+      }),
+
+    cancelTimer: (timerId) =>
+      runDirectPatchAction({
+        fallbackError: '타이머 취소에 실패했습니다.',
+        commit: async (trackerId) => {
+          await transport.cancelTimer(trackerId, timerId)
+          return {
+            activeTimers: snapshot.activeTimers.filter((t) => t.id !== timerId),
+            entries: snapshot.entries.filter((e) => e.id !== timerId),
+          }
+        },
+      }),
+
+    async deleteEntry(entry) {
+      const trackerId = snapshot.selectedTrackerId
+      if (trackerId === null || snapshot.pendingEntryIds.has(entry.id)) return
+
+      const previousEntry = snapshot.entries.find((e) => e.id === entry.id) ?? entry
+      const previousActiveTimer = snapshot.activeTimers.find((t) => t.id === entry.id)
+      deletedEntryCache.set(entry.id, previousEntry)
+
+      updateSnapshot({
+        entries: snapshot.entries.filter((e) => e.id !== entry.id),
+        activeTimers: snapshot.activeTimers.filter((t) => t.id !== entry.id),
+        error: null,
       })
+      toast.showUndoToast({
+        entryId: entry.id,
+        name: entry.activity_type_name,
+      })
+
+      try {
+        await transport.deleteEntry(trackerId, entry.id)
+      } catch (error) {
+        if (snapshot.selectedTrackerId !== trackerId) return
+        deletedEntryCache.delete(entry.id)
+        if (toast.getSnapshot().undoToast?.entryId === entry.id) {
+          toast.dismissUndoToast()
+        }
+        const message = toErrorMessage(error, '기록 삭제에 실패했습니다.')
+        toast.showToast(message, 'alert')
+        updateSnapshot({
+          entries: upsertEntry(snapshot.entries, previousEntry),
+          ...(previousActiveTimer
+            ? { activeTimers: upsertEntry(snapshot.activeTimers, previousActiveTimer) }
+            : {}),
+          error: message,
+        })
+        await resyncOnConflict(trackerId, error, message, [409, 404])
+      }
     },
 
     async undoDelete() {
       const undoToast = toast.getSnapshot().undoToast
       const trackerId = snapshot.selectedTrackerId
       if (!undoToast || trackerId === null) return
+
+      const entryId = undoToast.entryId
+      const cachedEntry = deletedEntryCache.get(entryId)
       toast.dismissUndoToast()
-      await executeMutation({
-        trackerId,
-        action: () => transport.restoreEntry(trackerId, undoToast.entryId),
-        fallbackError: '기록 복구에 실패했습니다.',
-        refreshOn409: true,
-      })
+
+      if (cachedEntry) {
+        updateSnapshot({
+          entries: upsertEntry(snapshot.entries, cachedEntry),
+          activeTimers: syncActiveTimersForEntry(snapshot.activeTimers, snapshot.activeTracker, cachedEntry),
+          pendingEntryIds: addIdToSet(snapshot.pendingEntryIds, entryId),
+          error: null,
+        })
+      }
+
+      try {
+        const restored = await transport.restoreEntry(trackerId, entryId)
+        if (snapshot.selectedTrackerId !== trackerId) return
+        deletedEntryCache.delete(entryId)
+        updateSnapshot({
+          entries: upsertEntry(snapshot.entries, restored),
+          activeTimers: syncActiveTimersForEntry(snapshot.activeTimers, snapshot.activeTracker, restored),
+          pendingEntryIds: removeIdFromSet(snapshot.pendingEntryIds, entryId),
+          prefill: applyPrefillFromEntry(snapshot.prefill, restored),
+          error: null,
+        })
+      } catch (error) {
+        if (snapshot.selectedTrackerId !== trackerId) return
+        deletedEntryCache.delete(entryId)
+        const message = toErrorMessage(error, '기록 복구에 실패했습니다.')
+        toast.showToast(message, 'alert')
+        updateSnapshot({
+          entries: snapshot.entries.filter((e) => e.id !== entryId),
+          activeTimers: snapshot.activeTimers.filter((t) => t.id !== entryId),
+          pendingEntryIds: removeIdFromSet(snapshot.pendingEntryIds, entryId),
+          error: message,
+        })
+        await resyncOnConflict(trackerId, error, message)
+      }
     },
 
     createNotice: (payload) =>

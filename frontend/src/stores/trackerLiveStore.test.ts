@@ -36,6 +36,30 @@ const FORMULA_TYPE: ActivityTypeItem = {
   field_schema: null,
 }
 
+function makeEntry(overrides: Partial<EntryItem> = {}): EntryItem {
+  return {
+    id: 1,
+    tracker_id: 100,
+    activity_type_id: 2,
+    activity_type_code: 'formula',
+    activity_type_name: '분유',
+    started_at: '2026-12-18T09:00:00Z',
+    ended_at: '2026-12-18T09:00:00Z',
+    memo: null,
+    details: { amount_ml: 140 },
+    created_by: 1,
+    created_by_name: '엄마',
+    updated_by: null,
+    updated_by_name: null,
+    deleted_at: null,
+    deleted_by: null,
+    deleted_by_name: null,
+    created_at: '2026-12-18T09:00:00Z',
+    updated_at: '2026-12-18T09:00:00Z',
+    ...overrides,
+  }
+}
+
 function makeSeed() {
   const subjects: SubjectWithTrackers[] = [
     {
@@ -351,7 +375,7 @@ describe('TrackerLiveStore', () => {
 
     await store.loadSubjects()
 
-    // Create an ongoing sleep timer entry, then soft-delete it
+    // Create an ongoing sleep timer entry, then optimistically soft-delete it
     const sleepEntry = await transport.createEntry(100, {
       activity_type_id: 1,
       started_at: '2026-12-18T10:00:00Z',
@@ -359,8 +383,8 @@ describe('TrackerLiveStore', () => {
       memo: null,
       details: {},
     })
-    await transport.deleteEntry(100, sleepEntry.id)
-    await store.handleSoftDeleted(sleepEntry)
+    await store.refreshTrackerData()
+    await store.deleteEntry(sleepEntry)
 
     expect(toast.getSnapshot().undoToast).toEqual({
       entryId: sleepEntry.id,
@@ -387,8 +411,8 @@ describe('TrackerLiveStore', () => {
       memo: null,
       details: { amount_ml: 120 },
     })
-    await transport.deleteEntry(100, formulaEntry.id)
-    await store.handleSoftDeleted(formulaEntry)
+    await store.refreshTrackerData()
+    await store.deleteEntry(formulaEntry)
     await store.undoDelete()
 
     expect(store.getSnapshot().entries.some((e) => e.id === formulaEntry.id)).toBe(true)
@@ -923,6 +947,241 @@ describe('TrackerLiveStore', () => {
     expect(getPrefillSpy).toHaveBeenCalledTimes(1)
     expect(listTimersSpy).toHaveBeenCalledTimes(1)
     expect(getTrackerSpy).not.toHaveBeenCalled()
+
+    toast.dispose()
+  })
+
+  it('patches entries, activeTimers, and prefill directly on updateEntry without 8-API refresh, keeping inline error on 422 and syncing 3 slices on 409/404', async () => {
+    const seed = makeSeed()
+    const formulaEntry = makeEntry({ id: 700 })
+    const sleepEntry = makeEntry({
+      id: 701,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      activity_type_name: '수면',
+      started_at: '2026-12-18T08:00:00Z',
+      ended_at: '2026-12-18T08:30:00Z',
+      details: { sleep_type: '낮잠' },
+      created_at: '2026-12-18T08:00:00Z',
+      updated_at: '2026-12-18T08:30:00Z',
+    })
+    seed.entries.unshift(formulaEntry, sleepEntry)
+    const transport = createInMemoryTrackerTransport(seed)
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+
+    await store.loadSubjects()
+
+    const getTrackerSpy = vi.spyOn(transport, 'getTracker')
+    const listEntriesSpy = vi.spyOn(transport, 'listEntries')
+    const getPrefillSpy = vi.spyOn(transport, 'getPrefill')
+    const listTimersSpy = vi.spyOn(transport, 'listTimers')
+
+    // 1. Successful updateEntry patches entries and prefill without 8-API refresh
+    const err1 = await store.updateEntry(700, {
+      memo: '잘 먹음',
+      details: { amount_ml: 200 },
+    })
+    expect(err1).toBeNull()
+    expect(store.getSnapshot().entries.find((e) => e.id === 700)?.memo).toBe('잘 먹음')
+    expect(store.getSnapshot().entries.find((e) => e.id === 700)?.details).toEqual({ amount_ml: 200 })
+    expect(store.getSnapshot().prefill.formula_last_amount_ml).toBe(200)
+    expect(getTrackerSpy).not.toHaveBeenCalled()
+    expect(listEntriesSpy).not.toHaveBeenCalled()
+    expect(getPrefillSpy).not.toHaveBeenCalled()
+    expect(listTimersSpy).not.toHaveBeenCalled()
+
+    // 2. Clearing ended_at on a timer-capable entry promotes it to activeTimers
+    const err2 = await store.updateEntry(701, { ended_at: null })
+    expect(err2).toBeNull()
+    expect(store.getSnapshot().activeTimers.map((t) => t.id)).toEqual([701])
+
+    // 3. 422 validation error returns inline error without toast or sync
+    transport.failNext('updateEntry', new TransportError('종료 시각은 시작 시각 이후여야 합니다.', 422))
+    const err422 = await store.updateEntry(700, { memo: '실패' })
+    expect(err422).toBe('종료 시각은 시작 시각 이후여야 합니다.')
+    expect(toast.getSnapshot().alertToast).toBeNull()
+    expect(listEntriesSpy).not.toHaveBeenCalled()
+
+    // 4. 409 conflict returns inline error, shows alert toast, and runs lightweight 3-slice sync
+    transport.failNext('updateEntry', new TransportError('다른 가족이 먼저 수정했습니다.', 409))
+    const err409 = await store.updateEntry(700, { memo: '충돌' })
+    expect(err409).toBe('다른 가족이 먼저 수정했습니다.')
+    expect(toast.getSnapshot().alertToast).toBe('다른 가족이 먼저 수정했습니다.')
+    expect(listEntriesSpy).toHaveBeenCalledTimes(1)
+    expect(getPrefillSpy).toHaveBeenCalledTimes(1)
+    expect(listTimersSpy).toHaveBeenCalledTimes(1)
+    expect(getTrackerSpy).not.toHaveBeenCalled()
+
+    toast.dispose()
+  })
+
+  it('patches activeTimers and entries directly on updateTimer, stopTimerWithCorrection, and cancelTimer without 8-API refresh', async () => {
+    const seed = makeSeed()
+    const bfTimer = makeEntry({
+      id: 710,
+      activity_type_id: 3,
+      activity_type_code: 'breastfeeding',
+      activity_type_name: '모유수유',
+      started_at: '2026-12-18T10:00:00Z',
+      ended_at: null,
+      details: { side: '좌' },
+      created_at: '2026-12-18T10:00:00Z',
+      updated_at: '2026-12-18T10:00:00Z',
+    })
+    const sleepTimer = makeEntry({
+      id: 711,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      activity_type_name: '수면',
+      started_at: '2026-12-18T09:00:00Z',
+      ended_at: null,
+      details: { sleep_type: '낮잠' },
+      created_at: '2026-12-18T09:00:00Z',
+      updated_at: '2026-12-18T09:00:00Z',
+    })
+    seed.entries.unshift(bfTimer, sleepTimer)
+    const transport = createInMemoryTrackerTransport(seed)
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+
+    await store.loadSubjects()
+
+    const getTrackerSpy = vi.spyOn(transport, 'getTracker')
+    const listEntriesSpy = vi.spyOn(transport, 'listEntries')
+    const getPrefillSpy = vi.spyOn(transport, 'getPrefill')
+    const listTimersSpy = vi.spyOn(transport, 'listTimers')
+
+    // updateTimer patches activeTimers, entries, and prefill
+    const updateErr = await store.updateTimer(710, {
+      memo: '수유 중',
+      details: { side: '우' },
+    })
+    expect(updateErr).toBeNull()
+    expect(store.getSnapshot().activeTimers.find((t) => t.id === 710)?.details).toEqual({ side: '우' })
+    expect(store.getSnapshot().entries.find((e) => e.id === 710)?.memo).toBe('수유 중')
+    expect(store.getSnapshot().prefill.breastfeeding_last_side).toBe('우')
+
+    // stopTimerWithCorrection removes from activeTimers and updates entries
+    const stopErr = await store.stopTimerWithCorrection(710, {
+      ended_at: '2026-12-18T10:25:00Z',
+      details: { side: '우' },
+    })
+    expect(stopErr).toBeNull()
+    expect(store.getSnapshot().activeTimers.some((t) => t.id === 710)).toBe(false)
+    expect(store.getSnapshot().entries.find((e) => e.id === 710)?.ended_at).toBe('2026-12-18T10:25:00Z')
+
+    // cancelTimer removes from activeTimers and entries
+    const cancelErr = await store.cancelTimer(711)
+    expect(cancelErr).toBeNull()
+    expect(store.getSnapshot().activeTimers.some((t) => t.id === 711)).toBe(false)
+    expect(store.getSnapshot().entries.some((e) => e.id === 711)).toBe(false)
+
+    expect(getTrackerSpy).not.toHaveBeenCalled()
+    expect(listEntriesSpy).not.toHaveBeenCalled()
+    expect(getPrefillSpy).not.toHaveBeenCalled()
+    expect(listTimersSpy).not.toHaveBeenCalled()
+
+    // 404/409 on stopTimerWithCorrection returns error, shows toast, and syncs 3 slices
+    transport.failNext('stopTimer', new TransportError('이미 종료된 타이머입니다.', 404))
+    const err404 = await store.stopTimerWithCorrection(710, { ended_at: '2026-12-18T10:30:00Z' })
+    expect(err404).toBe('이미 종료된 타이머입니다.')
+    expect(toast.getSnapshot().alertToast).toBe('이미 종료된 타이머입니다.')
+    expect(listEntriesSpy).toHaveBeenCalledTimes(1)
+    expect(getPrefillSpy).toHaveBeenCalledTimes(1)
+    expect(listTimersSpy).toHaveBeenCalledTimes(1)
+    expect(getTrackerSpy).not.toHaveBeenCalled()
+
+    toast.dispose()
+  })
+
+  it('optimistically removes on deleteEntry, restores on failure, and optimistically restores on undoDelete with rollback on failure', async () => {
+    const seed = makeSeed()
+    const formulaEntry = makeEntry({
+      id: 720,
+      started_at: '2026-12-18T12:00:00Z',
+      ended_at: '2026-12-18T12:00:00Z',
+      details: { amount_ml: 160 },
+      created_at: '2026-12-18T12:00:00Z',
+      updated_at: '2026-12-18T12:00:00Z',
+    })
+    seed.entries.unshift(formulaEntry)
+    const transport = createInMemoryTrackerTransport(seed)
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+
+    await store.loadSubjects()
+
+    const getTrackerSpy = vi.spyOn(transport, 'getTracker')
+    const listEntriesSpy = vi.spyOn(transport, 'listEntries')
+    const getPrefillSpy = vi.spyOn(transport, 'getPrefill')
+    const listTimersSpy = vi.spyOn(transport, 'listTimers')
+
+    // 1. Deferred deleteEntry: removes immediately and shows undoToast before server responds
+    let resolveDelete!: () => void
+    const origDelete = transport.deleteEntry.bind(transport)
+    vi.spyOn(transport, 'deleteEntry').mockImplementationOnce(
+      (trackerId, entryId) =>
+        new Promise<void>((resolve) => {
+          resolveDelete = async () => {
+            await origDelete(trackerId, entryId)
+            resolve()
+          }
+        }),
+    )
+
+    const deletePromise = store.deleteEntry(formulaEntry)
+    expect(store.getSnapshot().entries.some((e) => e.id === 720)).toBe(false)
+    expect(toast.getSnapshot().undoToast).toEqual({ entryId: 720, name: '분유' })
+
+    resolveDelete()
+    await deletePromise
+    expect(getTrackerSpy).not.toHaveBeenCalled()
+    expect(listEntriesSpy).not.toHaveBeenCalled()
+
+    // 2. Deferred undoDelete: restores immediately into entries (with pendingEntryIds), confirms on restoreEntry
+    let resolveRestore!: (entry: EntryItem) => void
+    const origRestore = transport.restoreEntry.bind(transport)
+    vi.spyOn(transport, 'restoreEntry').mockImplementationOnce(
+      (trackerId, entryId) =>
+        new Promise<EntryItem>((resolve) => {
+          resolveRestore = async (item) => {
+            await origRestore(trackerId, entryId)
+            resolve(item)
+          }
+        }),
+    )
+
+    const undoPromise = store.undoDelete()
+    expect(toast.getSnapshot().undoToast).toBeNull()
+    expect(store.getSnapshot().entries.some((e) => e.id === 720)).toBe(true)
+    expect(store.getSnapshot().pendingEntryIds.has(720)).toBe(true)
+
+    resolveRestore({ ...formulaEntry, updated_at: '2026-12-18T12:05:00Z' })
+    await undoPromise
+    expect(store.getSnapshot().pendingEntryIds.has(720)).toBe(false)
+    expect(store.getSnapshot().entries.find((e) => e.id === 720)?.updated_at).toBe('2026-12-18T12:05:00Z')
+    expect(getTrackerSpy).not.toHaveBeenCalled()
+    expect(listEntriesSpy).not.toHaveBeenCalled()
+
+    // 3. Delete failure rolls back entry, dismisses undoToast, and shows alertToast
+    transport.failNext('deleteEntry', new TransportError('삭제 권한이 없습니다.', 403))
+    await store.deleteEntry(formulaEntry)
+    expect(store.getSnapshot().entries.some((e) => e.id === 720)).toBe(true)
+    expect(toast.getSnapshot().undoToast).toBeNull()
+    expect(toast.getSnapshot().alertToast).toBe('삭제 권한이 없습니다.')
+
+    // 4. Undo failure rolls back optimistically restored entry and shows alertToast
+    await store.deleteEntry(formulaEntry)
+    expect(store.getSnapshot().entries.some((e) => e.id === 720)).toBe(false)
+    transport.failNext('restoreEntry', new TransportError('복구 실패', 500))
+    await store.undoDelete()
+    expect(store.getSnapshot().entries.some((e) => e.id === 720)).toBe(false)
+    expect(store.getSnapshot().pendingEntryIds.size).toBe(0)
+    expect(toast.getSnapshot().alertToast).toBe('복구 실패')
+    expect(listEntriesSpy).not.toHaveBeenCalled()
+    expect(getPrefillSpy).not.toHaveBeenCalled()
+    expect(listTimersSpy).not.toHaveBeenCalled()
 
     toast.dispose()
   })

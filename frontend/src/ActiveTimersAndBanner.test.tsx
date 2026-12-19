@@ -36,6 +36,30 @@ const NINE_ACTIVITY_TYPES: ActivityTypeItem[] = [
   { id: 9, tracker_id: null, category: 'babycare', code: 'memo', name: '메모', source_type: 'built-in', supports_timer: false, display_order: 9, field_schema: null },
 ]
 
+function makeEntry(overrides: Partial<EntryItem> = {}): EntryItem {
+  return {
+    id: 1,
+    tracker_id: 100,
+    activity_type_id: 3,
+    activity_type_code: 'formula',
+    activity_type_name: '분유',
+    started_at: new Date('2026-12-17T14:00:00').toISOString(),
+    ended_at: new Date('2026-12-17T14:00:00').toISOString(),
+    memo: null,
+    details: { amount_ml: 140 },
+    created_by: 1,
+    created_by_name: '아빠',
+    updated_by: null,
+    updated_by_name: null,
+    deleted_at: null,
+    deleted_by: null,
+    deleted_by_name: null,
+    created_at: new Date('2026-12-17T14:00:00').toISOString(),
+    updated_at: new Date('2026-12-17T14:00:00').toISOString(),
+    ...overrides,
+  }
+}
+
 function makeSeed(entries: EntryItem[] = []) {
   const subjects: SubjectWithTrackers[] = [
     {
@@ -209,29 +233,16 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
 
     let stoppedPayload: Record<string, unknown> | null = null
     let cancelledId: number | null = null
+    const origStopTimer = transport.stopTimer.bind(transport)
+    const origCancelTimer = transport.cancelTimer.bind(transport)
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      if (url === '/api/trackers/100/timers/61/stop' && method === 'POST') {
-        stoppedPayload = JSON.parse(String(init?.body)) as Record<string, unknown>
-        const stopped = await transport.stopTimer(100, 61, {
-          ended_at: String(stoppedPayload.ended_at),
-        })
-        return new Response(JSON.stringify(stopped), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      }
-      if (url === '/api/trackers/100/timers/62' && method === 'DELETE') {
-        cancelledId = 62
-        await transport.cancelTimer(100, 62)
-        return new Response(JSON.stringify({ id: 62, deleted_at: new Date().toISOString() }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      }
-      throw new Error(`Unexpected fetch in transport test: ${method} ${url}`)
+    vi.spyOn(transport, 'stopTimer').mockImplementation(async (trackerId, timerId, payload) => {
+      stoppedPayload = (payload ?? {}) as Record<string, unknown>
+      return origStopTimer(trackerId, timerId, payload)
+    })
+    vi.spyOn(transport, 'cancelTimer').mockImplementation(async (trackerId, timerId) => {
+      cancelledId = timerId
+      return origCancelTimer(trackerId, timerId)
     })
 
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
@@ -695,5 +706,103 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     // Ensure origStopTimer works normally
     const stopRes = await origStopTimer(100, (await transport.listTimers(100))[0].id, {})
     expect(stopRes.ended_at).not.toBeNull()
+  })
+
+  it('closes modal after single save response, preserves inline error on 422/409, and performs 0ms optimistic delete and undo with rollback', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-17T15:00:00'))
+
+    const transport = createInMemoryTrackerTransport(
+      makeSeed([
+        makeEntry({ id: 801 }),
+        makeEntry({
+          id: 802,
+          activity_type_id: 1,
+          activity_type_code: 'sleep',
+          activity_type_name: '수면',
+          started_at: new Date('2026-12-17T14:30:00').toISOString(),
+          ended_at: null,
+          details: { sleep_type: '낮잠' },
+          created_at: new Date('2026-12-17T14:30:00').toISOString(),
+          updated_at: new Date('2026-12-17T14:30:00').toISOString(),
+        }),
+      ]),
+    )
+
+    const getTrackerSpy = vi.spyOn(transport, 'getTracker')
+    const listEntriesSpy = vi.spyOn(transport, 'listEntries')
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
+
+    const timeline = await screen.findByTestId('entries-timeline')
+    expect(within(timeline).getByText(/140ml/)).toBeInTheDocument()
+
+    getTrackerSpy.mockClear()
+    listEntriesSpy.mockClear()
+
+    // 1. EntryDetailModal: 422 keeps modal open with inline error, then valid save closes after 1 response without 8-API refresh
+    await user.click(within(timeline).getByText(/140ml/))
+    const detailDialog = await screen.findByRole('dialog', { name: '분유 상세' })
+    const amountInput = within(detailDialog).getByLabelText('수유량 (ml, 선택)')
+    await user.clear(amountInput)
+    await user.type(amountInput, '180')
+
+    transport.failNext('updateEntry', new TransportError('수유량 형식이 올바르지 않습니다.', 422))
+    await user.click(within(detailDialog).getByRole('button', { name: '저장' }))
+    expect(await within(detailDialog).findByText('수유량 형식이 올바르지 않습니다.')).toBeInTheDocument()
+    expect(amountInput).toHaveValue(180)
+
+    await user.click(within(detailDialog).getByRole('button', { name: '저장' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '분유 상세' })).not.toBeInTheDocument()
+    })
+    expect(within(timeline).getByText(/180ml/)).toBeInTheDocument()
+    expect(getTrackerSpy).not.toHaveBeenCalled()
+    expect(listEntriesSpy).not.toHaveBeenCalled()
+
+    // 2. EntryDetailModal: 0ms optimistic delete + undo restore
+    await user.click(within(timeline).getByText(/180ml/))
+    const deleteDialog = await screen.findByRole('dialog', { name: '분유 상세' })
+    let resolveDelete!: () => void
+    const origDelete = transport.deleteEntry.bind(transport)
+    vi.spyOn(transport, 'deleteEntry').mockImplementationOnce(
+      (trackerId, entryId) =>
+        new Promise<void>((resolve) => {
+          resolveDelete = async () => {
+            await origDelete(trackerId, entryId)
+            resolve()
+          }
+        }),
+    )
+
+    await user.click(within(deleteDialog).getByRole('button', { name: '삭제' }))
+    await user.click(within(screen.getByRole('dialog', { name: '기록을 삭제할까요?' })).getByRole('button', { name: '삭제 확인' }))
+
+    expect(screen.queryByRole('dialog', { name: '분유 상세' })).not.toBeInTheDocument()
+    expect(within(timeline).queryByText(/180ml/)).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '실행 취소' })).toBeInTheDocument()
+
+    await act(async () => {
+      resolveDelete()
+    })
+
+    await user.click(screen.getByRole('button', { name: '실행 취소' }))
+    expect(await within(timeline).findByText(/180ml/)).toBeInTheDocument()
+
+    // 3. ActiveTimerSheet: 409 conflict keeps sheet open with inline error
+    const timerBanner = screen.getByTestId('active-timer-802')
+    await user.click(within(timerBanner).getByRole('button', { name: /수면/ }))
+    const timerSheet = await screen.findByRole('dialog', { name: '수면 타이머 보정' })
+    transport.failNext('stopTimer', new TransportError('이미 종료된 타이머입니다.', 409))
+    await user.click(within(timerSheet).getByRole('button', { name: '보정 후 종료' }))
+    expect(await within(timerSheet).findByText('이미 종료된 타이머입니다.')).toBeInTheDocument()
   })
 })

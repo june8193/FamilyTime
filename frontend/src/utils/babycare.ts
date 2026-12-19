@@ -1,4 +1,3 @@
-import { readErrorDetail } from './api'
 import { formatMinutesAsDuration } from './stats'
 
 const WEEKDAYS_KO = ['일', '월', '화', '수', '목', '금', '토'] as const
@@ -66,59 +65,6 @@ export function formatEntryTimeRange(
     return duration ? `${range} (${duration})` : range
   }
   return formatTimeHHmm(startedAt)
-}
-
-export async function executeTimerMutation(params: {
-  url: string
-  method: 'POST' | 'PATCH' | 'DELETE'
-  body?: Record<string, unknown>
-  fallbackError: string
-  conflictStatuses: number[]
-  onUpdated: () => Promise<void>
-  onConflict?: (message: string) => void
-  onClose: () => void
-  setError: (msg: string | null) => void
-  setSubmitting: (val: boolean) => void
-}): Promise<void> {
-  const {
-    url,
-    method,
-    body,
-    fallbackError,
-    conflictStatuses,
-    onUpdated,
-    onConflict,
-    onClose,
-    setError,
-    setSubmitting,
-  } = params
-  setError(null)
-  setSubmitting(true)
-  try {
-    const res = await fetch(url, {
-      method,
-      credentials: 'include',
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-    })
-    if (!res.ok) {
-      const msg = await readErrorDetail(res, fallbackError)
-      if (conflictStatuses.includes(res.status) && onConflict) {
-        onConflict(msg)
-        await onUpdated()
-        onClose()
-        return
-      }
-      setError(msg)
-      return
-    }
-    await onUpdated()
-    onClose()
-  } catch {
-    setError('네트워크 오류가 발생했습니다.')
-  } finally {
-    setSubmitting(false)
-  }
 }
 
 export function formatTimerElapsed(startedAtIso: string, nowMs: number): string {

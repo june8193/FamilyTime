@@ -1,19 +1,18 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import { useEntryDraft } from '../hooks/useEntryDraft'
+import type { EntryUpdatePayload } from '../transport/trackerTransport'
 import type { FieldPresetsController } from '../utils/presets'
 import type { CustomFieldDefinition, EntryItem } from '../types/tracker'
 import {
   serializeEntryDraftPayload,
   type NightSleepWindow,
 } from '../utils/activityCatalog'
-import { readErrorDetail } from '../utils/api'
 import { ActivityIcon } from './ActivityIcon'
 import { EntryFieldsSection } from './EntryFieldsSection'
 import { BottomSheetDialog, NativeDialog } from './NativeDialog'
 
 interface EntryDetailModalProps {
-  trackerId: number
   entry: EntryItem
   canEdit: boolean
   supportsTimer: boolean
@@ -21,12 +20,11 @@ interface EntryDetailModalProps {
   fieldPresets?: FieldPresetsController
   nightSleepWindow?: NightSleepWindow
   onClose: () => void
-  onUpdated: () => Promise<void>
-  onSoftDeleted: (deletedEntry: EntryItem) => Promise<void>
+  onSave: (entryId: number, payload: EntryUpdatePayload) => Promise<string | null>
+  onDelete: (entry: EntryItem) => void
 }
 
 export function EntryDetailModal({
-  trackerId,
   entry,
   canEdit,
   supportsTimer,
@@ -34,8 +32,8 @@ export function EntryDetailModal({
   fieldPresets,
   nightSleepWindow,
   onClose,
-  onUpdated,
-  onSoftDeleted,
+  onSave,
+  onDelete,
 }: EntryDetailModalProps) {
   const titleId = useId()
   const confirmTitleId = useId()
@@ -60,46 +58,21 @@ export function EntryDetailModal({
     setError(null)
     setSubmitting(true)
     try {
-      const res = await fetch(`/api/trackers/${trackerId}/entries/${entry.id}`, {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(serializeEntryDraftPayload(activityType, draft)),
-      })
-      if (!res.ok) {
-        setError(await readErrorDetail(res, '기록 수정에 실패했습니다.'))
+      const err = await onSave(entry.id, serializeEntryDraftPayload(activityType, draft))
+      if (err) {
+        setError(err)
         return
       }
-      await onUpdated()
       onClose()
-    } catch {
-      setError('네트워크 오류가 발생했습니다.')
     } finally {
       setSubmitting(false)
     }
   }
 
-  const handleConfirmDelete = async () => {
-    setError(null)
-    setSubmitting(true)
-    try {
-      const res = await fetch(`/api/trackers/${trackerId}/entries/${entry.id}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      })
-      if (!res.ok) {
-        setError(await readErrorDetail(res, '기록 삭제에 실패했습니다.'))
-        setConfirmDeleteOpen(false)
-        return
-      }
-      await onSoftDeleted(entry)
-      onClose()
-    } catch {
-      setError('네트워크 오류가 발생했습니다.')
-      setConfirmDeleteOpen(false)
-    } finally {
-      setSubmitting(false)
-    }
+  const handleConfirmDelete = () => {
+    setConfirmDeleteOpen(false)
+    onDelete(entry)
+    onClose()
   }
 
   return (
@@ -207,7 +180,7 @@ export function EntryDetailModal({
             <button
               type="button"
               disabled={submitting}
-              onClick={() => void handleConfirmDelete()}
+              onClick={handleConfirmDelete}
               className="rounded-xl bg-[var(--ft-danger-text)] px-3.5 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
             >
               삭제 확인

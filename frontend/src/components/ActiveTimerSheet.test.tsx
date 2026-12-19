@@ -27,36 +27,19 @@ function makeTimer(overrides: Partial<EntryItem> = {}): EntryItem {
   }
 }
 
-function mockFetchRequests() {
-  const requests: Array<{ url: string; method: string; body: Record<string, unknown> }> = []
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-    const url = String(input)
-    const method = init?.method ?? 'GET'
-    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
-    requests.push({ url, method, body })
-    return new Response(JSON.stringify(makeTimer()), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    })
-  })
-  return requests
-}
-
 describe('ActiveTimerSheet draft codec integration', () => {
   it('preserves saved formula amount_ml when opened and sends edited details on save and stop', async () => {
-    const requests = mockFetchRequests()
-
-    const onUpdated = vi.fn(async () => {})
+    const onSaveProgress = vi.fn(async () => null)
     const onClose = vi.fn()
 
     render(
       <ActiveTimerSheet
-        trackerId={100}
         timer={makeTimer()}
         canEdit
         onClose={onClose}
-        onUpdated={onUpdated}
-        onConflict={vi.fn()}
+        onSaveProgress={onSaveProgress}
+        onStopWithCorrection={vi.fn(async () => null)}
+        onCancelTimer={vi.fn(async () => null)}
       />,
     )
 
@@ -68,20 +51,24 @@ describe('ActiveTimerSheet draft codec integration', () => {
     fireEvent.click(screen.getByRole('button', { name: '진행 정보 저장' }))
 
     await waitFor(() => {
-      expect(requests).toHaveLength(1)
+      expect(onSaveProgress).toHaveBeenCalledTimes(1)
     })
-    expect(requests[0].url).toBe('/api/trackers/100/timers/42')
-    expect(requests[0].method).toBe('PATCH')
-    expect(requests[0].body.details).toEqual({ amount_ml: 200 })
-    expect(requests[0].body.memo).toBe('밤수')
+    expect(onSaveProgress).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({
+        details: { amount_ml: 200 },
+        memo: '밤수',
+      }),
+    )
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('preserves saved diaper_type and medication temperature_c without dropping details on stop', async () => {
-    const requests = mockFetchRequests()
+    const onStopWithCorrection = vi.fn(async () => null)
+    const onClose = vi.fn()
 
     const { unmount } = render(
       <ActiveTimerSheet
-        trackerId={100}
         timer={makeTimer({
           id: 43,
           activity_type_code: 'diaper',
@@ -91,8 +78,9 @@ describe('ActiveTimerSheet draft codec integration', () => {
         })}
         canEdit
         onClose={vi.fn()}
-        onUpdated={vi.fn(async () => {})}
-        onConflict={vi.fn()}
+        onSaveProgress={vi.fn(async () => null)}
+        onStopWithCorrection={vi.fn(async () => null)}
+        onCancelTimer={vi.fn(async () => null)}
       />,
     )
 
@@ -102,7 +90,6 @@ describe('ActiveTimerSheet draft codec integration', () => {
 
     render(
       <ActiveTimerSheet
-        trackerId={100}
         timer={makeTimer({
           id: 44,
           activity_type_code: 'medication',
@@ -111,9 +98,10 @@ describe('ActiveTimerSheet draft codec integration', () => {
           details: { medicine_name: '해열제', dosage: '5ml', temperature_c: 38.2 },
         })}
         canEdit
-        onClose={vi.fn()}
-        onUpdated={vi.fn(async () => {})}
-        onConflict={vi.fn()}
+        onClose={onClose}
+        onSaveProgress={vi.fn(async () => null)}
+        onStopWithCorrection={onStopWithCorrection}
+        onCancelTimer={vi.fn(async () => null)}
       />,
     )
 
@@ -125,21 +113,24 @@ describe('ActiveTimerSheet draft codec integration', () => {
     fireEvent.click(screen.getByRole('button', { name: '보정 후 종료' }))
 
     await waitFor(() => {
-      expect(requests).toHaveLength(1)
+      expect(onStopWithCorrection).toHaveBeenCalledTimes(1)
     })
-    expect(requests[0].url).toBe('/api/trackers/100/timers/44/stop')
-    expect(requests[0].method).toBe('POST')
-    expect(requests[0].body.details).toEqual({
-      medicine_name: '해열제',
-      dosage: '5ml',
-      temperature_c: 37.8,
-    })
+    expect(onStopWithCorrection).toHaveBeenCalledWith(
+      44,
+      expect.objectContaining({
+        details: {
+          medicine_name: '해열제',
+          dosage: '5ml',
+          temperature_c: 37.8,
+        },
+      }),
+    )
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('auto-syncs sleep_type when startedAt changes unless manually overridden, and renders custom legend', () => {
     render(
       <ActiveTimerSheet
-        trackerId={100}
         timer={makeTimer({
           id: 45,
           activity_type_code: 'sleep',
@@ -151,8 +142,9 @@ describe('ActiveTimerSheet draft codec integration', () => {
         canEdit
         nightSleepWindow={{ start: '18:30', end: '05:30' }}
         onClose={vi.fn()}
-        onUpdated={vi.fn(async () => {})}
-        onConflict={vi.fn()}
+        onSaveProgress={vi.fn(async () => null)}
+        onStopWithCorrection={vi.fn(async () => null)}
+        onCancelTimer={vi.fn(async () => null)}
       />,
     )
 
@@ -173,5 +165,25 @@ describe('ActiveTimerSheet draft codec integration', () => {
     expect(nightRadio).toBeChecked()
     fireEvent.change(startedInput, { target: { value: '2026-04-10T14:00' } })
     expect(nightRadio).toBeChecked()
+  })
+
+  it('keeps sheet open with inline error when save, stop, or cancel returns an error', async () => {
+    const onClose = vi.fn()
+    const onStopWithCorrection = vi.fn(async () => '이미 종료된 타이머입니다.')
+
+    render(
+      <ActiveTimerSheet
+        timer={makeTimer({ id: 46 })}
+        canEdit
+        onClose={onClose}
+        onSaveProgress={vi.fn(async () => null)}
+        onStopWithCorrection={onStopWithCorrection}
+        onCancelTimer={vi.fn(async () => null)}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '보정 후 종료' }))
+    expect(await screen.findByText('이미 종료된 타이머입니다.')).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
   })
 })

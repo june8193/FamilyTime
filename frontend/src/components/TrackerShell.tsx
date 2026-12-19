@@ -644,7 +644,6 @@ export function TrackerShell({
           <>
             {selectedActiveTimer && activeTracker && (
               <ActiveTimerSheet
-                trackerId={activeTracker.id}
                 timer={selectedActiveTimer}
                 canEdit={activeTracker.my_role !== 'Viewer'}
                 fieldSchema={
@@ -654,14 +653,14 @@ export function TrackerShell({
                 fieldPresets={buildPresetsForActivity(selectedActiveTimer.activity_type_id)}
                 nightSleepWindow={resolveNightSleepWindow(activeTracker)}
                 onClose={() => setSelectedActiveTimer(null)}
-                onUpdated={store.refreshTrackerData}
-                onConflict={(msg) => toastController.showToast(msg, 'alert')}
+                onSaveProgress={store.updateTimer}
+                onStopWithCorrection={store.stopTimerWithCorrection}
+                onCancelTimer={store.cancelTimer}
               />
             )}
 
             {selectedEntry && activeTracker && (
               <EntryDetailModal
-                trackerId={activeTracker.id}
                 entry={selectedEntry}
                 canEdit={activeTracker.my_role !== 'Viewer'}
                 supportsTimer={
@@ -675,8 +674,8 @@ export function TrackerShell({
                 fieldPresets={buildPresetsForActivity(selectedEntry.activity_type_id)}
                 nightSleepWindow={resolveNightSleepWindow(activeTracker)}
                 onClose={() => setSelectedEntry(null)}
-                onUpdated={store.refreshTrackerData}
-                onSoftDeleted={store.handleSoftDeleted}
+                onSave={store.updateEntry}
+                onDelete={(target) => void store.deleteEntry(target)}
               />
             )}
           </>
