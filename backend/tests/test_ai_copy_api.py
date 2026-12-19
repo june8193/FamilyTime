@@ -5,10 +5,9 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import ActivityType, Subject, Tracker, TrackerMembership
 from app.stats.aggregator import resolve_tz
 from app.stats.ai_copy import resolve_ai_copy_window
-from tests.test_stats_api import _login_as, _make_member, _setup_tracker_with_roles
+from tests.test_stats_api import _login_as, _setup_tracker_with_roles
 
 
 def test_ai_copy_default_last_24h_formats_age_summary_and_chronological_bullets(
@@ -458,7 +457,6 @@ def test_stats_and_ai_copy_parity_across_boundaries_and_10_metrics(
     assert "999ml" not in md
 
 
-<<<<<<< HEAD
 def test_ai_copy_formats_bath_type_and_legacy_empty_details(
     client: TestClient, db_session: Session
 ) -> None:
@@ -472,7 +470,57 @@ def test_ai_copy_formats_bath_type_and_legacy_empty_details(
     _login_as(client, db_session, owner)
 
     # New bath entries with bath_type
-=======
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["bath"],
+                "started_at": "2026-12-16T19:00:00+09:00",
+                "ended_at": "2026-12-16T19:00:00+09:00",
+                "details": {"bath_type": "물목욕"},
+            },
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["bath"],
+                "started_at": "2026-12-16T20:00:00+09:00",
+                "ended_at": "2026-12-16T20:00:00+09:00",
+                "memo": "거품 놀이",
+                "details": {"bath_type": "거품목욕"},
+            },
+        ).status_code
+        == 201
+    )
+
+    # Legacy bath entry with empty details={}
+    db_session.add(
+        Entry(
+            tracker_id=tracker_id,
+            activity_type_id=activity_map["bath"],
+            started_at=datetime(2026, 12, 16, 9, 0, tzinfo=UTC),  # 18:00 KST
+            ended_at=datetime(2026, 12, 16, 9, 0, tzinfo=UTC),
+            details={},
+            created_by=owner.id,
+            updated_by=owner.id,
+        )
+    )
+    db_session.commit()
+
+    res = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={"tz_offset_minutes": 540, "now_iso": "2026-12-17T11:00:00+09:00"},
+    )
+    assert res.status_code == 200
+    md = res.json()["markdown"]
+    assert "- 18:00 목욕\n" in md
+    assert "- 19:00 목욕 (물목욕)\n" in md
+    assert "- 20:00 목욕 (거품목욕) — 거품 놀이" in md
+
+
 def _setup_non_babycare_tracker(
     db_session: Session,
     *,
@@ -546,65 +594,30 @@ def test_ai_copy_non_babycare_aggregates_total_count_and_per_activity_summary(
     _login_as(client, db_session, members["owner"])  # type: ignore[arg-type]
 
     # 1) 2026-12-16 14:00 ~ 14:40 달리기 (40분)
->>>>>>> copy_routine_clipboard_timeline
     assert (
         client.post(
             f"/api/trackers/{tracker_id}/entries",
             json={
-<<<<<<< HEAD
-                "activity_type_id": activity_map["bath"],
-                "started_at": "2026-12-16T19:00:00+09:00",
-                "ended_at": "2026-12-16T19:00:00+09:00",
-                "details": {"bath_type": "물목욕"},
-=======
                 "activity_type_id": activity_map["running"],
                 "started_at": "2026-12-16T14:00:00+09:00",
                 "ended_at": "2026-12-16T14:40:00+09:00",
                 "memo": "컨디션 좋음",
->>>>>>> copy_routine_clipboard_timeline
             },
         ).status_code
         == 201
     )
-<<<<<<< HEAD
-=======
     # 2) 2026-12-16 15:00 수분 섭취 (0분)
->>>>>>> copy_routine_clipboard_timeline
     assert (
         client.post(
             f"/api/trackers/{tracker_id}/entries",
             json={
-<<<<<<< HEAD
-                "activity_type_id": activity_map["bath"],
-                "started_at": "2026-12-16T20:00:00+09:00",
-                "ended_at": "2026-12-16T20:00:00+09:00",
-                "memo": "거품 놀이",
-                "details": {"bath_type": "거품목욕"},
-=======
                 "activity_type_id": activity_map["water"],
                 "started_at": "2026-12-16T15:00:00+09:00",
                 "ended_at": "2026-12-16T15:00:00+09:00",
->>>>>>> copy_routine_clipboard_timeline
             },
         ).status_code
         == 201
     )
-<<<<<<< HEAD
-
-    # Legacy bath entry with empty details={}
-    db_session.add(
-        Entry(
-            tracker_id=tracker_id,
-            activity_type_id=activity_map["bath"],
-            started_at=datetime(2026, 12, 16, 9, 0, tzinfo=UTC),  # 18:00 KST
-            ended_at=datetime(2026, 12, 16, 9, 0, tzinfo=UTC),
-            details={},
-            created_by=owner.id,
-            updated_by=owner.id,
-        )
-    )
-    db_session.commit()
-=======
     # 3) 2026-12-17 08:00 ~ 08:30 달리기 (30분 -> 총 70분 = 1시간 10분)
     assert (
         client.post(
@@ -629,7 +642,6 @@ def test_ai_copy_non_babycare_aggregates_total_count_and_per_activity_summary(
         ).status_code
         == 201
     )
->>>>>>> copy_routine_clipboard_timeline
 
     res = client.get(
         f"/api/trackers/{tracker_id}/stats/ai-copy",
@@ -637,12 +649,6 @@ def test_ai_copy_non_babycare_aggregates_total_count_and_per_activity_summary(
     )
     assert res.status_code == 200
     md = res.json()["markdown"]
-<<<<<<< HEAD
-    assert "- 18:00 목욕\n" in md
-    assert "- 19:00 목욕 (물목욕)\n" in md
-    assert "- 20:00 목욕 (거품목욕) — 거품 놀이" in md
-
-=======
 
     assert "# 장현 운동 일과\n" in md
     assert "총 분유량" not in md
@@ -738,4 +744,3 @@ def test_ai_copy_non_babycare_excludes_active_timer_soft_deleted_member_name_and
 
     _login_as(client, db_session, members["outsider"])  # type: ignore[arg-type]
     assert client.get(f"/api/trackers/{tracker_id}/stats/ai-copy", params=params).status_code == 404
->>>>>>> copy_routine_clipboard_timeline
