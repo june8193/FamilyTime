@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [1.7.0] - 2026-12-19
+
+### Added
+- **목욕 세부 구분(`물목욕`·`거품목욕`) 및 횟수 누적 일과 규칙(`count_interval`)** ([상세 스펙](.backlog/done/bath-type-and-count-rules/spec.md))
+  - `목욕`(`bath`) `Activity Type`에 필수 `bath_type`(`물목욕`/`거품목욕`)을 추가하고, 퀵 액션 1탭 시 기본값 `물목욕`으로 즉시 기록하며 상세 모달 편집·세부 색상 커스터마이징·기존 빈 기록(`목욕 완료`) 하위 호환 및 AI 일과 복사 표기를 지원
+  - `routine_rules` 마이그레이션(`0012`)으로 `target_activity_filters`·`target_count`(1~99)을 도입하고, 기준 활동 N회 누적 시 대상 활동 권장/제한·초과 강조·대상 활동 기록 시 자동 리셋·실시간 미리보기·진행률(`N/M회`) 안내를 제공
+- **타임라인 일과 원클릭 복사 및 카테고리별 AI 일과 요약** ([상세 스펙](.backlog/done/timeline-routine-copy/spec.md))
+  - 타임라인 헤더 우측에 스플릿 버튼(`일과 복사` + `기간`)을 추가해 모든 `Category`와 `Tracker Role`(`Viewer` 포함)에서 `최근 24시간` 일과를 `ClipboardItem` Promise 우선 경로(+ `writeText` 및 모달 자동 폴백)로 즉시 복사 가능
+  - 비-육아 `Category` `Tracker`에서도 총 기록 수·활동 유형별 횟수 및 총 소요 시간을 집계하는 `## 요약` 마크다운 포맷을 지원
+- **트래커별 밤잠 기준 시간대 커스터마이징**
+  - `trackers` 마이그레이션(`0013`) 및 `PATCH /api/trackers/{id}/sleep-settings` API·`트래커 설정 > 활동 관리` UI를 추가해 기본 `18:00 ~ 05:00` 외에 트래커별 밤잠 시간대를 설정하고 수면 타이머 시작 및 시작 시각 변경 시 자동 분류에 반영
+- **모바일 PWA 자동·수동 업데이트 감지 및 캐시 정책 정비** ([상세 스펙](.backlog/done/pwa-auto-update/spec.md))
+  - FastAPI SPA 정적 서빙에서 `index.html`·`version.json`·`manifest.webmanifest`는 `Cache-Control: no-cache`, `/assets/*`는 `immutable` 장기 캐시로 분리하고 빌드마다 고유 `buildId`를 포함한 `version.json`을 생성
+  - 앱 복귀(`visibilitychange`/`pageshow`/`online`) 및 SSE 재연결 시 새 빌드를 감지해 유휴 상태(모달·입력 비활성, `Active Timer` 실행 중 허용)에서는 무한 리로드 쿨다운 가드 하에 자동 새로고침하고, 작업 중이거나 SSE 재연결 시 상단 업데이트 배너·`앱 설정 > 앱 정보` 수동 확인·네비게이션 알림 점을 제공
+- **마지막 선택 `Tracker` 기억** ([상세 스펙](.backlog/done/remember-last-selected-tracker/spec.md))
+  - `localStorage`에 `Member`별로 마지막 선택한 `Tracker` ID를 저장해 재진입·로그아웃 후 재로그인 시 자동 복원하고, 삭제·권한 회수 시 경고 없이 첫 번째 접근 가능한 `Tracker`로 조용히 폴백
+
+### Fixed
+- **비타이머 활동 유형 기록의 소요 시간 잔존 및 검증 오류 수정** ([상세 스펙](.backlog/done/non-timer-entry-duration-removal/spec.md))
+  - `supports_timer = False`인 활동 유형의 기록 생성·수정 시 백엔드(`EntryLedger`)에서 항상 `ended_at = started_at`으로 정규화하고, 프론트엔드 상세 모달·타임라인에서 비타이머 기록의 `ended_at` 전송 및 소요 시간 표시를 제거
+  - 기동 마이그레이션(`0014`)을 추가해 사전 WAL 백업 후 기존 DB에 잘못 저장된 비타이머 기록의 `ended_at`을 1회 일괄 보정
+
 ## [1.6.1] - 2026-12-18
 
 ### Changed
