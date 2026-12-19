@@ -7,6 +7,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react'
+import { getSubtabPillClass, SUBTAB_LIST_CLASS } from './subtabStyles'
 import { createToastController } from '../controllers/toastController'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import {
@@ -247,7 +248,7 @@ export function TrackerSettingsView({
         ref={tablistRef}
         role="tablist"
         aria-label="트래커 설정 영역"
-        className="ft-subtab-scroller mt-4 flex flex-nowrap gap-1 overflow-x-auto rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-1"
+        className={SUBTAB_LIST_CLASS}
       >
         {visibleSubTabs.map((tab, idx) => {
           const isSelected = effectiveSubTab === tab.id
@@ -264,11 +265,7 @@ export function TrackerSettingsView({
               tabIndex={isSelected ? 0 : -1}
               onClick={() => selectSubTab(tab.id)}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
-              className={`relative flex-1 shrink-0 whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
-                isSelected
-                  ? "border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] text-[var(--ft-accent-text)] after:absolute after:inset-x-3 after:bottom-0 after:border-b-2 after:border-[var(--ft-accent)] after:content-['']"
-                  : 'border-transparent text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]'
-              }`}
+              className={getSubtabPillClass(isSelected)}
             >
               {tab.label}
             </button>

@@ -370,4 +370,58 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('renders sub-tabs as natural-width Pill chips without flex-1 and combines border + underline cues on selection', () => {
+    stubMemberFetch('Owner')
+    render(
+      <TrackerSettingsView
+        store={createTrackerLiveStore(makeTransport('Owner'), createToastController())}
+        tracker={{
+          id: 100,
+          subject_id: 10,
+          category: 'babycare',
+          name: '장현 육아',
+          my_role: 'Owner',
+          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+          created_at: '2026-06-15T00:00:00Z',
+          updated_at: '2026-06-15T00:00:00Z',
+          activity_types: ACTIVITY_TYPES,
+        }}
+        onUpdated={async () => {}}
+      />,
+    )
+
+    const tablist = screen.getByRole('tablist', { name: '트래커 설정 영역' })
+    const tabs = within(tablist).getAllByRole('tab')
+    expect(tabs).toHaveLength(5)
+
+    for (const tab of tabs) {
+      expect(tab).toHaveClass('flex-none', 'shrink-0', 'whitespace-nowrap', 'rounded-full')
+      expect(tab).not.toHaveClass('flex-1')
+    }
+
+    const selectedTab = within(tablist).getByRole('tab', { name: '기본 · 권한' })
+    expect(selectedTab).toHaveAttribute('aria-selected', 'true')
+    expect(selectedTab).toHaveClass('border-[var(--ft-border-strong)]', 'after:border-b-2')
+  })
+
+  it('stacks the built-in activity color header vertically on mobile without flex-wrap + flex-1 collision', async () => {
+    const user = userEvent.setup()
+    renderShell('Editor')
+
+    const settingsNavButtons = await screen.findAllByRole('button', { name: '트래커 설정' })
+    await user.click(settingsNavButtons[0])
+    const settingsView = await screen.findByTestId('tracker-settings-view')
+    const activitiesTab = within(settingsView).getByRole('tab', { name: '활동 관리' })
+    await user.click(activitiesTab)
+
+    const heading = await within(settingsView).findByRole('heading', { name: '기본 활동 색상 설정' })
+    const textColumn = heading.parentElement!
+    const headerRow = textColumn.parentElement!
+
+    expect(headerRow).toHaveClass('flex-col', 'sm:flex-row')
+    expect(headerRow).not.toHaveClass('flex-wrap')
+    expect(textColumn).toHaveClass('min-w-0', 'sm:flex-1')
+    expect(textColumn).not.toHaveClass('flex-1')
+  })
 })

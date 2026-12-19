@@ -446,4 +446,25 @@ describe('AppSettingsView', () => {
     )
     expect(within(view).getByText('최신 빌드 있음')).toBeInTheDocument()
   })
+
+  it('renders sub-tabs as natural-width Pill chips without flex-1 and combines border + underline cues on selection', () => {
+    renderAppSettings({
+      member: ADMIN_MEMBER,
+      initialSubTab: 'logs',
+      unacknowledgedErrorCount: 9,
+    })
+
+    const tablist = screen.getByRole('tablist', { name: '앱 설정 영역' })
+    const tabs = within(tablist).getAllByRole('tab')
+    expect(tabs).toHaveLength(4)
+
+    for (const tab of tabs) {
+      expect(tab).toHaveClass('flex-none', 'shrink-0', 'whitespace-nowrap', 'rounded-full')
+      expect(tab).not.toHaveClass('flex-1')
+    }
+
+    const selectedTab = within(tablist).getByRole('tab', { name: /시스템 로그/ })
+    expect(selectedTab).toHaveAttribute('aria-selected', 'true')
+    expect(selectedTab).toHaveClass('border-[var(--ft-border-strong)]', 'after:border-b-2')
+  })
 })

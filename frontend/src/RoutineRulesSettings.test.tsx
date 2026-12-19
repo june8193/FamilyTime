@@ -174,6 +174,14 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
 
     expect(await within(settingsView).findByText(/아직 등록된 일과 규칙이 없습니다/)).toBeInTheDocument()
     expect(within(settingsView).getByText(/상단의 '규칙 추가' 버튼을 눌러 새 규칙을 만들어 보세요/)).toBeInTheDocument()
+
+    const heading = within(settingsView).getByRole('heading', { name: '일과 규칙 관리' })
+    const textColumn = heading.parentElement!
+    const headerRow = textColumn.parentElement!
+    expect(headerRow).toHaveClass('flex-col', 'sm:flex-row')
+    expect(headerRow).not.toHaveClass('flex-wrap')
+    expect(textColumn).toHaveClass('min-w-0', 'sm:flex-1')
+    expect(textColumn).not.toHaveClass('flex-1')
     expect(within(settingsView).queryByText('추천 프리셋 1클릭 추가')).not.toBeInTheDocument()
 
     for (const presetName of ['권장 식사', '낮잠 깨시', '밤잠 권장', '저녁 간식 제한', '식사 전 간식 제한']) {

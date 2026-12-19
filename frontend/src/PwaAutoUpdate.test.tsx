@@ -167,6 +167,12 @@ describe('PWA auto-update & update banner integration', () => {
     await waitFor(() => {
       expect(screen.getByText('새 버전(v1.7.0)이 준비되었습니다.')).toBeInTheDocument()
     })
+    const banner = screen.getByTestId('pwa-update-banner')
+    const messageEl = screen.getByText('새 버전(v1.7.0)이 준비되었습니다.')
+    expect(banner).toHaveClass('flex-col', 'sm:flex-row')
+    expect(banner).not.toHaveClass('flex-wrap')
+    expect(messageEl).toHaveClass('min-w-0', 'sm:flex-1')
+    expect(messageEl).not.toHaveClass('flex-1')
     expect(reload).not.toHaveBeenCalled()
 
     await user.click(screen.getByRole('button', { name: '지금 업데이트' }))

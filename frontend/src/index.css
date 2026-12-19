@@ -204,17 +204,19 @@ textarea {
   border-color: var(--ft-border-strong);
 }
 
-:where(
-  button,
-  a[href],
-  [role="tab"],
-  [role="button"],
-  input:not([type="hidden"], [type="checkbox"], [type="radio"]),
-  select,
-  label:has(input[type="checkbox"], input[type="radio"])
-) {
-  min-height: 24px;
-  min-width: 24px;
+@layer base {
+  :where(
+    button,
+    a[href],
+    [role="tab"],
+    [role="button"],
+    input:not([type="hidden"], [type="checkbox"], [type="radio"]),
+    select,
+    label:has(input[type="checkbox"], input[type="radio"])
+  ) {
+    min-height: 24px;
+    min-width: 24px;
+  }
 }
 
 [data-large-text="true"] {
@@ -251,18 +253,20 @@ textarea {
   }
 }
 
-@media (pointer: coarse) {
-  :where(
-    button,
-    a[href],
-    [role="tab"],
-    [role="button"],
-    input:not([type="hidden"], [type="checkbox"], [type="radio"]),
-    select,
-    label:has(input[type="checkbox"], input[type="radio"])
-  ) {
-    min-height: 44px;
-    min-width: 44px;
+@layer base {
+  @media (pointer: coarse) {
+    :where(
+      button,
+      a[href],
+      [role="tab"],
+      [role="button"],
+      input:not([type="hidden"], [type="checkbox"], [type="radio"]),
+      select,
+      label:has(input[type="checkbox"], input[type="radio"])
+    ) {
+      min-height: 44px;
+      min-width: 44px;
+    }
   }
 }
 

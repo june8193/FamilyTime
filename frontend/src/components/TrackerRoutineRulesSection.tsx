@@ -82,8 +82,8 @@ export function TrackerRoutineRulesSection({
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 sm:flex-1">
           <h3 className="text-sm font-semibold text-[var(--ft-text-primary)]">일과 규칙 관리</h3>
           <p className="mt-0.5 ft-text-xs text-[var(--ft-text-muted)]">
             권장 식사·수면 시각이나 간식 제한 시간대를 설정하면 메인 화면 일과 가이드에 실시간으로 표시됩니다.
@@ -95,7 +95,7 @@ export function TrackerRoutineRulesSection({
             setEditingRule(null)
             setModalOpen(true)
           }}
-          className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+          className="shrink-0 self-start whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
         >
           규칙 추가
         </button>

@@ -14,9 +14,9 @@ export function UpdateBanner({ message, onUpdate, onDismiss }: UpdateBannerProps
       role="status"
       aria-live="polite"
       data-testid="pwa-update-banner"
-      className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--ft-accent)]/30 bg-[var(--ft-accent-soft)] px-4 py-3 shadow-sm"
+      className="mb-4 flex flex-col gap-3 rounded-2xl border border-[var(--ft-accent)]/30 bg-[var(--ft-accent-soft)] px-4 py-3 shadow-sm sm:flex-row sm:items-center sm:justify-between"
     >
-      <p className="min-w-0 flex-1 text-xs font-semibold text-[var(--ft-accent-text)] sm:text-sm">
+      <p className="min-w-0 text-xs font-semibold text-[var(--ft-accent-text)] sm:flex-1 sm:text-sm">
         {message}
       </p>
       <div className="flex shrink-0 items-center gap-2">

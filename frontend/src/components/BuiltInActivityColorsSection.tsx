@@ -77,8 +77,8 @@ export function BuiltInActivityColorsSection({
 
   return (
     <section aria-labelledby={headingId} className="space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 sm:flex-1">
           <h3 id={headingId} className="text-sm font-semibold text-[var(--ft-text-primary)]">
             기본 활동 색상 설정
           </h3>
