@@ -244,13 +244,15 @@ describe('FamilyTime auth shell', () => {
     expect(await screen.findByText('초기 관리자 (보호됨)')).toBeInTheDocument()
     expect(screen.getByText('aunt@family.org')).toBeInTheDocument()
 
-    // Initial admin buttons are protected (disabled)
+    // Initial admin buttons are protected (disabled) inside ⋯ menu
     const rootRow = screen.getByTestId('member-row-1')
+    await user.click(within(rootRow).getByRole('button', { name: '초기 관리자 관리 메뉴' }))
     expect(rootRow.querySelector('button[data-action="toggle-active"]')).toBeDisabled()
     expect(rootRow.querySelector('button[data-action="toggle-admin"]')).toBeDisabled()
     expect(rootRow.querySelector('button[data-action="delete-member"]')).toBeDisabled()
 
-    // Add a new Member
+    // Add a new Member via + 구성원 추가 toggle
+    await user.click(screen.getByRole('button', { name: '+ 구성원 추가' }))
     const emailInput = screen.getByLabelText('이메일')
     expect(emailInput).toHaveAttribute('autocomplete', 'email')
     expect(emailInput).toHaveAttribute('autocorrect', 'off')
@@ -265,6 +267,7 @@ describe('FamilyTime auth shell', () => {
 
     // Edit display_name of aunt: Esc cancels, IME composing Enter does not submit, normal Enter submits
     const auntRow = screen.getByTestId('member-row-2')
+    await user.click(within(auntRow).getByRole('button', { name: '고모 관리 메뉴' }))
     await user.click(auntRow.querySelector('button[data-action="edit-name"]')!)
     const escInput = screen.getByLabelText('새 호칭')
     await user.clear(escInput)
@@ -272,7 +275,12 @@ describe('FamilyTime auth shell', () => {
     expect(screen.queryByLabelText('새 호칭')).not.toBeInTheDocument()
     expect(screen.getByText('고모')).toBeInTheDocument()
 
-    await user.click(screen.getByTestId('member-row-2').querySelector('button[data-action="edit-name"]')!)
+    await user.click(within(auntRow).getByRole('button', { name: '고모 관리 메뉴' }))
+    expect(auntRow.querySelector('button[data-action="toggle-active"]')).toHaveClass(
+      'shrink-0',
+      'whitespace-nowrap',
+    )
+    await user.click(auntRow.querySelector('button[data-action="edit-name"]')!)
     const nameInput = screen.getByLabelText('새 호칭')
     expect(nameInput).toHaveClass('min-w-0', 'flex-1')
     expect(within(nameInput.closest('form')!).getByRole('button', { name: '저장' })).toHaveClass(
@@ -280,10 +288,6 @@ describe('FamilyTime auth shell', () => {
       'whitespace-nowrap',
     )
     expect(within(nameInput.closest('form')!).getByRole('button', { name: '취소' })).toHaveClass(
-      'shrink-0',
-      'whitespace-nowrap',
-    )
-    expect(screen.getByTestId('member-row-2').querySelector('button[data-action="toggle-active"]')).toHaveClass(
       'shrink-0',
       'whitespace-nowrap',
     )
@@ -316,19 +320,23 @@ describe('FamilyTime auth shell', () => {
     expect(await screen.findByText('큰고모')).toBeInTheDocument()
 
     // Toggle active status and admin privilege on aunt
+    await user.click(within(screen.getByTestId('member-row-2')).getByRole('button', { name: '큰고모 관리 메뉴' }))
     await user.click(screen.getByTestId('member-row-2').querySelector('button[data-action="toggle-active"]')!)
     expect(await screen.findByText('비활성')).toBeInTheDocument()
 
+    await user.click(within(screen.getByTestId('member-row-2')).getByRole('button', { name: '큰고모 관리 메뉴' }))
     await user.click(screen.getByTestId('member-row-2').querySelector('button[data-action="toggle-admin"]')!)
+    await user.click(within(screen.getByTestId('member-row-2')).getByRole('button', { name: '큰고모 관리 메뉴' }))
     expect(await screen.findByTestId('member-row-2')).toHaveTextContent('관리자 해제')
 
-    // Revoke sessions for aunt
+    // Revoke sessions for aunt (menu already open)
     await user.click(screen.getByTestId('member-row-2').querySelector('button[data-action="revoke-sessions"]')!)
     await waitFor(() => {
       expect(screen.getByTestId('member-row-2')).toHaveTextContent('활성 세션: 0')
     })
 
     // Delete grandma
+    await user.click(within(screen.getByTestId('member-row-3')).getByRole('button', { name: '할머니 관리 메뉴' }))
     await user.click(screen.getByTestId('member-row-3').querySelector('button[data-action="delete-member"]')!)
     await waitFor(() => {
       expect(screen.queryByText('grandma@family.org')).not.toBeInTheDocument()

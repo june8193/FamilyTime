@@ -208,6 +208,174 @@ describe('AppSettingsView', () => {
     expect(await within(view).findByText('dad@family.org')).toBeInTheDocument()
   })
 
+  it('collapses the add-member form behind a + 구성원 추가 toggle and closes it after adding a member', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url === '/api/admin/members' && (!init?.method || init.method === 'GET')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 1,
+              email: 'dad@family.org',
+              display_name: '아빠',
+              is_active: true,
+              is_system_admin: true,
+              is_initial_admin: true,
+              active_session_count: 1,
+              created_at: '2026-12-01T00:00:00Z',
+              updated_at: '2026-12-01T00:00:00Z',
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/admin/members' && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            id: 2,
+            email: 'grandma@family.org',
+            display_name: '할머니',
+            is_active: true,
+            is_system_admin: false,
+            is_initial_admin: false,
+            active_session_count: 0,
+            created_at: '2026-12-02T00:00:00Z',
+            updated_at: '2026-12-02T00:00:00Z',
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({}), { status: 404 })
+    })
+
+    renderAppSettings({ member: ADMIN_MEMBER, initialSubTab: 'family' })
+    const view = screen.getByTestId('app-settings-view')
+    expect(await within(view).findByText('dad@family.org')).toBeInTheDocument()
+
+    const addToggle = within(view).getByRole('button', { name: /\+\s*구성원 추가/ })
+    expect(addToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(within(view).queryByLabelText('이메일')).not.toBeInTheDocument()
+
+    await user.click(addToggle)
+    expect(addToggle).toHaveAttribute('aria-expanded', 'true')
+    await user.type(within(view).getByLabelText('이메일'), 'grandma@family.org')
+    await user.type(within(view).getByLabelText('호칭'), '할머니')
+    await user.click(within(view).getByRole('button', { name: '구성원 추가' }))
+
+    expect(await within(view).findByText('grandma@family.org')).toBeInTheDocument()
+    expect(within(view).getByText('총 2명')).toBeInTheDocument()
+    expect(addToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(within(view).queryByLabelText('이메일')).not.toBeInTheDocument()
+  })
+
+  it('renders member rows in a flat divider list with avatar initial, non-squeezed name/badges, email, and session count', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify([
+          {
+            id: 1,
+            email: 'dad@family.org',
+            display_name: '아빠',
+            is_active: true,
+            is_system_admin: true,
+            is_initial_admin: true,
+            active_session_count: 2,
+            created_at: '2026-12-01T00:00:00Z',
+            updated_at: '2026-12-01T00:00:00Z',
+          },
+        ]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    )
+
+    renderAppSettings({ member: ADMIN_MEMBER, initialSubTab: 'family' })
+    const row = await screen.findByTestId('member-row-1')
+    const list = row.closest('ul')
+    expect(list).toHaveClass('divide-y')
+    expect(row).not.toHaveClass('rounded-xl', 'border')
+
+    const avatar = within(row).getByTestId('member-avatar-1')
+    expect(avatar).toHaveTextContent('아')
+    expect(avatar).toHaveAttribute('aria-hidden', 'true')
+
+    expect(within(row).getByText('아빠')).toBeInTheDocument()
+    expect(within(row).getByText('활성')).toBeInTheDocument()
+    expect(within(row).getByText('시스템 관리자')).toBeInTheDocument()
+    expect(within(row).getByText('초기 관리자 (보호됨)')).toBeInTheDocument()
+    expect(within(row).getByText('dad@family.org')).toHaveClass('break-all')
+    expect(within(row).getByText('활성 세션: 2개')).toBeInTheDocument()
+  })
+
+  it('tucks per-member management actions behind a ⋯ menu with aria-expanded, Escape/outside dismiss, and initial-admin protection', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify([
+          {
+            id: 1,
+            email: 'dad@family.org',
+            display_name: '아빠',
+            is_active: true,
+            is_system_admin: true,
+            is_initial_admin: true,
+            active_session_count: 1,
+            created_at: '2026-12-01T00:00:00Z',
+            updated_at: '2026-12-01T00:00:00Z',
+          },
+          {
+            id: 2,
+            email: 'aunt@family.org',
+            display_name: '고모',
+            is_active: true,
+            is_system_admin: false,
+            is_initial_admin: false,
+            active_session_count: 2,
+            created_at: '2026-12-01T00:00:00Z',
+            updated_at: '2026-12-01T00:00:00Z',
+          },
+        ]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    )
+
+    renderAppSettings({ member: ADMIN_MEMBER, initialSubTab: 'family' })
+    const initialAdminRow = await screen.findByTestId('member-row-1')
+    const auntRow = screen.getByTestId('member-row-2')
+
+    expect(initialAdminRow.querySelector('button[data-action="edit-name"]')).not.toBeInTheDocument()
+    expect(auntRow.querySelector('button[data-action="delete-member"]')).not.toBeInTheDocument()
+
+    const initialAdminMenuBtn = within(initialAdminRow).getByRole('button', { name: '아빠 관리 메뉴' })
+    expect(initialAdminMenuBtn).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(initialAdminMenuBtn)
+    expect(initialAdminMenuBtn).toHaveAttribute('aria-expanded', 'true')
+    expect(initialAdminRow.querySelector('button[data-action="edit-name"]')).toBeEnabled()
+    expect(initialAdminRow.querySelector('button[data-action="revoke-sessions"]')).toBeEnabled()
+    expect(initialAdminRow.querySelector('button[data-action="toggle-active"]')).toBeDisabled()
+    expect(initialAdminRow.querySelector('button[data-action="toggle-admin"]')).toBeDisabled()
+    expect(initialAdminRow.querySelector('button[data-action="delete-member"]')).toBeDisabled()
+
+    await user.keyboard('{Escape}')
+    expect(initialAdminMenuBtn).toHaveAttribute('aria-expanded', 'false')
+    expect(initialAdminRow.querySelector('button[data-action="edit-name"]')).not.toBeInTheDocument()
+
+    const auntMenuBtn = within(auntRow).getByRole('button', { name: '고모 관리 메뉴' })
+    await user.click(auntMenuBtn)
+    expect(auntMenuBtn).toHaveAttribute('aria-expanded', 'true')
+
+    // Outside click closes menu
+    fireEvent.pointerDown(document.body)
+    expect(auntMenuBtn).toHaveAttribute('aria-expanded', 'false')
+
+    // Re-open and click edit-name -> closes menu & opens inline edit form
+    await user.click(auntMenuBtn)
+    await user.click(auntRow.querySelector('button[data-action="edit-name"]')!)
+    expect(auntMenuBtn).toHaveAttribute('aria-expanded', 'false')
+    expect(within(auntRow).getByLabelText('새 호칭')).toHaveValue('고모')
+  })
+
   it('displays version, release date, CHANGELOG accordion with latest expanded by default, and legal links in 앱 정보 tab', async () => {
     const user = userEvent.setup()
     renderAppSettings({
