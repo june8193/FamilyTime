@@ -214,6 +214,7 @@ describe('AppSettingsView', () => {
       member: REGULAR_MEMBER,
       metadata: {
         version: '1.2.0',
+        buildId: 'test-build-1',
         releaseDate: '2026-12-17',
         changelog: [
           {

@@ -12,6 +12,9 @@ def _make_spa_dist(tmp_path: Path) -> Path:
     assets_dir.mkdir(parents=True)
     (dist_dir / "index.html").write_text("<html><body>FamilyTime SPA</body></html>", encoding="utf-8")
     (dist_dir / "manifest.webmanifest").write_text('{"name": "FamilyTime"}', encoding="utf-8")
+    (dist_dir / "version.json").write_text(
+        '{"version": "1.6.1", "buildId": "build-123"}', encoding="utf-8"
+    )
     (assets_dir / "app.js").write_text("console.log('app');", encoding="utf-8")
     return dist_dir
 
@@ -28,21 +31,26 @@ def test_spa_fallback_serves_index_and_static_assets(tmp_path: Path):
     )
 
     with TestClient(app) as client:
-        root_res = client.get("/")
-        assert root_res.status_code == 200
-        assert "FamilyTime SPA" in root_res.text
+        for path in ("/", "/trackers/123", "/index.html"):
+            res = client.get(path)
+            assert res.status_code == 200
+            assert "FamilyTime SPA" in res.text
+            assert res.headers.get("cache-control") == "no-cache"
 
-        route_res = client.get("/trackers/123")
-        assert route_res.status_code == 200
-        assert "FamilyTime SPA" in route_res.text
-
-        asset_res = client.get("/assets/app.js")
-        assert asset_res.status_code == 200
-        assert "console.log('app');" in asset_res.text
+        version_res = client.get("/version.json")
+        assert version_res.status_code == 200
+        assert version_res.json() == {"version": "1.6.1", "buildId": "build-123"}
+        assert version_res.headers.get("cache-control") == "no-cache"
 
         manifest_res = client.get("/manifest.webmanifest")
         assert manifest_res.status_code == 200
         assert "FamilyTime" in manifest_res.text
+        assert manifest_res.headers.get("cache-control") == "no-cache"
+
+        asset_res = client.get("/assets/app.js")
+        assert asset_res.status_code == 200
+        assert "console.log('app');" in asset_res.text
+        assert asset_res.headers.get("cache-control") == "public, max-age=31536000, immutable"
 
 
 def test_unknown_api_and_auth_paths_return_404_not_spa(tmp_path: Path):

@@ -11,8 +11,14 @@ export interface ChangelogRelease {
 
 export interface AppMetadata {
   version: string
+  buildId: string
   releaseDate: string | null
   changelog: ChangelogRelease[]
+}
+
+export interface VersionManifest {
+  version: string
+  buildId: string
 }
 
 const RELEASE_HEADER_RE = /^##\s+\[([^\]]+)\](?:\s*-\s*(\d{4}-\d{2}-\d{2}))?\s*$/
@@ -85,7 +91,7 @@ function normalizeVersion(version: string): string {
   return version.trim().replace(/^v/i, '')
 }
 
-export function buildAppMetadata(version: string, changelogMarkdown: string): AppMetadata {
+export function buildAppMetadata(version: string, changelogMarkdown: string, buildId = ''): AppMetadata {
   const normalizedVersion = normalizeVersion(version)
   const changelog = parseChangelog(changelogMarkdown)
 
@@ -96,8 +102,16 @@ export function buildAppMetadata(version: string, changelogMarkdown: string): Ap
 
   return {
     version: normalizedVersion,
+    buildId,
     releaseDate: matchingRelease?.releaseDate ?? fallbackRelease?.releaseDate ?? null,
     changelog,
+  }
+}
+
+export function buildVersionManifest(metadata: Pick<AppMetadata, 'version' | 'buildId'>): VersionManifest {
+  return {
+    version: metadata.version,
+    buildId: metadata.buildId,
   }
 }
 

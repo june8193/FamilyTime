@@ -1,8 +1,9 @@
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
-import { buildAppMetadata } from './appMetadata.ts'
+import { buildAppMetadata, buildVersionManifest } from './appMetadata.ts'
 
 const VIRTUAL_MODULE_ID = 'virtual:app-metadata'
 const RESOLVED_VIRTUAL_MODULE_ID = `\0${VIRTUAL_MODULE_ID}`
@@ -31,6 +32,13 @@ export function appMetadataPlugin(): Plugin {
   const repoRoot = path.resolve(frontendRoot, '..')
   const packageJsonPath = path.join(frontendRoot, 'package.json')
   const changelogPath = path.join(repoRoot, 'CHANGELOG.md')
+  const buildId = randomUUID()
+
+  function readCurrentMetadata() {
+    const version = readPackageVersion(packageJsonPath)
+    const changelogMarkdown = readTextOrEmpty(changelogPath)
+    return buildAppMetadata(version, changelogMarkdown, buildId)
+  }
 
   return {
     name: 'familytime-app-metadata',
@@ -52,11 +60,26 @@ export function appMetadataPlugin(): Plugin {
         this.addWatchFile(changelogPath)
       }
 
-      const version = readPackageVersion(packageJsonPath)
-      const changelogMarkdown = readTextOrEmpty(changelogPath)
-      const metadata = buildAppMetadata(version, changelogMarkdown)
+      const metadata = readCurrentMetadata()
 
       return `export const appMetadata = ${JSON.stringify(metadata)}\nexport default appMetadata\n`
+    },
+    configureServer(server) {
+      server.middlewares.use('/version.json', (_req, res) => {
+        const manifest = buildVersionManifest(readCurrentMetadata())
+        res.statusCode = 200
+        res.setHeader('Content-Type', 'application/json; charset=utf-8')
+        res.setHeader('Cache-Control', 'no-cache')
+        res.end(JSON.stringify(manifest))
+      })
+    },
+    generateBundle() {
+      const manifest = buildVersionManifest(readCurrentMetadata())
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify(manifest, null, 2),
+      })
     },
   }
 }
