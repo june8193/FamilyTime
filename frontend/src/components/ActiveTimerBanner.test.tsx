@@ -193,4 +193,29 @@ describe('ActiveTimerBanner activity colors', () => {
     expect(within(banner).getByText('종료를 잊으셨나요?')).toHaveClass('shrink-0', 'whitespace-nowrap')
     expect(within(banner).getByRole('button', { name: '종료' })).toHaveClass('shrink-0', 'whitespace-nowrap')
   })
+
+  it('disables select and stop buttons and shows subtle syncing state for pendingEntryIds', () => {
+    const onStop = vi.fn(async () => {})
+    const onSelect = vi.fn()
+    render(
+      <ActiveTimerBanner
+        timers={[makeTimer({ id: -1, activity_type_id: 1, activity_type_code: 'sleep', activity_type_name: '수면' })]}
+        activityTypes={[]}
+        myRole="Editor"
+        largeTextMode={false}
+        pendingEntryIds={new Set([-1])}
+        onStopTimer={onStop}
+        onSelectTimer={onSelect}
+      />,
+    )
+
+    const banner = screen.getByTestId('active-timer--1')
+    expect(banner).toHaveAttribute('data-pending', 'true')
+    const buttons = within(banner).getAllByRole('button')
+    expect(buttons).toHaveLength(2)
+    for (const btn of buttons) {
+      expect(btn).toBeDisabled()
+    }
+    expect(within(banner).getByText(/동기화 중/)).toBeInTheDocument()
+  })
 })

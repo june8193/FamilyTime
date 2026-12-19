@@ -607,4 +607,93 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     const detailModal = await screen.findByRole('dialog', { name: '수면 상세' })
     await user.click(within(detailModal).getAllByRole('button', { name: '닫기' })[0])
   })
+
+  it('optimistically updates QuickActionBar, ActiveTimerBanner, and EntryTimeline on start/stop/non-timer clicks with pending protection and rollback', async () => {
+    const transport = createInMemoryTrackerTransport(makeSeed())
+    const origCreateEntry = transport.createEntry.bind(transport)
+    const origStartTimer = transport.startTimer.bind(transport)
+    const origStopTimer = transport.stopTimer.bind(transport)
+
+    let resolveCreate!: (entry: EntryItem) => void
+    let resolveStart!: (entry: EntryItem) => void
+    let rejectStop!: (err: unknown) => void
+
+    vi.spyOn(transport, 'createEntry').mockImplementationOnce(
+      (trackerId, payload) =>
+        new Promise<EntryItem>((resolve) => {
+          resolveCreate = async () => resolve(await origCreateEntry(trackerId, payload))
+        }),
+    )
+    vi.spyOn(transport, 'startTimer').mockImplementationOnce(
+      (trackerId, payload) =>
+        new Promise<EntryItem>((resolve) => {
+          resolveStart = async () => resolve(await origStartTimer(trackerId, payload))
+        }),
+    )
+
+    const user = userEvent.setup()
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
+
+    const quickBar = await screen.findByTestId('quick-action-bar')
+    const sleepBtn = within(quickBar).getByRole('button', { name: /수면/ })
+    const bfBtn = within(quickBar).getByRole('button', { name: /모유수유/ })
+    const formulaBtn = within(quickBar).getByRole('button', { name: /분유/ })
+
+    // 1. Start sleep timer -> banner & timeline update immediately, only sleepBtn disabled
+    await user.click(sleepBtn)
+    expect(sleepBtn).toBeDisabled()
+    expect(bfBtn).not.toBeDisabled()
+    expect(formulaBtn).not.toBeDisabled()
+
+    const bannerSection = screen.getByTestId('active-timers-section')
+    const pendingBanner = bannerSection.querySelector('[data-pending="true"]')
+    expect(pendingBanner).not.toBeNull()
+    for (const btn of within(pendingBanner as HTMLElement).getAllByRole('button')) {
+      expect(btn).toBeDisabled()
+    }
+
+    // 2. Click non-timer formula concurrently while sleep start is still pending
+    await user.click(formulaBtn)
+    expect(formulaBtn).not.toBeDisabled()
+    const timeline = screen.getByTestId('entries-timeline')
+    expect(timeline.querySelectorAll('[data-pending="true"]')).toHaveLength(2)
+
+    // 3. Resolve both -> pending protection clears
+    await act(async () => {
+      resolveStart({} as EntryItem)
+      resolveCreate({} as EntryItem)
+    })
+    await waitFor(() => {
+      expect(sleepBtn).not.toBeDisabled()
+      expect(timeline.querySelectorAll('[data-pending="true"]')).toHaveLength(0)
+    })
+
+    // 4. Stop timer optimistically removes banner, and rolls back on failure
+    vi.spyOn(transport, 'stopTimer').mockImplementationOnce(
+      () =>
+        new Promise<EntryItem>((_, reject) => {
+          rejectStop = reject
+        }),
+    )
+    const activeBanner = screen.getByTestId('active-timers-section')
+    await user.click(within(activeBanner).getByRole('button', { name: '종료' }))
+    expect(screen.queryByTestId('active-timers-section')).not.toBeInTheDocument()
+
+    await act(async () => {
+      rejectStop(new TransportError('종료 실패', 500))
+    })
+    expect(await screen.findByText('종료 실패')).toBeInTheDocument()
+    expect(screen.getByTestId('active-timers-section')).toBeInTheDocument()
+
+    // Ensure origStopTimer works normally
+    const stopRes = await origStopTimer(100, (await transport.listTimers(100))[0].id, {})
+    expect(stopRes.ended_at).not.toBeNull()
+  })
 })

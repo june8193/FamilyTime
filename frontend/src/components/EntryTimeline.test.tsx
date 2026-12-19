@@ -389,4 +389,30 @@ describe('EntryTimeline duration display', () => {
       within(screen.getByTestId('entry-row-302')).getByText('13:00 ~ 14:20 (1시간 20분)'),
     ).toBeInTheDocument()
   })
+
+  it('disables detail click and shows subtle syncing indicator for entries in pendingEntryIds', () => {
+    const onSelectEntry = vi.fn()
+    render(
+      <EntryTimeline
+        entries={[
+          makeEntry({
+            id: -1,
+            activity_type_id: 2,
+            activity_type_code: 'formula',
+            activity_type_name: '분유',
+            started_at: '2026-04-10T09:00:00Z',
+          }),
+        ]}
+        activityTypes={[]}
+        largeTextMode={false}
+        pendingEntryIds={new Set([-1])}
+        onSelectEntry={onSelectEntry}
+      />,
+    )
+
+    const row = screen.getByTestId('entry-row--1')
+    expect(row).toBeDisabled()
+    expect(row).toHaveAttribute('data-pending', 'true')
+    expect(within(row).getByText(/동기화 중/)).toBeInTheDocument()
+  })
 })

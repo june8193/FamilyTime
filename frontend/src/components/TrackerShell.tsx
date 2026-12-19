@@ -135,7 +135,8 @@ export function TrackerShell({
     presets,
     routineRules,
     notices,
-    quickSubmitting,
+    pendingEntryIds,
+    pendingTimerActivityTypeIds,
   } = storeSnapshot
   const { statusToast, alertToast, undoToast } = toastSnapshot
   const [createModalOpen, setCreateModalOpen] = useState(false)
@@ -308,7 +309,9 @@ export function TrackerShell({
     if (activityType.supports_timer) {
       const runningTimer = activeTimers.find((t) => t.activity_type_id === activityType.id)
       if (runningTimer) {
-        setSelectedActiveTimer(runningTimer)
+        if (!pendingEntryIds.has(runningTimer.id)) {
+          setSelectedActiveTimer(runningTimer)
+        }
         return
       }
       void store.startDirectTimer(activityType)
@@ -318,6 +321,7 @@ export function TrackerShell({
   }
 
   const handleSelectTimelineEntry = (entry: EntryItem) => {
+    if (pendingEntryIds.has(entry.id)) return
     const matchedType = activeTracker?.activity_types.find((a) => a.id === entry.activity_type_id)
     if (entry.ended_at === null && matchedType?.supports_timer) {
       setSelectedActiveTimer(entry)
@@ -534,15 +538,20 @@ export function TrackerShell({
                     activityTypes={activeTracker.activity_types}
                     myRole={activeTracker.my_role}
                     largeTextMode={largeTextMode}
+                    pendingEntryIds={pendingEntryIds}
                     onStopTimer={store.stopTimer}
-                    onSelectTimer={setSelectedActiveTimer}
+                    onSelectTimer={(timer) => {
+                      if (!pendingEntryIds.has(timer.id)) {
+                        setSelectedActiveTimer(timer)
+                      }
+                    }}
                   />
 
                   <QuickActionBar
                     activityTypes={orderedActivityTypes}
                     myRole={activeTracker.my_role}
                     largeTextMode={largeTextMode}
-                    submitting={quickSubmitting}
+                    pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
                     ruleStatusByActivityTypeId={routineGuideProjection.quickActionStatusMap}
                     onOpenReorder={() => setReorderModalOpen(true)}
                     onSelectActivityType={handleSelectActivityType}
@@ -552,6 +561,7 @@ export function TrackerShell({
                     entries={entries}
                     activityTypes={activeTracker.activity_types}
                     largeTextMode={largeTextMode}
+                    pendingEntryIds={pendingEntryIds}
                     onSelectEntry={handleSelectTimelineEntry}
                     onQuickCopy24h={handleQuickCopyTimelineRoutine}
                     onOpenCopyModal={() => openAiCopyModal()}

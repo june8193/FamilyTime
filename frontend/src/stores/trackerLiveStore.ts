@@ -38,7 +38,8 @@ export interface TrackerStoreSnapshot {
   routineRules: RoutineRuleItem[]
   notices: TrackerNoticeItem[]
   prefill: EntryPrefillHints
-  quickSubmitting: boolean
+  pendingEntryIds: ReadonlySet<number>
+  pendingTimerActivityTypeIds: ReadonlySet<number>
   error: string | null
 }
 
@@ -51,6 +52,8 @@ const EMPTY_TRACKER_SLICES = {
   routineRules: [] as RoutineRuleItem[],
   notices: [] as TrackerNoticeItem[],
   prefill: EMPTY_PREFILL,
+  pendingEntryIds: new Set<number>() as ReadonlySet<number>,
+  pendingTimerActivityTypeIds: new Set<number>() as ReadonlySet<number>,
   error: null,
 }
 
@@ -138,6 +141,102 @@ function replaceFieldPresets(
   ]
 }
 
+function addIdToSet(set: ReadonlySet<number>, id: number): ReadonlySet<number> {
+  if (set.has(id)) return set
+  const next = new Set(set)
+  next.add(id)
+  return next
+}
+
+function removeIdFromSet(set: ReadonlySet<number>, id: number): ReadonlySet<number> {
+  if (!set.has(id)) return set
+  const next = new Set(set)
+  next.delete(id)
+  return next
+}
+
+function applyPrefillFromEntry(
+  prev: EntryPrefillHints,
+  entry: Pick<EntryItem, 'activity_type_code' | 'details'>,
+): EntryPrefillHints {
+  if (
+    entry.activity_type_code === 'breastfeeding' &&
+    (entry.details.side === '좌' || entry.details.side === '우')
+  ) {
+    return { ...prev, breastfeeding_last_side: entry.details.side }
+  }
+  if (
+    entry.activity_type_code === 'formula' &&
+    typeof entry.details.amount_ml === 'number'
+  ) {
+    return { ...prev, formula_last_amount_ml: entry.details.amount_ml }
+  }
+  return prev
+}
+
+function buildOptimisticEntry(
+  trackerId: number,
+  tempId: number,
+  activityType: ActivityTypeItem,
+  startedAt: string,
+  details: Record<string, unknown>,
+): EntryItem {
+  return {
+    id: tempId,
+    tracker_id: trackerId,
+    activity_type_id: activityType.id,
+    activity_type_code: activityType.code,
+    activity_type_name: activityType.name,
+    started_at: startedAt,
+    ended_at: null,
+    memo: null,
+    details,
+    created_by: null,
+    created_by_name: null,
+    updated_by: null,
+    updated_by_name: null,
+    deleted_at: null,
+    deleted_by: null,
+    deleted_by_name: null,
+    created_at: startedAt,
+    updated_at: startedAt,
+  }
+}
+
+function replaceOptimisticItem(
+  items: EntryItem[],
+  tempId: number,
+  confirmed: EntryItem,
+): EntryItem[] {
+  let replaced = false
+  const next: EntryItem[] = []
+  for (const item of items) {
+    if (item.id === tempId || item.id === confirmed.id) {
+      if (!replaced) {
+        next.push(confirmed)
+        replaced = true
+      }
+      continue
+    }
+    next.push(item)
+  }
+  if (!replaced) {
+    next.unshift(confirmed)
+  }
+  return next
+}
+
+function mergePendingTempItems(
+  current: EntryItem[],
+  serverItems: EntryItem[],
+  pendingEntryIds: ReadonlySet<number>,
+): EntryItem[] {
+  const pendingTempItems = current.filter((item) => item.id < 0 && pendingEntryIds.has(item.id))
+  if (pendingTempItems.length === 0) return serverItems
+  const serverIds = new Set(serverItems.map((item) => item.id))
+  return [...pendingTempItems.filter((item) => !serverIds.has(item.id)), ...serverItems]
+}
+
 /**
  * Single authoritative live store for Tracker state, synchronized via TrackerTransport.
  */
@@ -156,13 +255,12 @@ export function createTrackerLiveStore(
     loadingTrackerData: false,
     selectedTrackerId: null,
     ...EMPTY_TRACKER_SLICES,
-    quickSubmitting: false,
   }
 
   const listeners = new Set<() => void>()
   let loadGeneration = 0
+  let nextTempEntryId = -1
   let isConnected = false
-  let quickSubmittingLock = false
   let unsubscribeSse: (() => void) | null = null
   let syncDebounceTimer: ReturnType<typeof setTimeout> | null = null
   let inFlightSyncTrackerId: number | null = null
@@ -199,7 +297,9 @@ export function createTrackerLiveStore(
     readSettledList(
       entriesRes,
       '기록 목록을 불러오지 못했습니다.',
-      (v) => { patch.entries = v },
+      (v) => {
+        patch.entries = mergePendingTempItems(snapshot.entries, v, snapshot.pendingEntryIds)
+      },
       recordError,
     )
     readSettledValue(
@@ -211,7 +311,13 @@ export function createTrackerLiveStore(
     readSettledList(
       timersRes,
       '진행 중 타이머를 불러오지 못했습니다.',
-      (v) => { patch.activeTimers = v },
+      (v) => {
+        patch.activeTimers = mergePendingTempItems(
+          snapshot.activeTimers,
+          v,
+          snapshot.pendingEntryIds,
+        )
+      },
       recordError,
     )
   }
@@ -327,6 +433,15 @@ export function createTrackerLiveStore(
 
     patch.error = firstError
     updateSnapshot(patch)
+  }
+
+  const resyncOn409 = async (trackerId: number, error: unknown, message: string) => {
+    if (error instanceof TransportError && error.status === 409) {
+      await syncEntrySlices(trackerId)
+      if (snapshot.selectedTrackerId === trackerId) {
+        updateSnapshot({ error: message })
+      }
+    }
   }
 
   const runLightweightSync = async (trackerId: number) => {
@@ -456,28 +571,6 @@ export function createTrackerLiveStore(
     }
   }
 
-  const runQuickAction = async (params: {
-    action: (trackerId: number) => Promise<unknown>
-    fallbackError: string
-    refreshOn409?: boolean
-  }) => {
-    const trackerId = snapshot.selectedTrackerId
-    if (trackerId === null || quickSubmittingLock) return
-    quickSubmittingLock = true
-    updateSnapshot({ quickSubmitting: true })
-    try {
-      await executeMutation({
-        trackerId,
-        action: () => params.action(trackerId),
-        fallbackError: params.fallbackError,
-        refreshOn409: params.refreshOn409,
-      })
-    } finally {
-      quickSubmittingLock = false
-      updateSnapshot({ quickSubmitting: false })
-    }
-  }
-
   const runSettingsAction = async (
     fallbackError: string,
     action: (trackerId: number) => Promise<void>,
@@ -522,6 +615,97 @@ export function createTrackerLiveStore(
       updateSnapshot({ [params.slice]: previousValue } as Partial<TrackerStoreSnapshot>)
     }
     return err
+  }
+
+  const runOptimisticCreate = async (params: {
+    activityType: ActivityTypeItem
+    isTimer: boolean
+    fallbackError: string
+    commit: (
+      trackerId: number,
+      startedAt: string,
+      details: Record<string, unknown>,
+    ) => Promise<EntryItem>
+  }) => {
+    const trackerId = snapshot.selectedTrackerId
+    if (trackerId === null) return
+    if (params.isTimer && snapshot.pendingTimerActivityTypeIds.has(params.activityType.id)) return
+
+    const now = new Date()
+    const startedAt = now.toISOString()
+    const details = buildDirectEntryDetails(
+      params.activityType,
+      params.isTimer ? snapshot.prefill : undefined,
+      now,
+      resolveNightSleepWindow(snapshot.activeTracker),
+    )
+    const tempId = nextTempEntryId--
+    const optimisticItem = buildOptimisticEntry(
+      trackerId,
+      tempId,
+      params.activityType,
+      startedAt,
+      details,
+    )
+    const previousPrefill = snapshot.prefill
+
+    updateSnapshot({
+      ...(params.isTimer ? { activeTimers: [optimisticItem, ...snapshot.activeTimers] } : {}),
+      entries: [optimisticItem, ...snapshot.entries],
+      pendingEntryIds: addIdToSet(snapshot.pendingEntryIds, tempId),
+      ...(params.isTimer
+        ? {
+            pendingTimerActivityTypeIds: addIdToSet(
+              snapshot.pendingTimerActivityTypeIds,
+              params.activityType.id,
+            ),
+          }
+        : {}),
+      prefill: applyPrefillFromEntry(snapshot.prefill, optimisticItem),
+      error: null,
+    })
+
+    const clearPendingPatch = (): Partial<TrackerStoreSnapshot> => ({
+      pendingEntryIds: removeIdFromSet(snapshot.pendingEntryIds, tempId),
+      ...(params.isTimer
+        ? {
+            pendingTimerActivityTypeIds: removeIdFromSet(
+              snapshot.pendingTimerActivityTypeIds,
+              params.activityType.id,
+            ),
+          }
+        : {}),
+    })
+
+    try {
+      const created = await params.commit(trackerId, startedAt, details)
+      if (snapshot.selectedTrackerId !== trackerId) return
+      updateSnapshot({
+        ...(params.isTimer
+          ? { activeTimers: replaceOptimisticItem(snapshot.activeTimers, tempId, created) }
+          : {}),
+        entries: replaceOptimisticItem(snapshot.entries, tempId, created),
+        ...clearPendingPatch(),
+        prefill: applyPrefillFromEntry(snapshot.prefill, created),
+        error: null,
+      })
+    } catch (error) {
+      if (snapshot.selectedTrackerId !== trackerId) return
+      const message = toErrorMessage(error, params.fallbackError)
+      toast.showToast(message, 'alert')
+      updateSnapshot({
+        ...(params.isTimer
+          ? { activeTimers: snapshot.activeTimers.filter((t) => t.id !== tempId) }
+          : {}),
+        entries: snapshot.entries.filter((e) => e.id !== tempId),
+        ...clearPendingPatch(),
+        prefill: previousPrefill,
+        error: message,
+      })
+      if (params.isTimer) {
+        await resyncOn409(trackerId, error, message)
+      }
+    }
   }
 
   return {
@@ -603,57 +787,79 @@ export function createTrackerLiveStore(
     selectTracker,
     refreshTrackerData,
 
-    async createDirectEntry(activityType) {
-      await runQuickAction({
-        action: (trackerId) =>
+    createDirectEntry(activityType) {
+      return runOptimisticCreate({
+        activityType,
+        isTimer: false,
+        fallbackError: '기록 추가에 실패했습니다.',
+        commit: (trackerId, startedAt, details) =>
           transport.createEntry(trackerId, {
             activity_type_id: activityType.id,
-            started_at: new Date().toISOString(),
+            started_at: startedAt,
             ended_at: null,
             memo: null,
-            details: buildDirectEntryDetails(
-              activityType,
-              undefined,
-              new Date(),
-              resolveNightSleepWindow(snapshot.activeTracker),
-            ),
+            details,
           }),
-        fallbackError: '기록 추가에 실패했습니다.',
       })
     },
 
-    async startDirectTimer(activityType) {
-      await runQuickAction({
-        action: (trackerId) =>
+    startDirectTimer(activityType) {
+      return runOptimisticCreate({
+        activityType,
+        isTimer: true,
+        fallbackError: '타이머 시작에 실패했습니다.',
+        commit: (trackerId, startedAt, details) =>
           transport.startTimer(trackerId, {
             activity_type_id: activityType.id,
-            started_at: new Date().toISOString(),
+            started_at: startedAt,
             memo: null,
-            details: buildDirectEntryDetails(
-              activityType,
-              snapshot.prefill,
-              new Date(),
-              resolveNightSleepWindow(snapshot.activeTracker),
-            ),
+            details,
           }),
-        fallbackError: '타이머 시작에 실패했습니다.',
-        refreshOn409: true,
       })
     },
 
     async stopTimer(timer) {
       const trackerId = snapshot.selectedTrackerId
-      if (trackerId === null) return
-      let errorMessage: string | null = null
+      if (trackerId === null || snapshot.pendingEntryIds.has(timer.id)) return
+
+      const previousTimer = snapshot.activeTimers.find((t) => t.id === timer.id) ?? timer
+      const previousEntry = snapshot.entries.find((e) => e.id === timer.id)
+      const endedAt = new Date().toISOString()
+
+      updateSnapshot({
+        activeTimers: snapshot.activeTimers.filter((t) => t.id !== timer.id),
+        entries: snapshot.entries.map((e) =>
+          e.id === timer.id ? { ...e, ended_at: endedAt, updated_at: endedAt } : e,
+        ),
+        pendingEntryIds: addIdToSet(snapshot.pendingEntryIds, timer.id),
+        error: null,
+      })
+
       try {
-        await transport.stopTimer(trackerId, timer.id, {})
+        const stopped = await transport.stopTimer(trackerId, timer.id, {})
+        if (snapshot.selectedTrackerId !== trackerId) return
+        updateSnapshot({
+          activeTimers: snapshot.activeTimers.filter((t) => t.id !== stopped.id),
+          entries: snapshot.entries.map((e) => (e.id === stopped.id ? stopped : e)),
+          pendingEntryIds: removeIdFromSet(snapshot.pendingEntryIds, timer.id),
+          prefill: applyPrefillFromEntry(snapshot.prefill, stopped),
+          error: null,
+        })
       } catch (error) {
-        errorMessage = toErrorMessage(error, '타이머 종료에 실패했습니다.')
-        toast.showToast(errorMessage, 'alert')
-      }
-      await refreshTrackerData()
-      if (errorMessage !== null) {
-        updateSnapshot({ error: errorMessage })
+        if (snapshot.selectedTrackerId !== trackerId) return
+        const message = toErrorMessage(error, '타이머 종료에 실패했습니다.')
+        toast.showToast(message, 'alert')
+        updateSnapshot({
+          activeTimers: snapshot.activeTimers.some((t) => t.id === previousTimer.id)
+            ? snapshot.activeTimers
+            : [previousTimer, ...snapshot.activeTimers],
+          entries: previousEntry
+            ? snapshot.entries.map((e) => (e.id === previousEntry.id ? previousEntry : e))
+            : snapshot.entries,
+          pendingEntryIds: removeIdFromSet(snapshot.pendingEntryIds, timer.id),
+          error: message,
+        })
+        await resyncOn409(trackerId, error, message)
       }
     },
 

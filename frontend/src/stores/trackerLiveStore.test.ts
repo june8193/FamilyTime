@@ -615,4 +615,315 @@ describe('TrackerLiveStore', () => {
       vi.useRealTimers()
     }
   })
+
+  it('optimistically inserts negative-ID entries on createDirectEntry, allows consecutive clicks, replaces with server ID without 8-API refresh, and rolls back on failure', async () => {
+    const transport = createInMemoryTrackerTransport(makeSeed())
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+
+    await store.loadSubjects()
+
+    const getTrackerSpy = vi.spyOn(transport, 'getTracker')
+    const listEntriesSpy = vi.spyOn(transport, 'listEntries')
+    const getPrefillSpy = vi.spyOn(transport, 'getPrefill')
+    const listTimersSpy = vi.spyOn(transport, 'listTimers')
+    const listRulesSpy = vi.spyOn(transport, 'listRoutineRules')
+    const listNoticesSpy = vi.spyOn(transport, 'listNotices')
+    const listPresetsSpy = vi.spyOn(transport, 'listPresets')
+    const listActivityTypesSpy = vi.spyOn(transport, 'listActivityTypes')
+
+    let resolveFirst!: (entry: EntryItem) => void
+    let resolveSecond!: (entry: EntryItem) => void
+    const origCreateEntry = transport.createEntry.bind(transport)
+    const createEntrySpy = vi
+      .spyOn(transport, 'createEntry')
+      .mockImplementationOnce(
+        (trackerId, payload) =>
+          new Promise<EntryItem>((resolve) => {
+            resolveFirst = async (item) => resolve(item)
+            void origCreateEntry(trackerId, payload).then(() => {})
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<EntryItem>((resolve) => {
+            resolveSecond = resolve
+          }),
+      )
+
+    // Consecutive clicks on non-timer activity type
+    const p1 = store.createDirectEntry(FORMULA_TYPE)
+    const p2 = store.createDirectEntry(FORMULA_TYPE)
+
+    const immediateSnap = store.getSnapshot()
+    expect(createEntrySpy).toHaveBeenCalledTimes(2)
+    expect(immediateSnap.entries).toHaveLength(3)
+    const temp2 = immediateSnap.entries[0]
+    const temp1 = immediateSnap.entries[1]
+    expect(temp2.id).toBeLessThan(0)
+    expect(temp1.id).toBeLessThan(0)
+    expect(temp2.id).not.toBe(temp1.id)
+    expect(immediateSnap.pendingEntryIds.has(temp1.id)).toBe(true)
+    expect(immediateSnap.pendingEntryIds.has(temp2.id)).toBe(true)
+
+    // Resolve first POST with server ID
+    const confirmed1: EntryItem = {
+      ...temp1,
+      id: 901,
+      created_by: 1,
+      created_by_name: '엄마',
+    }
+    resolveFirst(confirmed1)
+    await p1
+
+    const afterFirstSnap = store.getSnapshot()
+    expect(afterFirstSnap.entries.some((e) => e.id === 901)).toBe(true)
+    expect(afterFirstSnap.entries.some((e) => e.id === temp1.id)).toBe(false)
+    expect(afterFirstSnap.pendingEntryIds.has(temp1.id)).toBe(false)
+    expect(afterFirstSnap.pendingEntryIds.has(temp2.id)).toBe(true)
+
+    // Reject/fail second via failNext on third call, first resolve second
+    const confirmed2: EntryItem = {
+      ...temp2,
+      id: 902,
+      created_by: 1,
+      created_by_name: '엄마',
+    }
+    resolveSecond(confirmed2)
+    await p2
+
+    const afterSecondSnap = store.getSnapshot()
+    expect(afterSecondSnap.entries.map((e) => e.id)).toEqual([902, 901, 500])
+    expect(afterSecondSnap.pendingEntryIds.size).toBe(0)
+
+    // Zero extra GETs (no 8-API refresh)
+    expect(getTrackerSpy).not.toHaveBeenCalled()
+    expect(listEntriesSpy).not.toHaveBeenCalled()
+    expect(getPrefillSpy).not.toHaveBeenCalled()
+    expect(listTimersSpy).not.toHaveBeenCalled()
+    expect(listRulesSpy).not.toHaveBeenCalled()
+    expect(listNoticesSpy).not.toHaveBeenCalled()
+    expect(listPresetsSpy).not.toHaveBeenCalled()
+    expect(listActivityTypesSpy).not.toHaveBeenCalled()
+
+    // Failure rolls back optimistic entry and shows alert toast
+    transport.failNext('createEntry', new TransportError('네트워크 오류', 500))
+    await store.createDirectEntry(FORMULA_TYPE)
+    const afterFailSnap = store.getSnapshot()
+    expect(afterFailSnap.entries.map((e) => e.id)).toEqual([902, 901, 500])
+    expect(afterFailSnap.pendingEntryIds.size).toBe(0)
+    expect(afterFailSnap.error).toBe('네트워크 오류')
+    expect(toast.getSnapshot().alertToast).toBe('네트워크 오류')
+
+    toast.dispose()
+  })
+
+  it('optimistically inserts active timer into banner and timeline on startDirectTimer, blocks only duplicate timer type, updates breastfeeding prefill, and rolls back/syncs on 409', async () => {
+    const breastfeedingType: ActivityTypeItem = {
+      id: 3,
+      tracker_id: null,
+      category: 'babycare',
+      code: 'breastfeeding',
+      name: '모유수유',
+      source_type: 'built-in',
+      supports_timer: true,
+      display_order: 3,
+      field_schema: null,
+    }
+    const seed = makeSeed()
+    seed.trackers[0].activity_types.push(breastfeedingType)
+    const transport = createInMemoryTrackerTransport(seed)
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+
+    await store.loadSubjects()
+
+    const getTrackerSpy = vi.spyOn(transport, 'getTracker')
+    const listEntriesSpy = vi.spyOn(transport, 'listEntries')
+    const getPrefillSpy = vi.spyOn(transport, 'getPrefill')
+    const listTimersSpy = vi.spyOn(transport, 'listTimers')
+    const listRulesSpy = vi.spyOn(transport, 'listRoutineRules')
+    const listNoticesSpy = vi.spyOn(transport, 'listNotices')
+
+    let resolveSleep!: (entry: EntryItem) => void
+    let resolveBf!: (entry: EntryItem) => void
+    const startTimerSpy = vi
+      .spyOn(transport, 'startTimer')
+      .mockImplementationOnce(
+        () =>
+          new Promise<EntryItem>((resolve) => {
+            resolveSleep = resolve
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<EntryItem>((resolve) => {
+            resolveBf = resolve
+          }),
+      )
+
+    // Start sleep timer -> immediate optimistic timer in activeTimers and entries
+    const sleepPromise = store.startDirectTimer(SLEEP_TYPE)
+    const snap1 = store.getSnapshot()
+    expect(snap1.activeTimers).toHaveLength(1)
+    const sleepTempId = snap1.activeTimers[0].id
+    expect(sleepTempId).toBeLessThan(0)
+    expect(snap1.entries[0].id).toBe(sleepTempId)
+    expect(snap1.pendingEntryIds.has(sleepTempId)).toBe(true)
+    expect(snap1.pendingTimerActivityTypeIds.has(SLEEP_TYPE.id)).toBe(true)
+
+    // Duplicate start for SAME timer activity type is prevented while in-flight
+    await store.startDirectTimer(SLEEP_TYPE)
+    expect(startTimerSpy).toHaveBeenCalledTimes(1)
+
+    // Starting DIFFERENT timer activity type concurrently is allowed & updates breastfeeding prefill immediately
+    const bfPromise = store.startDirectTimer(breastfeedingType)
+    expect(startTimerSpy).toHaveBeenCalledTimes(2)
+    const snap2 = store.getSnapshot()
+    expect(snap2.activeTimers).toHaveLength(2)
+    expect(snap2.pendingTimerActivityTypeIds.has(SLEEP_TYPE.id)).toBe(true)
+    expect(snap2.pendingTimerActivityTypeIds.has(breastfeedingType.id)).toBe(true)
+    expect(snap2.prefill.breastfeeding_last_side).toBe('좌')
+
+    // Confirm both with server responses -> 0 extra GETs
+    const sleepTemp = snap2.activeTimers.find((t) => t.id === sleepTempId)!
+    const bfTemp = snap2.activeTimers.find((t) => t.id !== sleepTempId)!
+    resolveSleep({ ...sleepTemp, id: 1001, created_by: 1, created_by_name: '엄마' })
+    resolveBf({ ...bfTemp, id: 1002, created_by: 1, created_by_name: '엄마' })
+    await Promise.all([sleepPromise, bfPromise])
+
+    const confirmedSnap = store.getSnapshot()
+    expect(confirmedSnap.activeTimers.map((t) => t.id).sort()).toEqual([1001, 1002])
+    expect(confirmedSnap.entries.some((e) => e.id === 1001)).toBe(true)
+    expect(confirmedSnap.entries.some((e) => e.id === 1002)).toBe(true)
+    expect(confirmedSnap.pendingEntryIds.size).toBe(0)
+    expect(confirmedSnap.pendingTimerActivityTypeIds.size).toBe(0)
+    expect(getTrackerSpy).not.toHaveBeenCalled()
+    expect(listEntriesSpy).not.toHaveBeenCalled()
+    expect(getPrefillSpy).not.toHaveBeenCalled()
+    expect(listTimersSpy).not.toHaveBeenCalled()
+
+    // 409 conflict rolls back optimistic timer, restores prefill, and triggers lightweight sync (3 slices only)
+    const origStart = transport.startTimer.bind(transport)
+    startTimerSpy.mockImplementationOnce(async (trackerId, payload) => {
+      await origStart(trackerId, payload)
+      throw new TransportError('이미 진행 중인 타이머가 있습니다.', 409)
+    })
+    await store.startDirectTimer(breastfeedingType)
+
+    const conflictSnap = store.getSnapshot()
+    expect(conflictSnap.pendingEntryIds.size).toBe(0)
+    expect(conflictSnap.pendingTimerActivityTypeIds.size).toBe(0)
+    expect(toast.getSnapshot().alertToast).toBe('이미 진행 중인 타이머가 있습니다.')
+    expect(listEntriesSpy).toHaveBeenCalledTimes(1)
+    expect(getPrefillSpy).toHaveBeenCalledTimes(1)
+    expect(listTimersSpy).toHaveBeenCalledTimes(1)
+    expect(getTrackerSpy).not.toHaveBeenCalled()
+    expect(listRulesSpy).not.toHaveBeenCalled()
+    expect(listNoticesSpy).not.toHaveBeenCalled()
+
+    toast.dispose()
+  })
+
+  it('optimistically removes timer from banner and sets ended_at in timeline on stopTimer, confirms without 8-API refresh, and rolls back/syncs on failure or 409', async () => {
+    const seed = makeSeed()
+    const runningTimer: EntryItem = {
+      id: 600,
+      tracker_id: 100,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      activity_type_name: '수면',
+      started_at: '2026-12-18T10:00:00Z',
+      ended_at: null,
+      memo: null,
+      details: { sleep_type: '낮잠' },
+      created_by: 1,
+      created_by_name: '엄마',
+      updated_by: null,
+      updated_by_name: null,
+      deleted_at: null,
+      deleted_by: null,
+      deleted_by_name: null,
+      created_at: '2026-12-18T10:00:00Z',
+      updated_at: '2026-12-18T10:00:00Z',
+    }
+    seed.entries.unshift(runningTimer)
+    const transport = createInMemoryTrackerTransport(seed)
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+
+    await store.loadSubjects()
+    expect(store.getSnapshot().activeTimers.map((t) => t.id)).toEqual([600])
+
+    const getTrackerSpy = vi.spyOn(transport, 'getTracker')
+    const listEntriesSpy = vi.spyOn(transport, 'listEntries')
+    const getPrefillSpy = vi.spyOn(transport, 'getPrefill')
+    const listTimersSpy = vi.spyOn(transport, 'listTimers')
+
+    let resolveStop!: (entry: EntryItem) => void
+    const origStop = transport.stopTimer.bind(transport)
+    const stopTimerSpy = vi.spyOn(transport, 'stopTimer').mockImplementationOnce(
+      (trackerId, timerId, payload) =>
+        new Promise<EntryItem>((resolve) => {
+          resolveStop = async (item) => {
+            await origStop(trackerId, timerId, payload)
+            resolve(item)
+          }
+        }),
+    )
+
+    const stopPromise = store.stopTimer(runningTimer)
+    const immediateSnap = store.getSnapshot()
+    expect(stopTimerSpy).toHaveBeenCalledTimes(1)
+    expect(immediateSnap.activeTimers).toHaveLength(0)
+    expect(immediateSnap.entries.find((e) => e.id === 600)?.ended_at).not.toBeNull()
+    expect(immediateSnap.pendingEntryIds.has(600)).toBe(true)
+
+    const confirmedStopped: EntryItem = {
+      ...runningTimer,
+      ended_at: '2026-12-18T10:45:00Z',
+      updated_at: '2026-12-18T10:45:00Z',
+    }
+    resolveStop(confirmedStopped)
+    await stopPromise
+
+    const confirmedSnap = store.getSnapshot()
+    expect(confirmedSnap.activeTimers).toHaveLength(0)
+    expect(confirmedSnap.entries.find((e) => e.id === 600)?.ended_at).toBe('2026-12-18T10:45:00Z')
+    expect(confirmedSnap.pendingEntryIds.has(600)).toBe(false)
+    expect(getTrackerSpy).not.toHaveBeenCalled()
+    expect(listEntriesSpy).not.toHaveBeenCalled()
+    expect(getPrefillSpy).not.toHaveBeenCalled()
+    expect(listTimersSpy).not.toHaveBeenCalled()
+
+    // Start a new timer to test rollback on network error & 409
+    await store.startDirectTimer(SLEEP_TYPE)
+    const activeTimer = store.getSnapshot().activeTimers[0]
+    transport.failNext('stopTimer', new TransportError('네트워크 오류', 500))
+    await store.stopTimer(activeTimer)
+
+    const rollbackSnap = store.getSnapshot()
+    expect(rollbackSnap.activeTimers.map((t) => t.id)).toEqual([activeTimer.id])
+    expect(rollbackSnap.entries.find((e) => e.id === activeTimer.id)?.ended_at).toBeNull()
+    expect(rollbackSnap.pendingEntryIds.size).toBe(0)
+    expect(toast.getSnapshot().alertToast).toBe('네트워크 오류')
+
+    // 409 conflict triggers lightweight sync
+    const origCancel = transport.cancelTimer.bind(transport)
+    stopTimerSpy.mockImplementationOnce(async (trackerId, timerId) => {
+      await origCancel(trackerId, timerId)
+      throw new TransportError('이미 종료된 기록입니다', 409)
+    })
+    await store.stopTimer(activeTimer)
+
+    const conflictSnap = store.getSnapshot()
+    expect(conflictSnap.activeTimers).toHaveLength(0)
+    expect(conflictSnap.error).toBe('이미 종료된 기록입니다')
+    expect(listEntriesSpy).toHaveBeenCalledTimes(1)
+    expect(getPrefillSpy).toHaveBeenCalledTimes(1)
+    expect(listTimersSpy).toHaveBeenCalledTimes(1)
+    expect(getTrackerSpy).not.toHaveBeenCalled()
+
+    toast.dispose()
+  })
 })

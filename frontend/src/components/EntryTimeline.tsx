@@ -13,6 +13,7 @@ interface EntryTimelineProps {
   entries: EntryItem[]
   activityTypes?: ActivityTypeItem[]
   largeTextMode: boolean
+  pendingEntryIds?: ReadonlySet<number>
   onSelectEntry: (entry: EntryItem) => void
   onQuickCopy24h?: () => void
   onOpenCopyModal?: () => void
@@ -23,6 +24,7 @@ export function EntryTimeline({
   entries,
   activityTypes,
   largeTextMode,
+  pendingEntryIds,
   onSelectEntry,
   onQuickCopy24h,
   onOpenCopyModal,
@@ -122,6 +124,7 @@ export function EntryTimeline({
                     entry.started_at,
                     activityType?.supports_timer === false ? null : entry.ended_at,
                   )
+                  const isPending = pendingEntryIds?.has(entry.id) ?? false
 
                   return (
                     <li key={entry.id}>
@@ -129,8 +132,11 @@ export function EntryTimeline({
                         type="button"
                         data-testid={`entry-row-${entry.id}`}
                         data-activity-color={colorKey}
+                        data-pending={isPending ? 'true' : undefined}
+                        disabled={isPending}
+                        aria-busy={isPending || undefined}
                         onClick={() => onSelectEntry(entry)}
-                        className="flex w-full items-center justify-between gap-3 px-1.5 py-3 text-left transition hover:bg-[var(--ft-bg-subtle)]/70 focus-visible:outline-2 focus-visible:outline-[var(--ft-accent)]"
+                        className="flex w-full items-center justify-between gap-3 px-1.5 py-3 text-left transition hover:bg-[var(--ft-bg-subtle)]/70 focus-visible:outline-2 focus-visible:outline-[var(--ft-accent)] disabled:cursor-default disabled:opacity-75"
                       >
                         <div className="flex min-w-0 items-center gap-3 self-stretch">
                           <span
@@ -152,6 +158,11 @@ export function EntryTimeline({
                                 {entry.activity_type_name}
                               </span>
                               <span className="text-xs font-medium text-[var(--ft-text-muted)] tabular-nums">{timeText}</span>
+                              {isPending && (
+                                <span className="shrink-0 whitespace-nowrap ft-text-xs font-medium text-[var(--ft-text-muted)]">
+                                  동기화 중...
+                                </span>
+                              )}
                             </div>
                             {(summary || (entry.activity_type_code !== 'memo' && entry.memo)) && (
                               <p
