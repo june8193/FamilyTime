@@ -1,5 +1,6 @@
 import json
 import logging
+from datetime import date, timedelta
 from pathlib import Path
 
 from app.config import Settings
@@ -82,11 +83,12 @@ def test_daily_rotation_and_pattern_restricted_prune(tmp_path: Path) -> None:
     log_dir = tmp_path / "logs"
     log_dir.mkdir(parents=True)
 
+    today = date.today()
     # Create rotated log files (oldest -> newest)
-    old_1 = log_dir / "app.log.2026-12-10"
-    old_2 = log_dir / "app.log.2026-12-11"
-    recent_1 = log_dir / "app.log.2026-12-16"
-    recent_2 = log_dir / "app.log.2026-12-17"
+    old_1 = log_dir / f"app.log.{(today - timedelta(days=10)).isoformat()}"
+    old_2 = log_dir / f"app.log.{(today - timedelta(days=9)).isoformat()}"
+    recent_1 = log_dir / f"app.log.{(today - timedelta(days=1)).isoformat()}"
+    recent_2 = log_dir / f"app.log.{today.isoformat()}"
     # Non-matching adjacent files that must NEVER be deleted
     pm2_log = log_dir / "pm2.log"
     bak_file = log_dir / "app.log.bak"
