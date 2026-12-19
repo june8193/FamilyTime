@@ -423,12 +423,12 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     expect(layoutWrapper).toHaveClass('px-0', 'py-0', 'lg:grid', 'lg:px-4', 'lg:py-6')
 
     const bottomNav = screen.getByTestId('mobile-bottom-nav')
-    const logBtn = within(bottomNav).getByRole('button', { name: '기록' })
+    const logBtn = await within(bottomNav).findByRole('button', { name: '기록' })
     const activePill = within(logBtn).getByTestId('mobile-nav-active-pill')
     expect(activePill).toHaveClass('rounded-full', 'bg-[var(--ft-accent-soft)]')
 
     const appSettingsBtn = within(bottomNav).getByRole('button', { name: /앱 설정/ })
-    expect(within(appSettingsBtn).getByTestId('unread-error-badge')).toHaveTextContent('4')
+    expect(await within(appSettingsBtn).findByTestId('unread-error-badge')).toHaveTextContent('4')
     expect(within(appSettingsBtn).queryByTestId('mobile-nav-active-pill')).not.toBeInTheDocument()
 
     await user.click(appSettingsBtn)
