@@ -812,6 +812,7 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     class MockIntersectionObserver implements IntersectionObserver {
       readonly root = null
       readonly rootMargin = ''
+      readonly scrollMargin = ''
       readonly thresholds = []
       constructor(cb: IntersectionObserverCallback) {
         observerCallback = cb

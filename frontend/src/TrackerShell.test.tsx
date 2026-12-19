@@ -865,31 +865,35 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
           },
         ])
       }
-      if (url === '/api/trackers/100/entries') {
+      if (url === '/api/trackers/100/entries' || url.startsWith('/api/trackers/100/entries?')) {
         const threeHoursAgo = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString()
         const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString()
-        return jsonResponse([
-          {
-            id: 40,
-            tracker_id: 100,
-            activity_type_id: 2,
-            activity_type_code: 'formula',
-            activity_type_name: '분유',
-            started_at: threeHoursAgo,
-            ended_at: twoHoursAgo,
-            memo: null,
-            details: {},
-            created_by: 1,
-            created_by_name: '아빠',
-            updated_by: null,
-            updated_by_name: null,
-            deleted_at: null,
-            deleted_by: null,
-            deleted_by_name: null,
-            created_at: threeHoursAgo,
-            updated_at: twoHoursAgo,
-          },
-        ])
+        return jsonResponse({
+          items: [
+            {
+              id: 40,
+              tracker_id: 100,
+              activity_type_id: 2,
+              activity_type_code: 'formula',
+              activity_type_name: '분유',
+              started_at: threeHoursAgo,
+              ended_at: twoHoursAgo,
+              memo: null,
+              details: {},
+              created_by: 1,
+              created_by_name: '아빠',
+              updated_by: null,
+              updated_by_name: null,
+              deleted_at: null,
+              deleted_by: null,
+              deleted_by_name: null,
+              created_at: threeHoursAgo,
+              updated_at: twoHoursAgo,
+            },
+          ],
+          next_cursor: null,
+          has_more: false,
+        })
       }
       if (url === '/api/trackers/100/presets') {
         return jsonResponse([])

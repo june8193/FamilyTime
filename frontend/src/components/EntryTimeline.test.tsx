@@ -417,7 +417,7 @@ describe('EntryTimeline duration display', () => {
   })
 
   it('triggers onLoadMore when bottom IntersectionObserver sentinel intersects, shows loading state, and offers retry button on error', () => {
-    let observerCallback: IntersectionObserverCallback | null = null
+    let observerCallback = null as IntersectionObserverCallback | null
     const observeSpy = vi.fn()
     const disconnectSpy = vi.fn()
     const originalIO = globalThis.IntersectionObserver
@@ -425,6 +425,7 @@ describe('EntryTimeline duration display', () => {
     class MockIntersectionObserver implements IntersectionObserver {
       readonly root = null
       readonly rootMargin = ''
+      readonly scrollMargin = ''
       readonly thresholds = []
       constructor(cb: IntersectionObserverCallback) {
         observerCallback = cb

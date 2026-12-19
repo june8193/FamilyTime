@@ -104,7 +104,7 @@ def test_create_and_list_entries_normalizes_point_in_time_and_hydrates_names(
     assert created_sleep.created_by_name == "엄마"
 
     # List entries returns newest first
-    entries = ledger.list_entries(tracker.id)
+    entries = ledger.list_entries(tracker.id).items
     assert [e.id for e in entries] == [created_sleep.id, created_formula.id]
 
     # Invalid time range -> EntryValidationError
@@ -200,7 +200,7 @@ def test_update_lww_soft_delete_and_restore(db_session: Session) -> None:
     assert deleted.deleted_at is not None
     assert deleted.deleted_by == editor.id
     assert deleted.deleted_by_name == "엄마"
-    assert all(e.id != formula_entry.id for e in ledger.list_entries(tracker.id))
+    assert all(e.id != formula_entry.id for e in ledger.list_entries(tracker.id).items)
 
     # Updating or deleting an already soft-deleted entry -> EntryNotFound
     with pytest.raises(EntryNotFound):
@@ -213,7 +213,7 @@ def test_update_lww_soft_delete_and_restore(db_session: Session) -> None:
     assert restored.deleted_at is None
     assert restored.deleted_by is None
     assert restored.updated_by == owner.id
-    assert any(e.id == formula_entry.id for e in ledger.list_entries(tracker.id))
+    assert any(e.id == formula_entry.id for e in ledger.list_entries(tracker.id).items)
 
 
 def test_active_timer_lifecycle_start_update_stop_cancel_and_errors(
@@ -578,7 +578,7 @@ def test_lww_and_timer_edge_cases_and_tie_breaking(db_session: Session) -> None:
             details={},
         ),
     )
-    assert [e.id for e in ledger.list_entries(tracker.id)] == [e2.id, e1.id]
+    assert [e.id for e in ledger.list_entries(tracker.id).items] == [e2.id, e1.id]
 
     # Moving point-in-time started_at forward without ended_at shifts ended_at == new started_at
     shifted = ledger.update_entry(
