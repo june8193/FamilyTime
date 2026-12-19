@@ -9,7 +9,7 @@ from app.activity_types import (
     list_tracker_activity_types,
     resolve_activity_type_spec,
 )
-from app.models import ActivityType, Subject, Tracker
+from app.models import ActivityType, Tracker
 
 
 def test_builtin_entry_payload_validation_and_normalization():
@@ -174,13 +174,9 @@ def test_allowed_select_filters_and_subtype_color_keys_derived_from_spec():
 
 
 def test_tracker_scoped_activity_type_lookup_and_isolation(db_session: Session):
-    subject = Subject(name="장현")
-    db_session.add(subject)
-    db_session.flush()
-
-    tracker_a = Tracker(subject_id=subject.id, category="babycare", name="장현 육아")
-    tracker_b = Tracker(subject_id=subject.id, category="babycare", name="다른 육아")
-    tracker_other_cat = Tracker(subject_id=subject.id, category="diet", name="장현 식단")
+    tracker_a = Tracker(category="babycare", name="장현 육아")
+    tracker_b = Tracker(category="babycare", name="다른 육아")
+    tracker_other_cat = Tracker(category="diet", name="장현 식단")
     db_session.add_all([tracker_a, tracker_b, tracker_other_cat])
     db_session.flush()
 

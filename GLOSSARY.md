@@ -12,16 +12,12 @@ _Avoid_: User, Account, 사용자
 가족 이메일 화이트리스트 등 앱 전역의 최소 시스템 설정을 관리하는 전역 관리자.
 _Avoid_: Superuser, Root, 전체 관리자
 
-**Subject (대상자)**:
-기록의 주체가 되는 가족 인물 프로필(예: 장현, 장준, 홍성은)로, 로그인 계정(`Member`)과는 독립된 개념.
-_Avoid_: Profile, Target, Baby, 아이
-
 **Category (카테고리)**:
-트래커의 성격을 규정하는 도메인 분류(예: 육아, 식단, 운동)로, 기본 제공 활동 유형과 템플릿의 기준.
+트래커의 성격을 규정하는 도메인 분류(`babycare`(육아) · `workout`(운동) · `general`(일반))로, 기본 제공 활동 유형과 템플릿·설정·통계 노출의 기준.
 _Avoid_: Domain, Module, Tab
 
 **Tracker (트래커)**:
-특정 대상자(`Subject`)와 카테고리(`Category`) 조합으로 생성되는 독립된 기록·권한·통계 공간(예: 장현 육아, 장준 식단).
+특정 카테고리(`Category`)로 생성되는 최상위 독립 기록·권한·통계 공간(예: 장현 육아, 내 운동, 일상 기록).
 _Avoid_: Board, Table, Space, Workspace
 
 **Activity Type (활동 유형)**:

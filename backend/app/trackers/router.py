@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -19,9 +20,9 @@ from app.entries.sse import TrackerEventBroker, get_sse_broker
 from app.models import (
     ActivityType,
     Member,
-    Subject,
     Tracker,
     TrackerActivityColorOverride,
+    TrackerCategory,
     TrackerMembership,
     TrackerRole,
 )
@@ -32,10 +33,6 @@ from app.trackers.schemas import (
     CustomActivityTypeCreateRequest,
     CustomActivityTypeUpdateRequest,
     MemberDirectoryResponse,
-    SubjectCreateRequest,
-    SubjectSummaryResponse,
-    SubjectUpdateRequest,
-    SubjectWithTrackersResponse,
     TrackerCreateRequest,
     TrackerDetailResponse,
     TrackerMemberCreateRequest,
@@ -43,7 +40,6 @@ from app.trackers.schemas import (
     TrackerMemberUpdateRequest,
     TrackerResponse,
     TrackerSleepSettingsUpdateRequest,
-    TrackerSummaryResponse,
     TrackerUpdateRequest,
 )
 
@@ -60,18 +56,26 @@ def _require_non_blank(value: str, field_label: str) -> str:
     return stripped
 
 
-def _to_tracker_response(
-    tracker: Tracker, subject: Subject, role: str
-) -> TrackerResponse:
+def _resolve_babycare_birth_date(category: str, birth_date: date | None) -> date | None:
+    if category != TrackerCategory.BABYCARE.value:
+        if birth_date is not None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="birth_date is only supported for babycare trackers",
+            )
+        return None
+    return birth_date
+
+
+def _to_tracker_response(tracker: Tracker, role: str) -> TrackerResponse:
     return TrackerResponse(
         id=tracker.id,
-        subject_id=tracker.subject_id,
-        category=tracker.category,
+        category=TrackerCategory(tracker.category),
         name=tracker.name,
+        birth_date=tracker.birth_date,
         my_role=TrackerRole(role),
         night_sleep_start=tracker.night_sleep_start,
         night_sleep_end=tracker.night_sleep_end,
-        subject=SubjectSummaryResponse.model_validate(subject),
         created_at=tracker.created_at,
         updated_at=tracker.updated_at,
     )
@@ -118,35 +122,6 @@ def _to_activity_type_responses(
     return responses
 
 
-def _require_subject_owner(db: Session, subject_id: int, member: Member) -> Subject:
-    subject = db.scalar(select(Subject).where(Subject.id == subject_id))
-    if subject is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subject not found")
-
-    roles = list(
-        db.scalars(
-            select(TrackerMembership.role)
-            .join(Tracker, Tracker.id == TrackerMembership.tracker_id)
-            .where(Tracker.subject_id == subject_id, TrackerMembership.member_id == member.id)
-        )
-    )
-    if roles:
-        if TrackerRole.OWNER.value not in roles:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Owner role required for this Subject",
-            )
-        return subject
-
-    tracker_count = db.scalar(
-        select(func.count()).select_from(Tracker).where(Tracker.subject_id == subject_id)
-    )
-    if tracker_count == 0 and (subject.created_by == member.id or member.is_system_admin):
-        return subject
-
-    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subject not found")
-
-
 def _count_tracker_owners(db: Session, tracker_id: int) -> int:
     count = db.scalar(
         select(func.count())
@@ -181,80 +156,6 @@ def list_member_directory(
     return [MemberDirectoryResponse.model_validate(m) for m in members]
 
 
-@trackers_router.get("/subjects", response_model=list[SubjectWithTrackersResponse])
-def list_subjects(
-    current_member: Annotated[Member, Depends(get_current_member)],
-    db: Annotated[Session, Depends(get_db)],
-) -> list[SubjectWithTrackersResponse]:
-    """List Subjects that contain at least one Tracker accessible to the current Member."""
-    rows = db.execute(
-        select(Subject, Tracker, TrackerMembership.role)
-        .join(Tracker, Tracker.subject_id == Subject.id)
-        .join(TrackerMembership, TrackerMembership.tracker_id == Tracker.id)
-        .where(TrackerMembership.member_id == current_member.id)
-        .order_by(Subject.id.asc(), Tracker.id.asc())
-    ).all()
-
-    grouped: dict[int, SubjectWithTrackersResponse] = {}
-    for subject, tracker, role in rows:
-        entry = grouped.get(subject.id)
-        if entry is None:
-            entry = SubjectWithTrackersResponse(
-                id=subject.id,
-                name=subject.name,
-                birth_date=subject.birth_date,
-                trackers=[],
-            )
-            grouped[subject.id] = entry
-        entry.trackers.append(
-            TrackerSummaryResponse(
-                id=tracker.id,
-                subject_id=tracker.subject_id,
-                category=tracker.category,
-                name=tracker.name,
-                my_role=TrackerRole(role),
-                night_sleep_start=tracker.night_sleep_start,
-                night_sleep_end=tracker.night_sleep_end,
-            )
-        )
-    return list(grouped.values())
-
-
-@trackers_router.post(
-    "/subjects", response_model=SubjectSummaryResponse, status_code=status.HTTP_201_CREATED
-)
-def create_subject(
-    payload: SubjectCreateRequest,
-    current_member: Annotated[Member, Depends(get_current_member)],
-    db: Annotated[Session, Depends(get_db)],
-) -> SubjectSummaryResponse:
-    """Create a new Subject with an optional birth_date."""
-    name = _require_non_blank(payload.name, "Subject name")
-    subject = Subject(name=name, birth_date=payload.birth_date, created_by=current_member.id)
-    db.add(subject)
-    db.commit()
-    db.refresh(subject)
-    return SubjectSummaryResponse.model_validate(subject)
-
-
-@trackers_router.patch("/subjects/{subject_id}", response_model=SubjectSummaryResponse)
-def update_subject(
-    subject_id: int,
-    payload: SubjectUpdateRequest,
-    current_member: Annotated[Member, Depends(get_current_member)],
-    db: Annotated[Session, Depends(get_db)],
-) -> SubjectSummaryResponse:
-    """Update a Subject's name or birth_date (Owner only)."""
-    subject = _require_subject_owner(db, subject_id, current_member)
-    if "name" in payload.model_fields_set and payload.name is not None:
-        subject.name = _require_non_blank(payload.name, "Subject name")
-    if "birth_date" in payload.model_fields_set:
-        subject.birth_date = payload.birth_date
-    db.commit()
-    db.refresh(subject)
-    return SubjectSummaryResponse.model_validate(subject)
-
-
 @trackers_router.get("/trackers", response_model=list[TrackerResponse])
 def list_trackers(
     current_member: Annotated[Member, Depends(get_current_member)],
@@ -262,14 +163,13 @@ def list_trackers(
 ) -> list[TrackerResponse]:
     """List all Trackers where the current Member holds a Tracker Role."""
     rows = db.execute(
-        select(Tracker, Subject, TrackerMembership.role)
-        .join(Subject, Subject.id == Tracker.subject_id)
+        select(Tracker, TrackerMembership.role)
         .join(TrackerMembership, TrackerMembership.tracker_id == Tracker.id)
         .where(TrackerMembership.member_id == current_member.id)
         .order_by(Tracker.id.asc())
     ).all()
 
-    return [_to_tracker_response(tracker, subject, role) for tracker, subject, role in rows]
+    return [_to_tracker_response(tracker, role) for tracker, role in rows]
 
 
 @trackers_router.post(
@@ -280,9 +180,9 @@ def create_tracker(
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
 ) -> TrackerResponse:
-    """Create a Tracker under a Subject and assign the creator as Owner."""
-    subject = _require_subject_owner(db, payload.subject_id, current_member)
+    """Create a Tracker and assign the creator as Owner."""
     name = _require_non_blank(payload.name, "Tracker name")
+    birth_date = _resolve_babycare_birth_date(payload.category.value, payload.birth_date)
     if any(m.member_id == current_member.id for m in payload.members):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -304,7 +204,11 @@ def create_tracker(
                 detail="Member not found",
             )
 
-    tracker = Tracker(subject_id=subject.id, category=payload.category, name=name)
+    tracker = Tracker(
+        category=payload.category.value,
+        name=name,
+        birth_date=birth_date,
+    )
     db.add(tracker)
     db.flush()
 
@@ -325,7 +229,7 @@ def create_tracker(
     db.commit()
     db.refresh(tracker)
 
-    return _to_tracker_response(tracker, subject, TrackerRole.OWNER.value)
+    return _to_tracker_response(tracker, TrackerRole.OWNER.value)
 
 
 @trackers_router.get("/trackers/{tracker_id}", response_model=TrackerDetailResponse)
@@ -334,18 +238,17 @@ def get_tracker(
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
 ) -> TrackerDetailResponse:
-    """Retrieve a single accessible Tracker with its Subject and Activity Types."""
+    """Retrieve a single accessible Tracker with its Activity Types."""
     access = get_tracker_access(db, tracker_id, current_member)
     activity_types = query_tracker_activity_types(db, access.tracker)
     return TrackerDetailResponse(
         id=access.tracker.id,
-        subject_id=access.tracker.subject_id,
-        category=access.tracker.category,
+        category=TrackerCategory(access.tracker.category),
         name=access.tracker.name,
+        birth_date=access.tracker.birth_date,
         my_role=TrackerRole(access.membership.role),
         night_sleep_start=access.tracker.night_sleep_start,
         night_sleep_end=access.tracker.night_sleep_end,
-        subject=SubjectSummaryResponse.model_validate(access.tracker.subject),
         created_at=access.tracker.created_at,
         updated_at=access.tracker.updated_at,
         activity_types=_to_activity_type_responses(db, access.tracker.id, activity_types),
@@ -365,7 +268,7 @@ def update_tracker_sleep_settings(
     access.tracker.night_sleep_end = payload.night_sleep_end
     db.commit()
     db.refresh(access.tracker)
-    return _to_tracker_response(access.tracker, access.tracker.subject, access.membership.role)
+    return _to_tracker_response(access.tracker, access.membership.role)
 
 
 @trackers_router.patch("/trackers/{tracker_id}", response_model=TrackerResponse)
@@ -377,10 +280,20 @@ def update_tracker(
 ) -> TrackerResponse:
     """Update Tracker settings (Owner only)."""
     access = get_tracker_access(db, tracker_id, current_member, allowed_roles=OWNER_TRACKER_ROLES)
-    access.tracker.name = _require_non_blank(payload.name, "Tracker name")
+    if "name" in payload.model_fields_set:
+        if payload.name is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Tracker name must not be blank",
+            )
+        access.tracker.name = _require_non_blank(payload.name, "Tracker name")
+    if "birth_date" in payload.model_fields_set:
+        access.tracker.birth_date = _resolve_babycare_birth_date(
+            access.tracker.category, payload.birth_date
+        )
     db.commit()
     db.refresh(access.tracker)
-    return _to_tracker_response(access.tracker, access.tracker.subject, access.membership.role)
+    return _to_tracker_response(access.tracker, access.membership.role)
 
 
 @trackers_router.delete("/trackers/{tracker_id}", status_code=status.HTTP_204_NO_CONTENT)

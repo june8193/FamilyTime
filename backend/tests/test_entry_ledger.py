@@ -22,7 +22,7 @@ from app.entries.schemas import (
     TimerStopRequest,
     TimerUpdateRequest,
 )
-from app.models import ActivityType, Member, Subject, Tracker, TrackerMembership, TrackerRole
+from app.models import ActivityType, Member, Tracker, TrackerMembership, TrackerRole
 
 
 def _seed_tracker(db_session: Session) -> tuple[Tracker, dict[str, ActivityType], Member, Member]:
@@ -40,11 +40,10 @@ def _seed_tracker(db_session: Session) -> tuple[Tracker, dict[str, ActivityType]
         is_system_admin=False,
         is_initial_admin=False,
     )
-    subject = Subject(name="장현")
-    db_session.add_all([owner, editor, subject])
+    db_session.add_all([owner, editor])
     db_session.flush()
 
-    tracker = Tracker(subject_id=subject.id, category="babycare", name="장현 육아")
+    tracker = Tracker(category="babycare", name="장현 육아")
     db_session.add(tracker)
     db_session.flush()
 
@@ -457,10 +456,7 @@ def test_cross_tracker_isolation_concurrent_timers_and_restore_completed_entry(
     db_session: Session,
 ) -> None:
     tracker_a, activity_map, owner, editor = _seed_tracker(db_session)
-    subject_b = Subject(name="장준")
-    db_session.add(subject_b)
-    db_session.flush()
-    tracker_b = Tracker(subject_id=subject_b.id, category="babycare", name="장준 육아")
+    tracker_b = Tracker(category="babycare", name="장준 육아")
     db_session.add(tracker_b)
     db_session.commit()
     db_session.refresh(tracker_b)

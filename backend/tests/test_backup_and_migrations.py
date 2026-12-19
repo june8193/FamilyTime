@@ -306,7 +306,7 @@ def test_migration_0014_normalizes_non_timer_entries_on_startup(tmp_path: Path) 
     live_conn = sqlite3.connect(db_file)
     try:
         rev = live_conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-        assert rev == "0014_normalize_non_timer_entries_ended_at"
+        assert rev == ScriptDirectory.from_config(alembic_cfg).get_current_head()
         result = dict(live_conn.execute("SELECT id, ended_at FROM entries ORDER BY id").fetchall())
         assert result[1] == ts
         assert result[2] == ts

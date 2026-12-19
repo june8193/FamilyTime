@@ -103,7 +103,7 @@ def get_tracker_ai_copy(
         rows = _fetch_completed_entries(db, tracker_id, win_start_utc, win_end_utc)
         markdown = build_ai_copy_markdown(
             tracker_name=tracker.name,
-            birth_date=tracker.subject.birth_date,
+            birth_date=tracker.birth_date,
             rows=rows,
             window=window,
             category=tracker.category,

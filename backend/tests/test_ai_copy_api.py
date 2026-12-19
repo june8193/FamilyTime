@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import ActivityType, Subject, Tracker, TrackerMembership
+from app.models import ActivityType, Tracker, TrackerMembership
 from app.stats.aggregator import resolve_tz
 from app.stats.ai_copy import resolve_ai_copy_window
 from tests.test_stats_api import _login_as, _make_member, _setup_tracker_with_roles
@@ -207,11 +207,10 @@ def test_ai_copy_presets_custom_range_and_missing_birth_date(
     )
     _login_as(client, db_session, owner)
 
-    # Subject without birth_date
-    sub2 = client.post("/api/subjects", json={"name": "장준"}).json()
+    # Tracker without birth_date
     t2 = client.post(
         "/api/trackers",
-        json={"subject_id": sub2["id"], "category": "babycare", "name": "장준 육아"},
+        json={"category": "babycare", "name": "장준 육아"},
     ).json()
     res_no_birth = client.get(
         f"/api/trackers/{t2['id']}/stats/ai-copy",
@@ -533,11 +532,7 @@ def _setup_non_babycare_tracker(
     viewer = _make_member(db_session, "viewer-ex@family.org", "할머니")
     outsider = _make_member(db_session, "outsider-ex@family.org", "외부인")
 
-    subject = Subject(name="장현", birth_date=None)
-    db_session.add(subject)
-    db_session.flush()
-
-    tracker = Tracker(subject_id=subject.id, category=category, name=tracker_name)
+    tracker = Tracker(category=category, name=tracker_name)
     db_session.add(tracker)
     db_session.flush()
 

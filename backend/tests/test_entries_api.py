@@ -37,11 +37,9 @@ def _setup_tracker_with_roles(
     outsider = _make_member(db_session, "outsider@family.org", "외부인")
 
     _login_as(client, db_session, owner)
-    sub_res = client.post("/api/subjects", json={"name": "장현", "birth_date": "2026-06-15"})
-    assert sub_res.status_code == 201
     tracker_res = client.post(
         "/api/trackers",
-        json={"subject_id": sub_res.json()["id"], "category": "babycare", "name": "장현 육아"},
+        json={"category": "babycare", "name": "장현 육아", "birth_date": "2026-06-15"},
     )
     assert tracker_res.status_code == 201
     tracker_id = tracker_res.json()["id"]

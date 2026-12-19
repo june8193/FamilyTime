@@ -1,5 +1,6 @@
 from datetime import date
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -32,14 +33,17 @@ def _login_as(client: TestClient, db_session: Session, member: Member) -> None:
     client.cookies.set("familytime_session", session.id)
 
 
-def test_unauthenticated_tracker_and_subject_requests_return_401(client: TestClient) -> None:
-    assert client.get("/api/subjects").status_code == 401
+def test_unauthenticated_tracker_requests_return_401_and_subjects_removed(
+    client: TestClient,
+) -> None:
     assert client.get("/api/trackers").status_code == 401
     assert client.get("/api/trackers/1").status_code == 401
     assert client.get("/api/members/directory").status_code == 401
+    assert client.get("/api/subjects").status_code == 404
+    assert client.post("/api/subjects", json={"name": "장현"}).status_code == 404
 
 
-def test_subject_and_tracker_isolation_hides_unassigned_resources(
+def test_tracker_isolation_hides_unassigned_resources(
     client: TestClient, db_session: Session
 ) -> None:
     owner = _make_member(db_session, "dad@family.org", "아빠")
@@ -48,32 +52,25 @@ def test_subject_and_tracker_isolation_hides_unassigned_resources(
 
     _login_as(client, db_session, owner)
 
-    # Create Subject 1 (장현) with birth_date and Tracker 1 (장현 육아)
-    sub1_res = client.post(
-        "/api/subjects", json={"name": "장현", "birth_date": "2026-06-15"}
-    )
-    assert sub1_res.status_code == 201
-    sub1_id = sub1_res.json()["id"]
-
     tr1_res = client.post(
         "/api/trackers",
-        json={"subject_id": sub1_id, "category": "babycare", "name": "장현 육아"},
+        json={"category": "babycare", "name": "장현 육아", "birth_date": "2026-06-15"},
     )
     assert tr1_res.status_code == 201
-    tr1_id = tr1_res.json()["id"]
-    assert tr1_res.json()["my_role"] == "Owner"
-
-    # Create Subject 2 (장준) without birth_date and private Tracker 2 (장준 육아)
-    sub2_res = client.post("/api/subjects", json={"name": "장준"})
-    assert sub2_res.status_code == 201
-    sub2_id = sub2_res.json()["id"]
+    tr1 = tr1_res.json()
+    tr1_id = tr1["id"]
+    assert tr1["my_role"] == "Owner"
+    assert tr1["birth_date"] == "2026-06-15"
+    assert "subject_id" not in tr1
+    assert "subject" not in tr1
 
     tr2_res = client.post(
         "/api/trackers",
-        json={"subject_id": sub2_id, "category": "babycare", "name": "장준 육아"},
+        json={"category": "babycare", "name": "장준 육아"},
     )
     assert tr2_res.status_code == 201
     tr2_id = tr2_res.json()["id"]
+    assert tr2_res.json()["birth_date"] is None
 
     # Assign aunt as Viewer on Tracker 1 ONLY (not Tracker 2)
     assign_res = client.post(
@@ -82,29 +79,22 @@ def test_subject_and_tracker_isolation_hides_unassigned_resources(
     )
     assert assign_res.status_code == 201
 
-    # Aunt sees only Subject 1 and Tracker 1; Subject 2 and Tracker 2 are completely hidden
+    # Aunt sees only Tracker 1; Tracker 2 is completely hidden
     _login_as(client, db_session, aunt)
-    aunt_subjects = client.get("/api/subjects")
-    assert aunt_subjects.status_code == 200
-    assert len(aunt_subjects.json()) == 1
-    assert aunt_subjects.json()[0]["name"] == "장현"
-    assert aunt_subjects.json()[0]["birth_date"] == "2026-06-15"
-    assert len(aunt_subjects.json()[0]["trackers"]) == 1
-    assert aunt_subjects.json()[0]["trackers"][0]["id"] == tr1_id
-    assert aunt_subjects.json()[0]["trackers"][0]["my_role"] == "Viewer"
-
     aunt_trackers = client.get("/api/trackers")
     assert aunt_trackers.status_code == 200
-    assert [t["id"] for t in aunt_trackers.json()] == [tr1_id]
+    assert len(aunt_trackers.json()) == 1
+    assert aunt_trackers.json()[0]["id"] == tr1_id
+    assert aunt_trackers.json()[0]["my_role"] == "Viewer"
+    assert aunt_trackers.json()[0]["birth_date"] == "2026-06-15"
 
     # Direct access to unassigned Tracker 2 is blocked (404 to hide existence)
     assert client.get(f"/api/trackers/{tr2_id}").status_code == 404
     assert client.get(f"/api/trackers/{tr2_id}/activity-types").status_code == 404
     assert client.get(f"/api/trackers/{tr2_id}/members").status_code == 404
 
-    # Outsider sees 0 subjects and 0 trackers
+    # Outsider sees 0 trackers
     _login_as(client, db_session, outsider)
-    assert client.get("/api/subjects").json() == []
     assert client.get("/api/trackers").json() == []
     assert client.get(f"/api/trackers/{tr1_id}").status_code == 404
 
@@ -118,12 +108,13 @@ def test_rbac_viewer_cannot_write_and_only_owner_can_manage_settings_and_roles(
     viewer = _make_member(db_session, "aunt@family.org", "고모")
 
     _login_as(client, db_session, owner)
-    sub = client.post(
-        "/api/subjects", json={"name": "장현", "birth_date": date(2026, 6, 15).isoformat()}
-    ).json()
     tracker = client.post(
         "/api/trackers",
-        json={"subject_id": sub["id"], "category": "babycare", "name": "장현 육아"},
+        json={
+            "category": "babycare",
+            "name": "장현 육아",
+            "birth_date": date(2026, 6, 15).isoformat(),
+        },
     ).json()
     tid = tracker["id"]
 
@@ -149,11 +140,11 @@ def test_rbac_viewer_cannot_write_and_only_owner_can_manage_settings_and_roles(
     detail_res = client.get(f"/api/trackers/{tid}")
     assert detail_res.status_code == 200
     assert detail_res.json()["my_role"] == "Viewer"
+    assert detail_res.json()["birth_date"] == "2026-06-15"
     assert len(detail_res.json()["activity_types"]) == 9
 
     # Viewer write requests are rejected with 403
     assert client.patch(f"/api/trackers/{tid}", json={"name": "변경"}).status_code == 403
-    assert client.patch(f"/api/subjects/{sub['id']}", json={"name": "변경"}).status_code == 403
     assert (
         client.post(f"/api/trackers/{tid}/members", json={"member_id": viewer.id, "role": "Editor"})
         .status_code
@@ -176,18 +167,15 @@ def test_rbac_viewer_cannot_write_and_only_owner_can_manage_settings_and_roles(
         == 403
     )
 
-    # Co-Owner CAN update tracker settings, subject birth_date, and manage roles
+    # Co-Owner CAN update tracker name, babycare birth_date, and manage roles
     _login_as(client, db_session, co_owner)
-    patch_tr = client.patch(f"/api/trackers/{tid}", json={"name": "장현 육아 메인"})
+    patch_tr = client.patch(
+        f"/api/trackers/{tid}",
+        json={"name": "장현 육아 메인", "birth_date": "2026-06-16"},
+    )
     assert patch_tr.status_code == 200
     assert patch_tr.json()["name"] == "장현 육아 메인"
-
-    patch_sub = client.patch(
-        f"/api/subjects/{sub['id']}", json={"name": "장현이", "birth_date": "2026-06-16"}
-    )
-    assert patch_sub.status_code == 200
-    assert patch_sub.json()["name"] == "장현이"
-    assert patch_sub.json()["birth_date"] == "2026-06-16"
+    assert patch_tr.json()["birth_date"] == "2026-06-16"
 
     # Co-Owner promotes Viewer to Editor and removes Editor
     promote_res = client.patch(
@@ -209,6 +197,63 @@ def test_rbac_viewer_cannot_write_and_only_owner_can_manage_settings_and_roles(
     assert last_owner_delete.status_code == 409
 
 
+@pytest.mark.parametrize("category", ["babycare", "workout", "general"])
+def test_tracker_categories_supported_and_immutable(
+    client: TestClient, db_session: Session, category: str
+) -> None:
+    owner = _make_member(db_session, "dad@family.org", "아빠")
+    _login_as(client, db_session, owner)
+
+    res = client.post(
+        "/api/trackers",
+        json={"category": category, "name": f"{category} 트래커"},
+    )
+    assert res.status_code == 201
+    tracker = res.json()
+    assert tracker["category"] == category
+
+    # Attempting to change category via PATCH must fail with 422 and preserve category
+    other_cat = "general" if category != "general" else "workout"
+    patch_res = client.patch(
+        f"/api/trackers/{tracker['id']}",
+        json={"category": other_cat},
+    )
+    assert patch_res.status_code == 422
+
+    fetched = client.get(f"/api/trackers/{tracker['id']}")
+    assert fetched.status_code == 200
+    assert fetched.json()["category"] == category
+
+
+def test_invalid_category_and_non_babycare_birth_date_rejected_with_422(
+    client: TestClient, db_session: Session
+) -> None:
+    owner = _make_member(db_session, "dad@family.org", "아빠")
+    _login_as(client, db_session, owner)
+
+    invalid_cat = client.post(
+        "/api/trackers",
+        json={"category": "diet", "name": "식단 트래커"},
+    )
+    assert invalid_cat.status_code == 422
+
+    workout_with_bday = client.post(
+        "/api/trackers",
+        json={"category": "workout", "name": "내 운동", "birth_date": "2020-01-01"},
+    )
+    assert workout_with_bday.status_code == 422
+
+    workout = client.post(
+        "/api/trackers",
+        json={"category": "workout", "name": "내 운동"},
+    ).json()
+    patch_bday = client.patch(
+        f"/api/trackers/{workout['id']}",
+        json={"birth_date": "2020-01-01"},
+    )
+    assert patch_bday.status_code == 422
+
+
 def test_create_tracker_assigns_initial_members_atomically_and_preserves_backwards_compat(
     client: TestClient, db_session: Session
 ) -> None:
@@ -218,12 +263,11 @@ def test_create_tracker_assigns_initial_members_atomically_and_preserves_backwar
     aunt = _make_member(db_session, "aunt@family.org", "고모")
 
     _login_as(client, db_session, dad)
-    subject = client.post("/api/subjects", json={"name": "장현"}).json()
 
     # Empty members list behaves identically to omitting members
     tr_empty_res = client.post(
         "/api/trackers",
-        json={"subject_id": subject["id"], "category": "babycare", "name": "아빠 전용", "members": []},
+        json={"category": "babycare", "name": "아빠 전용", "members": []},
     )
     assert tr_empty_res.status_code == 201
     assert tr_empty_res.json()["my_role"] == "Owner"
@@ -232,7 +276,6 @@ def test_create_tracker_assigns_initial_members_atomically_and_preserves_backwar
     tr_shared_res = client.post(
         "/api/trackers",
         json={
-            "subject_id": subject["id"],
             "category": "babycare",
             "name": "장현 육아",
             "members": [
@@ -248,11 +291,6 @@ def test_create_tracker_assigns_initial_members_atomically_and_preserves_backwar
 
     for member, expected_role in [(mom, "Owner"), (grandma, "Editor"), (aunt, "Viewer")]:
         _login_as(client, db_session, member)
-        subjects = client.get("/api/subjects").json()
-        assert len(subjects) == 1
-        assert [t["id"] for t in subjects[0]["trackers"]] == [shared_id]
-        assert subjects[0]["trackers"][0]["my_role"] == expected_role
-
         trackers = client.get("/api/trackers").json()
         assert [(t["id"], t["my_role"]) for t in trackers] == [(shared_id, expected_role)]
 
@@ -264,12 +302,10 @@ def test_create_tracker_rejects_duplicate_or_creator_member_id_with_422(
     mom = _make_member(db_session, "mom@family.org", "엄마")
 
     _login_as(client, db_session, dad)
-    subject = client.post("/api/subjects", json={"name": "장현"}).json()
 
     dup_res = client.post(
         "/api/trackers",
         json={
-            "subject_id": subject["id"],
             "category": "babycare",
             "name": "중복 테스트",
             "members": [
@@ -283,7 +319,6 @@ def test_create_tracker_rejects_duplicate_or_creator_member_id_with_422(
     self_res = client.post(
         "/api/trackers",
         json={
-            "subject_id": subject["id"],
             "category": "babycare",
             "name": "본인 포함 테스트",
             "members": [{"member_id": dad.id, "role": "Viewer"}],
@@ -311,12 +346,10 @@ def test_create_tracker_rejects_missing_or_inactive_member_with_404_and_rolls_ba
     db_session.refresh(inactive)
 
     _login_as(client, db_session, dad)
-    subject = client.post("/api/subjects", json={"name": "장현"}).json()
 
     missing_res = client.post(
         "/api/trackers",
         json={
-            "subject_id": subject["id"],
             "category": "babycare",
             "name": "없는 멤버",
             "members": [
@@ -330,7 +363,6 @@ def test_create_tracker_rejects_missing_or_inactive_member_with_404_and_rolls_ba
     inactive_res = client.post(
         "/api/trackers",
         json={
-            "subject_id": subject["id"],
             "category": "babycare",
             "name": "비활성 멤버",
             "members": [
@@ -344,6 +376,3 @@ def test_create_tracker_rejects_missing_or_inactive_member_with_404_and_rolls_ba
     assert client.get("/api/trackers").json() == []
     _login_as(client, db_session, mom)
     assert client.get("/api/trackers").json() == []
-
-
-

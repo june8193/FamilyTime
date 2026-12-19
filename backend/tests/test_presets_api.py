@@ -35,11 +35,9 @@ def _setup_tracker_with_roles(
     outsider = _make_member(db_session, "outsider@family.org", "외부인")
 
     _login_as(client, db_session, owner)
-    sub_res = client.post("/api/subjects", json={"name": "장현", "birth_date": "2026-06-15"})
-    assert sub_res.status_code == 201
     tracker_res = client.post(
         "/api/trackers",
-        json={"subject_id": sub_res.json()["id"], "category": "babycare", "name": "장현 육아"},
+        json={"category": "babycare", "name": "장현 육아", "birth_date": "2026-06-15"},
     )
     assert tracker_res.status_code == 201
     tracker_id = tracker_res.json()["id"]
@@ -290,10 +288,9 @@ def test_presets_duplicate_conflict_max_limit_delete_and_cascade(
 
     # Create a second tracker owned by owner to verify cross-tracker DELETE isolation
     _login_as(client, db_session, owner)
-    other_sub = client.post("/api/subjects", json={"name": "장준", "birth_date": "2024-01-01"}).json()
     other_tracker_id = client.post(
         "/api/trackers",
-        json={"subject_id": other_sub["id"], "category": "babycare", "name": "장준 육아"},
+        json={"category": "babycare", "name": "장준 육아", "birth_date": "2024-01-01"},
     ).json()["id"]
 
     # Duplicate value returns 409 Conflict

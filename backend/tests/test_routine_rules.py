@@ -39,11 +39,9 @@ def _setup_tracker(
     outsider = _make_member(db_session, "outsider@family.org", "외부인")
 
     _login_as(client, db_session, owner)
-    sub_res = client.post("/api/subjects", json={"name": "장현", "birth_date": "2026-06-15"})
-    assert sub_res.status_code == 201
     tracker_res = client.post(
         "/api/trackers",
-        json={"subject_id": sub_res.json()["id"], "category": "babycare", "name": "장현 육아"},
+        json={"category": "babycare", "name": "장현 육아", "birth_date": "2026-06-15"},
     )
     assert tracker_res.status_code == 201
     tracker_id = tracker_res.json()["id"]
@@ -147,10 +145,9 @@ def test_create_routine_rule_cross_validation_and_cap(
 
     # Create a second tracker and a custom activity type on it, plus an inactive custom activity on tracker 1
     _login_as(client, db_session, owner)
-    sub2 = client.post("/api/subjects", json={"name": "장준"}).json()
     other_tracker_id = client.post(
         "/api/trackers",
-        json={"subject_id": sub2["id"], "category": "babycare", "name": "장준 육아"},
+        json={"category": "babycare", "name": "장준 육아"},
     ).json()["id"]
     foreign_at = client.post(
         f"/api/trackers/{other_tracker_id}/activity-types",

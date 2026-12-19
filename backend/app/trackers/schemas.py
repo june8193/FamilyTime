@@ -4,9 +4,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.models import TrackerRole
+from app.models import TrackerCategory, TrackerRole
 
-TrackerCategoryLiteral = Literal["babycare"]
 ActivityColorLiteral = Literal[
     "indigo",
     "sky",
@@ -26,51 +25,6 @@ ActivityColorLiteral = Literal[
 ]
 
 
-class SubjectCreateRequest(BaseModel):
-    """Request body for creating a Subject."""
-
-    name: str = Field(min_length=1, max_length=120)
-    birth_date: date | None = None
-
-
-class SubjectUpdateRequest(BaseModel):
-    """Request body for updating a Subject."""
-
-    name: str | None = Field(default=None, min_length=1, max_length=120)
-    birth_date: date | None = None
-
-
-class SubjectSummaryResponse(BaseModel):
-    """Basic Subject information embedded in Tracker responses."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    name: str
-    birth_date: date | None
-
-
-class TrackerSummaryResponse(BaseModel):
-    """Tracker summary with the current Member's role."""
-
-    id: int
-    subject_id: int
-    category: str
-    name: str
-    my_role: TrackerRole
-    night_sleep_start: str = "18:00"
-    night_sleep_end: str = "05:00"
-
-
-class SubjectWithTrackersResponse(BaseModel):
-    """Subject paired with its accessible Trackers for the current Member."""
-
-    id: int
-    name: str
-    birth_date: date | None
-    trackers: list[TrackerSummaryResponse]
-
-
 class TrackerMemberCreateRequest(BaseModel):
     """Request body for assigning a Tracker Role to a Member."""
 
@@ -79,11 +33,11 @@ class TrackerMemberCreateRequest(BaseModel):
 
 
 class TrackerCreateRequest(BaseModel):
-    """Request body for creating a Tracker under a Subject."""
+    """Request body for creating a Tracker."""
 
-    subject_id: int
-    category: TrackerCategoryLiteral = "babycare"
+    category: TrackerCategory = TrackerCategory.BABYCARE
     name: str = Field(min_length=1, max_length=120)
+    birth_date: date | None = None
     members: list[TrackerMemberCreateRequest] = Field(default_factory=list)
 
     @field_validator("members")
@@ -102,7 +56,10 @@ class TrackerCreateRequest(BaseModel):
 class TrackerUpdateRequest(BaseModel):
     """Request body for updating Tracker settings."""
 
-    name: str = Field(min_length=1, max_length=120)
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    birth_date: date | None = None
 
 
 _HHMM_PATTERN = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -253,16 +210,15 @@ class ActivityTypeResponse(BaseModel):
 
 
 class TrackerResponse(BaseModel):
-    """Tracker with Subject summary and current Member's role."""
+    """Tracker with current Member's role."""
 
     id: int
-    subject_id: int
-    category: str
+    category: TrackerCategory
     name: str
+    birth_date: date | None = None
     my_role: TrackerRole
     night_sleep_start: str = "18:00"
     night_sleep_end: str = "05:00"
-    subject: SubjectSummaryResponse
     created_at: datetime
     updated_at: datetime
 

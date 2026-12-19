@@ -7,7 +7,7 @@ from sqlalchemy import inspect
 from sqlalchemy.orm import Session
 
 from app.auth.sessions import create_db_session
-from app.models import Member, Subject, Tracker, TrackerNotice
+from app.models import Member, Tracker, TrackerNotice
 
 
 def _make_member(db_session: Session, email: str, display_name: str, *, is_admin: bool = False) -> Member:
@@ -38,11 +38,9 @@ def _setup_tracker(
     outsider = _make_member(db_session, "outsider@family.org", "외부인")
 
     _login_as(client, db_session, owner)
-    sub_res = client.post("/api/subjects", json={"name": "장현", "birth_date": "2026-06-15"})
-    assert sub_res.status_code == 201
     tracker_res = client.post(
         "/api/trackers",
-        json={"subject_id": sub_res.json()["id"], "category": "babycare", "name": "장현 육아"},
+        json={"category": "babycare", "name": "장현 육아", "birth_date": "2026-06-15"},
     )
     assert tracker_res.status_code == 201
     tracker_id = tracker_res.json()["id"]
@@ -75,11 +73,10 @@ def test_tracker_notices_table_and_cascade_delete(db_session: Session) -> None:
     }.issubset(columns)
 
     member = Member(email="parent@family.org", display_name="부모", is_active=True)
-    subject = Subject(name="장현")
-    db_session.add_all([member, subject])
+    db_session.add(member)
     db_session.flush()
 
-    tracker = Tracker(subject_id=subject.id, category="babycare", name="장현 육아")
+    tracker = Tracker(category="babycare", name="장현 육아")
     db_session.add(tracker)
     db_session.flush()
 
@@ -201,10 +198,9 @@ def test_update_and_delete_notice_rbac_and_validation(
 
     # Create a second tracker owned by owner to test cross-tracker isolation
     _login_as(client, db_session, owner)
-    other_sub = client.post("/api/subjects", json={"name": "장준"}).json()
     other_tracker_id = client.post(
         "/api/trackers",
-        json={"subject_id": other_sub["id"], "category": "babycare", "name": "장준 육아"},
+        json={"category": "babycare", "name": "장준 육아"},
     ).json()["id"]
     other_notice_id = client.post(
         f"/api/trackers/{other_tracker_id}/notices",

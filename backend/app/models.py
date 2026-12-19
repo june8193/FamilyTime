@@ -88,38 +88,23 @@ class TrackerRole(StrEnum):
     VIEWER = "Viewer"
 
 
-class Subject(Base):
-    """Family Subject (대상자) that Trackers belong to."""
+class TrackerCategory(StrEnum):
+    """Supported domain categories for a Tracker."""
 
-    __tablename__ = "subjects"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    name: Mapped[str] = mapped_column(String(120), nullable=False)
-    birth_date: Mapped[date | None] = mapped_column(Date, nullable=True)
-    created_by: Mapped[int | None] = mapped_column(
-        Integer, ForeignKey("members.id", ondelete="SET NULL"), nullable=True
-    )
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
-    )
-
-    trackers: Mapped[list["Tracker"]] = relationship(
-        back_populates="subject", cascade="all, delete-orphan"
-    )
+    BABYCARE = "babycare"
+    WORKOUT = "workout"
+    GENERAL = "general"
 
 
 class Tracker(Base):
-    """Independent Tracker (트래커) for a Subject and Category."""
+    """Independent Tracker (트래커) for a Category."""
 
     __tablename__ = "trackers"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    subject_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("subjects.id", ondelete="CASCADE"), index=True, nullable=False
-    )
     category: Mapped[str] = mapped_column(String(50), nullable=False)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
+    birth_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     night_sleep_start: Mapped[str] = mapped_column(
         String(5), default="18:00", server_default=text("'18:00'"), nullable=False
     )
@@ -131,7 +116,6 @@ class Tracker(Base):
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )
 
-    subject: Mapped[Subject] = relationship(back_populates="trackers")
     memberships: Mapped[list["TrackerMembership"]] = relationship(
         back_populates="tracker", cascade="all, delete-orphan"
     )

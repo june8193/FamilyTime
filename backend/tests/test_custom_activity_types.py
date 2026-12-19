@@ -30,11 +30,9 @@ def _setup_tracker_with_roles(client: TestClient, db_session: Session):
     viewer = _make_member(db_session, "viewer@family.org", "고모")
 
     _login_as(client, db_session, owner)
-    sub_res = client.post("/api/subjects", json={"name": "장현"})
-    assert sub_res.status_code == 201
     tr_res = client.post(
         "/api/trackers",
-        json={"subject_id": sub_res.json()["id"], "category": "babycare", "name": "장현 육아"},
+        json={"category": "babycare", "name": "장현 육아"},
     )
     assert tr_res.status_code == 201
     tracker_id = tr_res.json()["id"]

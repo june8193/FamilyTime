@@ -39,11 +39,9 @@ def _setup_tracker_with_roles(client: TestClient, db_session: Session):
     outsider = _make_member(db_session, "sleep-outsider@family.org", "외부인")
 
     _login_as(client, db_session, owner)
-    sub_res = client.post("/api/subjects", json={"name": "장현"})
-    assert sub_res.status_code == 201
     tr_res = client.post(
         "/api/trackers",
-        json={"subject_id": sub_res.json()["id"], "category": "babycare", "name": "장현 육아"},
+        json={"category": "babycare", "name": "장현 육아"},
     )
     assert tr_res.status_code == 201
     tracker = tr_res.json()
@@ -74,9 +72,9 @@ def test_tracker_defaults_to_18_00_to_05_00_night_sleep_window(
     assert tracker["night_sleep_end"] == "05:00"
 
     _login_as(client, db_session, owner)
-    subjects_res = client.get("/api/subjects")
-    assert subjects_res.status_code == 200
-    summary = subjects_res.json()[0]["trackers"][0]
+    trackers_res = client.get("/api/trackers")
+    assert trackers_res.status_code == 200
+    summary = trackers_res.json()[0]
     assert summary["night_sleep_start"] == "18:00"
     assert summary["night_sleep_end"] == "05:00"
 
