@@ -1,4 +1,8 @@
 import { useState } from 'react'
+import {
+  formatUpdateAvailableMessage,
+  type AppUpdateSnapshot,
+} from '../controllers/appUpdateController'
 import type { AppMetadata } from '../utils/appMetadata'
 
 const CHANGELOG_BADGE_CLASS: Record<string, string> = {
@@ -10,13 +14,77 @@ const CHANGELOG_BADGE_CLASS: Record<string, string> = {
 interface AppSettingsAboutSectionProps {
   idPrefix: string
   metadata: AppMetadata
+  updateSnapshot?: AppUpdateSnapshot
+  onCheckUpdate?: () => void | Promise<void>
+  onApplyUpdate?: () => void
 }
 
-export function AppSettingsAboutSection({ idPrefix, metadata }: AppSettingsAboutSectionProps) {
+interface UpdateStatusDisplay {
+  badgeLabel: string
+  badgeClassName: string
+  message: string | null
+}
+
+function getUpdateStatusDisplay(
+  snapshot: AppUpdateSnapshot | undefined,
+  currentVersion: string,
+): UpdateStatusDisplay {
+  const status = snapshot?.status ?? 'idle'
+
+  if (status === 'checking') {
+    return {
+      badgeLabel: '확인 중...',
+      badgeClassName:
+        'border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] text-[var(--ft-text-secondary)]',
+      message: '새 버전이 있는지 확인하고 있습니다...',
+    }
+  }
+
+  if (status === 'error') {
+    return {
+      badgeLabel: '확인 실패',
+      badgeClassName:
+        'border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] text-[var(--ft-danger-text)]',
+      message: '업데이트 확인에 실패했습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.',
+    }
+  }
+
+  if (status === 'update-available' || snapshot?.updateAvailable) {
+    const manifest = snapshot?.availableManifest
+    const isNewVersion = Boolean(manifest && manifest.version !== currentVersion)
+    return {
+      badgeLabel: isNewVersion ? `v${manifest!.version} 가능` : '최신 빌드 있음',
+      badgeClassName:
+        'border-[var(--ft-accent)]/30 bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]',
+      message: manifest
+        ? formatUpdateAvailableMessage(currentVersion, manifest)
+        : (snapshot?.bannerMessage ?? '최신 빌드가 준비되었습니다.'),
+    }
+  }
+
+  return {
+    badgeLabel: '최신 버전',
+    badgeClassName:
+      'border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] text-[var(--ft-timer-text)]',
+    message: status === 'up-to-date' ? '현재 최신 버전을 사용 중입니다.' : null,
+  }
+}
+
+export function AppSettingsAboutSection({
+  idPrefix,
+  metadata,
+  updateSnapshot,
+  onCheckUpdate,
+  onApplyUpdate,
+}: AppSettingsAboutSectionProps) {
   const [expandedVersions, setExpandedVersions] = useState<Record<string, boolean>>(() => {
     const firstVersion = metadata.changelog[0]?.version
     return firstVersion ? { [firstVersion]: true } : {}
   })
+
+  const statusDisplay = getUpdateStatusDisplay(updateSnapshot, metadata.version)
+  const isChecking = updateSnapshot?.status === 'checking'
+  const updateAvailable = Boolean(updateSnapshot?.updateAvailable)
 
   const toggleChangelogVersion = (version: string) => {
     setExpandedVersions((prev) => ({
@@ -28,7 +96,15 @@ export function AppSettingsAboutSection({ idPrefix, metadata }: AppSettingsAbout
   return (
     <div className="space-y-5">
       <div className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-4">
-        <h3 className="text-sm font-semibold text-[var(--ft-text-primary)]">버전 정보</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-[var(--ft-text-primary)]">버전 정보</h3>
+          <span
+            data-testid="app-update-status-badge"
+            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 ft-text-xs font-semibold tabular-nums ${statusDisplay.badgeClassName}`}
+          >
+            {statusDisplay.badgeLabel}
+          </span>
+        </div>
         <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
           <div>
             <dt className="text-[var(--ft-text-muted)]">현재 버전</dt>
@@ -45,6 +121,30 @@ export function AppSettingsAboutSection({ idPrefix, metadata }: AppSettingsAbout
             </div>
           )}
         </dl>
+        {statusDisplay.message && (
+          <p role="status" className="mt-3 text-xs text-[var(--ft-text-secondary)]">
+            {statusDisplay.message}
+          </p>
+        )}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={isChecking}
+            onClick={() => void onCheckUpdate?.()}
+            className="rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-muted)] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            업데이트 확인
+          </button>
+          {updateAvailable && (
+            <button
+              type="button"
+              onClick={() => onApplyUpdate?.()}
+              className="rounded-xl bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-bold text-white transition hover:opacity-90"
+            >
+              지금 업데이트
+            </button>
+          )}
+        </div>
       </div>
 
       {metadata.changelog.length > 0 && (

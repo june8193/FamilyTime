@@ -140,9 +140,14 @@ function replaceFieldPresets(
 /**
  * Single authoritative live store for Tracker state, synchronized via TrackerTransport.
  */
+export interface TrackerLiveStoreOptions {
+  onSseReconnect?: () => void
+}
+
 export function createTrackerLiveStore(
   transport: TrackerTransport,
   toast: ToastController,
+  options?: TrackerLiveStoreOptions,
 ): TrackerLiveStore {
   let snapshot: TrackerStoreSnapshot = {
     subjects: [],
@@ -302,9 +307,13 @@ export function createTrackerLiveStore(
     unsubscribeSse = null
     if (!isConnected || snapshot.selectedTrackerId === null) return
     const trackerId = snapshot.selectedTrackerId
-    unsubscribeSse = transport.subscribeTrackerEvents(trackerId, (event) => {
-      handleSseEvent(trackerId, event)
-    })
+    unsubscribeSse = transport.subscribeTrackerEvents(
+      trackerId,
+      (event) => {
+        handleSseEvent(trackerId, event)
+      },
+      { onReconnect: options?.onSseReconnect },
+    )
   }
 
   const selectTracker = async (trackerId: number | null) => {

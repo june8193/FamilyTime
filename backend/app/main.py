@@ -64,6 +64,19 @@ def bootstrap_initial_admins(db: Session, emails: list[str]) -> None:
     db.commit()
 
 
+_NO_CACHE_FILES = frozenset({"index.html", "version.json", "manifest.webmanifest"})
+_NO_CACHE_HEADERS = {"Cache-Control": "no-cache"}
+_IMMUTABLE_ASSET_HEADERS = {"Cache-Control": "public, max-age=31536000, immutable"}
+
+
+def _spa_cache_headers(rel_path: str) -> dict[str, str] | None:
+    if rel_path in _NO_CACHE_FILES:
+        return _NO_CACHE_HEADERS
+    if rel_path.startswith("assets/"):
+        return _IMMUTABLE_ASSET_HEADERS
+    return None
+
+
 def _register_spa_routes(app: FastAPI, dist_dir: Path) -> None:
     """Serve built SPA static assets and index.html fallback without shadowing /api or /auth."""
     dist_root = dist_dir.resolve()
@@ -79,9 +92,10 @@ def _register_spa_routes(app: FastAPI, dist_dir: Path) -> None:
         if full_path:
             candidate = (dist_root / full_path).resolve()
             if candidate.is_relative_to(dist_root) and candidate.is_file():
-                return FileResponse(candidate)
+                rel_path = candidate.relative_to(dist_root).as_posix()
+                return FileResponse(candidate, headers=_spa_cache_headers(rel_path))
 
-        return FileResponse(index_html)
+        return FileResponse(index_html, headers=_NO_CACHE_HEADERS)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

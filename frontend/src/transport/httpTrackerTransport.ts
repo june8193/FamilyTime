@@ -283,17 +283,26 @@ export function createHttpTrackerTransport(): TrackerTransport {
         fallbackError: '공지 순서를 변경하지 못했습니다.',
       }),
 
-    subscribeTrackerEvents: (trackerId, onEvent) => {
+    subscribeTrackerEvents: (trackerId, onEvent, options) => {
       if (typeof EventSource === 'undefined') {
         return () => {}
       }
       const eventSource = new EventSource(`/api/trackers/${trackerId}/events`)
+      let openCount = 0
+      const handleOpen = () => {
+        openCount += 1
+        if (openCount >= 2) {
+          options?.onReconnect?.()
+        }
+      }
+      eventSource.addEventListener('open', handleOpen)
       const listeners = SSE_EVENTS.map((eventName) => {
         const handler = () => onEvent(eventName)
         eventSource.addEventListener(eventName, handler)
         return [eventName, handler] as const
       })
       return () => {
+        eventSource.removeEventListener?.('open', handleOpen)
         for (const [eventName, handler] of listeners) {
           eventSource.removeEventListener?.(eventName, handler)
         }

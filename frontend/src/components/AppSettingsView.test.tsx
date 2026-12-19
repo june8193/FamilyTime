@@ -214,6 +214,7 @@ describe('AppSettingsView', () => {
       member: REGULAR_MEMBER,
       metadata: {
         version: '1.2.0',
+        buildId: 'test-build-1',
         releaseDate: '2026-12-17',
         changelog: [
           {
@@ -354,5 +355,95 @@ describe('AppSettingsView', () => {
     renderAppSettings()
     const themeGroup = screen.getByRole('group', { name: '화면 테마' })
     expect(themeGroup).toHaveClass('grid-cols-1', 'min-[360px]:grid-cols-3')
+  })
+
+  it('displays update status badge, manual check/apply buttons, and about subtab notification dot in 앱 정보', async () => {
+    const user = userEvent.setup()
+    const onCheckUpdate = vi.fn()
+    const onApplyUpdate = vi.fn()
+
+    const baseSnapshot = {
+      status: 'up-to-date' as const,
+      currentVersion: '1.6.1',
+      currentBuildId: 'build-1',
+      availableManifest: null,
+      updateAvailable: false,
+      bannerVisible: false,
+      bannerMessage: null,
+    }
+
+    const buildSettingsElement = (updateSnapshot: typeof baseSnapshot | {
+      status: 'checking' | 'error' | 'update-available' | 'up-to-date' | 'idle'
+      currentVersion: string
+      currentBuildId: string
+      availableManifest: { version: string; buildId: string } | null
+      updateAvailable: boolean
+      bannerVisible: boolean
+      bannerMessage: string | null
+    }) => (
+      <AppSettingsView
+        member={REGULAR_MEMBER}
+        initialSubTab="about"
+        themePreference="system"
+        osScheme="light"
+        onChangeTheme={vi.fn()}
+        largeTextMode={false}
+        onToggleLargeText={vi.fn()}
+        onLogout={vi.fn().mockResolvedValue(undefined)}
+        metadata={{ version: '1.6.1', buildId: 'build-1', releaseDate: '2026-12-19', changelog: [] }}
+        updateSnapshot={updateSnapshot}
+        onCheckUpdate={onCheckUpdate}
+        onApplyUpdate={onApplyUpdate}
+      />
+    )
+
+    const { rerender } = render(buildSettingsElement(baseSnapshot))
+
+    const view = screen.getByTestId('app-settings-view')
+    const aboutTab = within(view).getByRole('tab', { name: '앱 정보' })
+    expect(within(aboutTab).queryByTestId('update-notification-dot')).not.toBeInTheDocument()
+    expect(within(view).getByText('최신 버전')).toBeInTheDocument()
+    expect(within(view).queryByRole('button', { name: '지금 업데이트' })).not.toBeInTheDocument()
+
+    await user.click(within(view).getByRole('button', { name: '업데이트 확인' }))
+    expect(onCheckUpdate).toHaveBeenCalledTimes(1)
+
+    // Checking state
+    rerender(buildSettingsElement({ ...baseSnapshot, status: 'checking' }))
+    expect(within(view).getByText('확인 중...')).toBeInTheDocument()
+    expect(within(view).getByRole('button', { name: '업데이트 확인' })).toBeDisabled()
+
+    // Error state
+    rerender(buildSettingsElement({ ...baseSnapshot, status: 'error' }))
+    expect(within(view).getByText('확인 실패')).toBeInTheDocument()
+
+    // Update available (new semantic version) -> shows notification dot & 지금 업데이트 button
+    rerender(
+      buildSettingsElement({
+        ...baseSnapshot,
+        status: 'update-available',
+        updateAvailable: true,
+        availableManifest: { version: '1.7.0', buildId: 'build-2' },
+        bannerVisible: false,
+        bannerMessage: '새 버전(v1.7.0)이 준비되었습니다.',
+      }),
+    )
+    expect(within(aboutTab).getByTestId('update-notification-dot')).toBeInTheDocument()
+    expect(within(view).getByText('v1.7.0 가능')).toBeInTheDocument()
+    await user.click(within(view).getByRole('button', { name: '지금 업데이트' }))
+    expect(onApplyUpdate).toHaveBeenCalledTimes(1)
+
+    // Hotfix build available (same version, different buildId)
+    rerender(
+      buildSettingsElement({
+        ...baseSnapshot,
+        status: 'update-available',
+        updateAvailable: true,
+        availableManifest: { version: '1.6.1', buildId: 'build-hotfix' },
+        bannerVisible: false,
+        bannerMessage: '최신 빌드가 준비되었습니다.',
+      }),
+    )
+    expect(within(view).getByText('최신 빌드 있음')).toBeInTheDocument()
   })
 })

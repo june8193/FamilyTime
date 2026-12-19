@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { appMetadata } from 'virtual:app-metadata'
-import { buildAppMetadata, formatAppVersionLabel, parseChangelog } from './appMetadata'
+import { buildAppMetadata, buildVersionManifest, formatAppVersionLabel, parseChangelog } from './appMetadata'
 
 describe('appMetadata parser', () => {
   it('parses Keep a Changelog releases, dates, and Added/Changed/Fixed items', () => {
@@ -74,10 +74,15 @@ describe('appMetadata parser', () => {
 
     expect(buildAppMetadata('1.1.0', markdown).releaseDate).toBe('2026-12-17')
     expect(buildAppMetadata('1.3.0', markdown).releaseDate).toBe('2026-12-18')
-    expect(buildAppMetadata('1.2.0', '')).toEqual({
+    expect(buildAppMetadata('1.2.0', '', 'build-xyz')).toEqual({
       version: '1.2.0',
+      buildId: 'build-xyz',
       releaseDate: null,
       changelog: [],
+    })
+    expect(buildVersionManifest({ version: '1.2.0', buildId: 'build-xyz' })).toEqual({
+      version: '1.2.0',
+      buildId: 'build-xyz',
     })
   })
 
@@ -99,8 +104,9 @@ describe('appMetadata parser', () => {
     ])
   })
 
-  it('provides repository package version and CHANGELOG metadata via virtual:app-metadata', () => {
+  it('provides repository package version, non-empty buildId, and CHANGELOG metadata via virtual:app-metadata', () => {
     expect(appMetadata.version).toMatch(/^\d+\.\d+\.\d+/)
+    expect(appMetadata.buildId).toBeTruthy()
     expect(appMetadata.releaseDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     expect(appMetadata.changelog.length).toBeGreaterThan(0)
     const allTexts = appMetadata.changelog.flatMap((release) => release.items.map((item) => item.text))
