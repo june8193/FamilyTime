@@ -3,6 +3,7 @@ import { useVisibilityNow } from '../hooks/useVisibilityNow'
 import type { ActivityTypeItem, EntryItem } from '../types/tracker'
 import { formatElapsedSince } from '../utils/babycare'
 import { NativeDialog } from './NativeDialog'
+import { EDGE_STRIP_SECTION_CLASS } from './layoutStyles'
 
 const MEAL_KEY = '__meal__'
 const MEAL_CODES = new Set(['formula', 'breastfeeding', 'baby_food'])
@@ -123,7 +124,7 @@ export function ElapsedSummaryBanner({
     <section
       data-testid="elapsed-summary-banner"
       aria-label="경과 요약"
-      className="flex flex-wrap items-center gap-2"
+      className={`flex flex-wrap items-center gap-2 ${EDGE_STRIP_SECTION_CLASS}`}
     >
       {cards.map((card) => (
         <div

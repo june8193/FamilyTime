@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { ROUTINE_BADGE_META } from '../utils/routineBadgeMeta'
 import type { RoutineGuideCardModel, UpcomingRoutineRuleItem } from '../utils/routineRules'
 import { RoutineGuideCard } from './RoutineGuideCard'
+import { EDGE_STRIP_SECTION_CLASS } from './layoutStyles'
 
 interface RoutineGuideSectionProps {
   triggeredCards: readonly RoutineGuideCardModel[]
@@ -33,10 +34,10 @@ export function RoutineGuideSection({
       data-testid="routine-guide-section"
       aria-label="일과 가이드"
       aria-live="polite"
-      className="space-y-2"
+      className={`space-y-2 ${EDGE_STRIP_SECTION_CLASS}`}
     >
       {canEdit && onOpenSettings && (
-        <div className="flex items-center justify-between gap-2 px-1">
+        <div className="flex items-center justify-between gap-2 px-0 lg:px-1">
           <span
             className={`font-bold uppercase tracking-wider text-[var(--ft-text-muted)] ${
               largeTextMode ? 'text-xs' : 'text-[11px]'

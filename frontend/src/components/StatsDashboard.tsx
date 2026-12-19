@@ -10,6 +10,11 @@ import {
   shiftDateString,
 } from '../utils/stats'
 import { RoutineBlockStrip, RoutineHourAxis } from './RoutineBlockStrip'
+import {
+  EDGE_CARD_SECTION_CLASS,
+  EDGE_DIVIDER_STACK_CLASS,
+  EDGE_STRIP_SECTION_CLASS,
+} from './layoutStyles'
 
 interface StatsDashboardProps {
   trackerId: number
@@ -20,6 +25,11 @@ interface StatsDashboardProps {
 
 const PRESET_DAYS = [7, 14, 30] as const
 type PresetDays = (typeof PRESET_DAYS)[number]
+
+const STATS_SECTION_CLASS = `${EDGE_CARD_SECTION_CLASS} py-4 lg:p-4`
+
+const KPI_TILE_CLASS =
+  'min-w-0 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3.5 lg:bg-[var(--ft-bg-surface)] lg:shadow-sm'
 
 const DIAPER_BAR_SERIES: ReadonlyArray<{
   subtype: string
@@ -114,8 +124,11 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
   const formulaColor = resolveRoutineBlockColor({ kind: 'formula' }, activityTypes)
 
   return (
-    <section data-testid="stats-dashboard" className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-3 py-3 shadow-sm sm:gap-3 sm:px-4">
+    <section
+      data-testid="stats-dashboard"
+      className={EDGE_DIVIDER_STACK_CLASS}
+    >
+      <div className={`flex flex-wrap items-center justify-between gap-2.5 ${EDGE_CARD_SECTION_CLASS} py-3 sm:gap-3`}>
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="조회 기간 프리셋">
           {PRESET_DAYS.map((preset) => (
             <button
@@ -158,7 +171,7 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
       </div>
 
       {loading && !stats && (
-        <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-6 text-center text-xs text-[var(--ft-text-muted)] shadow-sm">
+        <div className="bg-[var(--ft-bg-surface)] p-6 text-center text-xs text-[var(--ft-text-muted)] lg:rounded-2xl lg:border lg:border-[var(--ft-border)] lg:shadow-sm">
           통계를 불러오는 중...
         </div>
       )}
@@ -166,39 +179,41 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
       {stats && (
         <>
           {/* 1. 핵심 요약 KPI 카드 */}
-          <div className="grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 min-[360px]:gap-3 sm:grid-cols-4">
-            <div className="min-w-0 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3.5 shadow-sm">
-              <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">일 평균 총 수면시간</p>
-              <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
-                {formatMinutesAsDuration(stats.kpi.avg_daily_sleep_minutes)}
-              </p>
-            </div>
-            <div className="min-w-0 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3.5 shadow-sm">
-              <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">평균 밤잠 입면 · 기상</p>
-              <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
-                {stats.kpi.avg_night_bedtime && stats.kpi.avg_night_waketime
-                  ? `${stats.kpi.avg_night_bedtime} ~ ${stats.kpi.avg_night_waketime}`
-                  : '-'}
-              </p>
-            </div>
-            <div className="min-w-0 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3.5 shadow-sm">
-              <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">평균 식사 간격</p>
-              <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
-                {stats.kpi.avg_meal_interval_minutes !== null
-                  ? formatMinutesAsDuration(stats.kpi.avg_meal_interval_minutes)
-                  : '-'}
-              </p>
-            </div>
-            <div className="min-w-0 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3.5 shadow-sm">
-              <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">일 평균 분유량</p>
-              <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
-                {stats.kpi.avg_daily_formula_ml}ml
-              </p>
+          <div className={EDGE_STRIP_SECTION_CLASS}>
+            <div className="grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 min-[360px]:gap-3 sm:grid-cols-4">
+              <div className={KPI_TILE_CLASS}>
+                <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">일 평균 총 수면시간</p>
+                <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
+                  {formatMinutesAsDuration(stats.kpi.avg_daily_sleep_minutes)}
+                </p>
+              </div>
+              <div className={KPI_TILE_CLASS}>
+                <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">평균 밤잠 입면 · 기상</p>
+                <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
+                  {stats.kpi.avg_night_bedtime && stats.kpi.avg_night_waketime
+                    ? `${stats.kpi.avg_night_bedtime} ~ ${stats.kpi.avg_night_waketime}`
+                    : '-'}
+                </p>
+              </div>
+              <div className={KPI_TILE_CLASS}>
+                <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">평균 식사 간격</p>
+                <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
+                  {stats.kpi.avg_meal_interval_minutes !== null
+                    ? formatMinutesAsDuration(stats.kpi.avg_meal_interval_minutes)
+                    : '-'}
+                </p>
+              </div>
+              <div className={KPI_TILE_CLASS}>
+                <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">일 평균 분유량</p>
+                <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
+                  {stats.kpi.avg_daily_formula_ml}ml
+                </p>
+              </div>
             </div>
           </div>
 
           {/* 2. 24시간 일과 블록 차트 */}
-          <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm">
+          <div className={STATS_SECTION_CLASS}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">24시간 일과 블록</h3>
               <div className="flex flex-wrap items-center gap-2 ft-text-xs text-[var(--ft-text-secondary)]">
@@ -232,7 +247,7 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
           </div>
 
           {/* 3. 일별 수면 추이 (낮잠/밤잠 누적 막대) */}
-          <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm">
+          <div className={STATS_SECTION_CLASS}>
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">일별 수면 추이</h3>
               <span className="ft-text-xs text-[var(--ft-text-muted)]">밤잠 / 낮잠 누적</span>
@@ -263,7 +278,7 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
           </div>
 
           {/* 4. 일별 분유량 · 식사 횟수 추이 */}
-          <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm">
+          <div className={STATS_SECTION_CLASS}>
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">일별 분유량 · 식사 횟수 추이</h3>
               <span className="ft-text-xs text-[var(--ft-text-muted)]">ml / 통합 식사 횟수</span>
@@ -288,7 +303,7 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
           </div>
 
           {/* 5. 일별 기저귀 추이 */}
-          <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm">
+          <div className={STATS_SECTION_CLASS}>
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">일별 기저귀 추이</h3>
               <span className="ft-text-xs text-[var(--ft-text-muted)]">소변 / 대변 / 혼합</span>

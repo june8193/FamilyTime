@@ -431,12 +431,15 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     const bottomNav = screen.getByTestId('mobile-bottom-nav')
 
     // 1. 기록 view: Tracker + Subject·월령 + 공지 button; body header hidden below lg
+    await within(mobileHeader).findByText('장현 육아')
     const logTrigger = within(mobileHeader).getByTestId('mobile-tracker-trigger')
     expect(logTrigger).toHaveTextContent('장현 육아')
     expect(logTrigger).toHaveTextContent(/장현 · 생후/)
     expect(within(mobileHeader).getByRole('button', { name: '+ 공지' })).toBeInTheDocument()
     const bodyHeading = within(screen.getByTestId('main-column')).getByRole('heading', { name: '장현 육아' })
-    expect(bodyHeading.closest('section')).toHaveClass('hidden', 'lg:flex')
+    expect(bodyHeading.parentElement).toHaveClass('sr-only', 'lg:not-sr-only')
+    expect(bodyHeading.closest('section')).toHaveClass('lg:flex')
+    expect(bodyHeading.closest('section')).not.toHaveClass('rounded-2xl', 'border', 'shadow-sm')
 
     // 2. 요약·통계 view: Tracker + Subject·월령, no + 공지
     await user.click(within(bottomNav).getByRole('button', { name: '요약·통계' }))

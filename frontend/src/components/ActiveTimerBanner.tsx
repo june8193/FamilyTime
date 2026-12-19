@@ -5,6 +5,7 @@ import { formatEntrySummary, isTimerOverdue } from '../utils/activityCatalog'
 import { resolveEntryColor } from '../utils/activityColor'
 import { formatTimeHHmm, formatTimerElapsed } from '../utils/babycare'
 import { ActivityIcon } from './ActivityIcon'
+import { EDGE_STRIP_SECTION_CLASS } from './layoutStyles'
 
 interface ActiveTimerBannerProps {
   timers: EntryItem[]
@@ -40,7 +41,7 @@ export function ActiveTimerBanner({
     <section
       data-testid="active-timers-section"
       aria-label="진행 중 타이머"
-      className="space-y-2"
+      className={`space-y-2 ${EDGE_STRIP_SECTION_CLASS}`}
     >
       {timers.map((timer) => {
         const overdue = isTimerOverdue(timer, nowMs)

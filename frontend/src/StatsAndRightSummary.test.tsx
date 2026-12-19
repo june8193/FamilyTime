@@ -519,7 +519,7 @@ describe('Statistics tab 5-chart dashboard and desktop right summary', () => {
       expect(within(dashboard).getByText('일별 수면 추이')).toBeInTheDocument()
     })
 
-    const sleepCard = within(dashboard).getByText('일별 수면 추이').closest('div.rounded-2xl') as HTMLElement
+    const sleepCard = within(dashboard).getByText('일별 수면 추이').closest('div.lg\\:rounded-2xl') as HTMLElement
     const firstSleepRow = within(sleepCard).getAllByRole('listitem')[0]
     expect(firstSleepRow.className).toContain('flex-col')
     expect(firstSleepRow.className).toContain('sm:flex-row')
@@ -544,12 +544,12 @@ describe('Statistics tab 5-chart dashboard and desktop right summary', () => {
     expect(barTrack.className).toContain('sm:flex-1')
 
     // Formula & diaper rows also keep single DOM nodes
-    const formulaCard = within(dashboard).getByText('일별 분유량 · 식사 횟수 추이').closest('div.rounded-2xl') as HTMLElement
+    const formulaCard = within(dashboard).getByText('일별 분유량 · 식사 횟수 추이').closest('div.lg\\:rounded-2xl') as HTMLElement
     const firstFormulaRow = within(formulaCard).getAllByRole('listitem')[0]
     expect(within(firstFormulaRow).getAllByText('12/11')).toHaveLength(1)
     expect(within(firstFormulaRow).getAllByText('760ml · 6회')).toHaveLength(1)
 
-    const diaperCard = within(dashboard).getByText('일별 기저귀 추이').closest('div.rounded-2xl') as HTMLElement
+    const diaperCard = within(dashboard).getByText('일별 기저귀 추이').closest('div.lg\\:rounded-2xl') as HTMLElement
     const firstDiaperRow = within(diaperCard).getAllByRole('listitem')[0]
     expect(within(firstDiaperRow).getAllByText('12/11')).toHaveLength(1)
     expect(within(firstDiaperRow).getAllByText('6회 (소변 4 · 대변 1 · 혼합 1)')).toHaveLength(1)
@@ -618,5 +618,42 @@ describe('Statistics tab 5-chart dashboard and desktop right summary', () => {
     const kpiGrid = kpiItem.parentElement as HTMLElement
     expect(kpiGrid.className).toContain('grid-cols-2')
     expect(kpiGrid.className).toContain('min-[360px]:grid-cols-3')
+  })
+
+  it('flattens 요약·통계 sections to Edge-to-Edge dividers below lg while keeping 4-col KPI inner tiles and desktop cards', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-17T12:00:00'))
+
+    mockStatsFetch()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<App />)
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '요약·통계' }))
+
+    const summarySections = await screen.findByTestId('summary-view-sections')
+    expect(summarySections).toHaveClass('divide-y', 'divide-[var(--ft-border)]', 'lg:divide-y-0', 'lg:space-y-4')
+
+    const summaryCard = await screen.findByTestId('today-summary-card')
+    expect(summaryCard).not.toHaveClass('rounded-2xl', 'border', 'shadow-sm')
+    expect(summaryCard).toHaveClass('px-4', 'lg:rounded-2xl', 'lg:border', 'lg:shadow-sm')
+
+    const dashboard = await screen.findByTestId('stats-dashboard')
+    expect(dashboard).toHaveClass('divide-y', 'divide-[var(--ft-border)]', 'lg:divide-y-0', 'lg:space-y-4')
+
+    const periodBar = within(dashboard).getByRole('group', { name: '조회 기간 프리셋' }).parentElement as HTMLElement
+    expect(periodBar).not.toHaveClass('rounded-2xl', 'border', 'shadow-sm')
+    expect(periodBar).toHaveClass('px-4', 'lg:rounded-2xl', 'lg:border', 'lg:shadow-sm')
+
+    const kpiTile = (await within(dashboard).findByText('일 평균 총 수면시간')).closest('div.rounded-2xl') as HTMLElement
+    expect(kpiTile).toHaveClass('rounded-2xl', 'border')
+    const kpiSection = kpiTile.parentElement?.parentElement as HTMLElement
+    expect(kpiSection).toHaveClass('px-4', 'lg:px-0')
+
+    for (const heading of ['24시간 일과 블록', '일별 수면 추이', '일별 분유량 · 식사 횟수 추이', '일별 기저귀 추이']) {
+      const chartSection = within(dashboard).getByText(heading).closest('div.lg\\:rounded-2xl') as HTMLElement
+      expect(chartSection).not.toHaveClass('rounded-2xl', 'border', 'shadow-sm')
+      expect(chartSection).toHaveClass('px-4', 'lg:rounded-2xl', 'lg:border', 'lg:shadow-sm')
+    }
   })
 })

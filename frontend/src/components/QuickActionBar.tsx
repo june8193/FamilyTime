@@ -3,6 +3,7 @@ import type { ActivityTypeItem, QuickActionRuleBadgeStatus, TrackerRole } from '
 import { resolveActivityTypeColor } from '../utils/activityColor'
 import { ROUTINE_BADGE_META } from '../utils/routineBadgeMeta'
 import { ActivityIcon } from './ActivityIcon'
+import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
 
 interface QuickActionBarProps {
   activityTypes: ActivityTypeItem[]
@@ -26,7 +27,7 @@ export function QuickActionBar({
   const scrollerRef = useHorizontalScrollFade(`${activityTypes.length}:${largeTextMode}`)
 
   return (
-    <section className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm">
+    <section className={`${EDGE_CARD_SECTION_CLASS} py-3.5 lg:p-4`}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--ft-text-muted)]">
           기록

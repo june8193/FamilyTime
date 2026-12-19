@@ -3,6 +3,7 @@ import type { TrackerStatsResponse } from '../types/stats'
 import type { ActivityTypeItem } from '../types/tracker'
 import { fetchTrackerStats, formatMinutesAsDuration, getLocalDateString } from '../utils/stats'
 import { RoutineBlockStrip } from './RoutineBlockStrip'
+import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
 
 interface TodaySummaryCardProps {
   trackerId: number | null
@@ -43,7 +44,7 @@ export function TodaySummaryCard({
   return (
     <section
       data-testid="today-summary-card"
-      className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm"
+      className={`${EDGE_CARD_SECTION_CLASS} py-4 lg:p-4`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">

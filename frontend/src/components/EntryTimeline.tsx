@@ -8,6 +8,7 @@ import {
 } from '../utils/babycare'
 import { resolveEntryColor } from '../utils/activityColor'
 import { ActivityIcon } from './ActivityIcon'
+import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
 
 interface EntryTimelineProps {
   entries: EntryItem[]
@@ -62,7 +63,7 @@ export function EntryTimeline({
   return (
     <section
       data-testid="entries-timeline"
-      className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm"
+      className={`${EDGE_CARD_SECTION_CLASS} py-3.5 lg:p-4`}
     >
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="shrink-0 whitespace-nowrap text-xs font-bold uppercase tracking-wider text-[var(--ft-text-muted)]">

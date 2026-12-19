@@ -42,6 +42,7 @@ import { TodaySummaryCard } from './TodaySummaryCard'
 import { ToastRegion } from './ToastRegion'
 import { TrackerSettingsView, type TrackerSettingsSubTab } from './TrackerSettingsView'
 import { UpdateBanner } from './UpdateBanner'
+import { EDGE_DIVIDER_STACK_CLASS } from './layoutStyles'
 
 interface TrackerShellProps {
   member: MemberProfile
@@ -453,7 +454,10 @@ export function TrackerShell({
             />
           ) : activeTracker ? (
             effectiveView === 'summary' && isBabycareTracker ? (
-              <div className="space-y-4">
+              <div
+                data-testid="summary-view-sections"
+                className={EDGE_DIVIDER_STACK_CLASS}
+              >
                 <TodaySummaryCard
                   trackerId={activeTracker.id}
                   refreshTrigger={statsRefreshKey}
@@ -477,8 +481,11 @@ export function TrackerShell({
               />
             ) : (
               <>
-                <section className="hidden flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-4 py-3.5 shadow-sm sm:px-5 sm:py-4 lg:flex">
-                  <div className="min-w-0">
+                <section
+                  data-testid="tracker-home-title-card"
+                  className="lg:flex lg:flex-wrap lg:items-center lg:justify-between lg:gap-3 lg:rounded-2xl lg:border lg:border-[var(--ft-border)] lg:bg-[var(--ft-bg-surface)] lg:px-5 lg:py-4 lg:shadow-sm"
+                >
+                  <div className="sr-only min-w-0 lg:not-sr-only">
                     <h1 className="break-words text-xl font-extrabold tracking-tight text-[var(--ft-text-primary)]">
                       {activeTracker.name}
                     </h1>
@@ -488,7 +495,7 @@ export function TrackerShell({
                     </p>
                   </div>
                   {activeTracker.my_role === 'Viewer' ? (
-                    <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--ft-bg-muted)] px-3 py-1 text-xs font-semibold text-[var(--ft-text-secondary)]">
+                    <span className="hidden shrink-0 whitespace-nowrap rounded-full bg-[var(--ft-bg-muted)] px-3 py-1 text-xs font-semibold text-[var(--ft-text-secondary)] lg:inline-flex">
                       읽기 전용
                     </span>
                   ) : (
@@ -497,7 +504,7 @@ export function TrackerShell({
                       <button
                         type="button"
                         onClick={() => setNoticeModalOpen(true)}
-                        className={`shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 font-semibold text-[var(--ft-text-secondary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] ${
+                        className={`hidden shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 font-semibold text-[var(--ft-text-secondary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] lg:inline-flex ${
                           largeTextMode ? 'text-sm' : 'text-xs'
                         }`}
                       >
@@ -507,7 +514,10 @@ export function TrackerShell({
                   )}
                 </section>
 
-                <div className="mt-4 space-y-4">
+                <div
+                  data-testid="tracker-home-sections"
+                  className={`${EDGE_DIVIDER_STACK_CLASS} lg:mt-4`}
+                >
                   <TrackerNoticeSection
                     trackerId={selectedTrackerId}
                     notices={notices}

@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import type { NoticeLevel, TrackerNoticeItem } from '../types/tracker'
+import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
 
 interface TrackerNoticeSectionProps {
   trackerId: number | null
@@ -169,7 +170,7 @@ export function TrackerNoticeSection({
     <section
       data-testid="tracker-notice-section"
       aria-label="트래커 공지"
-      className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-4 py-3 shadow-sm"
+      className={`${EDGE_CARD_SECTION_CLASS} py-3`}
     >
       <div className="flex items-center justify-between gap-2">
         <button

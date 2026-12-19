@@ -760,4 +760,170 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
       'whitespace-nowrap',
     )
   })
+
+  it('flattens Home sections to Edge-to-Edge dividers below lg while keeping accessible heading and desktop cards', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/api/me') {
+        return jsonResponse({ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false })
+      }
+      if (url === '/auth/dev/personas') return jsonResponse({ detail: 'Not Found' }, 404)
+      if (url === '/api/subjects') {
+        return jsonResponse([
+          {
+            id: 10,
+            name: '장현',
+            birth_date: '2026-06-15',
+            trackers: [{ id: 100, subject_id: 10, category: 'babycare', name: '장현 육아', my_role: 'Owner' }],
+          },
+        ])
+      }
+      if (url === '/api/trackers/100') {
+        return jsonResponse({
+          id: 100,
+          subject_id: 10,
+          category: 'babycare',
+          name: '장현 육아',
+          my_role: 'Owner',
+          subject: { id: 10, name: '장현', birth_date: '2026-06-15' },
+          created_at: '2026-06-15T00:00:00Z',
+          updated_at: '2026-06-15T00:00:00Z',
+          activity_types: [
+            { id: 1, tracker_id: null, category: 'babycare', code: 'sleep', name: '수면', source_type: 'built-in', supports_timer: true, display_order: 1, field_schema: null },
+            { id: 2, tracker_id: null, category: 'babycare', code: 'formula', name: '분유', source_type: 'built-in', supports_timer: false, display_order: 2, field_schema: null },
+          ],
+        })
+      }
+      if (url === '/api/trackers/100/notices') {
+        return jsonResponse([
+          {
+            id: 1,
+            tracker_id: 100,
+            level: 'normal',
+            content: '비타민 D 챙기기',
+            created_by: 1,
+            created_by_name: '아빠',
+            created_at: '2026-06-15T00:00:00Z',
+            updated_at: '2026-06-15T00:00:00Z',
+          },
+        ])
+      }
+      if (url === '/api/trackers/100/timers') {
+        return jsonResponse([
+          {
+            id: 50,
+            tracker_id: 100,
+            activity_type_id: 1,
+            activity_type_code: 'sleep',
+            activity_type_name: '수면',
+            started_at: '2026-06-15T09:00:00Z',
+            ended_at: null,
+            memo: null,
+            details: {},
+            created_by: 1,
+            created_by_name: '아빠',
+            updated_by: null,
+            updated_by_name: null,
+            deleted_at: null,
+            deleted_by: null,
+            deleted_by_name: null,
+            created_at: '2026-06-15T09:00:00Z',
+            updated_at: '2026-06-15T09:00:00Z',
+          },
+        ])
+      }
+      if (url === '/api/trackers/100/routine-rules') {
+        return jsonResponse([
+          {
+            id: 7,
+            tracker_id: 100,
+            name: '분유 시간',
+            intent: 'recommended',
+            rule_type: 'elapsed_interval',
+            source_activity_type_ids: [2],
+            target_activity_type_ids: [],
+            anchor: 'start',
+            min_minutes: 90,
+            max_minutes: 150,
+            active_window_start: null,
+            active_window_end: null,
+            daily_start: null,
+            daily_end: null,
+            message: '수유 시간',
+            is_enabled: true,
+            display_order: 1,
+            created_at: '2026-06-15T00:00:00Z',
+            updated_at: '2026-06-15T00:00:00Z',
+          },
+        ])
+      }
+      if (url === '/api/trackers/100/entries') {
+        const threeHoursAgo = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString()
+        const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString()
+        return jsonResponse([
+          {
+            id: 40,
+            tracker_id: 100,
+            activity_type_id: 2,
+            activity_type_code: 'formula',
+            activity_type_name: '분유',
+            started_at: threeHoursAgo,
+            ended_at: twoHoursAgo,
+            memo: null,
+            details: {},
+            created_by: 1,
+            created_by_name: '아빠',
+            updated_by: null,
+            updated_by_name: null,
+            deleted_at: null,
+            deleted_by: null,
+            deleted_by_name: null,
+            created_at: threeHoursAgo,
+            updated_at: twoHoursAgo,
+          },
+        ])
+      }
+      if (url === '/api/trackers/100/presets') {
+        return jsonResponse([])
+      }
+      if (url === '/api/trackers/100/entries/prefill') {
+        return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
+      }
+      return jsonResponse({}, 404)
+    })
+
+    render(<App />)
+
+    const mainColumn = await screen.findByTestId('main-column')
+    const heading = await within(mainColumn).findByRole('heading', { name: '장현 육아' })
+    expect(heading.parentElement).toHaveClass('sr-only', 'lg:not-sr-only')
+
+    const titleCard = screen.getByTestId('tracker-home-title-card')
+    expect(titleCard).not.toHaveClass('rounded-2xl', 'border', 'shadow-sm')
+    expect(titleCard).toHaveClass('lg:flex', 'lg:rounded-2xl', 'lg:border', 'lg:shadow-sm')
+
+    const homeSections = screen.getByTestId('tracker-home-sections')
+    expect(homeSections).toHaveClass('divide-y', 'divide-[var(--ft-border)]', 'lg:divide-y-0', 'lg:space-y-4', 'lg:mt-4')
+
+    const noticeSection = await screen.findByTestId('tracker-notice-section')
+    expect(noticeSection).not.toHaveClass('rounded-2xl', 'border', 'shadow-sm')
+    expect(noticeSection).toHaveClass('px-4', 'lg:rounded-2xl', 'lg:border', 'lg:shadow-sm')
+
+    const elapsedBanner = screen.getByTestId('elapsed-summary-banner')
+    expect(elapsedBanner).toHaveClass('px-4', 'lg:px-0')
+
+    const routineGuide = await screen.findByTestId('routine-guide-section')
+    expect(routineGuide).toHaveClass('px-4', 'lg:px-0')
+
+    const activeTimers = await screen.findByTestId('active-timers-section')
+    expect(activeTimers).toHaveClass('px-4', 'lg:px-0')
+
+    const quickActionSection = screen.getByTestId('quick-action-bar').closest('section') as HTMLElement
+    expect(quickActionSection).not.toHaveClass('rounded-2xl', 'border', 'shadow-sm')
+    expect(quickActionSection).toHaveClass('px-4', 'lg:rounded-2xl', 'lg:border', 'lg:shadow-sm')
+
+    const timeline = screen.getByTestId('entries-timeline')
+    expect(timeline).not.toHaveClass('rounded-2xl', 'border', 'shadow-sm')
+    expect(timeline).toHaveClass('px-4', 'lg:rounded-2xl', 'lg:border', 'lg:shadow-sm')
+  })
 })
