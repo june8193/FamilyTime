@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [1.9.1] - 2026-12-19
+
+### Fixed
+- **백엔드 테스트 로깅 경로 격리 및 배포 테스트 게이트 실패 수정**
+  - `backend/tests/conftest.py`에 `autouse` 픽스처(`_isolate_runtime_logging`)를 추가해 pytest 실행 시 기본 `LOG_DIR`과 `LOGGING_CONFIG_PATH`가 저장소 `data/` 대신 `tmp_path`로 격리되도록 수정
+  - `backend/tests/test_logging_pipeline.py`에 명시적 `logging_config_path` 격리 및 회귀 테스트를 추가해, 운영 서버에 `data/logging_config.json`이 존재할 때 배포 중 `test_logging_pipeline.py`가 실패하거나 운영 `app.log`에 테스트 로그가 섞이는 문제를 방지
+
 ## [1.9.0] - 2026-12-19
 
 ### Added
