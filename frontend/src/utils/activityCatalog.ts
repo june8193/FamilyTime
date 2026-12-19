@@ -23,11 +23,41 @@ export interface EntryDraft {
   details: EntryDraftDetails
 }
 
+export interface NightSleepWindow {
+  start: string
+  end: string
+}
+
+export const DEFAULT_NIGHT_SLEEP_WINDOW: NightSleepWindow = {
+  start: '18:00',
+  end: '05:00',
+}
+
+const HHMM_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
+
+/** Normalizes a Tracker's night sleep window, falling back to `18:00`–`05:00` if invalid. */
+export function resolveNightSleepWindow(
+  source?: { night_sleep_start?: string | null; night_sleep_end?: string | null } | null,
+): NightSleepWindow {
+  const start = source?.night_sleep_start ?? ''
+  const end = source?.night_sleep_end ?? ''
+  if (HHMM_PATTERN.test(start) && HHMM_PATTERN.test(end) && start !== end) {
+    return { start, end }
+  }
+  return DEFAULT_NIGHT_SLEEP_WINDOW
+}
+
+function parseMinutesOfDay(hhmm: string): number {
+  const [hourStr, minStr] = hhmm.split(':')
+  return Number(hourStr) * 60 + Number(minStr)
+}
+
 export interface HydrateEntryDraftOptions {
   activityType: ActivityTypeDescriptor
   entry?: Pick<EntryItem, 'started_at' | 'ended_at' | 'memo' | 'details'> | null
   isActiveTimer?: boolean
   prefill?: EntryPrefillHints
+  nightSleepWindow?: NightSleepWindow
   now?: Date
 }
 
@@ -43,6 +73,7 @@ export interface CatalogFieldDescriptor extends CustomFieldDefinition {
   filterLabel?: string
   filterOptions?: readonly string[]
   legend?: string
+  formatLegend?: (ctx: { nightSleepWindow?: NightSleepWindow }) => string
   legendHint?: (prefill?: EntryPrefillHints) => string | null
   rowGroup?: string
   tone?: 'blue' | 'pink' | 'teal'
@@ -63,7 +94,7 @@ export interface ResolvedActivityCatalog {
   usesMemoAsSummary?: boolean
   resolveDefaultFieldValue?: (
     fieldKey: string,
-    ctx: { now: Date; prefill?: EntryPrefillHints },
+    ctx: { now: Date; prefill?: EntryPrefillHints; nightSleepWindow?: NightSleepWindow },
   ) => string | boolean | undefined
   formatDetailsSummary?: (entry: Pick<EntryItem, 'details' | 'memo'>) => string
 }
@@ -71,10 +102,47 @@ export interface ResolvedActivityCatalog {
 const HOUR_MS = 3_600_000
 const DEFAULT_OVERDUE_THRESHOLD_MS = 4 * HOUR_MS
 
-/** Suggests `'밤잠'` (19:00–04:59) or `'낮잠'` (05:00–18:59) from local hour. */
-export function suggestSleepType(date: Date): SleepType {
-  const hour = date.getHours()
-  return hour >= 19 || hour < 5 ? '밤잠' : '낮잠'
+/** Suggests `'밤잠'` or `'낮잠'` from local time against the configured night sleep window. */
+export function suggestSleepType(
+  date: Date,
+  window: NightSleepWindow = DEFAULT_NIGHT_SLEEP_WINDOW,
+): SleepType {
+  const resolved = resolveNightSleepWindow({
+    night_sleep_start: window.start,
+    night_sleep_end: window.end,
+  })
+  const currentMinutes = date.getHours() * 60 + date.getMinutes()
+  const startMinutes = parseMinutesOfDay(resolved.start)
+  const endMinutes = parseMinutesOfDay(resolved.end)
+  if (startMinutes > endMinutes) {
+    return currentMinutes >= startMinutes || currentMinutes < endMinutes ? '밤잠' : '낮잠'
+  }
+  return currentMinutes >= startMinutes && currentMinutes < endMinutes ? '밤잠' : '낮잠'
+}
+
+/** Updates `startedAt` on an `EntryDraft`, auto-syncing `sleep_type` unless manually overridden. */
+export function applyStartedAtToEntryDraft(
+  prev: EntryDraft,
+  startedAt: string,
+  activityCode: string,
+  sleepTypeManuallyEdited: boolean,
+  nightSleepWindow?: NightSleepWindow,
+): EntryDraft {
+  if (activityCode !== 'sleep' || sleepTypeManuallyEdited) {
+    return { ...prev, startedAt }
+  }
+  const parsed = new Date(startedAt)
+  if (Number.isNaN(parsed.getTime())) {
+    return { ...prev, startedAt }
+  }
+  return {
+    ...prev,
+    startedAt,
+    details: {
+      ...prev.details,
+      sleep_type: suggestSleepType(parsed, nightSleepWindow),
+    },
+  }
 }
 
 /** Recommends the opposite breastfeeding side (`'좌'` ↔ `'우'`), defaulting to `'좌'`. */
@@ -129,7 +197,14 @@ const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
       {
         key: 'sleep_type',
         label: '수면 구분',
-        legend: '수면 구분 (19:00~05:00 밤잠 자동 제안)',
+        legend: '수면 구분 (18:00~05:00 밤잠 자동 제안)',
+        formatLegend: ({ nightSleepWindow }) => {
+          const w = resolveNightSleepWindow({
+            night_sleep_start: nightSleepWindow?.start,
+            night_sleep_end: nightSleepWindow?.end,
+          })
+          return `수면 구분 (${w.start}~${w.end} 밤잠 자동 제안)`
+        },
         filterLabel: '수면 유형',
         type: 'select',
         required: true,
@@ -149,7 +224,7 @@ const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
     recommendedColorPreset: { color: 'indigo', subtype_colors: { 밤잠: 'indigo', 낮잠: 'sky' } },
     memoLabel: '메모 (선택)',
     resolveDefaultFieldValue: (key, ctx) =>
-      key === 'sleep_type' ? suggestSleepType(ctx.now) : undefined,
+      key === 'sleep_type' ? suggestSleepType(ctx.now, ctx.nightSleepWindow) : undefined,
   },
   breastfeeding: {
     code: 'breastfeeding',
@@ -431,13 +506,24 @@ function hydrateFieldValue(
 
 /** Hydrates a uniform `EntryDraft` from an existing Entry, Active Timer, or prefill defaults. */
 export function hydrateEntryDraft(options: HydrateEntryDraftOptions): EntryDraft {
-  const { activityType, entry, isActiveTimer = false, prefill, now = new Date() } = options
+  const {
+    activityType,
+    entry,
+    isActiveTimer = false,
+    prefill,
+    nightSleepWindow,
+    now = new Date(),
+  } = options
   const catalog = resolveActivityCatalog(activityType)
   const details: EntryDraftDetails = {}
 
   if (entry) {
     const startedDate = new Date(entry.started_at)
-    const defaultCtx = { now: Number.isNaN(startedDate.getTime()) ? now : startedDate, prefill }
+    const defaultCtx = {
+      now: Number.isNaN(startedDate.getTime()) ? now : startedDate,
+      prefill,
+      nightSleepWindow,
+    }
     for (const field of catalog.fields) {
       const defaultVal = catalog.resolveDefaultFieldValue?.(field.key, defaultCtx)
       const hydrated = hydrateFieldValue(field, entry.details?.[field.key], defaultVal)
@@ -458,7 +544,11 @@ export function hydrateEntryDraft(options: HydrateEntryDraftOptions): EntryDraft
   }
 
   for (const field of catalog.fields) {
-    const defaultVal = catalog.resolveDefaultFieldValue?.(field.key, { now, prefill })
+    const defaultVal = catalog.resolveDefaultFieldValue?.(field.key, {
+      now,
+      prefill,
+      nightSleepWindow,
+    })
     if (defaultVal !== undefined) {
       details[field.key] = defaultVal
     } else if (field.type !== 'boolean') {
@@ -529,12 +619,17 @@ export function buildDirectEntryDetails(
   activityType: ActivityTypeDescriptor,
   prefill?: EntryPrefillHints,
   now: Date = new Date(),
+  nightSleepWindow?: NightSleepWindow,
 ): Record<string, unknown> {
   const catalog = resolveActivityCatalog(activityType)
   const out: Record<string, unknown> = {}
   for (const field of catalog.fields) {
     if (!field.directDefault) continue
-    const val = catalog.resolveDefaultFieldValue?.(field.key, { now, prefill })
+    const val = catalog.resolveDefaultFieldValue?.(field.key, {
+      now,
+      prefill,
+      nightSleepWindow,
+    })
     if (val !== undefined) {
       out[field.key] = val
     }

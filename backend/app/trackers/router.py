@@ -42,6 +42,7 @@ from app.trackers.schemas import (
     TrackerMemberResponse,
     TrackerMemberUpdateRequest,
     TrackerResponse,
+    TrackerSleepSettingsUpdateRequest,
     TrackerSummaryResponse,
     TrackerUpdateRequest,
 )
@@ -68,6 +69,8 @@ def _to_tracker_response(
         category=tracker.category,
         name=tracker.name,
         my_role=TrackerRole(role),
+        night_sleep_start=tracker.night_sleep_start,
+        night_sleep_end=tracker.night_sleep_end,
         subject=SubjectSummaryResponse.model_validate(subject),
         created_at=tracker.created_at,
         updated_at=tracker.updated_at,
@@ -210,6 +213,8 @@ def list_subjects(
                 category=tracker.category,
                 name=tracker.name,
                 my_role=TrackerRole(role),
+                night_sleep_start=tracker.night_sleep_start,
+                night_sleep_end=tracker.night_sleep_end,
             )
         )
     return list(grouped.values())
@@ -338,11 +343,29 @@ def get_tracker(
         category=access.tracker.category,
         name=access.tracker.name,
         my_role=TrackerRole(access.membership.role),
+        night_sleep_start=access.tracker.night_sleep_start,
+        night_sleep_end=access.tracker.night_sleep_end,
         subject=SubjectSummaryResponse.model_validate(access.tracker.subject),
         created_at=access.tracker.created_at,
         updated_at=access.tracker.updated_at,
         activity_types=_to_activity_type_responses(db, access.tracker.id, activity_types),
     )
+
+
+@trackers_router.patch("/trackers/{tracker_id}/sleep-settings", response_model=TrackerResponse)
+def update_tracker_sleep_settings(
+    tracker_id: int,
+    payload: TrackerSleepSettingsUpdateRequest,
+    current_member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+) -> TrackerResponse:
+    """Update a Tracker's night sleep classification window (Owner or Editor)."""
+    access = get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
+    access.tracker.night_sleep_start = payload.night_sleep_start
+    access.tracker.night_sleep_end = payload.night_sleep_end
+    db.commit()
+    db.refresh(access.tracker)
+    return _to_tracker_response(access.tracker, access.tracker.subject, access.membership.role)
 
 
 @trackers_router.patch("/trackers/{tracker_id}", response_model=TrackerResponse)

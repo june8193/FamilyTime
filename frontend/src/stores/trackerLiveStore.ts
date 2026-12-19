@@ -4,6 +4,7 @@ import {
   TransportError,
   type ActivityColorUpdatePayload,
   type ActivityTypePayload,
+  type SleepSettingsUpdatePayload,
   type NoticeCreatePayload,
   type NoticeUpdatePayload,
   type PresetCreatePayload,
@@ -21,7 +22,7 @@ import type {
   TrackerDetail,
   TrackerNoticeItem,
 } from '../types/tracker'
-import { buildDirectEntryDetails } from '../utils/activityCatalog'
+import { buildDirectEntryDetails, resolveNightSleepWindow } from '../utils/activityCatalog'
 
 export interface TrackerStoreSnapshot {
   subjects: SubjectWithTrackers[]
@@ -88,6 +89,7 @@ export interface TrackerLiveStore {
   updateActivityColors(
     updates: Array<{ activityTypeId: number; payload: ActivityColorUpdatePayload }>,
   ): Promise<string | null>
+  updateSleepSettings(payload: SleepSettingsUpdatePayload): Promise<string | null>
 }
 
 function toErrorMessage(error: unknown, fallback: string): string {
@@ -507,7 +509,12 @@ export function createTrackerLiveStore(
             started_at: new Date().toISOString(),
             ended_at: null,
             memo: null,
-            details: buildDirectEntryDetails(activityType),
+            details: buildDirectEntryDetails(
+              activityType,
+              undefined,
+              new Date(),
+              resolveNightSleepWindow(snapshot.activeTracker),
+            ),
           }),
         fallbackError: '기록 추가에 실패했습니다.',
       })
@@ -520,7 +527,12 @@ export function createTrackerLiveStore(
             activity_type_id: activityType.id,
             started_at: new Date().toISOString(),
             memo: null,
-            details: buildDirectEntryDetails(activityType, snapshot.prefill),
+            details: buildDirectEntryDetails(
+              activityType,
+              snapshot.prefill,
+              new Date(),
+              resolveNightSleepWindow(snapshot.activeTracker),
+            ),
           }),
         fallbackError: '타이머 시작에 실패했습니다.',
         refreshOn409: true,
@@ -711,6 +723,12 @@ export function createTrackerLiveStore(
         await Promise.all(
           updates.map((u) => transport.updateActivityColors(trackerId, u.activityTypeId, u.payload)),
         )
+        await refreshTrackerData()
+      }),
+
+    updateSleepSettings: (payload) =>
+      runSettingsAction('밤잠 기준 시간대를 저장하지 못했습니다.', async (trackerId) => {
+        await transport.updateSleepSettings(trackerId, payload)
         await refreshTrackerData()
       }),
   }

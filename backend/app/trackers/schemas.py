@@ -58,6 +58,8 @@ class TrackerSummaryResponse(BaseModel):
     category: str
     name: str
     my_role: TrackerRole
+    night_sleep_start: str = "18:00"
+    night_sleep_end: str = "05:00"
 
 
 class SubjectWithTrackersResponse(BaseModel):
@@ -101,6 +103,29 @@ class TrackerUpdateRequest(BaseModel):
     """Request body for updating Tracker settings."""
 
     name: str = Field(min_length=1, max_length=120)
+
+
+_HHMM_PATTERN = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+class TrackerSleepSettingsUpdateRequest(BaseModel):
+    """Request body for updating a Tracker's night sleep classification window."""
+
+    night_sleep_start: str
+    night_sleep_end: str
+
+    @field_validator("night_sleep_start", "night_sleep_end")
+    @classmethod
+    def _validate_hhmm(cls, v: str) -> str:
+        if not _HHMM_PATTERN.fullmatch(v):
+            raise ValueError("time must be in HH:MM format (00:00-23:59)")
+        return v
+
+    @model_validator(mode="after")
+    def _validate_distinct(self) -> "TrackerSleepSettingsUpdateRequest":
+        if self.night_sleep_start == self.night_sleep_end:
+            raise ValueError("night_sleep_start and night_sleep_end must differ")
+        return self
 
 
 class CustomFieldDefinition(BaseModel):
@@ -235,6 +260,8 @@ class TrackerResponse(BaseModel):
     category: str
     name: str
     my_role: TrackerRole
+    night_sleep_start: str = "18:00"
+    night_sleep_end: str = "05:00"
     subject: SubjectSummaryResponse
     created_at: datetime
     updated_at: datetime

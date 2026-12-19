@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { EntryItem } from '../types/tracker'
 import { EntryDetailModal } from './EntryDetailModal'
@@ -102,5 +102,39 @@ describe('EntryDetailModal duration display', () => {
     )
 
     expect(screen.queryByTestId('entry-duration-display')).not.toBeInTheDocument()
+  })
+
+  it('auto-syncs sleep_type when startedAt changes unless manually overridden', () => {
+    render(
+      <EntryDetailModal
+        trackerId={1}
+        entry={makeEntry({
+          started_at: '2026-04-10T17:30:00',
+          ended_at: '2026-04-10T18:00:00',
+          details: { sleep_type: '낮잠' },
+        })}
+        canEdit={true}
+        supportsTimer={true}
+        nightSleepWindow={{ start: '18:00', end: '05:00' }}
+        onClose={vi.fn()}
+        onUpdated={vi.fn(async () => {})}
+        onSoftDeleted={vi.fn(async () => {})}
+      />,
+    )
+
+    const sleepGroup = screen.getByRole('group', { name: '수면 구분 (18:00~05:00 밤잠 자동 제안)' })
+    const napRadio = within(sleepGroup).getByRole('radio', { name: '낮잠' })
+    const nightRadio = within(sleepGroup).getByRole('radio', { name: '밤잠' })
+    expect(napRadio).toBeChecked()
+
+    const startedInput = screen.getByLabelText('시작 시각')
+    fireEvent.change(startedInput, { target: { value: '2026-04-10T18:42' } })
+    expect(nightRadio).toBeChecked()
+
+    // Manual override
+    fireEvent.click(napRadio)
+    expect(napRadio).toBeChecked()
+    fireEvent.change(startedInput, { target: { value: '2026-04-10T21:00' } })
+    expect(napRadio).toBeChecked()
   })
 })

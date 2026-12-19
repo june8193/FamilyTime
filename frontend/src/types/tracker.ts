@@ -27,6 +27,8 @@ export interface TrackerSummary {
   category: string
   name: string
   my_role: TrackerRole
+  night_sleep_start?: string
+  night_sleep_end?: string
 }
 
 export interface SubjectWithTrackers {
@@ -69,6 +71,8 @@ export interface TrackerDetail {
   category: string
   name: string
   my_role: TrackerRole
+  night_sleep_start?: string
+  night_sleep_end?: string
   subject: SubjectSummary
   created_at: string
   updated_at: string

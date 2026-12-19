@@ -120,6 +120,12 @@ class Tracker(Base):
     )
     category: Mapped[str] = mapped_column(String(50), nullable=False)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
+    night_sleep_start: Mapped[str] = mapped_column(
+        String(5), default="18:00", server_default=text("'18:00'"), nullable=False
+    )
+    night_sleep_end: Mapped[str] = mapped_column(
+        String(5), default="05:00", server_default=text("'05:00'"), nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False

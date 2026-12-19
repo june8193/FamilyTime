@@ -15,6 +15,7 @@ import type {
 import { formatSubjectAgeLabel } from '../utils/age'
 import { copyAsyncTextWithGesture } from '../utils/clipboard'
 import { buildFieldPresetsController } from '../utils/presets'
+import { resolveNightSleepWindow } from '../utils/activityCatalog'
 import { projectRoutineGuide } from '../utils/routineRules'
 import { fetchTrackerAiCopy } from '../utils/stats'
 import { ActiveTimerBanner } from './ActiveTimerBanner'
@@ -560,6 +561,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout, transport }: Trac
                     ?.field_schema
                 }
                 fieldPresets={buildPresetsForActivity(selectedActiveTimer.activity_type_id)}
+                nightSleepWindow={resolveNightSleepWindow(activeTracker)}
                 onClose={() => setSelectedActiveTimer(null)}
                 onUpdated={store.refreshTrackerData}
                 onConflict={(msg) => toastController.showToast(msg, 'alert')}
@@ -580,6 +582,7 @@ export function TrackerShell({ member, isAdminRoute, onLogout, transport }: Trac
                     ?.field_schema
                 }
                 fieldPresets={buildPresetsForActivity(selectedEntry.activity_type_id)}
+                nightSleepWindow={resolveNightSleepWindow(activeTracker)}
                 onClose={() => setSelectedEntry(null)}
                 onUpdated={store.refreshTrackerData}
                 onSoftDeleted={store.handleSoftDeleted}
