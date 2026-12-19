@@ -160,15 +160,15 @@ def test_invalid_sleep_settings_return_422(
     assert res.status_code == 422
 
 
-def test_alembic_migration_0012_upgrade_and_downgrade(tmp_path: Path) -> None:
-    db_file = tmp_path / "migration_0012.db"
+def test_alembic_migration_0013_upgrade_and_downgrade(tmp_path: Path) -> None:
+    db_file = tmp_path / "migration_0013.db"
     db_url = f"sqlite:///{db_file}"
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
     cfg.set_main_option("sqlalchemy.url", db_url)
 
-    command.upgrade(cfg, "0011_tracker_activity_color_overrides")
-    command.upgrade(cfg, "0012_tracker_night_sleep_window")
+    command.upgrade(cfg, "0012_routine_rule_count_interval")
+    command.upgrade(cfg, "0013_tracker_night_sleep_window")
 
     engine = create_db_engine(db_url)
     try:
@@ -178,7 +178,7 @@ def test_alembic_migration_0012_upgrade_and_downgrade(tmp_path: Path) -> None:
     finally:
         engine.dispose()
 
-    command.downgrade(cfg, "0011_tracker_activity_color_overrides")
+    command.downgrade(cfg, "0012_routine_rule_count_interval")
     engine = create_db_engine(db_url)
     try:
         cols = {c["name"] for c in inspect(engine).get_columns("trackers")}

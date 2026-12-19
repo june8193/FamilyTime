@@ -1,7 +1,7 @@
 """add night_sleep_start and night_sleep_end to trackers
 
-Revision ID: 0012_tracker_night_sleep_window
-Revises: 0011_tracker_activity_color_overrides
+Revision ID: 0013_tracker_night_sleep_window
+Revises: 0012_routine_rule_count_interval
 Create Date: 2026-12-18 20:30:00.000000
 
 """
@@ -13,8 +13,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "0012_tracker_night_sleep_window"
-down_revision: str | Sequence[str] | None = "0011_tracker_activity_color_overrides"
+revision: str = "0013_tracker_night_sleep_window"
+down_revision: str | Sequence[str] | None = "0012_routine_rule_count_interval"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
