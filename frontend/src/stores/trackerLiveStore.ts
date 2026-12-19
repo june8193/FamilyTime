@@ -4,6 +4,7 @@ import {
   TransportError,
   type ActivityColorUpdatePayload,
   type ActivityTypePayload,
+  type EntryPageResponse,
   type EntryUpdatePayload,
   type SleepSettingsUpdatePayload,
   type NoticeCreatePayload,
@@ -36,6 +37,10 @@ export interface TrackerStoreSnapshot {
   activeTracker: TrackerDetail | null
   allActivityTypes: ActivityTypeItem[]
   entries: EntryItem[]
+  entriesNextCursor: string | null
+  entriesHasMore: boolean
+  loadingMoreEntries: boolean
+  loadMoreEntriesError: string | null
   activeTimers: EntryItem[]
   presets: EntryFieldPresetItem[]
   routineRules: RoutineRuleItem[]
@@ -50,6 +55,10 @@ const EMPTY_TRACKER_SLICES = {
   activeTracker: null,
   allActivityTypes: [] as ActivityTypeItem[],
   entries: [] as EntryItem[],
+  entriesNextCursor: null as string | null,
+  entriesHasMore: false,
+  loadingMoreEntries: false,
+  loadMoreEntriesError: null as string | null,
   activeTimers: [] as EntryItem[],
   presets: [] as EntryFieldPresetItem[],
   routineRules: [] as RoutineRuleItem[],
@@ -67,6 +76,7 @@ export interface TrackerLiveStore {
   loadSubjects(preferredTrackerId?: number): Promise<void>
   selectTracker(trackerId: number | null): Promise<void>
   refreshTrackerData(): Promise<void>
+  loadMoreEntries(): Promise<void>
   createDirectEntry(activityType: ActivityTypeItem): Promise<void>
   startDirectTimer(activityType: ActivityTypeItem): Promise<void>
   stopTimer(timer: EntryItem): Promise<void>
@@ -244,10 +254,54 @@ function mergePendingTempItems(
   return [...pendingTempItems.filter((item) => !serverIds.has(item.id)), ...serverItems]
 }
 
+function compareEntryDesc(a: EntryItem, b: EntryItem): number {
+  return Date.parse(b.started_at) - Date.parse(a.started_at) || b.id - a.id
+}
+
 function sortEntriesDesc(items: EntryItem[]): EntryItem[] {
-  return [...items].sort(
-    (a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime() || b.id - a.id,
+  return [...items].sort(compareEntryDesc)
+}
+
+function mergeLatestPageWithLoadedEntries(
+  current: EntryItem[],
+  page: EntryPageResponse,
+  pendingEntryIds: ReadonlySet<number>,
+  prevNextCursor: string | null,
+  prevHasMore: boolean,
+): { entries: EntryItem[]; nextCursor: string | null; hasMore: boolean } {
+  const sortedPage = sortEntriesDesc(Array.isArray(page?.items) ? page.items : [])
+  if (!page.has_more) {
+    return {
+      entries: mergePendingTempItems(current, sortedPage, pendingEntryIds),
+      nextCursor: null,
+      hasMore: false,
+    }
+  }
+  if (sortedPage.length === 0) {
+    return {
+      entries: mergePendingTempItems(current, [], pendingEntryIds),
+      nextCursor: page.next_cursor,
+      hasMore: page.has_more,
+    }
+  }
+  const boundary = sortedPage[sortedPage.length - 1]
+  const pageIds = new Set(sortedPage.map((item) => item.id))
+  const olderLoaded = current.filter(
+    (item) => item.id > 0 && !pageIds.has(item.id) && compareEntryDesc(item, boundary) > 0,
   )
+  if (olderLoaded.length > 0) {
+    const merged = sortEntriesDesc([...sortedPage, ...olderLoaded])
+    return {
+      entries: mergePendingTempItems(current, merged, pendingEntryIds),
+      nextCursor: prevNextCursor,
+      hasMore: prevHasMore,
+    }
+  }
+  return {
+    entries: mergePendingTempItems(current, sortedPage, pendingEntryIds),
+    nextCursor: page.next_cursor,
+    hasMore: page.has_more,
+  }
 }
 
 function upsertEntry(items: EntryItem[], entry: EntryItem): EntryItem[] {
@@ -323,16 +377,38 @@ export function createTrackerLiveStore(
 
   const applyEntrySlices = (
     patch: Partial<TrackerStoreSnapshot>,
-    entriesRes: PromiseSettledResult<EntryItem[]>,
+    entriesRes: PromiseSettledResult<EntryPageResponse>,
     prefillRes: PromiseSettledResult<EntryPrefillHints>,
     timersRes: PromiseSettledResult<EntryItem[]>,
     recordError: (msg: string) => void,
+    mode: 'replace' | 'merge',
   ) => {
-    readSettledList(
+    readSettledValue(
       entriesRes,
       '기록 목록을 불러오지 못했습니다.',
-      (v) => {
-        patch.entries = mergePendingTempItems(snapshot.entries, v, snapshot.pendingEntryIds)
+      (page) => {
+        if (mode === 'merge') {
+          const merged = mergeLatestPageWithLoadedEntries(
+            snapshot.entries,
+            page,
+            snapshot.pendingEntryIds,
+            snapshot.entriesNextCursor,
+            snapshot.entriesHasMore,
+          )
+          patch.entries = merged.entries
+          patch.entriesNextCursor = merged.nextCursor
+          patch.entriesHasMore = merged.hasMore
+        } else {
+          patch.entries = mergePendingTempItems(
+            snapshot.entries,
+            sortEntriesDesc(Array.isArray(page?.items) ? page.items : []),
+            snapshot.pendingEntryIds,
+          )
+          patch.entriesNextCursor = page?.next_cursor ?? null
+          patch.entriesHasMore = Boolean(page?.has_more)
+          patch.loadingMoreEntries = false
+          patch.loadMoreEntriesError = null
+        }
       },
       recordError,
     )
@@ -394,7 +470,7 @@ export function createTrackerLiveStore(
       (v) => { patch.activeTracker = v },
       recordError,
     )
-    applyEntrySlices(patch, entriesRes, prefillRes, timersRes, recordError)
+    applyEntrySlices(patch, entriesRes, prefillRes, timersRes, recordError, 'replace')
 
     if (secondaryResults) {
       const [rulesRes, noticesRes, presetsRes, allActivityTypesRes] = secondaryResults
@@ -463,7 +539,7 @@ export function createTrackerLiveStore(
       firstError ??= msg
     }
 
-    applyEntrySlices(patch, entriesRes, prefillRes, timersRes, recordError)
+    applyEntrySlices(patch, entriesRes, prefillRes, timersRes, recordError, 'merge')
 
     patch.error = firstError
     updateSnapshot(patch)
@@ -591,6 +667,44 @@ export function createTrackerLiveStore(
   const refreshTrackerData = async () => {
     if (snapshot.selectedTrackerId === null) return
     await loadSlices(snapshot.selectedTrackerId, { includeSecondary: true, bumpGeneration: true })
+  }
+
+  const loadMoreEntries = async () => {
+    const trackerId = snapshot.selectedTrackerId
+    const cursor = snapshot.entriesNextCursor
+    if (
+      trackerId === null ||
+      !snapshot.entriesHasMore ||
+      !cursor ||
+      snapshot.loadingMoreEntries
+    ) {
+      return
+    }
+    const generation = loadGeneration
+    updateSnapshot({ loadingMoreEntries: true, loadMoreEntriesError: null })
+    try {
+      const page = await transport.listEntries(trackerId, { cursor })
+      if (generation !== loadGeneration || snapshot.selectedTrackerId !== trackerId) {
+        return
+      }
+      const existingIds = new Set(snapshot.entries.map((item) => item.id))
+      const appended = page.items.filter((item) => !existingIds.has(item.id))
+      updateSnapshot({
+        entries: sortEntriesDesc([...snapshot.entries, ...appended]),
+        entriesNextCursor: page.next_cursor,
+        entriesHasMore: page.has_more,
+        loadingMoreEntries: false,
+        loadMoreEntriesError: null,
+      })
+    } catch (error) {
+      if (generation !== loadGeneration || snapshot.selectedTrackerId !== trackerId) {
+        return
+      }
+      updateSnapshot({
+        loadingMoreEntries: false,
+        loadMoreEntriesError: toErrorMessage(error, '이전 기록을 불러오지 못했습니다.'),
+      })
+    }
   }
 
   const runDirectPatchAction = async (params: {
@@ -833,6 +947,7 @@ export function createTrackerLiveStore(
 
     selectTracker,
     refreshTrackerData,
+    loadMoreEntries,
 
     createDirectEntry(activityType) {
       return runOptimisticCreate({

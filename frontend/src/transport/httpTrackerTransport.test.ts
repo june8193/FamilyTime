@@ -253,4 +253,35 @@ describe('HttpTrackerTransport', () => {
 
     unsubscribe()
   })
+
+  it('passes limit and cursor query params to listEntries and returns EntryPageResponse', async () => {
+    const pagePayload = {
+      items: [],
+      next_cursor: 'cursor-2',
+      has_more: true,
+    }
+    const mockFetch = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify(pagePayload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    )
+    globalThis.fetch = mockFetch as unknown as typeof fetch
+
+    const transport = createHttpTrackerTransport()
+    const first = await transport.listEntries(7)
+    expect(first).toEqual(pagePayload)
+    expect(mockFetch).toHaveBeenLastCalledWith(
+      '/api/trackers/7/entries',
+      expect.objectContaining({ credentials: 'include' }),
+    )
+
+    await transport.listEntries(7, { limit: 25, cursor: 'cursor-1' })
+    expect(mockFetch).toHaveBeenLastCalledWith(
+      '/api/trackers/7/entries?limit=25&cursor=cursor-1',
+      expect.objectContaining({ credentials: 'include' }),
+    )
+  })
 })

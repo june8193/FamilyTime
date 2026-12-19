@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type { ActivityTypeItem, EntryItem } from '../types/tracker'
 import { formatEntrySummary } from '../utils/activityCatalog'
 import {
@@ -14,6 +14,10 @@ interface EntryTimelineProps {
   activityTypes?: ActivityTypeItem[]
   largeTextMode: boolean
   pendingEntryIds?: ReadonlySet<number>
+  hasMore?: boolean
+  loadingMore?: boolean
+  loadMoreError?: string | null
+  onLoadMore?: () => void
   onSelectEntry: (entry: EntryItem) => void
   onQuickCopy24h?: () => void
   onOpenCopyModal?: () => void
@@ -25,11 +29,35 @@ export function EntryTimeline({
   activityTypes,
   largeTextMode,
   pendingEntryIds,
+  hasMore = false,
+  loadingMore = false,
+  loadMoreError = null,
+  onLoadMore,
   onSelectEntry,
   onQuickCopy24h,
   onOpenCopyModal,
   copyingRoutine = false,
 }: EntryTimelineProps) {
+  const sentinelRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!hasMore || loadingMore || loadMoreError || !onLoadMore) return
+    const target = sentinelRef.current
+    if (!target || typeof IntersectionObserver === 'undefined') return
+
+    const observer = new IntersectionObserver(
+      (observerEntries) => {
+        if (observerEntries.some((entry) => entry.isIntersecting)) {
+          onLoadMore()
+        }
+      },
+      { rootMargin: '120px 0px' },
+    )
+    observer.observe(target)
+    return () => {
+      observer.disconnect()
+    }
+  }, [hasMore, loadingMore, loadMoreError, onLoadMore])
   const activityTypeById = useMemo(() => {
     const map = new Map<number, ActivityTypeItem>()
     if (activityTypes) {
@@ -191,6 +219,43 @@ export function EntryTimeline({
               </ul>
             </div>
           ))}
+          {(hasMore || loadingMore || loadMoreError) && (
+            <div className="pt-2 text-center">
+              {loadingMore && (
+                <p
+                  data-testid="timeline-loading-more"
+                  className="py-2 text-xs text-[var(--ft-text-muted)]"
+                >
+                  이전 기록을 불러오는 중...
+                </p>
+              )}
+              {!loadingMore && loadMoreError && (
+                <div
+                  data-testid="timeline-load-more-error"
+                  className="flex flex-col items-center gap-2 py-2"
+                >
+                  <p className="text-xs text-[var(--ft-danger)]">{loadMoreError}</p>
+                  {onLoadMore && (
+                    <button
+                      type="button"
+                      onClick={onLoadMore}
+                      className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-text-primary)] hover:opacity-90"
+                    >
+                      다시 시도
+                    </button>
+                  )}
+                </div>
+              )}
+              {hasMore && !loadingMore && !loadMoreError && (
+                <div
+                  ref={sentinelRef}
+                  data-testid="timeline-load-more-sentinel"
+                  aria-hidden="true"
+                  className="h-4"
+                />
+              )}
+            </div>
+          )}
         </div>
       )}
     </section>

@@ -425,7 +425,9 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
           activity_types: [],
         })
       }
-      if (url.endsWith('/entries')) return jsonResponse([])
+      if (url.endsWith('/entries')) {
+        return jsonResponse({ items: [], next_cursor: null, has_more: false })
+      }
       if (url.endsWith('/entries/prefill')) {
         return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
       }
@@ -507,7 +509,10 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
             activity_types: [],
           })
         }
-        if (url.endsWith('/entries') || url.endsWith('/timers')) return jsonResponse([])
+        if (url.endsWith('/entries')) {
+          return jsonResponse({ items: [], next_cursor: null, has_more: false })
+        }
+        if (url.endsWith('/timers')) return jsonResponse([])
         if (url.endsWith('/entries/prefill')) {
           return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
         }
@@ -702,6 +707,9 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
           updated_at: '2026-06-15T00:00:00Z',
           activity_types: [],
         })
+      }
+      if (url.endsWith('/entries')) {
+        return jsonResponse({ items: [], next_cursor: null, has_more: false })
       }
       if (url.includes('/notices')) return jsonResponse([])
       return jsonResponse([], 200)

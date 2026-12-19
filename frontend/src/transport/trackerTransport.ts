@@ -144,6 +144,17 @@ export interface SleepSettingsUpdatePayload {
   night_sleep_end: string
 }
 
+export interface ListEntriesOptions {
+  limit?: number
+  cursor?: string | null
+}
+
+export interface EntryPageResponse {
+  items: EntryItem[]
+  next_cursor: string | null
+  has_more: boolean
+}
+
 export interface SubscribeTrackerEventsOptions {
   onReconnect?: () => void
 }
@@ -174,7 +185,7 @@ export interface TrackerTransport {
   ): Promise<void>
   updateSleepSettings(trackerId: number, payload: SleepSettingsUpdatePayload): Promise<void>
 
-  listEntries(trackerId: number): Promise<EntryItem[]>
+  listEntries(trackerId: number, options?: ListEntriesOptions): Promise<EntryPageResponse>
   getPrefill(trackerId: number): Promise<EntryPrefillHints>
   createEntry(trackerId: number, payload: EntryCreatePayload): Promise<EntryItem>
   updateEntry(trackerId: number, entryId: number, payload: EntryUpdatePayload): Promise<EntryItem>

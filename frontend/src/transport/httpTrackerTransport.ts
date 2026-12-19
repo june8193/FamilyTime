@@ -12,6 +12,7 @@ import { readErrorDetail } from '../utils/api'
 import {
   createClientId,
   TransportError,
+  type EntryPageResponse,
   type TrackerEventName,
   type TrackerEventPayload,
   type TrackerTransport,
@@ -156,10 +157,20 @@ export function createHttpTrackerTransport(): TrackerTransport {
         fallbackError: '밤잠 기준 시간대를 저장하지 못했습니다.',
       }),
 
-    listEntries: (trackerId) =>
-      requestJson<EntryItem[]>(`/api/trackers/${trackerId}/entries`, {
+    listEntries: (trackerId, options) => {
+      const params = new URLSearchParams()
+      if (options?.limit !== undefined) {
+        params.set('limit', String(options.limit))
+      }
+      if (options?.cursor) {
+        params.set('cursor', options.cursor)
+      }
+      const query = params.toString()
+      const suffix = query ? `?${query}` : ''
+      return requestJson<EntryPageResponse>(`/api/trackers/${trackerId}/entries${suffix}`, {
         fallbackError: '기록 목록을 불러오지 못했습니다.',
-      }),
+      })
+    },
 
     getPrefill: (trackerId) =>
       requestJson<EntryPrefillHints>(`/api/trackers/${trackerId}/entries/prefill`, {

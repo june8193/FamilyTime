@@ -98,8 +98,13 @@ function mockNavigationFetch(options: MockFetchOptions = {}) {
       })
     }
     if (url === '/api/trackers/100/timers') return jsonResponse(timers)
-    if (url === '/api/trackers/100/entries') return jsonResponse(entries)
-    if (url.endsWith('/entries') || url.endsWith('/timers')) return jsonResponse([])
+    if (url === '/api/trackers/100/entries') {
+      return jsonResponse({ items: entries, next_cursor: null, has_more: false })
+    }
+    if (url.endsWith('/entries')) {
+      return jsonResponse({ items: [], next_cursor: null, has_more: false })
+    }
+    if (url.endsWith('/timers')) return jsonResponse([])
     if (url.endsWith('/entries/prefill')) {
       return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: 160 })
     }

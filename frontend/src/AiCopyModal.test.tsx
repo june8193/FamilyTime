@@ -45,7 +45,10 @@ function mockFetchForAiCopy(aiCopyRequests: string[]) {
         activity_types: BABY_ACTIVITY_TYPES,
       })
     }
-    if (url === '/api/trackers/100/entries' || url === '/api/trackers/100/timers') {
+    if (url === '/api/trackers/100/entries') {
+      return jsonResponse({ items: [], next_cursor: null, has_more: false })
+    }
+    if (url === '/api/trackers/100/timers') {
       return jsonResponse([])
     }
     if (url === '/api/trackers/100/entries/prefill') {

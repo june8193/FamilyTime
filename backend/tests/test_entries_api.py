@@ -208,7 +208,10 @@ def test_entries_rbac_and_crud_http_contracts(
     _login_as(client, db_session, viewer)
     list_res = client.get(f"/api/trackers/{tracker_id}/entries")
     assert list_res.status_code == 200
-    assert [e["id"] for e in list_res.json()] == [formula_id, bf_id]
+    list_body = list_res.json()
+    assert [e["id"] for e in list_body["items"]] == [formula_id, bf_id]
+    assert list_body["has_more"] is False
+    assert list_body["next_cursor"] is None
 
     prefill_res = client.get(f"/api/trackers/{tracker_id}/entries/prefill")
     assert prefill_res.status_code == 200
@@ -430,7 +433,7 @@ def test_bath_entry_requires_valid_bath_type_and_preserves_legacy_empty_details(
 
     list_res = client.get(f"/api/trackers/{tracker_id}/entries")
     assert list_res.status_code == 200
-    by_id = {item["id"]: item for item in list_res.json()}
+    by_id = {item["id"]: item for item in list_res.json()["items"]}
     assert by_id[legacy.id]["details"] == {}
     assert by_id[entry_id]["details"] == {"bath_type": "거품목욕"}
 
@@ -574,5 +577,141 @@ def test_patch_non_timer_entry_normalizes_ended_at_and_preserves_timer_validatio
     )
     assert active_res.status_code == 200
     assert active_res.json()["ended_at"] is None
+
+
+def test_list_entries_keyset_cursor_pagination_and_validation(
+    client: TestClient, db_session: Session
+) -> None:
+    from app.models import Entry
+
+    tracker_id, activity_map, owner, _editor, _viewer, _outsider = _setup_tracker_with_roles(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    # Seed 55 entries: 52 distinct timestamps + 3 sharing identical started_at to verify (started_at, id) tie-breaking
+    base = datetime(2026, 12, 10, 0, 0, tzinfo=UTC)
+    created_ids: list[int] = []
+    for idx in range(55):
+        offset_minutes = 30 if 25 <= idx <= 27 else idx
+        entry = Entry(
+            tracker_id=tracker_id,
+            activity_type_id=activity_map["diaper"],
+            started_at=base + timedelta(minutes=offset_minutes),
+            ended_at=base + timedelta(minutes=offset_minutes),
+            details={"diaper_type": "소변"},
+            created_by=owner.id,
+            updated_by=owner.id,
+        )
+        db_session.add(entry)
+        db_session.flush()
+        created_ids.append(entry.id)
+    db_session.commit()
+
+    # Default limit = 50
+    page1_res = client.get(f"/api/trackers/{tracker_id}/entries")
+    assert page1_res.status_code == 200
+    page1 = page1_res.json()
+    assert len(page1["items"]) == 50
+    assert page1["has_more"] is True
+    assert isinstance(page1["next_cursor"], str) and page1["next_cursor"]
+
+    page2_res = client.get(
+        f"/api/trackers/{tracker_id}/entries",
+        params={"cursor": page1["next_cursor"]},
+    )
+    assert page2_res.status_code == 200
+    page2 = page2_res.json()
+    assert len(page2["items"]) == 5
+    assert page2["has_more"] is False
+    assert page2["next_cursor"] is None
+
+    collected_ids = [item["id"] for item in page1["items"]] + [item["id"] for item in page2["items"]]
+    assert len(collected_ids) == 55
+    assert set(collected_ids) == set(created_ids)
+
+    # Walk with small limit=10 across tie-breaking boundary
+    walked_ids: list[int] = []
+    cursor: str | None = None
+    while True:
+        params: dict[str, object] = {"limit": 10}
+        if cursor is not None:
+            params["cursor"] = cursor
+        res = client.get(f"/api/trackers/{tracker_id}/entries", params=params)
+        assert res.status_code == 200
+        body = res.json()
+        walked_ids.extend(item["id"] for item in body["items"])
+        if not body["has_more"]:
+            assert body["next_cursor"] is None
+            break
+        cursor = body["next_cursor"]
+        assert cursor is not None
+
+    assert walked_ids == collected_ids
+
+    # Limit bounds and invalid cursor validation -> 422
+    assert client.get(f"/api/trackers/{tracker_id}/entries", params={"limit": 0}).status_code == 422
+    assert client.get(f"/api/trackers/{tracker_id}/entries", params={"limit": 101}).status_code == 422
+    assert (
+        client.get(f"/api/trackers/{tracker_id}/entries", params={"cursor": "not-a-valid-cursor"})
+        .status_code
+        == 422
+    )
+
+
+def test_list_entries_cursor_stability_when_top_entries_added_or_deleted(
+    client: TestClient, db_session: Session
+) -> None:
+    from app.models import Entry
+
+    tracker_id, activity_map, owner, _editor, _viewer, _outsider = _setup_tracker_with_roles(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    base = datetime(2026, 12, 15, 0, 0, tzinfo=UTC)
+    seeded_ids: list[int] = []
+    for idx in range(6):
+        entry = Entry(
+            tracker_id=tracker_id,
+            activity_type_id=activity_map["diaper"],
+            started_at=base + timedelta(minutes=idx * 10),
+            ended_at=base + timedelta(minutes=idx * 10),
+            details={"diaper_type": "소변"},
+            created_by=owner.id,
+            updated_by=owner.id,
+        )
+        db_session.add(entry)
+        db_session.flush()
+        seeded_ids.append(entry.id)
+    db_session.commit()
+    # seeded_ids[5] is newest (idx=5), seeded_ids[0] is oldest (idx=0)
+
+    # Fetch page 1 (limit=3): expects [idx5, idx4, idx3]
+    page1 = client.get(f"/api/trackers/{tracker_id}/entries", params={"limit": 3}).json()
+    assert [e["id"] for e in page1["items"]] == [seeded_ids[5], seeded_ids[4], seeded_ids[3]]
+    assert page1["has_more"] is True
+
+    # Before fetching page 2: add a brand-new entry at the top and delete an entry in page 1 (idx4)
+    new_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": activity_map["diaper"],
+            "started_at": (base + timedelta(hours=2)).isoformat(),
+            "details": {"diaper_type": "대변"},
+        },
+    )
+    assert new_res.status_code == 201
+    assert client.delete(f"/api/trackers/{tracker_id}/entries/{seeded_ids[4]}").status_code == 200
+
+    # Page 2 with cursor from page 1 must still return [idx2, idx1, idx0] without duplicates or gaps
+    page2 = client.get(
+        f"/api/trackers/{tracker_id}/entries",
+        params={"limit": 3, "cursor": page1["next_cursor"]},
+    ).json()
+    assert [e["id"] for e in page2["items"]] == [seeded_ids[2], seeded_ids[1], seeded_ids[0]]
+    assert page2["has_more"] is False
+    assert page2["next_cursor"] is None
+
 
 

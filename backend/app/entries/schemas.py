@@ -77,3 +77,11 @@ class EntryPrefillResponse(BaseModel):
 
     breastfeeding_last_side: Literal["좌", "우"] | None = None
     formula_last_amount_ml: int | None = None
+
+
+class EntryListResponse(BaseModel):
+    """Keyset-paginated list of Entries."""
+
+    items: list[EntryResponse]
+    next_cursor: str | None = None
+    has_more: bool

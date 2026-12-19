@@ -3,7 +3,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -22,6 +22,7 @@ from app.entries.ledger import (
 )
 from app.entries.schemas import (
     EntryCreateRequest,
+    EntryListResponse,
     EntryPrefillResponse,
     EntryResponse,
     EntryUpdateRequest,
@@ -113,15 +114,18 @@ def create_entry(
     return entry
 
 
-@entries_router.get("", response_model=list[EntryResponse])
+@entries_router.get("", response_model=EntryListResponse)
 def list_entries(
     tracker_id: int,
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
-) -> list[EntryResponse]:
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: Annotated[str | None, Query()] = None,
+) -> EntryListResponse:
     """List non-deleted Entries for an accessible Tracker ordered chronologically (newest first)."""
     get_tracker_access(db, tracker_id, current_member)
-    return EntryLedger(db).list_entries(tracker_id)
+    with _translate_ledger_errors():
+        return EntryLedger(db).list_entries(tracker_id, limit=limit, cursor=cursor)
 
 
 @entries_router.get("/prefill", response_model=EntryPrefillResponse)

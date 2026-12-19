@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createToastController } from '../controllers/toastController'
 import { createInMemoryTrackerTransport } from '../transport/inMemoryTrackerTransport'
-import { TransportError } from '../transport/trackerTransport'
+import { TransportError, type EntryPageResponse } from '../transport/trackerTransport'
 import type {
   ActivityTypeItem,
   EntryItem,
@@ -599,10 +599,10 @@ describe('TrackerLiveStore', () => {
       await store.loadSubjects()
       const disconnect = store.connect()
 
-      let resolveFirstEntries!: (items: EntryItem[]) => void
+      let resolveFirstEntries!: (page: EntryPageResponse) => void
       const listEntriesSpy = vi.spyOn(transport, 'listEntries').mockImplementation(
         () =>
-          new Promise<EntryItem[]>((resolve) => {
+          new Promise<EntryPageResponse>((resolve) => {
             resolveFirstEntries = resolve
           }),
       )
@@ -627,8 +627,9 @@ describe('TrackerLiveStore', () => {
 
       // Finish first in-flight sync -> triggers 1 coalesced follow-up sync
       const firstResolver = resolveFirstEntries
-      listEntriesSpy.mockResolvedValueOnce([])
-      firstResolver([])
+      const emptyPage: EntryPageResponse = { items: [], next_cursor: null, has_more: false }
+      listEntriesSpy.mockResolvedValueOnce(emptyPage)
+      firstResolver(emptyPage)
       await vi.advanceTimersByTimeAsync(10)
 
       expect(listEntriesSpy).toHaveBeenCalledTimes(2)
@@ -1183,6 +1184,146 @@ describe('TrackerLiveStore', () => {
     expect(getPrefillSpy).not.toHaveBeenCalled()
     expect(listTimersSpy).not.toHaveBeenCalled()
 
+    toast.dispose()
+  })
+
+  it('loads next pages via loadMoreEntries with ID deduplication, loading guard, and error retry', async () => {
+    const seed = makeSeed()
+    const baseMs = Date.parse('2026-12-01T00:00:00Z')
+    seed.entries = Array.from({ length: 65 }, (_, idx) => ({
+      id: 1000 + idx,
+      tracker_id: 100,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      activity_type_name: '수면',
+      started_at: new Date(baseMs + idx * 60_000).toISOString(),
+      ended_at: new Date(baseMs + idx * 60_000 + 30_000).toISOString(),
+      memo: null,
+      details: { sleep_type: '낮잠' },
+      created_by: 1,
+      created_by_name: '엄마',
+      updated_by: null,
+      updated_by_name: null,
+      deleted_at: null,
+      deleted_by: null,
+      deleted_by_name: null,
+      created_at: new Date(baseMs + idx * 60_000).toISOString(),
+      updated_at: new Date(baseMs + idx * 60_000).toISOString(),
+    }))
+
+    const transport = createInMemoryTrackerTransport(seed)
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+
+    await store.loadSubjects()
+    const snap1 = store.getSnapshot()
+    expect(snap1.entries).toHaveLength(50)
+    expect(snap1.entriesHasMore).toBe(true)
+    expect(snap1.entriesNextCursor).toBeTruthy()
+    expect(snap1.loadingMoreEntries).toBe(false)
+    expect(snap1.loadMoreEntriesError).toBeNull()
+
+    // Error on loadMoreEntries preserves existing entries & cursor
+    transport.failNext('listEntries', new TransportError('페이지 로드 실패', 500))
+    await store.loadMoreEntries()
+    const errSnap = store.getSnapshot()
+    expect(errSnap.entries).toHaveLength(50)
+    expect(errSnap.entriesHasMore).toBe(true)
+    expect(errSnap.entriesNextCursor).toBe(snap1.entriesNextCursor)
+    expect(errSnap.loadingMoreEntries).toBe(false)
+    expect(errSnap.loadMoreEntriesError).toBe('페이지 로드 실패')
+
+    // Retry succeeds and guards concurrent duplicate calls
+    const listEntriesSpy = vi.spyOn(transport, 'listEntries')
+    const p1 = store.loadMoreEntries()
+    const p2 = store.loadMoreEntries()
+    expect(store.getSnapshot().loadingMoreEntries).toBe(true)
+    await Promise.all([p1, p2])
+    expect(listEntriesSpy).toHaveBeenCalledTimes(1)
+
+    const snap2 = store.getSnapshot()
+    expect(snap2.entries).toHaveLength(65)
+    expect(new Set(snap2.entries.map((e) => e.id)).size).toBe(65)
+    expect(snap2.entriesHasMore).toBe(false)
+    expect(snap2.entriesNextCursor).toBeNull()
+    expect(snap2.loadingMoreEntries).toBe(false)
+    expect(snap2.loadMoreEntriesError).toBeNull()
+
+    toast.dispose()
+  })
+
+  it('merges latest page 1 on other-member SSE tracker_updated while preserving scrolled older pages and sort order', async () => {
+    const seed = makeSeed()
+    const baseMs = Date.parse('2026-12-01T00:00:00Z')
+    seed.entries = Array.from({ length: 120 }, (_, idx) => ({
+      id: 2000 + idx,
+      tracker_id: 100,
+      activity_type_id: 2,
+      activity_type_code: 'formula',
+      activity_type_name: '분유',
+      started_at: new Date(baseMs + idx * 60_000).toISOString(),
+      ended_at: new Date(baseMs + idx * 60_000).toISOString(),
+      memo: null,
+      details: { amount_ml: 120 },
+      created_by: 1,
+      created_by_name: '엄마',
+      updated_by: null,
+      updated_by_name: null,
+      deleted_at: null,
+      deleted_by: null,
+      deleted_by_name: null,
+      created_at: new Date(baseMs + idx * 60_000).toISOString(),
+      updated_at: new Date(baseMs + idx * 60_000).toISOString(),
+    }))
+
+    const transport = createInMemoryTrackerTransport(seed)
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+    const disconnect = store.connect()
+
+    await store.loadSubjects()
+    // Scroll to load page 2 (items 50..99, leaving 20 items on page 3)
+    await store.loadMoreEntries()
+    expect(store.getSnapshot().entries).toHaveLength(100)
+    expect(store.getSnapshot().entriesHasMore).toBe(true)
+    const cursorAfterPage2 = store.getSnapshot().entriesNextCursor
+
+    // Another member adds a newer entry and deletes an entry from page 1 (id 2118)
+    const createdByOther = await transport.createEntry(100, {
+      activity_type_id: 2,
+      started_at: new Date(baseMs + 200 * 60_000).toISOString(),
+      ended_at: null,
+      memo: '다른 기기 기록',
+      details: { amount_ml: 180 },
+    })
+    await transport.deleteEntry(100, 2118)
+
+    transport.emitEvent(100, 'tracker_updated', {
+      tracker_id: 100,
+      reason: 'entry_created',
+      entry_id: createdByOther.id,
+      origin_client_id: 'other-device-client',
+    })
+
+    await new Promise((r) => setTimeout(r, 120))
+
+    const mergedSnap = store.getSnapshot()
+    // New entry present, deleted page-1 entry removed, older page-2 entry (id 2020) preserved!
+    expect(mergedSnap.entries[0].id).toBe(createdByOther.id)
+    expect(mergedSnap.entries.some((e) => e.id === 2118)).toBe(false)
+    expect(mergedSnap.entries.some((e) => e.id === 2020)).toBe(true)
+    expect(mergedSnap.entriesHasMore).toBe(true)
+    expect(mergedSnap.entriesNextCursor).toBe(cursorAfterPage2)
+    // Verify descending order (started_at DESC, id DESC)
+    for (let i = 1; i < mergedSnap.entries.length; i += 1) {
+      const prev = mergedSnap.entries[i - 1]
+      const curr = mergedSnap.entries[i]
+      const prevMs = Date.parse(prev.started_at)
+      const currMs = Date.parse(curr.started_at)
+      expect(prevMs > currMs || (prevMs === currMs && prev.id > curr.id)).toBe(true)
+    }
+
+    disconnect()
     toast.dispose()
   })
 })

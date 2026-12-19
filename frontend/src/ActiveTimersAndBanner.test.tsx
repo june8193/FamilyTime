@@ -805,4 +805,82 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     await user.click(within(timerSheet).getByRole('button', { name: '보정 후 종료' }))
     expect(await within(timerSheet).findByText('이미 종료된 타이머입니다.')).toBeInTheDocument()
   })
+
+  it('automatically loads older entries via IntersectionObserver sentinel and recovers via retry button', async () => {
+    let observerCallback: IntersectionObserverCallback | null = null
+    const originalIO = globalThis.IntersectionObserver
+    class MockIntersectionObserver implements IntersectionObserver {
+      readonly root = null
+      readonly rootMargin = ''
+      readonly thresholds = []
+      constructor(cb: IntersectionObserverCallback) {
+        observerCallback = cb
+      }
+      observe = vi.fn()
+      unobserve = vi.fn()
+      disconnect = vi.fn()
+      takeRecords = () => []
+    }
+    globalThis.IntersectionObserver = MockIntersectionObserver as unknown as typeof IntersectionObserver
+
+    try {
+      const baseMs = Date.parse('2026-12-17T00:00:00Z')
+      const seededEntries: EntryItem[] = Array.from({ length: 60 }, (_, idx) => ({
+        id: 1000 + idx,
+        tracker_id: 100,
+        activity_type_id: 2,
+        activity_type_code: 'formula',
+        activity_type_name: '분유',
+        started_at: new Date(baseMs + idx * 60_000).toISOString(),
+        ended_at: new Date(baseMs + idx * 60_000).toISOString(),
+        memo: null,
+        details: { amount_ml: 100 + idx },
+        created_by: 1,
+        created_by_name: '아빠',
+        updated_by: null,
+        updated_by_name: null,
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: new Date(baseMs + idx * 60_000).toISOString(),
+        updated_at: new Date(baseMs + idx * 60_000).toISOString(),
+      }))
+
+      const transport = createInMemoryTrackerTransport(makeSeed(seededEntries))
+      const user = userEvent.setup()
+
+      render(
+        <TrackerShell
+          member={MEMBER}
+          isAdminRoute={false}
+          onLogout={vi.fn(async () => {})}
+          transport={transport}
+        />,
+      )
+
+      const timeline = await screen.findByTestId('entries-timeline')
+      expect(within(timeline).getAllByTestId(/^entry-row-/)).toHaveLength(50)
+      const sentinel = within(timeline).getByTestId('timeline-load-more-sentinel')
+
+      // Trigger loadMore failure first
+      transport.failNext('listEntries', new TransportError('이전 기록 로드 실패', 500))
+      await act(async () => {
+        observerCallback?.(
+          [{ isIntersecting: true, target: sentinel } as unknown as IntersectionObserverEntry],
+          {} as IntersectionObserver,
+        )
+      })
+
+      expect(await within(timeline).findByText('이전 기록 로드 실패')).toBeInTheDocument()
+      const retryBtn = within(timeline).getByRole('button', { name: '다시 시도' })
+      await user.click(retryBtn)
+
+      await waitFor(() => {
+        expect(within(timeline).getAllByTestId(/^entry-row-/)).toHaveLength(60)
+      })
+      expect(within(timeline).queryByTestId('timeline-load-more-sentinel')).not.toBeInTheDocument()
+    } finally {
+      globalThis.IntersectionObserver = originalIO
+    }
+  })
 })

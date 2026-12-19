@@ -348,7 +348,7 @@ def test_dynamic_field_schema_validation_and_custom_timer_lifecycle(
     )
     entries_res = client.get(f"/api/trackers/{tracker_id}/entries")
     assert entries_res.status_code == 200
-    assert len(entries_res.json()) == 4
+    assert len(entries_res.json()["items"]) == 4
 
 
 def test_custom_activity_type_color_validation_persistence_and_rbac(

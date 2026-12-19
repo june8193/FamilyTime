@@ -86,7 +86,10 @@ function mockFetchForTimelineCopy(options: MockOptions = {}) {
         activity_types: activityTypes,
       })
     }
-    if (url === '/api/trackers/200/entries' || url === '/api/trackers/200/timers') {
+    if (url === '/api/trackers/200/entries') {
+      return jsonResponse({ items: [], next_cursor: null, has_more: false })
+    }
+    if (url === '/api/trackers/200/timers') {
       return jsonResponse([])
     }
     if (url === '/api/trackers/200/entries/prefill') {

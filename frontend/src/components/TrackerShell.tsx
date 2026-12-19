@@ -131,6 +131,9 @@ export function TrackerShell({
     activeTracker,
     loadingSubjects,
     entries,
+    entriesHasMore,
+    loadingMoreEntries,
+    loadMoreEntriesError,
     activeTimers,
     presets,
     routineRules,
@@ -562,6 +565,10 @@ export function TrackerShell({
                     activityTypes={activeTracker.activity_types}
                     largeTextMode={largeTextMode}
                     pendingEntryIds={pendingEntryIds}
+                    hasMore={entriesHasMore}
+                    loadingMore={loadingMoreEntries}
+                    loadMoreError={loadMoreEntriesError}
+                    onLoadMore={() => void store.loadMoreEntries()}
                     onSelectEntry={handleSelectTimelineEntry}
                     onQuickCopy24h={handleQuickCopyTimelineRoutine}
                     onOpenCopyModal={() => openAiCopyModal()}

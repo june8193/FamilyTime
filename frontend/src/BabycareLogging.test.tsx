@@ -49,7 +49,9 @@ function handleCommonTrackerFetch(
       activity_types: options.activityTypes ?? NINE_ACTIVITY_TYPES,
     })
   }
-  if (url === '/api/trackers/100/entries' && method === 'GET') return jsonResponse(options.entries)
+  if (url === '/api/trackers/100/entries' && method === 'GET') {
+    return jsonResponse({ items: options.entries, next_cursor: null, has_more: false })
+  }
   if (url === '/api/trackers/100/entries/prefill' && method === 'GET') {
     return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: null })
   }
@@ -127,7 +129,7 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
         })
       }
       if (url === '/api/trackers/100/entries' && method === 'GET') {
-        return jsonResponse(entries)
+        return jsonResponse({ items: entries, next_cursor: null, has_more: false })
       }
       if (url === '/api/trackers/100/timers' && method === 'GET') {
         return jsonResponse(activeTimers)
@@ -404,7 +406,11 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
         })
       }
       if (url === '/api/trackers/100/entries' && method === 'GET') {
-        return jsonResponse(entries.filter((e) => e.deleted_at === null))
+        return jsonResponse({
+          items: entries.filter((e) => e.deleted_at === null),
+          next_cursor: null,
+          has_more: false,
+        })
       }
       if (url === '/api/trackers/100/entries/prefill' && method === 'GET') {
         return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: 150 })
@@ -841,7 +847,7 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
         })
       }
       if (url === '/api/trackers/100/entries' && method === 'GET') {
-        return jsonResponse(entries)
+        return jsonResponse({ items: entries, next_cursor: null, has_more: false })
       }
       if (url === '/api/trackers/100/entries/prefill' && method === 'GET') {
         return jsonResponse({ breastfeeding_last_side: null, formula_last_amount_ml: 160 })
