@@ -604,16 +604,16 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     renderGuide({ rules, entries })
 
     const activeCard = await screen.findByTestId('routine-guide-card-1')
-    expect(within(activeCard).getByText('3시간 20분 경과')).toBeInTheDocument()
-    expect(within(activeCard).getByText('기준: 분유 (07:10)')).toBeInTheDocument()
+    expect(within(activeCard).getByText('10:10 ~ 11:10')).toBeInTheDocument()
+    expect(within(activeCard).getByText('기준: 분유 (07:10) · 3시간~4시간 후')).toBeInTheDocument()
 
     const overdueCard = screen.getByTestId('routine-guide-card-2')
-    expect(within(overdueCard).getByText('10시간 50분 경과')).toBeInTheDocument()
-    expect(within(overdueCard).getByText('기준: 수면 종료 (어제 23:40)')).toBeInTheDocument()
+    expect(within(overdueCard).getByText('01:10 ~ 01:40')).toBeInTheDocument()
+    expect(within(overdueCard).getByText('기준: 수면 종료 (어제 23:40) · 1시간 30분~2시간 후')).toBeInTheDocument()
 
     const restrictedCard = screen.getByTestId('routine-guide-card-3')
-    expect(within(restrictedCard).getByText('36시간 15분 경과')).toBeInTheDocument()
-    expect(within(restrictedCard).getByText('기준: 모유수유 시작 (12/16 22:15)')).toBeInTheDocument()
+    expect(within(restrictedCard).getByText('12/16 23:15 ~ 내일 16:55')).toBeInTheDocument()
+    expect(within(restrictedCard).getByText('기준: 모유수유 시작 (12/16 22:15) · 1시간~66시간 40분 후')).toBeInTheDocument()
 
     const dailyCard = screen.getByTestId('routine-guide-card-4')
     expect(within(dailyCard).getByText('09:00 ~ 11:00')).toBeInTheDocument()
@@ -673,9 +673,12 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     const guide = await screen.findByTestId('routine-guide-section')
     const toggle = within(guide).getByRole('button', { name: /다음 규칙/i })
     await user.click(toggle)
+    const list = within(guide).getByRole('list')
 
-    expect(within(guide).getByText('기준: 분유 (09:00) · 1시간 1분 남음')).toBeInTheDocument()
-    expect(within(guide).getByText('기준: 수면 종료 (10:15) · 1시간 16분 남음')).toBeInTheDocument()
+    expect(within(list).getByText('12:00 ~ 13:00 예정')).toBeInTheDocument()
+    expect(within(list).getByText('기준: 분유 (09:00) · 3시간~4시간 후 · 1시간 1분 남음')).toBeInTheDocument()
+    expect(within(list).getByText('12:15 ~ 12:45 예정')).toBeInTheDocument()
+    expect(within(list).getByText('기준: 수면 종료 (10:15) · 2시간~2시간 30분 후 · 1시간 16분 남음')).toBeInTheDocument()
   })
 
   it('excludes upcoming rules whose nextAtMs falls outside active_window from 다음 규칙 while showing in-window rules', async () => {
@@ -914,7 +917,7 @@ describe('Routine Guide Option A UI and live evaluation', () => {
 
     // 3. Multi-day (3 days later: 12/21) elapsed_interval
     expect(within(items[2]!).getByText('12/21 09:00 예정')).toBeInTheDocument()
-    expect(within(items[2]!).getByText(/기준: 분유 \(09:00\) · /)).toBeInTheDocument()
+    expect(within(items[2]!).getByText('기준: 분유 (09:00) · 72시간 이후 · 62시간 30분 남음')).toBeInTheDocument()
   })
 
   it('evaluates count_interval live progress, triggered/overdue card, quick-action badge, and reset on target entry', async () => {

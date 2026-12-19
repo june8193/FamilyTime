@@ -461,20 +461,44 @@ function getLocalDayDiff(targetMs: number, baseMs: number): number {
   return Math.round((targetDayStart - baseDayStart) / 86_400_000)
 }
 
-function formatReferenceTimestamp(referenceTimeMs: number, nowMs: number): string {
-  const refDate = new Date(referenceTimeMs)
-  const diffDays = getLocalDayDiff(nowMs, referenceTimeMs)
-  const hhmm = formatLocalHhmm(referenceTimeMs)
+function formatRelativeDateTime(targetMs: number, nowMs: number): string {
+  const targetDate = new Date(targetMs)
+  const diffDays = getLocalDayDiff(targetMs, nowMs)
+  const hhmm = formatLocalHhmm(targetMs)
   if (diffDays === 0) return hhmm
-  if (diffDays === 1) return `어제 ${hhmm}`
-  return `${refDate.getMonth() + 1}/${refDate.getDate()} ${hhmm}`
+  if (diffDays === -1) return `어제 ${hhmm}`
+  if (diffDays === 1) return `내일 ${hhmm}`
+  return `${targetDate.getMonth() + 1}/${targetDate.getDate()} ${hhmm}`
+}
+
+function formatRelativeTimeRange(startMs: number, endMs: number, nowMs: number): string {
+  const startText = formatRelativeDateTime(startMs, nowMs)
+  const endText =
+    getLocalDayDiff(endMs, startMs) === 0
+      ? formatLocalHhmm(endMs)
+      : formatRelativeDateTime(endMs, nowMs)
+  return `${startText} ~ ${endText}`
+}
+
+function formatElapsedRuleCondition(
+  minMinutes: number | null,
+  maxMinutes: number | null,
+): string | null {
+  if (minMinutes === null) return null
+  if (maxMinutes !== null) {
+    return `${formatMinutesAsDuration(minMinutes)}~${formatMinutesAsDuration(maxMinutes)} 후`
+  }
+  return `${formatMinutesAsDuration(minMinutes)} 이후`
 }
 
 function formatReferenceSubtitle(item: EvaluatedRoutineRule, nowMs: number): string | null {
   if (item.referenceTimeMs === null || !item.referenceActivityName) return null
   const anchorLabel =
     item.referenceAnchor === 'start' ? ' 시작' : item.referenceAnchor === 'end' ? ' 종료' : ''
-  return `기준: ${item.referenceActivityName}${anchorLabel} (${formatReferenceTimestamp(item.referenceTimeMs, nowMs)})`
+  const base = `기준: ${item.referenceActivityName}${anchorLabel} (${formatRelativeDateTime(item.referenceTimeMs, nowMs)})`
+  if (item.rule.rule_type !== 'elapsed_interval') return base
+  const condition = formatElapsedRuleCondition(item.rule.min_minutes, item.rule.max_minutes)
+  return condition ? `${base} · ${condition}` : base
 }
 
 function formatUpcomingReferenceSubtitle(item: EvaluatedRoutineRule, nowMs: number): string | null {
@@ -487,7 +511,13 @@ function formatUpcomingReferenceSubtitle(item: EvaluatedRoutineRule, nowMs: numb
   return `${baseSubtitle} · ${formatMinutesAsDuration(remainingMinutes)} 남음`
 }
 
-function formatRuleTiming(item: EvaluatedRoutineRule): string | null {
+function formatElapsedTiming(startMs: number, endMs: number | null, nowMs: number): string {
+  return endMs !== null
+    ? formatRelativeTimeRange(startMs, endMs, nowMs)
+    : `${formatRelativeDateTime(startMs, nowMs)}부터`
+}
+
+function formatRuleTiming(item: EvaluatedRoutineRule, nowMs: number): string | null {
   if (item.rule.rule_type === 'daily_window' && item.rule.daily_start && item.rule.daily_end) {
     return `${item.rule.daily_start} ~ ${item.rule.daily_end}`
   }
@@ -497,8 +527,8 @@ function formatRuleTiming(item: EvaluatedRoutineRule): string | null {
       ? `${item.currentCount}/${item.targetCount}회 (${excess}회 초과)`
       : `${item.currentCount}/${item.targetCount}회`
   }
-  if (item.elapsedMinutes !== null) {
-    return `${formatMinutesAsDuration(item.elapsedMinutes)} 경과`
+  if (item.nextAtMs !== null) {
+    return formatElapsedTiming(item.nextAtMs, item.maxAtMs, nowMs)
   }
   return null
 }
@@ -509,12 +539,10 @@ function formatUpcomingTarget(item: EvaluatedRoutineRule, nowMs: number): string
     return `${item.currentCount}/${item.targetCount}회 · ${remaining}회 남음`
   }
   if (item.nextAtMs === null) return '예정'
-  const hhmm = formatLocalHhmm(item.nextAtMs)
-  const diffDays = getLocalDayDiff(item.nextAtMs, nowMs)
-  if (diffDays <= 0) return `${hhmm} 예정`
-  if (diffDays === 1) return `내일 ${hhmm} 예정`
-  const nextDate = new Date(item.nextAtMs)
-  return `${nextDate.getMonth() + 1}/${nextDate.getDate()} ${hhmm} 예정`
+  if (item.rule.rule_type === 'elapsed_interval' && item.maxAtMs !== null) {
+    return `${formatRelativeTimeRange(item.nextAtMs, item.maxAtMs, nowMs)} 예정`
+  }
+  return `${formatRelativeDateTime(item.nextAtMs, nowMs)} 예정`
 }
 
 function buildActiveActivityMap(
@@ -548,7 +576,7 @@ export function projectRoutineGuide(input: RoutineGuideProjectionInput): Routine
       ruleId: item.rule.id,
       badgeStatus: item.status,
       name: item.rule.name,
-      timing: formatRuleTiming(item),
+      timing: formatRuleTiming(item, input.nowMs),
       referenceSubtitle: formatReferenceSubtitle(item, input.nowMs),
       referenceMuted: false,
       message: item.rule.message,
@@ -1294,13 +1322,27 @@ export function projectRoutineRulePreview(
   }
 
   const parsedMin = parseDurationFields(draft.minHours, draft.minMinutes, '최소 경과', true)
+  const parsedMax = parseDurationFields(draft.maxHours, draft.maxMinutes, '최대 경과', false)
+  const validMin = parsedMin.ok ? parsedMin.totalMinutes : null
+  const validMax =
+    validMin !== null &&
+    parsedMax.ok &&
+    parsedMax.totalMinutes !== null &&
+    parsedMax.totalMinutes > validMin
+      ? parsedMax.totalMinutes
+      : null
+  const exampleBaseMs = new Date(2026, 0, 1, 10, 0, 0, 0).getTime()
 
   const timing =
     draft.ruleType === 'daily_window'
       ? `${draft.dailyStart || '00:00'} ~ ${draft.dailyEnd || '00:00'}`
-      : parsedMin.ok && parsedMin.totalMinutes !== null
-        ? `${formatMinutesAsDuration(parsedMin.totalMinutes)} 경과`
-        : '경과 시간'
+      : validMin !== null
+        ? formatElapsedTiming(
+            exampleBaseMs + validMin * 60_000,
+            validMax !== null ? exampleBaseMs + validMax * 60_000 : null,
+            exampleBaseMs,
+          )
+        : '예정 시각'
 
   const firstSourceActivity =
     draft.ruleType === 'elapsed_interval' && draft.sourceIds.length > 0
@@ -1315,7 +1357,9 @@ export function projectRoutineRulePreview(
           ? ' 시작'
           : ' 종료'
         : ''
-      referenceSubtitle = `기준: ${firstSourceActivity.name}${anchorLabel} (예시 10:00)`
+      const base = `기준: ${firstSourceActivity.name}${anchorLabel} (예시 10:00)`
+      const condition = formatElapsedRuleCondition(validMin, validMax)
+      referenceSubtitle = condition ? `${base} · ${condition}` : base
     } else {
       referenceSubtitle = '기준 활동을 선택하면 기준 시각이 표시됩니다'
     }

@@ -1096,8 +1096,8 @@ describe('projectRoutineGuide', () => {
         ruleId: 1,
         badgeStatus: 'active',
         name: '권장 수유',
-        timing: '3시간 경과',
-        referenceSubtitle: '기준: 분유 (09:00)',
+        timing: '11:00 ~ 13:00',
+        referenceSubtitle: '기준: 분유 (09:00) · 2시간~4시간 후',
         referenceMuted: false,
         message: '수유할 시간이에요',
       },
@@ -1117,8 +1117,8 @@ describe('projectRoutineGuide', () => {
       {
         rule: rules[1],
         badgeStatus: 'active',
-        targetLabel: '13:30 예정',
-        subtitle: '기준: 수면 종료 (10:30) · 1시간 30분 남음',
+        targetLabel: '13:30 ~ 14:30 예정',
+        subtitle: '기준: 수면 종료 (10:30) · 3시간~4시간 후 · 1시간 30분 남음',
       },
       {
         rule: rules[3],
@@ -1132,6 +1132,123 @@ describe('projectRoutineGuide', () => {
       3: 'active',
       4: 'restricted',
     })
+  })
+
+  it('formats elapsed_interval without max_minutes and handles overnight or tomorrow ranges', () => {
+    const activityTypes = [
+      makeActivityType({ id: 1, code: 'sleep', name: '수면', supports_timer: true }),
+      makeActivityType({ id: 2, code: 'breastfeeding', name: '모유수유', supports_timer: true }),
+      makeActivityType({ id: 3, code: 'formula', name: '분유', supports_timer: false }),
+      makeActivityType({ id: 4, code: 'snack', name: '간식', supports_timer: false }),
+    ]
+    const nowMs = new Date('2026-12-18T12:00:00').getTime()
+    const rules = [
+      makeRule({
+        id: 1,
+        name: '상한 없는 규칙',
+        source_activity_type_ids: [3],
+        anchor: 'start',
+        min_minutes: 180,
+        max_minutes: null,
+        message: null,
+      }),
+      makeRule({
+        id: 2,
+        name: '상한 없는 예정 규칙',
+        source_activity_type_ids: [1],
+        anchor: 'end_or_start',
+        min_minutes: 180,
+        max_minutes: null,
+      }),
+      makeRule({
+        id: 3,
+        name: '자정 걸침 규칙',
+        source_activity_type_ids: [2],
+        anchor: 'start',
+        min_minutes: 60,
+        max_minutes: 120,
+      }),
+      makeRule({
+        id: 4,
+        name: '내일 같은 날 구간',
+        source_activity_type_ids: [4],
+        anchor: 'start',
+        min_minutes: 1440,
+        max_minutes: 1500,
+      }),
+    ]
+    const entries = [
+      makeEntry({
+        id: 10,
+        activity_type_id: 3,
+        activity_type_code: 'formula',
+        activity_type_name: '분유',
+        started_at: '2026-12-18T09:00:00',
+      }),
+      makeEntry({
+        id: 11,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: '2026-12-18T09:30:00',
+        ended_at: '2026-12-18T10:30:00',
+      }),
+      makeEntry({
+        id: 12,
+        activity_type_id: 2,
+        activity_type_code: 'breastfeeding',
+        activity_type_name: '모유수유',
+        started_at: '2026-12-18T22:30:00',
+      }),
+      makeEntry({
+        id: 13,
+        activity_type_id: 4,
+        activity_type_code: 'snack',
+        activity_type_name: '간식',
+        started_at: '2026-12-18T10:00:00',
+      }),
+    ]
+
+    const projection = projectRoutineGuide({
+      rules,
+      entries,
+      activeTimers: [],
+      activityTypes,
+      nowMs,
+    })
+
+    expect(projection.triggeredCards).toEqual([
+      {
+        ruleId: 1,
+        badgeStatus: 'active',
+        name: '상한 없는 규칙',
+        timing: '12:00부터',
+        referenceSubtitle: '기준: 분유 (09:00) · 3시간 이후',
+        referenceMuted: false,
+        message: null,
+      },
+    ])
+
+    expect(projection.upcomingRules).toEqual([
+      {
+        rule: rules[1],
+        badgeStatus: 'active',
+        targetLabel: '13:30 예정',
+        subtitle: '기준: 수면 종료 (10:30) · 3시간 이후 · 1시간 30분 남음',
+      },
+      {
+        rule: rules[2],
+        badgeStatus: 'active',
+        targetLabel: '23:30 ~ 내일 00:30 예정',
+        subtitle: '기준: 모유수유 (22:30) · 1시간~2시간 후 · 11시간 30분 남음',
+      },
+      {
+        rule: rules[3],
+        badgeStatus: 'active',
+        targetLabel: '내일 10:00 ~ 11:00 예정',
+        subtitle: '기준: 간식 (10:00) · 24시간~25시간 후 · 22시간 남음',
+      },
+    ])
   })
 
   it('projects count_interval upcoming progress, triggered/overdue cards, reference subtitle, and quick action badges', () => {
@@ -1709,7 +1826,7 @@ describe('compileRoutineRuleDraft & projectRoutineRulePreview', () => {
       ruleId: null,
       badgeStatus: 'active',
       name: '규칙 이름 미리보기',
-      timing: '3시간 경과',
+      timing: '13:00부터',
       referenceSubtitle: '기준 활동을 선택하면 기준 시각이 표시됩니다',
       referenceMuted: true,
       message: null,
@@ -1726,8 +1843,25 @@ describe('compileRoutineRuleDraft & projectRoutineRulePreview', () => {
       ruleId: null,
       badgeStatus: 'active',
       name: '낮잠 권장',
-      timing: '3시간 경과',
-      referenceSubtitle: '기준: 수면 종료 (예시 10:00)',
+      timing: '13:00부터',
+      referenceSubtitle: '기준: 수면 종료 (예시 10:00) · 3시간 이후',
+      referenceMuted: false,
+      message: '재울 시간이에요',
+    })
+
+    const withMaxDraft = {
+      ...timerSourceDraft,
+      minHours: '2',
+      minMinutes: '0',
+      maxHours: '3',
+      maxMinutes: '0',
+    }
+    expect(projectRoutineRulePreview(withMaxDraft, activityTypes)).toEqual({
+      ruleId: null,
+      badgeStatus: 'active',
+      name: '낮잠 권장',
+      timing: '12:00 ~ 13:00',
+      referenceSubtitle: '기준: 수면 종료 (예시 10:00) · 2시간~3시간 후',
       referenceMuted: false,
       message: '재울 시간이에요',
     })
@@ -1744,7 +1878,7 @@ describe('compileRoutineRuleDraft & projectRoutineRulePreview', () => {
       ruleId: null,
       badgeStatus: 'active',
       name: '분유 권장',
-      timing: '경과 시간',
+      timing: '예정 시각',
       referenceSubtitle: '기준: 분유 (예시 10:00)',
       referenceMuted: false,
       message: null,

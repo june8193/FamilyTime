@@ -145,7 +145,8 @@ describe('RoutineRuleModal', () => {
 
     const sourceGroup = within(dialog).getByRole('group', { name: '기준 활동' })
     await user.click(within(sourceGroup).getByRole('checkbox', { name: '분유' }))
-    expect(within(preview).getByText('기준: 분유 (예시 10:00)')).toBeInTheDocument()
+    expect(within(preview).getByText('13:00부터')).toBeInTheDocument()
+    expect(within(preview).getByText('기준: 분유 (예시 10:00) · 3시간 이후')).toBeInTheDocument()
 
     await user.click(within(dialog).getByRole('checkbox', { name: '강조할 버튼 따로 지정' }))
     const targetGroup = within(dialog).getByRole('group', { name: '강조할 버튼 활동' })
