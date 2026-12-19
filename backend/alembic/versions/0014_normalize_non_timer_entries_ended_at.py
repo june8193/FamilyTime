@@ -1,7 +1,7 @@
 """normalize non-timer entries ended_at to started_at
 
-Revision ID: 0012_normalize_non_timer_entries_ended_at
-Revises: 0011_tracker_activity_color_overrides
+Revision ID: 0014_normalize_non_timer_entries_ended_at
+Revises: 0013_tracker_night_sleep_window
 Create Date: 2026-12-19 01:00:00.000000
 
 """
@@ -13,8 +13,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "0012_normalize_non_timer_entries_ended_at"
-down_revision: str | Sequence[str] | None = "0011_tracker_activity_color_overrides"
+revision: str = "0014_normalize_non_timer_entries_ended_at"
+down_revision: str | Sequence[str] | None = "0013_tracker_night_sleep_window"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

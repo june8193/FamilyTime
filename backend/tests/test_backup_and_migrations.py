@@ -217,8 +217,8 @@ def test_daily_backup_loop_runs_and_prunes_until_cancelled(tmp_path: Path) -> No
     assert 1 <= len(remaining) <= 2
 
 
-def test_migration_0012_normalizes_non_timer_entries_on_startup(tmp_path: Path) -> None:
-    """Startup migration 0012 backs up WAL DB, normalizes non-timer entries once, and is idempotent."""
+def test_migration_0014_normalizes_non_timer_entries_on_startup(tmp_path: Path) -> None:
+    """Startup migration 0014 backs up WAL DB, normalizes non-timer entries once, and is idempotent."""
     db_file = tmp_path / "familytime.db"
     db_url = f"sqlite:///{db_file}"
     backup_dir = tmp_path / "migration_backups"
@@ -306,7 +306,7 @@ def test_migration_0012_normalizes_non_timer_entries_on_startup(tmp_path: Path) 
     live_conn = sqlite3.connect(db_file)
     try:
         rev = live_conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-        assert rev.startswith("0012_")
+        assert rev == "0014_normalize_non_timer_entries_ended_at"
         result = dict(live_conn.execute("SELECT id, ended_at FROM entries ORDER BY id").fetchall())
         assert result[1] == ts
         assert result[2] == ts
@@ -330,12 +330,12 @@ def test_migration_0012_normalizes_non_timer_entries_on_startup(tmp_path: Path) 
     assert not second_backup_dir.exists() or list(second_backup_dir.glob("*.db")) == []
 
     # Downgrade is a no-op
-    command.downgrade(alembic_cfg, "0011_tracker_activity_color_overrides")
+    command.downgrade(alembic_cfg, "0013_tracker_night_sleep_window")
     down_conn = sqlite3.connect(db_file)
     try:
         assert (
             down_conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-            == "0011_tracker_activity_color_overrides"
+            == "0013_tracker_night_sleep_window"
         )
         assert down_conn.execute("SELECT ended_at FROM entries WHERE id = 1").fetchone()[0] == ts
     finally:
