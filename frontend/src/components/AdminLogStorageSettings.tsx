@@ -2,7 +2,17 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import type { LogSettingsResponse, UpdateLogSettingsRequest } from '../types/logs'
 import { readErrorDetail } from '../utils/api'
 
-export function AdminLogStorageSettings() {
+export interface AdminLogStorageSettingsProps {
+  id?: string
+  isOpen?: boolean
+  onFallbackDetected?: () => void
+}
+
+export function AdminLogStorageSettings({
+  id,
+  isOpen = true,
+  onFallbackDetected,
+}: AdminLogStorageSettingsProps) {
   const idPrefix = useId()
   const [settings, setSettings] = useState<LogSettingsResponse | null>(null)
   const [logDirInput, setLogDirInput] = useState('')
@@ -39,6 +49,9 @@ export function AdminLogStorageSettings() {
         if (!cancelled && typeof data.log_dir === 'string') {
           applySettings(data)
           setLoadError(null)
+          if (data.is_fallback) {
+            onFallbackDetected?.()
+          }
         }
       } catch {
         if (!cancelled) {
@@ -55,7 +68,7 @@ export function AdminLogStorageSettings() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [onFallbackDetected])
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -100,8 +113,13 @@ export function AdminLogStorageSettings() {
     }
   }
 
+  if (!isOpen) {
+    return null
+  }
+
   return (
     <section
+      id={id}
       aria-labelledby={`${idPrefix}-heading`}
       className="space-y-3 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3.5"
     >

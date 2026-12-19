@@ -27,6 +27,12 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
   const [appliedKeyword, setAppliedKeyword] = useState('')
   const [requestIdFilter, setRequestIdFilter] = useState<string | null>(null)
   const [refreshTick, setRefreshTick] = useState(0)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [storageOpen, setStorageOpen] = useState(false)
+
+  const handleFallbackDetected = useCallback(() => {
+    setStorageOpen(true)
+  }, [])
 
   const buildLogsUrl = useCallback(() => {
     const params = new URLSearchParams()
@@ -112,15 +118,124 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
     }
   }
 
+  const getChipClass = (active: boolean) =>
+    `shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+      active
+        ? 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+        : 'border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-subtle)]'
+    }`
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-semibold text-[var(--ft-text-primary)]">시스템 로그</h3>
-          <p className="mt-0.5 text-xs text-[var(--ft-text-muted)]">
-            총 {total}건의 로그 이벤트
-          </p>
+    <div className="space-y-3">
+      <div
+        data-testid="logs-filter-chip-bar"
+        className="ft-subtab-scroller flex flex-nowrap items-center gap-1.5 overflow-x-auto py-0.5"
+      >
+        <div className="shrink-0">
+          <label htmlFor={`${idPrefix}-level`} className="sr-only">
+            로그 레벨
+          </label>
+          <select
+            id={`${idPrefix}-level`}
+            value={levelFilter}
+            onChange={(e) => setLevelFilter(e.target.value as '' | LogLevel)}
+            className={getChipClass(Boolean(levelFilter))}
+          >
+            <option value="">전체 레벨</option>
+            <option value="ERROR">ERROR</option>
+            <option value="WARNING">WARNING</option>
+            <option value="INFO">INFO</option>
+          </select>
         </div>
+
+        <div className="shrink-0">
+          <label htmlFor={`${idPrefix}-source`} className="sr-only">
+            소스
+          </label>
+          <select
+            id={`${idPrefix}-source`}
+            value={sourceFilter}
+            onChange={(e) => setSourceFilter(e.target.value as '' | LogSource)}
+            className={getChipClass(Boolean(sourceFilter))}
+          >
+            <option value="">전체 소스</option>
+            <option value="backend">backend</option>
+            <option value="frontend">frontend</option>
+            <option value="ops">ops</option>
+          </select>
+        </div>
+
+        <div className="shrink-0">
+          <label htmlFor={`${idPrefix}-date`} className="sr-only">
+            날짜
+          </label>
+          <input
+            id={`${idPrefix}-date`}
+            type="date"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            className={getChipClass(Boolean(dateFilter))}
+          />
+        </div>
+
+        <button
+          type="button"
+          aria-expanded={searchOpen}
+          aria-controls={`${idPrefix}-search-panel`}
+          aria-label={searchOpen ? '검색 필터 닫기' : '검색 필터 열기'}
+          onClick={() => setSearchOpen((prev) => !prev)}
+          className={getChipClass(searchOpen || Boolean(appliedKeyword))}
+        >
+          {appliedKeyword ? `검색: ${appliedKeyword}` : '검색'}
+        </button>
+
+        <button
+          type="button"
+          aria-expanded={storageOpen}
+          aria-controls={`${idPrefix}-storage-panel`}
+          onClick={() => setStorageOpen((prev) => !prev)}
+          className={getChipClass(storageOpen)}
+        >
+          보관 설정
+        </button>
+      </div>
+
+      {searchOpen && (
+        <form
+          id={`${idPrefix}-search-panel`}
+          onSubmit={handleSearchSubmit}
+          className="flex items-center gap-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5"
+        >
+          <label htmlFor={`${idPrefix}-keyword`} className="sr-only">
+            키워드 검색
+          </label>
+          <input
+            id={`${idPrefix}-keyword`}
+            type="search"
+            value={keywordInput}
+            onChange={(e) => setKeywordInput(e.target.value)}
+            placeholder="메시지·경로·오류 유형"
+            className="min-w-0 flex-1 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ft-text-primary)]"
+          />
+          <button
+            type="submit"
+            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90"
+          >
+            검색
+          </button>
+        </form>
+      )}
+
+      <AdminLogStorageSettings
+        id={`${idPrefix}-storage-panel`}
+        isOpen={storageOpen}
+        onFallbackDetected={handleFallbackDetected}
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-medium text-[var(--ft-text-muted)]">
+          총 {total}건의 로그 이벤트
+        </p>
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -140,94 +255,6 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
           </button>
         </div>
       </div>
-
-      <AdminLogStorageSettings />
-
-      <form
-        onSubmit={handleSearchSubmit}
-        className="grid grid-cols-1 gap-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3 sm:grid-cols-2 lg:grid-cols-4"
-      >
-        <div>
-          <label
-            htmlFor={`${idPrefix}-level`}
-            className="block ft-text-2xs font-semibold text-[var(--ft-text-secondary)]"
-          >
-            로그 레벨
-          </label>
-          <select
-            id={`${idPrefix}-level`}
-            value={levelFilter}
-            onChange={(e) => setLevelFilter(e.target.value as '' | LogLevel)}
-            className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ft-text-primary)]"
-          >
-            <option value="">전체 레벨</option>
-            <option value="ERROR">ERROR</option>
-            <option value="WARNING">WARNING</option>
-            <option value="INFO">INFO</option>
-          </select>
-        </div>
-
-        <div>
-          <label
-            htmlFor={`${idPrefix}-source`}
-            className="block ft-text-2xs font-semibold text-[var(--ft-text-secondary)]"
-          >
-            소스
-          </label>
-          <select
-            id={`${idPrefix}-source`}
-            value={sourceFilter}
-            onChange={(e) => setSourceFilter(e.target.value as '' | LogSource)}
-            className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ft-text-primary)]"
-          >
-            <option value="">전체 소스</option>
-            <option value="backend">backend</option>
-            <option value="frontend">frontend</option>
-            <option value="ops">ops</option>
-          </select>
-        </div>
-
-        <div>
-          <label
-            htmlFor={`${idPrefix}-date`}
-            className="block ft-text-2xs font-semibold text-[var(--ft-text-secondary)]"
-          >
-            날짜
-          </label>
-          <input
-            id={`${idPrefix}-date`}
-            type="date"
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ft-text-primary)]"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor={`${idPrefix}-keyword`}
-            className="block ft-text-2xs font-semibold text-[var(--ft-text-secondary)]"
-          >
-            키워드 검색
-          </label>
-          <div className="mt-1 flex gap-1.5">
-            <input
-              id={`${idPrefix}-keyword`}
-              type="search"
-              value={keywordInput}
-              onChange={(e) => setKeywordInput(e.target.value)}
-              placeholder="메시지·경로·오류 유형"
-              className="min-w-0 flex-1 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ft-text-primary)]"
-            />
-            <button
-              type="submit"
-              className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-2.5 py-1.5 text-xs font-semibold text-white transition hover:opacity-90"
-            >
-              검색
-            </button>
-          </div>
-        </div>
-      </form>
 
       {requestIdFilter && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--ft-accent)]/30 bg-[var(--ft-accent-soft)] px-3 py-2 text-xs text-[var(--ft-accent-text)]">

@@ -272,6 +272,17 @@ describe('System Logs viewer and unread error badge', () => {
     expect(screen.getByText('Slow request detected')).toBeInTheDocument()
     expect(screen.getByText('Daily SQLite backup completed')).toBeInTheDocument()
 
+    // Filter chip bar: level, source, date, search toggle, storage settings toggle
+    const chipBar = screen.getByTestId('logs-filter-chip-bar')
+    expect(chipBar).toHaveClass('flex-nowrap', 'overflow-x-auto')
+
+    const searchToggle = within(chipBar).getByRole('button', { name: /검색/ })
+    expect(searchToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByLabelText('키워드 검색')).not.toBeInTheDocument()
+
+    const storageToggle = within(chipBar).getByRole('button', { name: /보관 설정/ })
+    expect(storageToggle).toHaveAttribute('aria-expanded', 'false')
+
     // Filter by level: ERROR
     await user.selectOptions(screen.getByLabelText('로그 레벨'), 'ERROR')
     await waitFor(() => {
@@ -287,10 +298,13 @@ describe('System Logs viewer and unread error badge', () => {
       expect(screen.getByText('HTTP 500 on POST /api/trackers/1/entries')).toBeInTheDocument()
     })
 
-    // Reset level & source, filter by date & keyword
+    // Reset level & source, filter by date & keyword (after expanding search chip)
     await user.selectOptions(screen.getByLabelText('로그 레벨'), '')
     await user.selectOptions(screen.getByLabelText('소스'), '')
     await user.type(screen.getByLabelText('날짜'), '2026-12-18')
+
+    await user.click(searchToggle)
+    expect(searchToggle).toHaveAttribute('aria-expanded', 'true')
     await user.type(screen.getByLabelText('키워드 검색'), 'backup')
     await user.click(screen.getByRole('button', { name: '검색' }))
 
@@ -307,6 +321,11 @@ describe('System Logs viewer and unread error badge', () => {
     const lastUrl = logApiSpy.getRequestedLogUrls().at(-1) ?? ''
     expect(lastUrl).toContain('date=2026-12-18')
     expect(lastUrl).toContain('q=backup')
+
+    // Toggle search chip closed
+    await user.click(searchToggle)
+    expect(searchToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByLabelText('키워드 검색')).not.toBeInTheDocument()
   })
 
   it('expands log details with aria-expanded, copies raw JSON, and correlates by request_id', async () => {
@@ -365,7 +384,8 @@ describe('System Logs viewer and unread error badge', () => {
     // Mobile overflow & wrapping protection
     expect(screen.getByRole('button', { name: '새로고침' })).toHaveClass('shrink-0', 'whitespace-nowrap')
     expect(screen.getByRole('button', { name: '모두 확인' })).toHaveClass('shrink-0', 'whitespace-nowrap')
-    expect(screen.getByRole('button', { name: '설정 저장' })).toHaveClass('shrink-0', 'whitespace-nowrap')
+    await user.click(screen.getByRole('button', { name: /보관 설정/ }))
+    expect(await screen.findByRole('button', { name: '설정 저장' })).toHaveClass('shrink-0', 'whitespace-nowrap')
     const reqButtons = screen.getAllByRole('button', { name: /req-abc-123/ })
     expect(reqButtons[0]).toHaveClass('break-all', 'text-left')
   })

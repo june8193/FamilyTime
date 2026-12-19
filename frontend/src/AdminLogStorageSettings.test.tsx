@@ -119,10 +119,12 @@ describe('Admin Log Storage Settings UI', () => {
 
     await openSystemLogsTab(user)
 
+    const storageToggle = await screen.findByRole('button', { name: /보관 설정/ })
     const logDirInput = await screen.findByLabelText('로그 보관 경로')
     const retentionInput = screen.getByLabelText('최대 보관 일수')
 
     await waitFor(() => {
+      expect(storageToggle).toHaveAttribute('aria-expanded', 'true')
       expect(logDirInput).toHaveValue('/mnt/gdrive/familytime-logs')
       expect(retentionInput).toHaveValue(30)
     })
@@ -130,6 +132,31 @@ describe('Admin Log Storage Settings UI', () => {
     const fallbackBanner = screen.getByTestId('log-fallback-warning')
     expect(fallbackBanner).toHaveTextContent('/app/data/logs')
     expect(fallbackBanner).toHaveTextContent('PermissionError: [Errno 13] Permission denied')
+  })
+
+  it('collapses storage settings by default when is_fallback is false and toggles via 보관 설정 chip', async () => {
+    const user = userEvent.setup()
+    setupAppWithLogSettings()
+
+    await openSystemLogsTab(user)
+
+    const storageToggle = await screen.findByRole('button', { name: /보관 설정/ })
+    await waitFor(() => {
+      expect(storageToggle).toHaveAttribute('aria-expanded', 'false')
+    })
+    expect(screen.queryByLabelText('로그 보관 경로')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('log-fallback-warning')).not.toBeInTheDocument()
+
+    await user.click(storageToggle)
+    expect(storageToggle).toHaveAttribute('aria-expanded', 'true')
+    const logDirInput = await screen.findByLabelText('로그 보관 경로')
+    await waitFor(() => {
+      expect(logDirInput).toHaveValue('/var/log/familytime')
+    })
+
+    await user.click(storageToggle)
+    expect(storageToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByLabelText('로그 보관 경로')).not.toBeInTheDocument()
   })
 
   it('saves updated log_dir and retention_days via PUT, reflects active path, clears fallback, and shows success feedback', async () => {
@@ -193,6 +220,7 @@ describe('Admin Log Storage Settings UI', () => {
     })
 
     await openSystemLogsTab(user)
+    await user.click(await screen.findByRole('button', { name: /보관 설정/ }))
 
     const logDirInput = await screen.findByLabelText('로그 보관 경로')
     const retentionInput = screen.getByLabelText('최대 보관 일수')
@@ -232,6 +260,7 @@ describe('Admin Log Storage Settings UI', () => {
     const spy = setupAppWithLogSettings()
 
     await openSystemLogsTab(user)
+    await user.click(await screen.findByRole('button', { name: /보관 설정/ }))
 
     const logDirInput = await screen.findByLabelText('로그 보관 경로')
     const retentionInput = screen.getByLabelText('최대 보관 일수')
