@@ -41,6 +41,7 @@ interface MockFetchOptions {
   timers?: unknown[]
   entries?: unknown[]
   statsRequests?: string[]
+  unacknowledgedErrorCount?: number
 }
 
 function mockNavigationFetch(options: MockFetchOptions = {}) {
@@ -50,6 +51,7 @@ function mockNavigationFetch(options: MockFetchOptions = {}) {
     timers = [],
     entries = [],
     statsRequests,
+    unacknowledgedErrorCount = 0,
   } = options
 
   const trackers = [
@@ -147,6 +149,9 @@ function mockNavigationFetch(options: MockFetchOptions = {}) {
         ],
         routine_days: [{ date: '2026-12-17', label: '12/17', blocks: [] }],
       })
+    }
+    if (url === '/api/admin/logs/summary') {
+      return jsonResponse({ unacknowledged_error_count: unacknowledgedErrorCount })
     }
     return jsonResponse({}, 404)
   })
@@ -300,8 +305,11 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     await user.click(within(bottomNav).getByRole('button', { name: '앱 설정' }))
     expect(await screen.findByTestId('app-settings-view')).toBeInTheDocument()
     expect(within(bottomNav).getByRole('button', { name: '앱 설정' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByTestId('mobile-tracker-trigger')).not.toBeInTheDocument()
+    expect(within(screen.getByTestId('mobile-header')).getByText('앱 설정')).toBeInTheDocument()
 
-    const trackerTrigger = screen.getByTestId('mobile-tracker-trigger')
+    await user.click(within(bottomNav).getByRole('button', { name: '기록' }))
+    const trackerTrigger = await screen.findByTestId('mobile-tracker-trigger')
     await user.click(trackerTrigger)
     const trackerSheet = await screen.findByRole('dialog', { name: /트래커 선택/ })
     await user.click(within(trackerSheet).getByRole('button', { name: /장현 운동/ }))
@@ -384,5 +392,77 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
       expect(btn).toHaveClass('px-1')
       expect(btn.querySelector('.truncate')).not.toBeNull()
     }
+  })
+
+  it('removes outer padding below lg breakpoint, highlights active bottom nav icon with a pill capsule, and shows admin unread error badge on mobile 앱 설정', async () => {
+    mockNavigationFetch({ isSystemAdmin: true, unacknowledgedErrorCount: 4 })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const mainColumn = await screen.findByTestId('main-column')
+    const layoutWrapper = mainColumn.parentElement
+    expect(layoutWrapper).toHaveClass('px-0', 'py-0', 'lg:grid', 'lg:px-4', 'lg:py-6')
+
+    const bottomNav = screen.getByTestId('mobile-bottom-nav')
+    const logBtn = within(bottomNav).getByRole('button', { name: '기록' })
+    const activePill = within(logBtn).getByTestId('mobile-nav-active-pill')
+    expect(activePill).toHaveClass('rounded-full', 'bg-[var(--ft-accent-soft)]')
+
+    const appSettingsBtn = within(bottomNav).getByRole('button', { name: /앱 설정/ })
+    expect(within(appSettingsBtn).getByTestId('unread-error-badge')).toHaveTextContent('4')
+    expect(within(appSettingsBtn).queryByTestId('mobile-nav-active-pill')).not.toBeInTheDocument()
+
+    await user.click(appSettingsBtn)
+    expect(within(logBtn).queryByTestId('mobile-nav-active-pill')).not.toBeInTheDocument()
+    expect(within(appSettingsBtn).getByTestId('mobile-nav-active-pill')).toHaveClass(
+      'rounded-full',
+      'bg-[var(--ft-accent-soft)]',
+    )
+  })
+
+  it('adapts mobile top header per active view context (log/summary/settings/app-settings) and hides redundant body header below lg', async () => {
+    mockNavigationFetch({ isSystemAdmin: true, includeFitnessTracker: true })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const mobileHeader = await screen.findByTestId('mobile-header')
+    const bottomNav = screen.getByTestId('mobile-bottom-nav')
+
+    // 1. 기록 view: Tracker + Subject·월령 + 공지 button; body header hidden below lg
+    const logTrigger = within(mobileHeader).getByTestId('mobile-tracker-trigger')
+    expect(logTrigger).toHaveTextContent('장현 육아')
+    expect(logTrigger).toHaveTextContent(/장현 · 생후/)
+    expect(within(mobileHeader).getByRole('button', { name: '+ 공지' })).toBeInTheDocument()
+    const bodyHeading = within(screen.getByTestId('main-column')).getByRole('heading', { name: '장현 육아' })
+    expect(bodyHeading.closest('section')).toHaveClass('hidden', 'lg:flex')
+
+    // 2. 요약·통계 view: Tracker + Subject·월령, no + 공지
+    await user.click(within(bottomNav).getByRole('button', { name: '요약·통계' }))
+    const summaryTrigger = within(mobileHeader).getByTestId('mobile-tracker-trigger')
+    expect(summaryTrigger).toHaveTextContent('장현 육아')
+    expect(summaryTrigger).toHaveTextContent(/장현 · 생후/)
+    expect(within(mobileHeader).queryByRole('button', { name: '+ 공지' })).not.toBeInTheDocument()
+
+    // 3. 트래커 설정 view: title + compact tracker trigger
+    await user.click(within(bottomNav).getByRole('button', { name: '트래커 설정' }))
+    expect(within(mobileHeader).getByText('트래커 설정')).toBeInTheDocument()
+    expect(within(mobileHeader).getByTestId('mobile-tracker-trigger')).toBeInTheDocument()
+
+    // 4. 앱 설정 view: title only, tracker trigger hidden
+    await user.click(within(bottomNav).getByRole('button', { name: '앱 설정' }))
+    expect(within(mobileHeader).getByText('앱 설정')).toBeInTheDocument()
+    expect(within(mobileHeader).queryByTestId('mobile-tracker-trigger')).not.toBeInTheDocument()
+
+    // 5. Viewer tracker in 기록 view: 읽기 전용 badge in mobile header
+    await user.click(within(bottomNav).getByRole('button', { name: '기록' }))
+    await user.click(within(mobileHeader).getByTestId('mobile-tracker-trigger'))
+    const sheet = await screen.findByRole('dialog', { name: /트래커 선택/ })
+    await user.click(within(sheet).getByRole('button', { name: /장현 운동/ }))
+    await waitFor(() => {
+      expect(within(mobileHeader).getByText('읽기 전용')).toBeInTheDocument()
+    })
+    expect(within(mobileHeader).queryByRole('button', { name: '+ 공지' })).not.toBeInTheDocument()
   })
 })

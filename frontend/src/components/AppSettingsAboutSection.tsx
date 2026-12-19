@@ -4,6 +4,7 @@ import {
   type AppUpdateSnapshot,
 } from '../controllers/appUpdateController'
 import type { AppMetadata } from '../utils/appMetadata'
+import { SETTINGS_DIVIDER_STACK_CLASS, SETTINGS_SECTION_CARD_CLASS } from './subtabStyles'
 
 const CHANGELOG_BADGE_CLASS: Record<string, string> = {
   Added: 'border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] text-[var(--ft-timer-text)]',
@@ -94,8 +95,8 @@ export function AppSettingsAboutSection({
   }
 
   return (
-    <div className="space-y-5">
-      <div className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-4">
+    <div className={SETTINGS_DIVIDER_STACK_CLASS}>
+      <div className={SETTINGS_SECTION_CARD_CLASS}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-[var(--ft-text-primary)]">버전 정보</h3>
           <span
@@ -148,7 +149,7 @@ export function AppSettingsAboutSection({
       </div>
 
       {metadata.changelog.length > 0 && (
-        <div className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-4">
+        <div className={SETTINGS_SECTION_CARD_CLASS}>
           <h3 className="text-sm font-semibold text-[var(--ft-text-primary)]">변경 내역 (CHANGELOG)</h3>
           <div className="mt-3 space-y-2">
             {metadata.changelog.map((release) => {

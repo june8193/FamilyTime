@@ -635,4 +635,26 @@ describe('AppSettingsView', () => {
     expect(selectedTab).toHaveAttribute('aria-selected', 'true')
     expect(selectedTab).toHaveClass('border-[var(--ft-border-strong)]', 'after:border-b-2')
   })
+
+  it('renders edge-to-edge divider sections below lg while keeping card frame and heading on lg+', async () => {
+    const user = userEvent.setup()
+    renderAppSettings({ member: ADMIN_MEMBER, initialSubTab: 'general' })
+
+    const view = screen.getByTestId('app-settings-view')
+    expect(view).not.toHaveClass('rounded-2xl', 'border', 'shadow-sm')
+    expect(view).toHaveClass('lg:rounded-2xl', 'lg:border', 'lg:p-6', 'lg:shadow-sm')
+
+    const heading = within(view).getByRole('heading', { name: '앱 설정' })
+    expect(heading.parentElement).toHaveClass('hidden', 'lg:block')
+
+    const displaySection = within(view).getByRole('heading', { name: '화면 표시' }).parentElement!
+    expect(displaySection).not.toHaveClass('rounded-xl', 'border')
+    expect(displaySection).toHaveClass('px-4', 'py-4', 'lg:rounded-xl', 'lg:border', 'lg:p-4')
+    expect(displaySection.parentElement).toHaveClass('divide-y', 'lg:divide-y-0', 'lg:space-y-5')
+
+    await user.click(within(view).getByRole('tab', { name: '앱 정보' }))
+    const versionSection = within(view).getByRole('heading', { name: '버전 정보' }).closest('div.px-4')!
+    expect(versionSection).not.toHaveClass('rounded-xl', 'border')
+    expect(versionSection).toHaveClass('lg:rounded-xl', 'lg:border', 'lg:p-4')
+  })
 })

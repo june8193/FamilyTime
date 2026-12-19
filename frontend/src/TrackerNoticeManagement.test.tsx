@@ -93,7 +93,7 @@ describe('Tracker notice management modal & settings sub-tab', () => {
     const user = userEvent.setup()
     const first = renderShell([], 'Editor')
 
-    const addBtn = await screen.findByRole('button', { name: '+ 공지' })
+    const addBtn = await within(await screen.findByTestId('main-column')).findByRole('button', { name: '+ 공지' })
     await user.click(addBtn)
 
     const dialog = await screen.findByRole('dialog', { name: '공지 관리' })
@@ -124,7 +124,7 @@ describe('Tracker notice management modal & settings sub-tab', () => {
     const createSpy = vi.spyOn(transport, 'createNotice')
 
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: '+ 공지' }))
+    await user.click(await within(await screen.findByTestId('main-column')).findByRole('button', { name: '+ 공지' }))
     const dialog = await screen.findByRole('dialog', { name: '공지 관리' })
 
     // Blank submission shows error and does not call createNotice

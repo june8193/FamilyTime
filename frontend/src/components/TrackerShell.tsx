@@ -414,6 +414,9 @@ export function TrackerShell({
         onLogout={onLogout}
         unacknowledgedErrorCount={unacknowledgedErrorCount}
         hasAppUpdate={updateSnapshot.updateAvailable}
+        ageLabel={ageLabel}
+        showAddNoticeAction={notices.length === 0 && canAccessTrackerSettings}
+        onOpenNotices={() => setNoticeModalOpen(true)}
       >
           {updateSnapshot.bannerVisible && updateSnapshot.bannerMessage && (
             <UpdateBanner
@@ -474,7 +477,7 @@ export function TrackerShell({
               />
             ) : (
               <>
-                <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-4 py-3.5 shadow-sm sm:px-5 sm:py-4">
+                <section className="hidden flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-4 py-3.5 shadow-sm sm:px-5 sm:py-4 lg:flex">
                   <div className="min-w-0">
                     <h1 className="break-words text-xl font-extrabold tracking-tight text-[var(--ft-text-primary)]">
                       {activeTracker.name}

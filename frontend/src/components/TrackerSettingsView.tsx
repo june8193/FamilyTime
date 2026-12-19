@@ -7,7 +7,13 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react'
-import { getSubtabPillClass, SUBTAB_LIST_CLASS } from './subtabStyles'
+import {
+  getSubtabPillClass,
+  SETTINGS_VIEW_HEADING_WRAPPER_CLASS,
+  SETTINGS_VIEW_SHELL_CLASS,
+  SUBTAB_LIST_CLASS,
+  SUBTAB_LIST_WRAPPER_CLASS,
+} from './subtabStyles'
 import { createToastController } from '../controllers/toastController'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import {
@@ -236,20 +242,21 @@ export function TrackerSettingsView({
     <section
       data-testid="tracker-settings-view"
       aria-labelledby={titleId}
-      className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3 text-[var(--ft-text-primary)] shadow-sm sm:p-6"
+      className={SETTINGS_VIEW_SHELL_CLASS}
     >
-      <div className="border-b border-[var(--ft-border)] pb-3">
+      <div className={SETTINGS_VIEW_HEADING_WRAPPER_CLASS}>
         <h2 id={titleId} className="text-lg font-semibold text-[var(--ft-text-primary)]">
           트래커 설정
         </h2>
       </div>
 
-      <div
-        ref={tablistRef}
-        role="tablist"
-        aria-label="트래커 설정 영역"
-        className={SUBTAB_LIST_CLASS}
-      >
+      <div className={SUBTAB_LIST_WRAPPER_CLASS}>
+        <div
+          ref={tablistRef}
+          role="tablist"
+          aria-label="트래커 설정 영역"
+          className={`${SUBTAB_LIST_CLASS} mt-0 lg:mt-4`}
+        >
         {visibleSubTabs.map((tab, idx) => {
           const isSelected = effectiveSubTab === tab.id
           return (
@@ -271,10 +278,11 @@ export function TrackerSettingsView({
             </button>
           )
         })}
+        </div>
       </div>
 
       {error && (
-        <p role="alert" className="mt-3 rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]">
+        <p role="alert" className="mx-4 mt-3 rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)] lg:mx-0">
           {error}
         </p>
       )}
@@ -282,11 +290,17 @@ export function TrackerSettingsView({
       <div
         role="tabpanel"
         aria-labelledby={`${titleId}-tab-${effectiveSubTab}`}
-        className="mt-4"
+        className={`lg:mt-4 ${
+          effectiveSubTab === 'presets' ||
+          effectiveSubTab === 'routine-rules' ||
+          effectiveSubTab === 'notices'
+            ? 'px-4 py-4 lg:p-0'
+            : ''
+        }`.trim()}
       >
         {effectiveSubTab === 'basic' && isOwner && (
-          <>
-            <form ref={trackerFormRef} onSubmit={(e) => void handleSaveTracker(e)} className="space-y-3">
+          <div className="divide-y divide-[var(--ft-border)] lg:divide-y-0">
+            <form ref={trackerFormRef} onSubmit={(e) => void handleSaveTracker(e)} className="space-y-3 px-4 py-4 lg:p-0">
           <div>
             <label htmlFor={`${titleId}-tracker-name`} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
               트래커 이름
@@ -338,7 +352,7 @@ export function TrackerSettingsView({
           </div>
         </form>
 
-        <section className="mt-6 border-t border-[var(--ft-border)] pt-4">
+        <section className="px-4 py-4 lg:mt-6 lg:border-t lg:border-[var(--ft-border)] lg:px-0 lg:pb-0 lg:pt-4">
           <h3 className="text-sm font-semibold text-[var(--ft-text-primary)]">트래커 역할 관리</h3>
           <form onSubmit={(e) => void handleAssignMember(e)} className="mt-3 flex flex-wrap items-center gap-2">
             <div className="min-w-0 flex-1 basis-40">
@@ -387,12 +401,12 @@ export function TrackerSettingsView({
             </button>
           </form>
 
-          <ul className="mt-3 space-y-2">
+          <ul className="mt-3 divide-y divide-[var(--ft-border)] border-t border-[var(--ft-border)] lg:space-y-2 lg:divide-y-0 lg:border-t-0">
             {members.map((m) => (
               <li
                 key={m.member_id}
                 data-testid={`tracker-member-row-${m.member_id}`}
-                className="flex flex-col gap-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between lg:rounded-xl lg:border lg:border-[var(--ft-border)] lg:bg-[var(--ft-bg-subtle)] lg:px-3"
               >
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-semibold text-[var(--ft-text-primary)]">{m.display_name}</p>
@@ -425,26 +439,28 @@ export function TrackerSettingsView({
             ))}
           </ul>
         </section>
-          </>
+          </div>
         )}
 
         {effectiveSubTab === 'activities' && canManageActivities && (
-          <div className="space-y-6">
+          <div className="divide-y divide-[var(--ft-border)] lg:divide-y-0 lg:space-y-6">
             {hasSleepActivity && (
-              <TrackerSleepSettingsSection
-                store={store}
-                tracker={tracker}
-                onError={setError}
-              />
+              <div className="px-4 py-4 lg:p-0">
+                <TrackerSleepSettingsSection
+                  store={store}
+                  tracker={tracker}
+                  onError={setError}
+                />
+              </div>
             )}
-            <div className={hasSleepActivity ? 'border-t border-[var(--ft-border)] pt-5' : undefined}>
+            <div className={`px-4 py-4 lg:px-0 lg:pb-0 ${hasSleepActivity ? 'lg:border-t lg:border-[var(--ft-border)] lg:pt-5' : 'lg:pt-0'}`}>
               <BuiltInActivityColorsSection
                 store={store}
                 activityTypes={tracker.activity_types}
                 onError={setError}
               />
             </div>
-            <div className="border-t border-[var(--ft-border)] pt-5">
+            <div className="px-4 py-4 lg:border-t lg:border-[var(--ft-border)] lg:px-0 lg:pb-0 lg:pt-5">
               <CustomActivityTypesSection
                 store={store}
                 onError={setError}

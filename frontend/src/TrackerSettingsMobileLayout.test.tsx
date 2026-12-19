@@ -117,8 +117,11 @@ describe('TrackerSettingsView mobile responsive forms & 2-tier management cards'
     render(<TrackerSettingsView tracker={TRACKER} onUpdated={async () => {}} />)
 
     const settingsView = screen.getByTestId('tracker-settings-view')
-    expect(settingsView.className).toContain('p-3')
-    expect(settingsView.className).toContain('sm:p-6')
+    expect(settingsView).not.toHaveClass('rounded-2xl', 'border', 'shadow-sm')
+    expect(settingsView).toHaveClass('lg:rounded-2xl', 'lg:border', 'lg:p-6', 'lg:shadow-sm')
+
+    const heading = within(settingsView).getByRole('heading', { name: '트래커 설정' })
+    expect(heading.parentElement).toHaveClass('hidden', 'lg:block')
 
     const subjectInput = screen.getByLabelText('대상자 이름')
     const birthInput = screen.getByLabelText('생년월일 (선택)')
@@ -139,6 +142,9 @@ describe('TrackerSettingsView mobile responsive forms & 2-tier management cards'
     const memberRow = await screen.findByTestId('tracker-member-row-1')
     expect(memberRow.className).toContain('flex-col')
     expect(memberRow.className).toContain('sm:flex-row')
+    expect(memberRow).not.toHaveClass('rounded-xl', 'border')
+    expect(memberRow).toHaveClass('lg:rounded-xl', 'lg:border', 'lg:px-3')
+    expect(memberRow.parentElement).toHaveClass('divide-y', 'lg:divide-y-0', 'lg:space-y-2')
     const removeBtn = within(memberRow).getByRole('button', { name: '제거' })
     expect(removeBtn.className).toContain('shrink-0')
     expect(removeBtn.className).toContain('whitespace-nowrap')

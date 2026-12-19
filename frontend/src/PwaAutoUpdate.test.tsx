@@ -159,7 +159,7 @@ describe('PWA auto-update & update banner integration', () => {
     await screen.findByText('장현 육아')
 
     // Open a dialog (+ 공지 modal)
-    await user.click(screen.getByRole('button', { name: '+ 공지' }))
+    await user.click(within(screen.getByTestId('main-column')).getByRole('button', { name: '+ 공지' }))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
 
     window.dispatchEvent(new Event('pageshow'))

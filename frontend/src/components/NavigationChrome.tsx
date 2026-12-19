@@ -142,6 +142,9 @@ interface NavigationShellProps {
   onLogout: () => Promise<void>
   unacknowledgedErrorCount?: number
   hasAppUpdate?: boolean
+  ageLabel?: string | null
+  showAddNoticeAction?: boolean
+  onOpenNotices?: () => void
   children: ReactNode
 }
 
@@ -165,6 +168,9 @@ export function NavigationShell({
   onLogout,
   unacknowledgedErrorCount = 0,
   hasAppUpdate = false,
+  ageLabel = null,
+  showAddNoticeAction = false,
+  onOpenNotices,
   children,
 }: NavigationShellProps) {
   const mobileTrackerSheetId = useId()
@@ -200,30 +206,86 @@ export function NavigationShell({
     onSelectTracker(trackerId)
   }
 
+  const openMobileTrackerSheet = () => {
+    setMobileMemberMenuOpen(false)
+    setMobileTrackerSheetOpen(true)
+  }
+
+  const mobileTrackerTriggerProps = {
+    type: 'button' as const,
+    'data-testid': 'mobile-tracker-trigger',
+    onClick: openMobileTrackerSheet,
+    'aria-controls': mobileTrackerSheetId,
+    'aria-expanded': mobileTrackerSheetOpen,
+  }
+
   return (
     <>
       <header
         data-testid="mobile-header"
-        className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-4 py-3 lg:hidden"
+        className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-4 py-2.5 lg:hidden"
       >
-        <button
-          type="button"
-          data-testid="mobile-tracker-trigger"
-          onClick={() => {
-            setMobileMemberMenuOpen(false)
-            setMobileTrackerSheetOpen(true)
-          }}
-          aria-controls={mobileTrackerSheetId}
-          aria-expanded={mobileTrackerSheetOpen}
-          className="inline-flex min-w-0 items-center gap-1.5 rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-3 py-2 text-xs font-semibold text-[var(--ft-text-primary)]"
-        >
-          <span className="truncate">
-            {activeTracker ? `${activeTracker.subject.name} · ${activeTracker.name}` : '트래커 선택'}
+        {effectiveView === 'app-settings' ? (
+          <span className="truncate text-base font-bold text-[var(--ft-text-primary)]">
+            앱 설정
           </span>
-          <span aria-hidden="true" className="shrink-0 text-[var(--ft-text-muted)]">▾</span>
-        </button>
+        ) : effectiveView === 'settings' ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 text-base font-bold text-[var(--ft-text-primary)]">
+              트래커 설정
+            </span>
+            <button
+              {...mobileTrackerTriggerProps}
+              className="inline-flex min-w-0 items-center gap-1 rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-text-primary)]"
+            >
+              <span className="truncate">
+                {activeTracker ? `${activeTracker.subject.name} · ${activeTracker.name}` : '트래커 선택'}
+              </span>
+              <span aria-hidden="true" className="shrink-0 text-[var(--ft-text-muted)]">▾</span>
+            </button>
+          </div>
+        ) : (
+          <button
+            {...mobileTrackerTriggerProps}
+            className="inline-flex min-w-0 flex-col items-start rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 text-left"
+          >
+            <span className="flex max-w-full items-center gap-1.5 text-xs font-semibold text-[var(--ft-text-primary)]">
+              <span className="truncate">
+                {activeTracker ? activeTracker.name : '트래커 선택'}
+              </span>
+              <span aria-hidden="true" className="shrink-0 text-[var(--ft-text-muted)]">▾</span>
+            </span>
+            {activeTracker && (
+              <span className="max-w-full truncate ft-text-2xs text-[var(--ft-text-muted)]">
+                {activeTracker.subject.name}
+                {ageLabel ? ` · ${ageLabel}` : ''}
+              </span>
+            )}
+          </button>
+        )}
 
-        <div ref={mobileMemberMenuRef} className="relative max-w-[45%] min-w-0 shrink-0">
+        <div className="flex shrink-0 items-center gap-1.5">
+          {effectiveView === 'log' && activeTracker && (
+            activeTracker.my_role === 'Viewer' ? (
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--ft-bg-muted)] px-2.5 py-1 ft-text-2xs font-semibold text-[var(--ft-text-secondary)]">
+                읽기 전용
+              </span>
+            ) : (
+              showAddNoticeAction && onOpenNotices && (
+                <button
+                  type="button"
+                  onClick={onOpenNotices}
+                  className={`shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1.5 font-semibold text-[var(--ft-text-secondary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] ${
+                    largeTextMode ? 'text-sm' : 'text-xs'
+                  }`}
+                >
+                  + 공지
+                </button>
+              )
+            )
+          )}
+
+          <div ref={mobileMemberMenuRef} className="relative max-w-[45%] min-w-0 shrink-0">
           <button
             type="button"
             data-testid="mobile-member-trigger"
@@ -254,8 +316,9 @@ export function NavigationShell({
                   }}
                 />
               </div>
-            </div>
-          )}
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
@@ -302,7 +365,7 @@ export function NavigationShell({
         </div>
       </BottomSheetDialog>
 
-      <div className="mx-auto max-w-[1160px] px-4 py-4 lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:items-start lg:gap-6 lg:py-6">
+      <div className="mx-auto max-w-[1160px] px-0 py-0 lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:items-start lg:gap-6 lg:px-4 lg:py-6">
         <aside
           data-testid="desktop-sidebar"
           className="hidden rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-sm lg:sticky lg:top-6 lg:block"
@@ -418,6 +481,7 @@ export function NavigationShell({
           {mobileNavItems.map(({ view, label }) => {
             const isActive = effectiveView === view
             const showUpdateDot = view === 'app-settings' && hasAppUpdate
+            const showUnreadBadge = view === 'app-settings' && member.is_system_admin
             return (
               <button
                 key={view}
@@ -430,10 +494,21 @@ export function NavigationShell({
                     : 'text-[var(--ft-text-muted)] hover:text-[var(--ft-text-primary)]'
                 }`}
               >
-                <span className="relative inline-flex">
+                <span
+                  data-testid={isActive ? 'mobile-nav-active-pill' : undefined}
+                  className={`relative inline-flex items-center justify-center rounded-full px-3 py-1 transition ${
+                    isActive ? 'bg-[var(--ft-accent-soft)]' : ''
+                  }`}
+                >
                   <PrimaryNavIcon view={view} className="h-5 w-5" />
                   {showUpdateDot && (
-                    <UpdateNotificationDot className="absolute -right-1 -top-0.5" />
+                    <UpdateNotificationDot className="absolute right-1.5 top-0.5" />
+                  )}
+                  {showUnreadBadge && (
+                    <UnreadErrorBadge
+                      count={unacknowledgedErrorCount}
+                      className="absolute -right-0.5 -top-0.5"
+                    />
                   )}
                 </span>
                 <span className="max-w-full truncate ft-text-2xs font-semibold">{label}</span>

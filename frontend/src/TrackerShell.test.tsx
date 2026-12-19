@@ -515,12 +515,14 @@ describe('Option B responsive layout shell and Subject/Tracker/Role management',
       })
 
       const { unmount } = render(<App />)
-      expect(await screen.findByText('장현 · 생후 25일')).toBeInTheDocument()
+      expect(await within(await screen.findByTestId('main-column')).findByText('장현 · 생후 25일')).toBeInTheDocument()
+      expect(within(screen.getByTestId('mobile-header')).getByText('장현 · 생후 25일')).toBeInTheDocument()
       unmount()
 
       vi.setSystemTime(new Date('2026-08-15T12:00:00'))
       render(<App />)
-      expect(await screen.findByText('장현 · 생후 2개월')).toBeInTheDocument()
+      expect(await within(await screen.findByTestId('main-column')).findByText('장현 · 생후 2개월')).toBeInTheDocument()
+      expect(within(screen.getByTestId('mobile-header')).getByText('장현 · 생후 2개월')).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }

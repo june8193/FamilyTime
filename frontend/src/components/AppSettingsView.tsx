@@ -1,5 +1,11 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
-import { getSubtabPillClass, SUBTAB_LIST_CLASS } from './subtabStyles'
+import {
+  getSubtabPillClass,
+  SETTINGS_VIEW_HEADING_WRAPPER_CLASS,
+  SETTINGS_VIEW_SHELL_CLASS,
+  SUBTAB_LIST_CLASS,
+  SUBTAB_LIST_WRAPPER_CLASS,
+} from './subtabStyles'
 import { appMetadata } from 'virtual:app-metadata'
 import type { AppUpdateSnapshot } from '../controllers/appUpdateController'
 import {
@@ -108,20 +114,21 @@ export function AppSettingsView({
     <section
       data-testid="app-settings-view"
       aria-labelledby={titleId}
-      className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 text-[var(--ft-text-primary)] shadow-sm sm:p-6"
+      className={SETTINGS_VIEW_SHELL_CLASS}
     >
-      <div className="border-b border-[var(--ft-border)] pb-3">
+      <div className={SETTINGS_VIEW_HEADING_WRAPPER_CLASS}>
         <h2 id={titleId} className="text-lg font-semibold text-[var(--ft-text-primary)]">
           앱 설정
         </h2>
       </div>
 
-      <div
-        ref={tablistRef}
-        role="tablist"
-        aria-label="앱 설정 영역"
-        className={SUBTAB_LIST_CLASS}
-      >
+      <div className={SUBTAB_LIST_WRAPPER_CLASS}>
+        <div
+          ref={tablistRef}
+          role="tablist"
+          aria-label="앱 설정 영역"
+          className={`${SUBTAB_LIST_CLASS} mt-0 lg:mt-4`}
+        >
         {visibleTabs.map((tab, idx) => {
           const isSelected = activeSubTab === tab.id
           return (
@@ -152,13 +159,14 @@ export function AppSettingsView({
             </button>
           )
         })}
+        </div>
       </div>
 
       <div
         id={`${titleId}-panel-${activeSubTab}`}
         role="tabpanel"
         aria-labelledby={`${titleId}-tab-${activeSubTab}`}
-        className="mt-4"
+        className={`lg:mt-4 ${activeSubTab === 'family' || activeSubTab === 'logs' ? 'px-4 py-4 lg:p-0' : ''}`.trim()}
       >
         {activeSubTab === 'general' && (
           <AppSettingsGeneralSection

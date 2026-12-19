@@ -1,5 +1,6 @@
 import type { OsScheme, ThemePreference } from '../hooks/useThemePreference'
 import type { MemberProfile } from '../types/tracker'
+import { SETTINGS_DIVIDER_STACK_CLASS, SETTINGS_SECTION_CARD_CLASS } from './subtabStyles'
 import { ThemeToggle } from './ThemeToggle'
 
 interface AppSettingsGeneralSectionProps {
@@ -26,8 +27,8 @@ export function AppSettingsGeneralSection({
   const largeTextLabelId = `${idPrefix}-large-text-label`
 
   return (
-    <div className="space-y-5">
-      <div className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-4">
+    <div className={SETTINGS_DIVIDER_STACK_CLASS}>
+      <div className={SETTINGS_SECTION_CARD_CLASS}>
         <h3 className="text-sm font-semibold text-[var(--ft-text-primary)]">화면 표시</h3>
         <ThemeToggle preference={themePreference} osScheme={osScheme} onChange={onChangeTheme} />
 
@@ -62,7 +63,7 @@ export function AppSettingsGeneralSection({
         </div>
       </div>
 
-      <div className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-4">
+      <div className={SETTINGS_SECTION_CARD_CLASS}>
         <h3 className="text-sm font-semibold text-[var(--ft-text-primary)]">내 계정</h3>
         <div className="mt-3 flex items-start justify-between gap-3">
           <div className="min-w-0">
