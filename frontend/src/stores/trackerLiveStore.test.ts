@@ -227,16 +227,27 @@ describe('TrackerLiveStore', () => {
       listNoticesSpy.mockClear()
     }
 
-    // 1. tracker_updated -> refreshes tracker detail, entries, prefill, timers only
-    await transport.updateActivityColors(100, 1, { color: '#ff0000' })
-    transport.emitEvent(100, 'tracker_updated')
-    await vi.waitFor(() => {
-      expect(store.getSnapshot().activeTracker?.activity_types[0].color).toBe('#ff0000')
+    // 1. tracker_updated from another device -> refreshes entries, prefill, timers only (lightweight)
+    await transport.createEntry(100, {
+      activity_type_id: 2,
+      started_at: '2026-12-18T11:00:00Z',
+      ended_at: '2026-12-18T11:10:00Z',
+      memo: 'remote',
+      details: { amount_ml: 160 },
     })
-    expect(getTrackerSpy).toHaveBeenCalledWith(100)
+    transport.emitEvent(100, 'tracker_updated', {
+      tracker_id: 100,
+      reason: 'entry_created',
+      entry_id: 1001,
+      origin_client_id: 'other-device',
+    })
+    await vi.waitFor(() => {
+      expect(store.getSnapshot().entries).toHaveLength(2)
+    })
     expect(listEntriesSpy).toHaveBeenCalledWith(100)
     expect(getPrefillSpy).toHaveBeenCalledWith(100)
     expect(listTimersSpy).toHaveBeenCalledWith(100)
+    expect(getTrackerSpy).not.toHaveBeenCalled()
     expect(listRulesSpy).not.toHaveBeenCalled()
     expect(listNoticesSpy).not.toHaveBeenCalled()
     clearSpies()
@@ -513,5 +524,95 @@ describe('TrackerLiveStore', () => {
     ).toBe('indigo')
 
     toast.dispose()
+  })
+
+  it('ignores self-echo tracker_updated events matching transport.clientId with zero extra GETs', async () => {
+    const transport = createInMemoryTrackerTransport(makeSeed())
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+
+    await store.loadSubjects()
+    const disconnect = store.connect()
+
+    const getTrackerSpy = vi.spyOn(transport, 'getTracker')
+    const listEntriesSpy = vi.spyOn(transport, 'listEntries')
+    const getPrefillSpy = vi.spyOn(transport, 'getPrefill')
+    const listTimersSpy = vi.spyOn(transport, 'listTimers')
+    const listRulesSpy = vi.spyOn(transport, 'listRoutineRules')
+    const listNoticesSpy = vi.spyOn(transport, 'listNotices')
+    const listPresetsSpy = vi.spyOn(transport, 'listPresets')
+    const listActivityTypesSpy = vi.spyOn(transport, 'listActivityTypes')
+
+    transport.emitEvent(100, 'tracker_updated', {
+      tracker_id: 100,
+      reason: 'entry_created',
+      entry_id: 999,
+      origin_client_id: transport.clientId,
+    })
+
+    await new Promise((resolve) => setTimeout(resolve, 150))
+
+    expect(getTrackerSpy).not.toHaveBeenCalled()
+    expect(listEntriesSpy).not.toHaveBeenCalled()
+    expect(getPrefillSpy).not.toHaveBeenCalled()
+    expect(listTimersSpy).not.toHaveBeenCalled()
+    expect(listRulesSpy).not.toHaveBeenCalled()
+    expect(listNoticesSpy).not.toHaveBeenCalled()
+    expect(listPresetsSpy).not.toHaveBeenCalled()
+    expect(listActivityTypesSpy).not.toHaveBeenCalled()
+
+    disconnect()
+    toast.dispose()
+  })
+
+  it('debounces rapid remote tracker_updated events and coalesces events arriving while sync is in flight', async () => {
+    vi.useFakeTimers()
+    try {
+      const transport = createInMemoryTrackerTransport(makeSeed())
+      const toast = createToastController()
+      const store = createTrackerLiveStore(transport, toast)
+
+      await store.loadSubjects()
+      const disconnect = store.connect()
+
+      let resolveFirstEntries!: (items: EntryItem[]) => void
+      const listEntriesSpy = vi.spyOn(transport, 'listEntries').mockImplementation(
+        () =>
+          new Promise<EntryItem[]>((resolve) => {
+            resolveFirstEntries = resolve
+          }),
+      )
+      const listTimersSpy = vi.spyOn(transport, 'listTimers')
+      const getPrefillSpy = vi.spyOn(transport, 'getPrefill')
+
+      // Burst of 3 rapid events within debounce window -> coalesced into 1 sync
+      transport.emitEvent(100, 'tracker_updated', { origin_client_id: 'other-1', reason: 'entry_created', entry_id: 1 })
+      transport.emitEvent(100, 'tracker_updated', { origin_client_id: 'other-1', reason: 'entry_updated', entry_id: 1 })
+      transport.emitEvent(100, 'tracker_updated', { origin_client_id: 'other-1', reason: 'timer_started', entry_id: 2 })
+
+      await vi.advanceTimersByTimeAsync(150)
+      expect(listEntriesSpy).toHaveBeenCalledTimes(1)
+      expect(listTimersSpy).toHaveBeenCalledTimes(1)
+      expect(getPrefillSpy).toHaveBeenCalledTimes(1)
+
+      // Another event arrives while first sync is still in flight
+      transport.emitEvent(100, 'tracker_updated', { origin_client_id: 'other-2', reason: 'timer_stopped', entry_id: 2 })
+      await vi.advanceTimersByTimeAsync(150)
+      // Must NOT start a concurrent overlapping fetch while in flight
+      expect(listEntriesSpy).toHaveBeenCalledTimes(1)
+
+      // Finish first in-flight sync -> triggers 1 coalesced follow-up sync
+      const firstResolver = resolveFirstEntries
+      listEntriesSpy.mockResolvedValueOnce([])
+      firstResolver([])
+      await vi.advanceTimersByTimeAsync(10)
+
+      expect(listEntriesSpy).toHaveBeenCalledTimes(2)
+
+      disconnect()
+      toast.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

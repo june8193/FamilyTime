@@ -10,12 +10,15 @@ import type {
   TrackerNoticeItem,
 } from '../types/tracker'
 import {
+  createClientId,
   TransportError,
   type TrackerEventName,
+  type TrackerEventPayload,
   type TrackerTransport,
 } from './trackerTransport'
 
 export interface InMemoryTrackerSeed {
+  clientId?: string
   subjects?: SubjectWithTrackers[]
   trackers?: TrackerDetail[]
   entries?: EntryItem[]
@@ -27,7 +30,7 @@ export interface InMemoryTrackerSeed {
 export interface InMemoryTrackerTransport extends TrackerTransport {
   failNext(operation: keyof TrackerTransport, error: Error): void
   clearFailures(operation?: keyof TrackerTransport): void
-  emitEvent(trackerId: number, event: TrackerEventName): void
+  emitEvent(trackerId: number, event: TrackerEventName, payload?: TrackerEventPayload): void
 }
 
 function clone<T>(value: T): T {
@@ -71,7 +74,11 @@ export function createInMemoryTrackerTransport(
   const notices: TrackerNoticeItem[] = clone(seed.notices ?? [])
 
   const failureQueues = new Map<keyof TrackerTransport, Error[]>()
-  const eventListeners = new Map<number, Set<(event: TrackerEventName) => void>>()
+  const eventListeners = new Map<
+    number,
+    Set<(event: TrackerEventName, payload?: TrackerEventPayload) => void>
+  >()
+  const clientId = seed.clientId ?? createClientId()
 
   let nextId =
     Math.max(
@@ -166,6 +173,8 @@ export function createInMemoryTrackerTransport(
   }
 
   return {
+    clientId,
+
     failNext(operation, error) {
       const queue = failureQueues.get(operation) ?? []
       queue.push(error)
@@ -180,11 +189,15 @@ export function createInMemoryTrackerTransport(
       }
     },
 
-    emitEvent(trackerId, event) {
+    emitEvent(trackerId, event, payload) {
       const listeners = eventListeners.get(trackerId)
       if (!listeners) return
       for (const listener of Array.from(listeners)) {
-        listener(event)
+        if (payload !== undefined) {
+          listener(event, payload)
+        } else {
+          listener(event)
+        }
       }
     },
 

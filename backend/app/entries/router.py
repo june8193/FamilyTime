@@ -3,7 +3,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -68,13 +68,31 @@ def _translate_ledger_errors() -> Iterator[None]:
         ) from exc
 
 
+def _get_origin_client_id(
+    x_client_id: Annotated[str | None, Header(alias="X-Client-Id")] = None,
+) -> str | None:
+    if x_client_id is None:
+        return None
+    stripped = x_client_id.strip()
+    return stripped or None
+
+
 def _publish_tracker_update(
-    broker: TrackerEventBroker, tracker_id: int, reason: str, entry_id: int
+    broker: TrackerEventBroker,
+    tracker_id: int,
+    reason: str,
+    entry_id: int,
+    origin_client_id: str | None = None,
 ) -> None:
     broker.publish(
         tracker_id,
         "tracker_updated",
-        {"tracker_id": tracker_id, "reason": reason, "entry_id": entry_id},
+        {
+            "tracker_id": tracker_id,
+            "reason": reason,
+            "entry_id": entry_id,
+            "origin_client_id": origin_client_id,
+        },
     )
 
 
@@ -85,12 +103,13 @@ def create_entry(
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
     broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+    origin_client_id: Annotated[str | None, Depends(_get_origin_client_id)],
 ) -> EntryResponse:
     """Create a new Entry in a Tracker (Editor or Owner only)."""
     access = get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
     with _translate_ledger_errors():
         entry = EntryLedger(db).create_entry(access.tracker, current_member.id, payload)
-    _publish_tracker_update(broker, access.tracker.id, "entry_created", entry.id)
+    _publish_tracker_update(broker, access.tracker.id, "entry_created", entry.id, origin_client_id)
     return entry
 
 
@@ -124,12 +143,13 @@ def update_entry(
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
     broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+    origin_client_id: Annotated[str | None, Depends(_get_origin_client_id)],
 ) -> EntryResponse:
     """Update an Entry's timestamps, details, or memo using LWW (Editor or Owner only)."""
     get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
     with _translate_ledger_errors():
         entry = EntryLedger(db).update_entry(tracker_id, entry_id, current_member.id, payload)
-    _publish_tracker_update(broker, tracker_id, "entry_updated", entry.id)
+    _publish_tracker_update(broker, tracker_id, "entry_updated", entry.id, origin_client_id)
     return entry
 
 
@@ -140,12 +160,13 @@ def delete_entry(
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
     broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+    origin_client_id: Annotated[str | None, Depends(_get_origin_client_id)],
 ) -> EntryResponse:
     """Soft-delete an Entry by recording deleted_at and deleted_by (Editor or Owner only)."""
     get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
     with _translate_ledger_errors():
         entry = EntryLedger(db).delete_entry(tracker_id, entry_id, current_member.id)
-    _publish_tracker_update(broker, tracker_id, "entry_deleted", entry.id)
+    _publish_tracker_update(broker, tracker_id, "entry_deleted", entry.id, origin_client_id)
     return entry
 
 
@@ -156,12 +177,13 @@ def restore_entry(
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
     broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+    origin_client_id: Annotated[str | None, Depends(_get_origin_client_id)],
 ) -> EntryResponse:
     """Restore a soft-deleted Entry (Editor or Owner only)."""
     get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
     with _translate_ledger_errors():
         entry = EntryLedger(db).restore_entry(tracker_id, entry_id, current_member.id)
-    _publish_tracker_update(broker, tracker_id, "entry_restored", entry.id)
+    _publish_tracker_update(broker, tracker_id, "entry_restored", entry.id, origin_client_id)
     return entry
 
 
@@ -183,12 +205,13 @@ def start_timer(
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
     broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+    origin_client_id: Annotated[str | None, Depends(_get_origin_client_id)],
 ) -> EntryResponse:
     """Start an Active Timer for a timer-supported Activity Type (Editor or Owner only)."""
     access = get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
     with _translate_ledger_errors():
         entry = EntryLedger(db).start_timer(access.tracker, current_member.id, payload)
-    _publish_tracker_update(broker, access.tracker.id, "timer_started", entry.id)
+    _publish_tracker_update(broker, access.tracker.id, "timer_started", entry.id, origin_client_id)
     return entry
 
 
@@ -199,13 +222,14 @@ def stop_timer(
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
     broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+    origin_client_id: Annotated[str | None, Depends(_get_origin_client_id)],
     payload: TimerStopRequest | None = None,
 ) -> EntryResponse:
     """Stop an Active Timer, optionally correcting timestamps, details, or memo."""
     get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
     with _translate_ledger_errors():
         entry = EntryLedger(db).stop_timer(tracker_id, entry_id, current_member.id, payload)
-    _publish_tracker_update(broker, tracker_id, "timer_stopped", entry.id)
+    _publish_tracker_update(broker, tracker_id, "timer_stopped", entry.id, origin_client_id)
     return entry
 
 
@@ -217,12 +241,13 @@ def update_timer(
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
     broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+    origin_client_id: Annotated[str | None, Depends(_get_origin_client_id)],
 ) -> EntryResponse:
     """Update an Active Timer's started_at, details, or memo."""
     get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
     with _translate_ledger_errors():
         entry = EntryLedger(db).update_timer(tracker_id, entry_id, current_member.id, payload)
-    _publish_tracker_update(broker, tracker_id, "timer_updated", entry.id)
+    _publish_tracker_update(broker, tracker_id, "timer_updated", entry.id, origin_client_id)
     return entry
 
 
@@ -233,12 +258,13 @@ def cancel_timer(
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
     broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+    origin_client_id: Annotated[str | None, Depends(_get_origin_client_id)],
 ) -> EntryResponse:
     """Cancel an Active Timer via Soft Delete so a new timer can be started."""
     get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
     with _translate_ledger_errors():
         entry = EntryLedger(db).cancel_timer(tracker_id, entry_id, current_member.id)
-    _publish_tracker_update(broker, tracker_id, "timer_cancelled", entry.id)
+    _publish_tracker_update(broker, tracker_id, "timer_cancelled", entry.id, origin_client_id)
     return entry
 
 

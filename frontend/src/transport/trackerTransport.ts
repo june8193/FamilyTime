@@ -17,6 +17,20 @@ import type {
 
 export type TrackerEventName = 'tracker_updated' | 'routine_rules_updated' | 'notices_updated'
 
+export interface TrackerEventPayload {
+  tracker_id?: number
+  reason?: string
+  entry_id?: number
+  origin_client_id?: string | null
+}
+
+export function createClientId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `client-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
 export const EMPTY_PREFILL: EntryPrefillHints = {
   breastfeeding_last_side: null,
   formula_last_amount_ml: null,
@@ -138,6 +152,7 @@ export interface SubscribeTrackerEventsOptions {
  * Domain-level transport port abstracting Tracker state queries, mutations, and live SSE events.
  */
 export interface TrackerTransport {
+  readonly clientId: string
   listSubjects(): Promise<SubjectWithTrackers[]>
   getTracker(trackerId: number): Promise<TrackerDetail>
 
@@ -199,7 +214,7 @@ export interface TrackerTransport {
 
   subscribeTrackerEvents(
     trackerId: number,
-    onEvent: (event: TrackerEventName) => void,
+    onEvent: (event: TrackerEventName, payload?: TrackerEventPayload) => void,
     options?: SubscribeTrackerEventsOptions,
   ): () => void
 }

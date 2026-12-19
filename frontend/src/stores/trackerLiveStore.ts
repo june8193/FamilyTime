@@ -10,6 +10,7 @@ import {
   type PresetCreatePayload,
   type RoutineRulePayload,
   type TrackerEventName,
+  type TrackerEventPayload,
   type TrackerTransport,
 } from '../transport/trackerTransport'
 import type {
@@ -163,6 +164,19 @@ export function createTrackerLiveStore(
   let isConnected = false
   let quickSubmittingLock = false
   let unsubscribeSse: (() => void) | null = null
+  let syncDebounceTimer: ReturnType<typeof setTimeout> | null = null
+  let inFlightSyncTrackerId: number | null = null
+  let pendingResyncTrackerId: number | null = null
+
+  const SSE_SYNC_DEBOUNCE_MS = 80
+
+  const clearPendingSync = () => {
+    if (syncDebounceTimer !== null) {
+      clearTimeout(syncDebounceTimer)
+      syncDebounceTimer = null
+    }
+    pendingResyncTrackerId = null
+  }
 
   const notify = () => {
     for (const listener of Array.from(listeners)) {
@@ -173,6 +187,33 @@ export function createTrackerLiveStore(
   const updateSnapshot = (patch: Partial<TrackerStoreSnapshot>) => {
     snapshot = { ...snapshot, ...patch }
     notify()
+  }
+
+  const applyEntrySlices = (
+    patch: Partial<TrackerStoreSnapshot>,
+    entriesRes: PromiseSettledResult<EntryItem[]>,
+    prefillRes: PromiseSettledResult<EntryPrefillHints>,
+    timersRes: PromiseSettledResult<EntryItem[]>,
+    recordError: (msg: string) => void,
+  ) => {
+    readSettledList(
+      entriesRes,
+      '기록 목록을 불러오지 못했습니다.',
+      (v) => { patch.entries = v },
+      recordError,
+    )
+    readSettledValue(
+      prefillRes,
+      '프리필 정보를 불러오지 못했습니다.',
+      (v) => { patch.prefill = v },
+      recordError,
+    )
+    readSettledList(
+      timersRes,
+      '진행 중 타이머를 불러오지 못했습니다.',
+      (v) => { patch.activeTimers = v },
+      recordError,
+    )
   }
 
   const loadSlices = async (
@@ -213,24 +254,7 @@ export function createTrackerLiveStore(
       (v) => { patch.activeTracker = v },
       recordError,
     )
-    readSettledList(
-      entriesRes,
-      '기록 목록을 불러오지 못했습니다.',
-      (v) => { patch.entries = v },
-      recordError,
-    )
-    readSettledValue(
-      prefillRes,
-      '프리필 정보를 불러오지 못했습니다.',
-      (v) => { patch.prefill = v },
-      recordError,
-    )
-    readSettledList(
-      timersRes,
-      '진행 중 타이머를 불러오지 못했습니다.',
-      (v) => { patch.activeTimers = v },
-      recordError,
-    )
+    applyEntrySlices(patch, entriesRes, prefillRes, timersRes, recordError)
 
     if (secondaryResults) {
       const [rulesRes, noticesRes, presetsRes, allActivityTypesRes] = secondaryResults
@@ -282,9 +306,75 @@ export function createTrackerLiveStore(
     }
   }
 
-  const handleSseEvent = (trackerId: number, event: TrackerEventName) => {
+  const syncEntrySlices = async (trackerId: number) => {
+    const generation = loadGeneration
+    const [entriesRes, prefillRes, timersRes] = await Promise.allSettled([
+      transport.listEntries(trackerId),
+      transport.getPrefill(trackerId),
+      transport.listTimers(trackerId),
+    ])
+    if (generation !== loadGeneration || snapshot.selectedTrackerId !== trackerId) {
+      return
+    }
+
+    const patch: Partial<TrackerStoreSnapshot> = {}
+    let firstError: string | null = null
+    const recordError = (msg: string) => {
+      firstError ??= msg
+    }
+
+    applyEntrySlices(patch, entriesRes, prefillRes, timersRes, recordError)
+
+    patch.error = firstError
+    updateSnapshot(patch)
+  }
+
+  const runLightweightSync = async (trackerId: number) => {
+    if (inFlightSyncTrackerId === trackerId) {
+      pendingResyncTrackerId = trackerId
+      return
+    }
+    inFlightSyncTrackerId = trackerId
+    try {
+      await syncEntrySlices(trackerId)
+    } finally {
+      inFlightSyncTrackerId = null
+    }
+    if (
+      pendingResyncTrackerId === trackerId &&
+      isConnected &&
+      snapshot.selectedTrackerId === trackerId
+    ) {
+      pendingResyncTrackerId = null
+      void runLightweightSync(trackerId)
+    }
+  }
+
+  const scheduleLightweightSync = (trackerId: number) => {
+    if (inFlightSyncTrackerId === trackerId) {
+      pendingResyncTrackerId = trackerId
+      return
+    }
+    if (syncDebounceTimer !== null) {
+      clearTimeout(syncDebounceTimer)
+    }
+    syncDebounceTimer = setTimeout(() => {
+      syncDebounceTimer = null
+      if (!isConnected || snapshot.selectedTrackerId !== trackerId) return
+      void runLightweightSync(trackerId)
+    }, SSE_SYNC_DEBOUNCE_MS)
+  }
+
+  const handleSseEvent = (
+    trackerId: number,
+    event: TrackerEventName,
+    payload?: TrackerEventPayload,
+  ) => {
     if (event === 'tracker_updated') {
-      void loadSlices(trackerId, { includeSecondary: false, bumpGeneration: false })
+      if (payload?.origin_client_id && payload.origin_client_id === transport.clientId) {
+        return
+      }
+      scheduleLightweightSync(trackerId)
     } else if (event === 'routine_rules_updated') {
       void refreshListSlice(
         trackerId,
@@ -309,8 +399,8 @@ export function createTrackerLiveStore(
     const trackerId = snapshot.selectedTrackerId
     unsubscribeSse = transport.subscribeTrackerEvents(
       trackerId,
-      (event) => {
-        handleSseEvent(trackerId, event)
+      (event, payload) => {
+        handleSseEvent(trackerId, event, payload)
       },
       { onReconnect: options?.onSseReconnect },
     )
@@ -318,6 +408,7 @@ export function createTrackerLiveStore(
 
   const selectTracker = async (trackerId: number | null) => {
     if (trackerId === null) {
+      clearPendingSync()
       loadGeneration++
       updateSnapshot({
         selectedTrackerId: null,
@@ -330,6 +421,7 @@ export function createTrackerLiveStore(
 
     const changed = snapshot.selectedTrackerId !== trackerId
     if (changed) {
+      clearPendingSync()
       updateSnapshot({
         selectedTrackerId: trackerId,
         loadingTrackerData: true,
@@ -460,6 +552,7 @@ export function createTrackerLiveStore(
 
       return () => {
         isConnected = false
+        clearPendingSync()
         unsubscribeSse?.()
         unsubscribeSse = null
         document.removeEventListener('visibilitychange', handleVisibilityChange)

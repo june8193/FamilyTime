@@ -10,8 +10,10 @@ import type {
 } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import {
+  createClientId,
   TransportError,
   type TrackerEventName,
+  type TrackerEventPayload,
   type TrackerTransport,
 } from './trackerTransport'
 
@@ -28,18 +30,26 @@ interface RequestOptions {
   networkError?: string
 }
 
-async function requestResponse(path: string, options: RequestOptions): Promise<Response> {
+async function requestResponse(
+  path: string,
+  options: RequestOptions,
+  clientId: string,
+): Promise<Response> {
+  const headers: Record<string, string> = {}
+  if (options.method && options.method !== 'GET') {
+    headers['X-Client-Id'] = clientId
+  }
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+  }
+
   let res: Response
   try {
     res = await fetch(path, {
       method: options.method ?? 'GET',
       credentials: 'include',
-      ...(options.body !== undefined
-        ? {
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(options.body),
-          }
-        : {}),
+      ...(Object.keys(headers).length > 0 ? { headers } : {}),
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
     })
   } catch {
     throw new TransportError(options.networkError ?? '네트워크 오류가 발생했습니다.')
@@ -52,16 +62,23 @@ async function requestResponse(path: string, options: RequestOptions): Promise<R
   return res
 }
 
-async function requestJson<T>(path: string, options: RequestOptions): Promise<T> {
-  const res = await requestResponse(path, options)
-  return (await res.json()) as T
-}
-
-async function requestVoid(
-  path: string,
-  options: RequestOptions & { method: 'POST' | 'PATCH' | 'PUT' | 'DELETE' },
-): Promise<void> {
-  await requestResponse(path, options)
+function parseEventPayload(rawEvent?: Event): TrackerEventPayload | undefined {
+  if (!rawEvent || typeof rawEvent !== 'object' || !('data' in rawEvent)) {
+    return undefined
+  }
+  const rawData = (rawEvent as MessageEvent<unknown>).data
+  if (typeof rawData !== 'string' || !rawData.trim()) {
+    return undefined
+  }
+  try {
+    const parsed: unknown = JSON.parse(rawData)
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return undefined
+    }
+    return parsed as TrackerEventPayload
+  } catch {
+    return undefined
+  }
 }
 
 /**
@@ -69,7 +86,22 @@ async function requestVoid(
  * Always sends session cookies (`credentials: 'include'`) and propagates HTTP errors as TransportError.
  */
 export function createHttpTrackerTransport(): TrackerTransport {
+  const clientId = createClientId()
+
+  const requestJson = async <T>(path: string, options: RequestOptions): Promise<T> => {
+    const res = await requestResponse(path, options, clientId)
+    return (await res.json()) as T
+  }
+
+  const requestVoid = async (
+    path: string,
+    options: RequestOptions & { method: 'POST' | 'PATCH' | 'PUT' | 'DELETE' },
+  ): Promise<void> => {
+    await requestResponse(path, options, clientId)
+  }
+
   return {
+    clientId,
     listSubjects: () =>
       requestJson<SubjectWithTrackers[]>('/api/subjects', {
         fallbackError: '대상자 목록을 불러오지 못했습니다.',
@@ -297,7 +329,7 @@ export function createHttpTrackerTransport(): TrackerTransport {
       }
       eventSource.addEventListener('open', handleOpen)
       const listeners = SSE_EVENTS.map((eventName) => {
-        const handler = () => onEvent(eventName)
+        const handler = (rawEvent: Event) => onEvent(eventName, parseEventPayload(rawEvent))
         eventSource.addEventListener(eventName, handler)
         return [eventName, handler] as const
       })
