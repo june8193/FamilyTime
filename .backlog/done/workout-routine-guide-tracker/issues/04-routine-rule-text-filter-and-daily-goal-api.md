@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Alembic 마이그레이션으로 `routine_rules` 테이블에 nullable `target_unit` 및 nullable `activated_date` 컬럼이 추가된다.
 - [ ] `source_activity_filters`(및 적용 가능한 필터)에서 `ActivityTypeSpec`에 정의된 `text` 필드(예: `exercise_name`)에 대한 비어 있지 않은 문자열 필터가 서버 검증 및 응답 스키마에서 허용된다.

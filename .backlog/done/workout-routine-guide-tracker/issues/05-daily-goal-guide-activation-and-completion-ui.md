@@ -6,7 +6,7 @@
 
 **Blocked by:** 04-routine-rule-text-filter-and-daily-goal-api
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `routineRules` 평가 엔진이 `text` 필터(앞뒤 공백 제거 + 대소문자 무시 완전 일치)와 `daily_goal`(`activated_date === 오늘 로컬 YYYY-MM-DD`일 때만 오늘 기록 집계, `sets` 단위는 `details.sets.length` 합산, `entries` 단위는 기록 건수 합산)을 정확히 계산한다.
 - [ ] `currentCount < targetCount`이면 `active`(`권장` 배지)와 남은 수량 안내를, `currentCount >= targetCount`이면 `completed`(`완료` 배지) 상태를 반환하며, 빠른 기록 버튼 배지 우선순위는 `restricted > overdue > active > completed`를 따른다.

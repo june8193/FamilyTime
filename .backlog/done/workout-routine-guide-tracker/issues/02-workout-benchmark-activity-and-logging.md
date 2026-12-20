@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Alembic 마이그레이션으로 `workout` 카테고리에 기본 활동 유형 `기록 측정`(`code: "benchmark"`, `supports_timer: false`, `display_order: 4`)이 시드된다.
 - [ ] `benchmark` 필드 스펙이 `exercise_name`(필수 텍스트, 최대 120자, 프리셋 지원), `metric_value`(필수 숫자, 0 이상), `unit`(필수 선택: `회`, `kg`, `초`, `분`, `km`, `m`)으로 정의되고 서버·클라이언트에서 일관되게 검증된다.

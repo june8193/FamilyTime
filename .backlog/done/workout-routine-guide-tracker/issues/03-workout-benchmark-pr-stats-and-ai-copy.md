@@ -6,7 +6,7 @@
 
 **Blocked by:** 02-workout-benchmark-activity-and-logging
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `benchmark` 기록은 운동 총 횟수(`workout_count`)·활동 일수(`active_days`)에는 반영되지만, `근력 운동`(`strength`) 세트 수 및 총 볼륨 통계에는 합산되지 않는다.
 - [ ] 통계 API의 운동 요약 payload에 조회 기간(`start_date`~`end_date`)과 무관하게 삭제되지 않은 전체 `benchmark` 기록을 집계한 `benchmarks` 목록이 포함된다.

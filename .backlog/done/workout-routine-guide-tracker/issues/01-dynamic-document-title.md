@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 트래커 화면(기록, 요약/통계, 트래커 설정)에서 활성 트래커가 선택되면 `document.title`이 `FamilyTime - {트래커 이름}`으로 표시된다.
 - [ ] 트래커를 전환하거나 트래커 이름을 수정하면 `document.title`이 새 트래커 이름으로 즉시 갱신된다.
