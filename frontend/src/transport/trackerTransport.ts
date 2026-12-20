@@ -144,6 +144,10 @@ export interface SleepSettingsUpdatePayload {
   night_sleep_end: string
 }
 
+export interface ElapsedSummarySettingsUpdatePayload {
+  elapsed_summary_keys: string[] | null
+}
+
 export interface ListEntriesOptions {
   limit?: number
   cursor?: string | null
@@ -184,6 +188,10 @@ export interface TrackerTransport {
     payload: ActivityColorUpdatePayload,
   ): Promise<void>
   updateSleepSettings(trackerId: number, payload: SleepSettingsUpdatePayload): Promise<void>
+  updateElapsedSummarySettings(
+    trackerId: number,
+    payload: ElapsedSummarySettingsUpdatePayload,
+  ): Promise<void>
 
   listEntries(trackerId: number, options?: ListEntriesOptions): Promise<EntryPageResponse>
   getPrefill(trackerId: number): Promise<EntryPrefillHints>

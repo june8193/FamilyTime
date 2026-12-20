@@ -287,4 +287,23 @@ describe('HttpTrackerTransport', () => {
       expect.objectContaining({ credentials: 'include' }),
     )
   })
+
+  it('sends PATCH /api/trackers/:id/elapsed-summary-settings with elapsed_summary_keys payload', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue(new Response(null, { status: 200 }))
+    globalThis.fetch = fetchSpy as unknown as typeof fetch
+
+    const transport = createHttpTrackerTransport()
+    await transport.updateElapsedSummarySettings(12, {
+      elapsed_summary_keys: ['__meal__', 'sleep'],
+    })
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/trackers/12/elapsed-summary-settings',
+      expect.objectContaining({
+        method: 'PATCH',
+        credentials: 'include',
+        body: JSON.stringify({ elapsed_summary_keys: ['__meal__', 'sleep'] }),
+      }),
+    )
+  })
 })

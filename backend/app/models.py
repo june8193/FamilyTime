@@ -111,6 +111,9 @@ class Tracker(Base):
     night_sleep_end: Mapped[str] = mapped_column(
         String(5), default="05:00", server_default=text("'05:00'"), nullable=False
     )
+    elapsed_summary_keys: Mapped[list[str] | None] = mapped_column(
+        JSON, default=None, nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False

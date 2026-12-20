@@ -35,6 +35,7 @@ from app.trackers.schemas import (
     MemberDirectoryResponse,
     TrackerCreateRequest,
     TrackerDetailResponse,
+    TrackerElapsedSummarySettingsUpdateRequest,
     TrackerMemberCreateRequest,
     TrackerMemberResponse,
     TrackerMemberUpdateRequest,
@@ -76,6 +77,7 @@ def _to_tracker_response(tracker: Tracker, role: str) -> TrackerResponse:
         my_role=TrackerRole(role),
         night_sleep_start=tracker.night_sleep_start,
         night_sleep_end=tracker.night_sleep_end,
+        elapsed_summary_keys=tracker.elapsed_summary_keys,
         created_at=tracker.created_at,
         updated_at=tracker.updated_at,
     )
@@ -249,6 +251,7 @@ def get_tracker(
         my_role=TrackerRole(access.membership.role),
         night_sleep_start=access.tracker.night_sleep_start,
         night_sleep_end=access.tracker.night_sleep_end,
+        elapsed_summary_keys=access.tracker.elapsed_summary_keys,
         created_at=access.tracker.created_at,
         updated_at=access.tracker.updated_at,
         activity_types=_to_activity_type_responses(db, access.tracker.id, activity_types),
@@ -266,6 +269,23 @@ def update_tracker_sleep_settings(
     access = get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
     access.tracker.night_sleep_start = payload.night_sleep_start
     access.tracker.night_sleep_end = payload.night_sleep_end
+    db.commit()
+    db.refresh(access.tracker)
+    return _to_tracker_response(access.tracker, access.membership.role)
+
+
+@trackers_router.patch(
+    "/trackers/{tracker_id}/elapsed-summary-settings", response_model=TrackerResponse
+)
+def update_tracker_elapsed_summary_settings(
+    tracker_id: int,
+    payload: TrackerElapsedSummarySettingsUpdateRequest,
+    current_member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+) -> TrackerResponse:
+    """Update a Tracker's elapsed summary banner keys (Owner or Editor)."""
+    access = get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
+    access.tracker.elapsed_summary_keys = payload.elapsed_summary_keys
     db.commit()
     db.refresh(access.tracker)
     return _to_tracker_response(access.tracker, access.membership.role)
