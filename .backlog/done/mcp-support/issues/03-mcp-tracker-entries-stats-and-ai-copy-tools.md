@@ -6,7 +6,7 @@
 
 **Blocked by:** 02-mcp-streamable-http-endpoint-and-tracker-discovery
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `list_entries` MCP 툴이 4개 카테고리(`diet`, `workout`, `babycare`, `general`) 공통으로 기간(`start_date`, `end_date`), 활동 유형 필터, 페이지네이션을 지원해 삭제되지 않은 `Entry` 목록을 반환한다.
 - [ ] `list_active_timers` MCP 툴이 지정한 트래커의 현재 진행 중 타이머(`Active Timer`) 목록을 반환한다.

@@ -6,7 +6,7 @@
 
 **Blocked by:** 02-mcp-streamable-http-endpoint-and-tracker-discovery
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `query_system_logs` MCP 툴이 기존 구조화 로그 조회 로직을 공유해 `level`, `source`, `date`, `request_id`, 키워드(`q`), `limit`, `offset` 필터로 역시간순 로그를 반환한다.
 - [ ] `get_system_log_summary` MCP 툴이 미확인 에러 건수, 마지막 확인 시각, 로깅 fallback 상태를 반환한다.

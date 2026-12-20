@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-api-keys-model-and-management-api
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 공식 Python MCP SDK를 도입해 기존 FastAPI 앱에 Streamable HTTP MCP 엔드포인트(`/mcp`)를 마운트하고, SPA fallback 라우트가 `/mcp`를 가로채지 않는다.
 - [ ] `/mcp` 요청은 `Authorization: Bearer <API_KEY>` 인증을 필수로 요구하며, 인증 실패 시 401을 반환하고 IP rate-limit 및 기존 구조화 요청 로깅이 적용된다.

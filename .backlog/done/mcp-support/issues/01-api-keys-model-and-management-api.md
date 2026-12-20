@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `member_api_keys` 테이블과 Alembic 마이그레이션이 추가되고, 키 원문이 아닌 SHA-256 해시와 식별 prefix(`ft_...`), 용도명, `last_used_at`, `revoked_at`만 저장된다.
 - [ ] 로그인한 Member가 `/api/api-keys`로 용도별 복수 키를 발급(응답에 1회만 원문 키 포함)·목록 조회(원문 미포함)·폐기할 수 있고, 타 Member의 키는 조회·폐기할 수 없다.

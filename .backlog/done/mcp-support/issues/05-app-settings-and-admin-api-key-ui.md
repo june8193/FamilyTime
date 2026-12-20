@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-api-keys-model-and-management-api
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 앱 설정 `화면 · 계정` 탭에 로그인한 모든 Member가 접근 가능한 `API 키 / MCP 연동` 섹션이 표시되어 본인 키 목록(용도명, prefix, 생성일, `last_used_at`, 상태)을 보여준다.
 - [ ] Member가 용도명을 입력해 새 API Key를 발급하면 생성 직후 1회만 원문 키와 현재 서버 origin 기반 `mcp_config.json` 스니펫이 표시되고 원클릭 복사 버튼이 동작하며, 닫은 뒤에는 원문이 다시 노출되지 않는다.
