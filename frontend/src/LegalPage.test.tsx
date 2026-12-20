@@ -22,6 +22,7 @@ describe('Legal pages (/privacy and /terms)', () => {
 
     expect(screen.getByRole('link', { name: /앱으로 돌아가기/ })).toHaveAttribute('href', '/')
     expect(screen.getByRole('link', { name: '서비스 약관' })).toHaveAttribute('href', '/terms')
+    expect(document.title).toBe('FamilyTime - 개인정보처리방침')
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
@@ -32,6 +33,7 @@ describe('Legal pages (/privacy and /terms)', () => {
     render(<App />)
 
     expect(screen.getByRole('heading', { level: 1, name: '개인정보처리방침' })).toBeInTheDocument()
+    expect(document.title).toBe('FamilyTime - 개인정보처리방침')
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
@@ -45,13 +47,16 @@ describe('Legal pages (/privacy and /terms)', () => {
     expect(screen.getByText(/화이트리스트/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /앱으로 돌아가기/ })).toHaveAttribute('href', '/')
     expect(screen.getByRole('link', { name: '개인정보처리방침' })).toHaveAttribute('href', '/privacy')
+    expect(document.title).toBe('FamilyTime - 이용약관')
     expect(fetchSpy).not.toHaveBeenCalled()
 
     unmount()
+    expect(document.title).toBe('FamilyTime')
 
     window.history.pushState({}, '', '/terms/')
     render(<App />)
     expect(screen.getByRole('heading', { level: 1, name: '서비스 약관' })).toBeInTheDocument()
+    expect(document.title).toBe('FamilyTime - 이용약관')
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 

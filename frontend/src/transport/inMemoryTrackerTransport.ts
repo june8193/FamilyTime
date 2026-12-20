@@ -704,6 +704,8 @@ export function createInMemoryTrackerTransport(
         max_consecutive_days: payload.max_consecutive_days ?? null,
         rest_days: payload.rest_days ?? null,
         target_count: payload.target_count ?? null,
+        target_unit: payload.target_unit ?? null,
+        activated_date: payload.activated_date ?? null,
         display_order: count + 1,
         created_by: 1,
         updated_by: null,

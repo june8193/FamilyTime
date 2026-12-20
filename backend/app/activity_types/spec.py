@@ -183,6 +183,14 @@ class ActivityTypeSpec:
                 allowed[field.key] = frozenset(field.options)
         return allowed
 
+    def allowed_text_filters(self) -> dict[str, int | None]:
+        """Return allowed text filter keys and optional max_length derived from this spec."""
+        return {
+            field.key: field.max_length
+            for field in self.fields
+            if field.field_type == "text"
+        }
+
     def allowed_subtype_color_keys(self) -> frozenset[str]:
         """Return allowed subtype color keys (all select options) derived from this spec."""
         filters = self.allowed_select_filters()
@@ -391,6 +399,31 @@ BUILTIN_WORKOUT_SPECS: dict[str, ActivityTypeSpec] = {
                 field_type="text",
                 required=False,
                 max_length=120,
+            ),
+        )
+    ),
+    "benchmark": ActivityTypeSpec(
+        fields=(
+            FieldSpec(
+                key="exercise_name",
+                label="exercise_name",
+                field_type="text",
+                required=True,
+                max_length=120,
+            ),
+            FieldSpec(
+                key="metric_value",
+                label="metric_value",
+                field_type="number",
+                required=True,
+                min_value=0,
+            ),
+            FieldSpec(
+                key="unit",
+                label="unit",
+                field_type="select",
+                required=True,
+                options=("회", "kg", "초", "분", "km", "m"),
             ),
         )
     ),

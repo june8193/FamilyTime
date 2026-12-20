@@ -1,7 +1,7 @@
 """create member_api_keys table
 
-Revision ID: 0021_member_api_keys
-Revises: 0020_seed_diet_builtin_activity_types
+Revision ID: 0023_member_api_keys
+Revises: 0022_routine_rule_daily_goal
 Create Date: 2026-12-20 05:40:00.000000
 
 """
@@ -13,8 +13,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "0021_member_api_keys"
-down_revision: str | Sequence[str] | None = "0020_seed_diet_builtin_activity_types"
+revision: str = "0023_member_api_keys"
+down_revision: str | Sequence[str] | None = "0022_routine_rule_daily_goal"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

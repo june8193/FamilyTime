@@ -84,6 +84,7 @@ export interface CatalogFieldDescriptor extends Omit<CustomFieldDefinition, 'typ
   errorMessage?: string
   min?: number
   max?: number
+  maxLength?: number
   step?: string
   inputMode?: 'numeric' | 'decimal'
   presetMode?: PresetApplyMode
@@ -202,7 +203,10 @@ function toNumberField(
 }
 
 function toTextField(
-  field: Pick<CatalogFieldDescriptor, 'key' | 'label' | 'required' | 'placeholder' | 'presetMode'>,
+  field: Pick<
+    CatalogFieldDescriptor,
+    'key' | 'label' | 'required' | 'placeholder' | 'presetMode' | 'maxLength'
+  >,
 ): CatalogFieldDescriptor {
   return {
     ...field,
@@ -649,6 +653,55 @@ const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
     defaultColor: 'sky',
     memoLabel: '메모 (선택)',
     requiresQuickEntryModal: true,
+  },
+  benchmark: {
+    code: 'benchmark',
+    fields: [
+      toTextField({
+        key: 'exercise_name',
+        label: '종목명',
+        required: true,
+        maxLength: 120,
+        placeholder: '예: 푸시업, 턱걸이, 플랭크',
+        presetMode: 'replace',
+      }),
+      toNumberField({
+        key: 'metric_value',
+        label: '측정값',
+        required: true,
+        min: 0,
+        step: 'any',
+        inputMode: 'decimal',
+        placeholder: '예: 30',
+        errorMessage: '0 이상의 측정값을 입력하세요.',
+      }),
+      {
+        key: 'unit',
+        label: '단위',
+        filterLabel: '단위',
+        type: 'select',
+        required: true,
+        options: ['회', 'kg', '초', '분', 'km', 'm'],
+        display_mode: 'chip',
+        tone: 'blue',
+        layout: 'wrap',
+        supportsPreset: false,
+      },
+    ],
+    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
+    defaultColor: 'violet',
+    memoLabel: '메모 (선택)',
+    requiresQuickEntryModal: true,
+    resolveDefaultFieldValue: (key) => (key === 'unit' ? '회' : undefined),
+    formatDetailsSummary: (entry) => {
+      const name =
+        typeof entry.details.exercise_name === 'string' ? entry.details.exercise_name.trim() : ''
+      const rawVal = entry.details.metric_value
+      const unit = typeof entry.details.unit === 'string' ? entry.details.unit : ''
+      const valStr =
+        typeof rawVal === 'number' && Number.isFinite(rawVal) ? `${rawVal}${unit}` : ''
+      return [name, valStr].filter(Boolean).join(' · ')
+    },
   },
   meal: {
     code: 'meal',
@@ -1249,6 +1302,13 @@ export interface SelectFilterField {
   options: string[]
 }
 
+export interface TextFilterField {
+  key: string
+  label: string
+  maxLength: number | null
+  placeholder?: string
+}
+
 /** Derives selectable routine-rule filter fields for any built-in or custom Activity Type. */
 export function getActivitySelectFilterFields(
   activityType: ActivityTypeDescriptor,
@@ -1263,6 +1323,21 @@ export function getActivitySelectFilterFields(
       key: field.key,
       label: field.filterLabel ?? (field.label || field.key),
       options: [...(field.filterOptions ?? field.options)],
+    }))
+}
+
+/** Derives text routine-rule filter fields for any built-in or custom Activity Type. */
+export function getActivityTextFilterFields(
+  activityType: ActivityTypeDescriptor,
+): TextFilterField[] {
+  const catalog = resolveActivityCatalog(activityType)
+  return catalog.fields
+    .filter((field) => field.type === 'text')
+    .map((field) => ({
+      key: field.key,
+      label: field.filterLabel ?? (field.label || field.key),
+      maxLength: field.maxLength ?? null,
+      placeholder: field.placeholder,
     }))
 }
 

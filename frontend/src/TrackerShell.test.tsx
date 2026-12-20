@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { TrackerShell } from './components/TrackerShell'
+import { createInMemoryTrackerTransport } from './transport/inMemoryTrackerTransport'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -845,5 +847,141 @@ describe('Option B responsive layout shell and Tracker/Role management', () => {
     const timeline = screen.getByTestId('entries-timeline')
     expect(timeline).not.toHaveClass('rounded-2xl', 'border', 'shadow-sm')
     expect(timeline).toHaveClass('px-4', 'lg:rounded-2xl', 'lg:border', 'lg:shadow-sm')
+  })
+})
+
+describe('Dynamic document.title synchronization', () => {
+  afterEach(() => {
+    localStorage.clear()
+    vi.restoreAllMocks()
+    document.title = 'FamilyTime'
+  })
+
+  it('keeps FamilyTime when no trackers exist and restores on unmount', async () => {
+    document.title = 'FamilyTime - 이전 제목'
+    const transport = createInMemoryTrackerTransport({ trackers: [] })
+
+    const { unmount } = render(
+      <TrackerShell
+        member={{
+          id: 1,
+          email: 'dad@family.org',
+          display_name: '아빠',
+          is_system_admin: false,
+        }}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
+
+    expect(document.title).toBe('FamilyTime')
+    expect(await screen.findByText('새 트래커를 만들어 기록을 시작하세요.')).toBeInTheDocument()
+    expect(document.title).toBe('FamilyTime')
+
+    unmount()
+    expect(document.title).toBe('FamilyTime')
+  })
+
+  it('syncs document.title across tracker views, app settings, tracker switching, renaming, and unmount', async () => {
+    let trackers = [
+      {
+        id: 100,
+        category: 'babycare' as const,
+        name: '장현 육아',
+        birth_date: '2026-06-15',
+        my_role: 'Owner' as const,
+        created_at: '2026-06-15T00:00:00Z',
+        updated_at: '2026-06-15T00:00:00Z',
+        activity_types: [],
+      },
+      {
+        id: 101,
+        category: 'workout' as const,
+        name: '내 운동',
+        birth_date: null,
+        my_role: 'Owner' as const,
+        created_at: '2026-06-15T00:00:00Z',
+        updated_at: '2026-06-15T00:00:00Z',
+        activity_types: [],
+      },
+    ]
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url === '/api/trackers/100/members' || url === '/api/members/directory') {
+        return jsonResponse([])
+      }
+      if (url === '/api/trackers/100' && method === 'PATCH') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { name?: string }
+        trackers = trackers.map((t) => (t.id === 100 ? { ...t, name: body.name ?? t.name } : t))
+        return jsonResponse(trackers[0])
+      }
+      return jsonResponse({}, 404)
+    })
+
+    const transport = createInMemoryTrackerTransport({ trackers })
+    vi.spyOn(transport, 'listTrackers').mockImplementation(async () => structuredClone(trackers))
+    vi.spyOn(transport, 'getTracker').mockImplementation(async (id) => {
+      const found = trackers.find((t) => t.id === id)
+      if (!found) throw new Error('Not found')
+      return structuredClone(found)
+    })
+    const user = userEvent.setup()
+
+    const { unmount } = render(
+      <TrackerShell
+        member={{
+          id: 1,
+          email: 'dad@family.org',
+          display_name: '아빠',
+          is_system_admin: false,
+        }}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await within(screen.getByTestId('main-column')).findByRole('heading', { name: '장현 육아' })
+    expect(document.title).toBe('FamilyTime - 장현 육아')
+
+    // Summary view keeps tracker title
+    await user.click(within(sidebar).getByRole('button', { name: '요약·통계' }))
+    expect(document.title).toBe('FamilyTime - 장현 육아')
+
+    // Tracker settings view keeps tracker title
+    await user.click(within(sidebar).getByRole('button', { name: '트래커 설정' }))
+    expect(await screen.findByTestId('tracker-settings-view')).toBeInTheDocument()
+    expect(document.title).toBe('FamilyTime - 장현 육아')
+
+    // Renaming tracker updates document.title immediately
+    const trackerNameInput = await screen.findByLabelText('트래커 이름')
+    await user.clear(trackerNameInput)
+    await user.type(trackerNameInput, '장현 육아 메인')
+    await user.click(screen.getByRole('button', { name: '트래커 저장' }))
+    await waitFor(() => {
+      expect(document.title).toBe('FamilyTime - 장현 육아 메인')
+    })
+
+    // App settings view shows FamilyTime - 앱 설정
+    await user.click(within(sidebar).getByRole('button', { name: /앱 설정/ }))
+    expect(document.title).toBe('FamilyTime - 앱 설정')
+
+    // Switching back to log view restores active tracker title
+    await user.click(within(sidebar).getByRole('button', { name: '기록' }))
+    expect(document.title).toBe('FamilyTime - 장현 육아 메인')
+
+    // Switching tracker updates document.title
+    await user.click(within(sidebar).getByRole('button', { name: /내 운동/ }))
+    await waitFor(() => {
+      expect(document.title).toBe('FamilyTime - 내 운동')
+    })
+
+    // Unmount restores base title
+    unmount()
+    expect(document.title).toBe('FamilyTime')
   })
 })

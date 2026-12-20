@@ -53,25 +53,49 @@ def _validate_activity_filters(
 ) -> None:
     for aid_key, field_map in filters.items():
         activity_type = activity_types_by_id[int(aid_key)]
-        allowed_fields = resolve_activity_type_spec(activity_type).allowed_select_filters()
+        spec = resolve_activity_type_spec(activity_type)
+        select_fields = spec.allowed_select_filters()
+        text_fields = spec.allowed_text_filters()
         for field_key, values in field_map.items():
-            allowed_options = allowed_fields.get(field_key)
-            if allowed_options is None:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    detail=(
-                        f"Field '{field_key}' is not a valid select filter for "
-                        f"Activity Type '{activity_type.name}'"
-                    ),
-                )
-            if any(val not in allowed_options for val in values):
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    detail=(
-                        f"Invalid option value in filter '{field_key}' for "
-                        f"Activity Type '{activity_type.name}'"
-                    ),
-                )
+            if field_key in select_fields:
+                allowed_options = select_fields[field_key]
+                if any(val not in allowed_options for val in values):
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                        detail=(
+                            f"Invalid option value in filter '{field_key}' for "
+                            f"Activity Type '{activity_type.name}'"
+                        ),
+                    )
+                continue
+            if field_key in text_fields:
+                max_length = text_fields[field_key]
+                for val in values:
+                    if not val.strip():
+                        raise HTTPException(
+                            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            detail=(
+                                f"Filter value for '{field_key}' in "
+                                f"Activity Type '{activity_type.name}' must not be blank"
+                            ),
+                        )
+                    if max_length is not None and len(val) > max_length:
+                        raise HTTPException(
+                            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            detail=(
+                                f"Filter value for '{field_key}' in "
+                                f"Activity Type '{activity_type.name}' must be at most "
+                                f"{max_length} characters"
+                            ),
+                        )
+                continue
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    f"Field '{field_key}' is not a valid filter for "
+                    f"Activity Type '{activity_type.name}'"
+                ),
+            )
 
 
 def _get_routine_rule_or_404(db: Session, tracker_id: int, rule_id: int) -> RoutineRule:
@@ -202,6 +226,8 @@ def create_routine_rule(
         daily_end=payload.daily_end,
         max_consecutive_days=payload.max_consecutive_days,
         rest_days=payload.rest_days,
+        target_unit=payload.target_unit,
+        activated_date=payload.activated_date,
         message=payload.message,
         is_enabled=payload.is_enabled,
         display_order=next_order,

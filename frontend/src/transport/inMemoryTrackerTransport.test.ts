@@ -384,6 +384,34 @@ describe('InMemoryTrackerTransport', () => {
     await transport.updateRoutineRule(1, r3.id, { target_count: 4 })
     expect((await transport.listRoutineRules(1)).find((r) => r.id === r3.id)?.target_count).toBe(4)
 
+    const r4 = await transport.createRoutineRule(1, {
+      name: '푸시업 GTG',
+      intent: 'recommended',
+      rule_type: 'daily_goal',
+      source_activity_type_ids: [10],
+      source_activity_filters: {},
+      target_activity_type_ids: [],
+      target_activity_filters: {},
+      target_count: 6,
+      target_unit: 'sets',
+      activated_date: null,
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      active_window_start: null,
+      active_window_end: null,
+      daily_start: null,
+      daily_end: null,
+      message: null,
+      is_enabled: true,
+    })
+    expect(r4.target_unit).toBe('sets')
+    expect(r4.activated_date).toBeNull()
+    await transport.updateRoutineRule(1, r4.id, { activated_date: '2026-12-20' })
+    expect((await transport.listRoutineRules(1)).find((r) => r.id === r4.id)?.activated_date).toBe(
+      '2026-12-20',
+    )
+
     const n1 = await transport.createNotice(1, { content: '손 씻기', level: 'normal' })
     const n2 = await transport.createNotice(1, { content: '약 복용 주의', level: 'warn' })
     const reorderedNotices = await transport.reorderNotices(1, [n2.id, n1.id])

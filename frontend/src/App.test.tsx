@@ -17,6 +17,7 @@ describe('FamilyTime auth shell', () => {
   })
 
   it('renders Google login screen when unauthenticated and hides dev switcher on 404', async () => {
+    document.title = 'FamilyTime - 이전 제목'
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
       if (url === '/api/me') return jsonResponse({ detail: 'Not authenticated' }, 401)
@@ -26,7 +27,9 @@ describe('FamilyTime auth shell', () => {
 
     render(<App />)
 
+    expect(document.title).toBe('FamilyTime')
     expect(await screen.findByRole('heading', { name: 'FamilyTime' })).toBeInTheDocument()
+    expect(document.title).toBe('FamilyTime')
     const main = screen.getByRole('main')
     expect(main).toHaveClass('min-h-dvh')
     const loginLink = screen.getByRole('link', { name: 'Google로 로그인' })
@@ -41,6 +44,7 @@ describe('FamilyTime auth shell', () => {
   })
 
   it('renders 403 block screen when account is not whitelisted or inactive', async () => {
+    document.title = 'FamilyTime - 이전 제목'
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
       if (url === '/api/me') return jsonResponse({ detail: 'Member is inactive' }, 403)
@@ -51,6 +55,7 @@ describe('FamilyTime auth shell', () => {
     render(<App />)
 
     expect(await screen.findByText('등록되지 않은 가족 계정입니다')).toBeInTheDocument()
+    expect(document.title).toBe('FamilyTime')
     expect(screen.queryByRole('link', { name: 'Google로 로그인' })).not.toBeInTheDocument()
   })
 

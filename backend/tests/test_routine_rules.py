@@ -1548,11 +1548,367 @@ def test_routine_rules_history_endpoint(client: TestClient, db_session: Session)
         assert items[0]["details"] == {"ointment_type": "스테로이드"}
 
 
+def test_alembic_migration_0022_daily_goal_upgrade_and_downgrade(tmp_path: Path) -> None:
+    db_file = tmp_path / "migration_0022.db"
+    backend_dir = Path(__file__).resolve().parents[1]
+    cfg = Config(str(backend_dir / "alembic.ini"))
+    cfg.set_main_option("script_location", str(backend_dir / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db_file}")
+
+    command.upgrade(cfg, "0021_seed_workout_benchmark_activity_type")
+
+    engine = create_engine(f"sqlite:///{db_file}")
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO trackers (category, name, created_at, updated_at) "
+                    "VALUES ('workout', '내 운동', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+                )
+            )
+            tracker_id = conn.execute(text("SELECT id FROM trackers")).scalar_one()
+            conn.execute(
+                text(
+                    "INSERT INTO routine_rules ("
+                    "tracker_id, name, intent, rule_type, source_activity_type_ids, "
+                    "source_activity_filters, target_activity_type_ids, target_activity_filters, "
+                    "is_enabled, display_order, created_at, updated_at"
+                    ") VALUES ("
+                    ":tid, '기존 규칙', 'recommended', 'elapsed_interval', '[1]', "
+                    "'{}', '[1]', '{}', 1, 0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'"
+                    ")"
+                ),
+                {"tid": tracker_id},
+            )
+
+        command.upgrade(cfg, "0022_routine_rule_daily_goal")
+
+        inspector = inspect(engine)
+        columns = {col["name"]: col for col in inspector.get_columns("routine_rules")}
+        assert "target_unit" in columns
+        assert columns["target_unit"]["nullable"] is True
+        assert "activated_date" in columns
+        assert columns["activated_date"]["nullable"] is True
+
+        with engine.connect() as conn:
+            row = conn.execute(
+                text("SELECT name, target_unit, activated_date FROM routine_rules")
+            ).one()
+            assert row == ("기존 규칙", None, None)
+
+        command.downgrade(cfg, "0021_seed_workout_benchmark_activity_type")
+        inspector = inspect(engine)
+        columns_after = {col["name"] for col in inspector.get_columns("routine_rules")}
+        assert "target_unit" not in columns_after
+        assert "activated_date" not in columns_after
+    finally:
+        engine.dispose()
 
 
+def _setup_workout_tracker(
+    client: TestClient, db_session: Session
+) -> tuple[int, dict[str, int], Member, Member, Member, Member]:
+    owner = _make_member(db_session, "dad@family.org", "아빠", is_admin=True)
+    editor = _make_member(db_session, "mom@family.org", "엄마")
+    viewer = _make_member(db_session, "aunt@family.org", "고모")
+    outsider = _make_member(db_session, "outsider@family.org", "외부인")
+
+    _login_as(client, db_session, owner)
+    tracker_res = client.post(
+        "/api/trackers",
+        json={"category": "workout", "name": "내 운동"},
+    )
+    assert tracker_res.status_code == 201
+    tracker_id = tracker_res.json()["id"]
+
+    for member, role in ((editor, "Editor"), (viewer, "Viewer")):
+        res = client.post(
+            f"/api/trackers/{tracker_id}/members",
+            json={"member_id": member.id, "role": role},
+        )
+        assert res.status_code == 201
+
+    detail = client.get(f"/api/trackers/{tracker_id}").json()
+    activity_map = {at["code"]: at["id"] for at in detail["activity_types"]}
+    return tracker_id, activity_map, owner, editor, viewer, outsider
 
 
+def test_text_field_activity_filters_validation_and_normalization(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, _, _, _ = _setup_workout_tracker(client, db_session)
+    _login_as(client, db_session, owner)
+    strength_id = activity_map["strength"]
+    benchmark_id = activity_map["benchmark"]
 
+    # Valid text filter on source_activity_filters (trimmed and deduped)
+    res = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "푸시업 간격",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [strength_id],
+            "source_activity_filters": {
+                str(strength_id): {"exercise_name": ["  푸시업  ", "푸시업"]}
+            },
+            "anchor": "end_or_start",
+            "min_minutes": 30,
+        },
+    )
+    assert res.status_code == 201, res.text
+    assert res.json()["source_activity_filters"] == {
+        str(strength_id): {"exercise_name": ["푸시업"]}
+    }
+
+    # Valid text filter on target_activity_filters in count_interval
+    res_target = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "푸시업 후 기록 측정",
+            "intent": "recommended",
+            "rule_type": "count_interval",
+            "source_activity_type_ids": [strength_id],
+            "source_activity_filters": {str(strength_id): {"exercise_name": ["푸시업"]}},
+            "target_activity_type_ids": [benchmark_id],
+            "target_activity_filters": {str(benchmark_id): {"exercise_name": ["푸시업 최대"]}},
+            "target_count": 5,
+        },
+    )
+    assert res_target.status_code == 201, res_target.text
+    assert res_target.json()["target_activity_filters"] == {
+        str(benchmark_id): {"exercise_name": ["푸시업 최대"]}
+    }
+
+    # Blank string in text filter -> 422
+    res_blank = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "공백 필터",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [strength_id],
+            "source_activity_filters": {str(strength_id): {"exercise_name": ["   "]}},
+            "anchor": "start",
+            "min_minutes": 10,
+        },
+    )
+    assert res_blank.status_code == 422
+
+    # Exceeding max_length (120 for exercise_name) -> 422
+    res_too_long = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "길이 초과 필터",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [strength_id],
+            "source_activity_filters": {str(strength_id): {"exercise_name": ["가" * 121]}},
+            "anchor": "start",
+            "min_minutes": 10,
+        },
+    )
+    assert res_too_long.status_code == 422
+
+    # Non-filterable field (number / workout_sets) -> 422
+    res_number = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "숫자 필드 필터",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [benchmark_id],
+            "source_activity_filters": {str(benchmark_id): {"metric_value": ["30"]}},
+            "anchor": "start",
+            "min_minutes": 10,
+        },
+    )
+    assert res_number.status_code == 422
+
+
+def test_daily_goal_create_and_validation(client: TestClient, db_session: Session) -> None:
+    tracker_id, activity_map, owner, _, _, _ = _setup_workout_tracker(client, db_session)
+    _login_as(client, db_session, owner)
+    strength_id = activity_map["strength"]
+    cardio_id = activity_map["cardio"]
+
+    res_sets = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "푸시업 GTG",
+            "intent": "recommended",
+            "rule_type": "daily_goal",
+            "source_activity_type_ids": [strength_id],
+            "source_activity_filters": {str(strength_id): {"exercise_name": ["푸시업"]}},
+            "target_count": 6,
+            "target_unit": "sets",
+            "message": "15회씩 가볍게",
+        },
+    )
+    assert res_sets.status_code == 201, res_sets.text
+    body_sets = res_sets.json()
+    assert body_sets["rule_type"] == "daily_goal"
+    assert body_sets["target_count"] == 6
+    assert body_sets["target_unit"] == "sets"
+    assert body_sets["activated_date"] is None
+
+    res_entries = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "유산소 2회",
+            "intent": "recommended",
+            "rule_type": "daily_goal",
+            "source_activity_type_ids": [cardio_id],
+            "target_count": 2,
+            "target_unit": "entries",
+            "activated_date": "2026-12-20",
+        },
+    )
+    assert res_entries.status_code == 201, res_entries.text
+    assert res_entries.json()["target_unit"] == "entries"
+    assert res_entries.json()["activated_date"] == "2026-12-20"
+
+    base = {
+        "name": "잘못된 목표",
+        "intent": "recommended",
+        "rule_type": "daily_goal",
+        "source_activity_type_ids": [strength_id],
+        "target_count": 5,
+        "target_unit": "sets",
+    }
+    invalid_cases = [
+        {**base, "intent": "restricted"},
+        {**base, "source_activity_type_ids": []},
+        {
+            **base,
+            "target_activity_type_ids": [strength_id],
+            "target_activity_filters": {str(strength_id): {"exercise_name": ["풀업"]}},
+        },
+        {**base, "target_count": None},
+        {**base, "target_count": 0},
+        {**base, "target_count": 100},
+        {**base, "target_unit": None},
+        {**base, "target_unit": "reps"},
+        {**base, "activated_date": "2026-02-30"},
+        {**base, "activated_date": "2026/12/20"},
+        {**base, "anchor": "start"},
+        {**base, "min_minutes": 30},
+        {**base, "max_minutes": 60},
+        {**base, "active_window_start": "09:00", "active_window_end": "18:00"},
+        {**base, "daily_start": "09:00", "daily_end": "18:00"},
+        {**base, "max_consecutive_days": 3},
+        {**base, "rest_days": 1},
+        {
+            "name": "기존 규칙에 target_unit 금지",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [strength_id],
+            "anchor": "start",
+            "min_minutes": 30,
+            "target_unit": "sets",
+        },
+        {
+            "name": "기존 규칙에 activated_date 금지",
+            "intent": "recommended",
+            "rule_type": "daily_window",
+            "daily_start": "09:00",
+            "daily_end": "12:00",
+            "activated_date": "2026-12-20",
+        },
+    ]
+    for bad in invalid_cases:
+        bad_res = client.post(f"/api/trackers/{tracker_id}/routine-rules", json=bad)
+        assert bad_res.status_code == 422, f"Expected 422 for {bad}, got {bad_res.status_code}: {bad_res.text}"
+
+
+def test_daily_goal_patch_activated_date_rbac_and_sse(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, editor, viewer, outsider = _setup_workout_tracker(
+        client, db_session
+    )
+    strength_id = activity_map["strength"]
+    payload = {
+        "name": "풀업 GTG",
+        "intent": "recommended",
+        "rule_type": "daily_goal",
+        "source_activity_type_ids": [strength_id],
+        "source_activity_filters": {str(strength_id): {"exercise_name": ["풀업"]}},
+        "target_count": 5,
+        "target_unit": "sets",
+    }
+
+    _login_as(client, db_session, viewer)
+    assert client.post(f"/api/trackers/{tracker_id}/routine-rules", json=payload).status_code == 403
+    _login_as(client, db_session, outsider)
+    assert client.post(f"/api/trackers/{tracker_id}/routine-rules", json=payload).status_code == 404
+
+    viewer_client = TestClient(client.app)
+    _login_as(viewer_client, db_session, viewer)
+    connected_event = threading.Event()
+    received_lines: list[str] = []
+
+    def _consume_sse() -> None:
+        with viewer_client.stream("GET", f"/api/trackers/{tracker_id}/events") as response:
+            assert response.status_code == 200
+            for line in response.iter_lines():
+                received_lines.append(line)
+                if line.startswith("event: connected"):
+                    connected_event.set()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(_consume_sse)
+        try:
+            assert connected_event.wait(timeout=3.0), "SSE stream did not emit connected event"
+
+            _login_as(client, db_session, editor)
+            created = client.post(f"/api/trackers/{tracker_id}/routine-rules", json=payload)
+            assert created.status_code == 201, created.text
+            rule_id = created.json()["id"]
+
+            # Viewer cannot activate/update/delete
+            _login_as(client, db_session, viewer)
+            assert (
+                client.patch(
+                    f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+                    json={"activated_date": "2026-12-20"},
+                ).status_code
+                == 403
+            )
+            assert client.delete(f"/api/trackers/{tracker_id}/routine-rules/{rule_id}").status_code == 403
+
+            # Editor activates for today, then deactivates
+            _login_as(client, db_session, editor)
+            activated = client.patch(
+                f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+                json={"activated_date": "2026-12-20"},
+            )
+            assert activated.status_code == 200, activated.text
+            assert activated.json()["activated_date"] == "2026-12-20"
+
+            deactivated = client.patch(
+                f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+                json={"activated_date": None},
+            )
+            assert deactivated.status_code == 200, deactivated.text
+            assert deactivated.json()["activated_date"] is None
+
+            assert client.delete(f"/api/trackers/{tracker_id}/routine-rules/{rule_id}").status_code == 204
+        finally:
+            _login_as(client, db_session, owner)
+            client.patch(f"/api/admin/members/{viewer.id}", json={"is_active": False})
+            future.result(timeout=3.0)
+
+    event_lines = [line for line in received_lines if line == "event: routine_rules_updated"]
+    assert len(event_lines) == 4
+    data_lines = [line[len("data: ") :] for line in received_lines if line.startswith("data: ")]
+    reasons = [json.loads(dl).get("reason") for dl in data_lines if dl.strip()]
+    assert [r for r in reasons if r is not None] == [
+        "rule_created",
+        "rule_updated",
+        "rule_updated",
+        "rule_deleted",
+    ]
 
 
 

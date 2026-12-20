@@ -15,6 +15,7 @@ import {
   getSupportedPresetFields,
   hydrateEntryDraft,
   isTimerOverdue,
+  requiresQuickEntryModal,
   resolveActivityCatalog,
   resolveNightSleepWindow,
   serializeEntryDraftDetails,
@@ -757,6 +758,63 @@ describe('activityCatalog', () => {
           memo: null,
         }),
       ).toBe('폼롤러')
+
+      expect(
+        formatEntrySummary({
+          activity_type_id: 4,
+          activity_type_code: 'benchmark',
+          details: { exercise_name: '푸시업', metric_value: 30, unit: '회' },
+          memo: null,
+        }),
+      ).toBe('푸시업 · 30회')
+    })
+
+    it('hydrates, serializes, presets, and copies previous entry for benchmark', () => {
+      const benchmark: ActivityTypeItem = {
+        ...makeBuiltIn('benchmark', '기록 측정'),
+        id: 4,
+        supports_timer: false,
+        copy_previous_entry: true,
+      }
+      expect(requiresQuickEntryModal('benchmark')).toBe(true)
+      expect(getSupportedPresetFields(benchmark).map((f) => f.key)).toEqual([
+        'exercise_name',
+        'metric_value',
+        'memo',
+      ])
+
+      const defaultDraft = hydrateEntryDraft({ activityType: benchmark })
+      expect(defaultDraft.details).toEqual({
+        exercise_name: '',
+        metric_value: '',
+        unit: '회',
+      })
+
+      const copiedDraft = hydrateEntryDraft({
+        activityType: benchmark,
+        prefill: {
+          breastfeeding_last_side: null,
+          formula_last_amount_ml: null,
+          latest_by_activity: {
+            '4': {
+              memo: '최대 반복',
+              details: { exercise_name: '푸시업', metric_value: 30, unit: '회' },
+            },
+          },
+        },
+      })
+      expect(copiedDraft.details).toEqual({
+        exercise_name: '푸시업',
+        metric_value: '30',
+        unit: '회',
+      })
+      expect(copiedDraft.memo).toBe('최대 반복')
+
+      expect(serializeEntryDraftDetails(benchmark, copiedDraft)).toEqual({
+        exercise_name: '푸시업',
+        metric_value: 30,
+        unit: '회',
+      })
     })
 
     it('merges built-in core fields with extra custom field_schema and formats combined summary', () => {

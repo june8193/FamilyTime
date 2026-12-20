@@ -98,7 +98,7 @@ def test_diet_tracker_exposes_four_builtin_activity_types_and_isolates_categorie
         at["code"]
         for at in client.get(f"/api/trackers/{workout_id}/activity-types").json()
     ]
-    assert set(workout_codes) == {"strength", "cardio", "mobility"}
+    assert set(workout_codes) == {"strength", "cardio", "mobility", "benchmark"}
 
     general_res = client.post("/api/trackers", json={"category": "general", "name": "일반"})
     assert general_res.status_code == 201

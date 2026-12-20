@@ -1124,4 +1124,206 @@ describe('Routine Guide Option A UI and live evaluation', () => {
       expect(within(ointmentBtn).getByText('제한')).toBeInTheDocument()
     })
   })
+
+  it('supports one-tap daily_goal activation, live progress & 완료 badge transition, 오늘 해제, and local midnight reset', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+    stubMemberDirectoryFetch()
+
+    const strengthType: ActivityTypeItem = {
+      id: 301,
+      tracker_id: null,
+      category: 'workout',
+      code: 'strength',
+      name: '근력 운동',
+      source_type: 'built-in',
+      supports_timer: false,
+      display_order: 1,
+      field_schema: null,
+    }
+    const dailyGoalRule = makeRule({
+      id: 40,
+      name: '푸시업 GTG',
+      intent: 'recommended',
+      rule_type: 'daily_goal',
+      source_activity_type_ids: [301],
+      source_activity_filters: { '301': { exercise_name: ['Push Up'] } },
+      target_activity_type_ids: [],
+      target_count: 4,
+      target_unit: 'sets',
+      activated_date: null,
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      message: '15회씩 가볍게',
+    })
+
+    const { transport } = renderGuide({
+      rules: [dailyGoalRule],
+      entries: [],
+      activityTypes: [strengthType],
+    })
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const guide = await screen.findByTestId('routine-guide-section')
+    const quickBar = screen.getByTestId('quick-action-bar')
+    const strengthBtn = within(quickBar).getByRole('button', { name: /근력 운동/ })
+
+    // Standby chip is shown, no active card yet
+    const chip = within(guide).getByRole('button', { name: '+ 푸시업 GTG' })
+    expect(screen.queryByTestId('routine-guide-card-40')).not.toBeInTheDocument()
+    expect(within(strengthBtn).queryByText('권장')).not.toBeInTheDocument()
+
+    // One-tap activation
+    await user.click(chip)
+
+    await waitFor(() => {
+      const card = screen.getByTestId('routine-guide-card-40')
+      expect(within(card).getByText('권장')).toBeInTheDocument()
+      expect(within(card).getByText('0 / 4세트 · 4세트 남음')).toBeInTheDocument()
+      expect(within(strengthBtn).getByText('권장')).toBeInTheDocument()
+      expect(within(guide).queryByRole('button', { name: '+ 푸시업 GTG' })).not.toBeInTheDocument()
+    })
+
+    // Log 2 sets of Push Up -> 2 / 4세트 · 2세트 남음
+    await act(async () => {
+      await transport.createEntry(100, {
+        activity_type_id: 301,
+        started_at: new Date(2026, 11, 20, 10, 30, 0).toISOString(),
+        ended_at: null,
+        memo: null,
+        details: { exercise_name: 'push up', sets: [{ reps: 15 }, { reps: 15 }] },
+      })
+      transport.emitEvent(100, 'tracker_updated')
+      vi.advanceTimersByTime(100)
+    })
+
+    await waitFor(() => {
+      const card = screen.getByTestId('routine-guide-card-40')
+      expect(within(card).getByText('2 / 4세트 · 2세트 남음')).toBeInTheDocument()
+      expect(within(card).getByText('권장')).toBeInTheDocument()
+    })
+
+    // Log 2 more sets -> 4 / 4세트 완료 + 완료 badge on both card and quick action button
+    await act(async () => {
+      await transport.createEntry(100, {
+        activity_type_id: 301,
+        started_at: new Date(2026, 11, 20, 12, 0, 0).toISOString(),
+        ended_at: null,
+        memo: null,
+        details: { exercise_name: 'Push Up', sets: [{ reps: 15 }, { reps: 15 }] },
+      })
+      transport.emitEvent(100, 'tracker_updated')
+      vi.advanceTimersByTime(100)
+    })
+
+    await waitFor(() => {
+      const card = screen.getByTestId('routine-guide-card-40')
+      expect(within(card).getByText('완료')).toBeInTheDocument()
+      expect(within(card).getByText('4 / 4세트 완료')).toBeInTheDocument()
+      expect(within(strengthBtn).getByText('완료')).toBeInTheDocument()
+      expect(within(strengthBtn).queryByText('권장')).not.toBeInTheDocument()
+    })
+
+    // Click 오늘 해제 -> returns to standby chip
+    await user.click(within(screen.getByTestId('routine-guide-card-40')).getByRole('button', { name: '오늘 해제' }))
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('routine-guide-card-40')).not.toBeInTheDocument()
+      expect(within(guide).getByRole('button', { name: '+ 푸시업 GTG' })).toBeInTheDocument()
+      expect(within(strengthBtn).queryByText('완료')).not.toBeInTheDocument()
+    })
+
+    // Re-activate and then advance past local midnight -> auto-resets to standby
+    await user.click(within(guide).getByRole('button', { name: '+ 푸시업 GTG' }))
+    await waitFor(() => {
+      expect(screen.getByTestId('routine-guide-card-40')).toBeInTheDocument()
+    })
+
+    await act(async () => {
+      vi.setSystemTime(new Date(2026, 11, 21, 0, 1, 0))
+      vi.advanceTimersByTime(60_000)
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('routine-guide-card-40')).not.toBeInTheDocument()
+      expect(within(guide).getByRole('button', { name: '+ 푸시업 GTG' })).toBeInTheDocument()
+    })
+  })
+
+  it('hides daily_goal activation chips and 오늘 해제 for Viewer while showing active/completed card and badge read-only', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+    stubMemberDirectoryFetch()
+
+    const strengthType: ActivityTypeItem = {
+      id: 301,
+      tracker_id: null,
+      category: 'workout',
+      code: 'strength',
+      name: '근력 운동',
+      source_type: 'built-in',
+      supports_timer: false,
+      display_order: 1,
+      field_schema: null,
+    }
+    const activeGoal = makeRule({
+      id: 41,
+      name: '푸시업 GTG',
+      intent: 'recommended',
+      rule_type: 'daily_goal',
+      source_activity_type_ids: [301],
+      target_activity_type_ids: [],
+      target_count: 2,
+      target_unit: 'entries',
+      activated_date: '2026-12-20',
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+    })
+    const standbyGoal = makeRule({
+      id: 42,
+      name: '풀업 훈련',
+      intent: 'recommended',
+      rule_type: 'daily_goal',
+      source_activity_type_ids: [301],
+      target_activity_type_ids: [],
+      target_count: 5,
+      target_unit: 'sets',
+      activated_date: null,
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+    })
+
+    renderGuide({
+      role: 'Viewer',
+      rules: [activeGoal, standbyGoal],
+      entries: [
+        makeEntry({
+          id: 1,
+          activity_type_id: 301,
+          activity_type_name: '근력 운동',
+          started_at: new Date(2026, 11, 20, 9, 0, 0).toISOString(),
+        }),
+        makeEntry({
+          id: 2,
+          activity_type_id: 301,
+          activity_type_name: '근력 운동',
+          started_at: new Date(2026, 11, 20, 9, 30, 0).toISOString(),
+        }),
+      ],
+      activityTypes: [strengthType],
+    })
+
+    const card = await screen.findByTestId('routine-guide-card-41')
+    expect(within(card).getByText('완료')).toBeInTheDocument()
+    expect(within(card).getByText('2 / 2건 완료')).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: '오늘 해제' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '+ 풀업 훈련' })).not.toBeInTheDocument()
+
+    const quickBar = screen.getByTestId('quick-action-bar')
+    const strengthBtn = within(quickBar).getByRole('button', { name: /근력 운동/ })
+    expect(within(strengthBtn).getByText('완료')).toBeInTheDocument()
+  })
 })

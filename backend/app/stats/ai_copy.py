@@ -310,10 +310,27 @@ def _format_mobility_bullet(entry: WindowEntry) -> str:
     return f"{time_part} {title}{suffix}"
 
 
+def _format_benchmark_bullet(entry: WindowEntry) -> str:
+    time_part, _ = _format_entry_time_part(entry)
+    details = entry.details
+    ex_name = str(details.get("exercise_name") or "").strip()
+    title = f"{entry.name} — {ex_name}" if ex_name else entry.name
+    meta: list[str] = []
+    raw_value = details.get("metric_value")
+    unit = str(details.get("unit") or "").strip()
+    if not isinstance(raw_value, bool) and isinstance(raw_value, (int, float)):
+        value_str = _format_number_clean(to_non_negative_float(raw_value))
+        meta.append(f"{value_str}{unit}" if unit else value_str)
+    meta.extend(_extract_extra_detail_values(entry.code, details))
+    suffix = f" ({', '.join(meta)})" if meta else ""
+    return f"{time_part} {title}{suffix}"
+
+
 _WORKOUT_BULLET_FORMATTERS: dict[str, Callable[[WindowEntry], str]] = {
     "strength": _format_strength_bullet,
     "cardio": _format_cardio_bullet,
     "mobility": _format_mobility_bullet,
+    "benchmark": _format_benchmark_bullet,
 }
 
 
@@ -459,6 +476,11 @@ def _build_workout_ai_copy_markdown(
         summary_lines.append(
             f"- 스트레칭/회복: {kpi.total_mobility_count}회 ({format_duration_ko(kpi.total_mobility_minutes)})"
         )
+    benchmark_count = sum(
+        1 for day in agg.daily for entry in day.entries if entry.code == "benchmark"
+    )
+    if benchmark_count > 0:
+        summary_lines.append(f"- 기록 측정: {benchmark_count}건")
 
     lines = [
         f"# {tracker_name} 운동 일지",

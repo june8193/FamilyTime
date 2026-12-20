@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import type { RoutineRuleItem } from '../types/tracker'
 import { ROUTINE_BADGE_META } from '../utils/routineBadgeMeta'
 import type { RoutineGuideCardModel, UpcomingRoutineRuleItem } from '../utils/routineRules'
 import { RoutineGuideCard } from './RoutineGuideCard'
@@ -7,23 +8,47 @@ import { EDGE_STRIP_SECTION_CLASS } from './layoutStyles'
 interface RoutineGuideSectionProps {
   triggeredCards: readonly RoutineGuideCardModel[]
   upcomingRules: readonly UpcomingRoutineRuleItem[]
+  standbyDailyGoals?: readonly RoutineRuleItem[]
+  deactivatableRuleIds?: ReadonlySet<number>
   largeTextMode?: boolean
   canEdit?: boolean
   onOpenSettings?: () => void
+  onActivateDailyGoal?: (ruleId: number) => Promise<unknown> | void
+  onDeactivateDailyGoal?: (ruleId: number) => Promise<unknown> | void
 }
 
 export function RoutineGuideSection({
   triggeredCards,
   upcomingRules,
+  standbyDailyGoals = [],
+  deactivatableRuleIds,
   largeTextMode = false,
   canEdit = false,
   onOpenSettings,
+  onActivateDailyGoal,
+  onDeactivateDailyGoal,
 }: RoutineGuideSectionProps) {
   const [upcomingExpanded, setUpcomingExpanded] = useState(false)
+  const [pendingRuleIds, setPendingRuleIds] = useState<ReadonlySet<number>>(() => new Set())
   const upcomingListId = useId()
 
-  if (triggeredCards.length === 0 && upcomingRules.length === 0) {
+  const visibleStandbyGoals = canEdit ? standbyDailyGoals : []
+
+  if (triggeredCards.length === 0 && upcomingRules.length === 0 && visibleStandbyGoals.length === 0) {
     return null
+  }
+
+  const runRuleAction = async (ruleId: number, action: (id: number) => Promise<unknown> | void) => {
+    setPendingRuleIds((prev) => new Set(prev).add(ruleId))
+    try {
+      await action(ruleId)
+    } finally {
+      setPendingRuleIds((prev) => {
+        const next = new Set(prev)
+        next.delete(ruleId)
+        return next
+      })
+    }
   }
 
   const soonestUpcoming = upcomingRules[0]
@@ -58,13 +83,47 @@ export function RoutineGuideSection({
       )}
       {triggeredCards.length > 0 && (
         <div className="space-y-2">
-          {triggeredCards.map((card) => (
-            <RoutineGuideCard
-              key={card.ruleId ?? card.name}
-              card={card}
-              largeTextMode={largeTextMode}
-            />
-          ))}
+          {triggeredCards.map((card) => {
+            const canDeactivate =
+              canEdit &&
+              card.ruleId !== null &&
+              Boolean(deactivatableRuleIds?.has(card.ruleId)) &&
+              Boolean(onDeactivateDailyGoal)
+            return (
+              <RoutineGuideCard
+                key={card.ruleId ?? card.name}
+                card={card}
+                largeTextMode={largeTextMode}
+                onDeactivate={
+                  canDeactivate && card.ruleId !== null && onDeactivateDailyGoal
+                    ? () => void runRuleAction(card.ruleId!, onDeactivateDailyGoal)
+                    : undefined
+                }
+                deactivatePending={card.ruleId !== null && pendingRuleIds.has(card.ruleId)}
+              />
+            )
+          })}
+        </div>
+      )}
+      {visibleStandbyGoals.length > 0 && onActivateDailyGoal && (
+        <div data-testid="daily-goal-standby-chips" className="flex flex-wrap gap-1.5">
+          {visibleStandbyGoals.map((rule) => {
+            const isPending = pendingRuleIds.has(rule.id)
+            return (
+              <button
+                key={rule.id}
+                type="button"
+                disabled={isPending}
+                aria-busy={isPending || undefined}
+                onClick={() => void runRuleAction(rule.id, onActivateDailyGoal)}
+                className={`rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1 font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)] disabled:cursor-not-allowed disabled:opacity-60 ${
+                  largeTextMode ? 'text-xs' : 'text-[11px]'
+                }`}
+              >
+                + {rule.name}
+              </button>
+            )
+          })}
         </div>
       )}
       {soonestUpcoming && soonestIntentMeta && (

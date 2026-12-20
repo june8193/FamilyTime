@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -36,24 +37,29 @@ def validate_stats_params(days: int, tz_offset_minutes: int) -> None:
 def fetch_completed_entries(
     db: Session,
     tracker_id: int,
-    window_start_utc: datetime,
-    window_end_utc: datetime,
+    window_start_utc: datetime | None = None,
+    window_end_utc: datetime | None = None,
+    activity_code: str | None = None,
 ) -> list[tuple[Entry, ResolvedActivityType]]:
     """Fetch non-deleted completed Entries overlapping [window_start_utc, window_end_utc)."""
-    rows = db.execute(
+    stmt = (
         select(Entry, ActivityType)
         .join(ActivityType, ActivityType.id == Entry.activity_type_id)
         .where(
             Entry.tracker_id == tracker_id,
             Entry.deleted_at.is_(None),
             Entry.ended_at.is_not(None),
+        )
+    )
+    if window_start_utc is not None and window_end_utc is not None:
+        stmt = stmt.where(
             Entry.ended_at >= window_start_utc,
             Entry.started_at < window_end_utc,
         )
-        .order_by(Entry.started_at.asc(), Entry.id.asc())
-    ).all()
-    raw_rows = [(entry, at) for entry, at in rows]
-    return resolve_entry_activity_types(db, tracker_id, raw_rows)
+    if activity_code is not None:
+        stmt = stmt.where(ActivityType.code == activity_code)
+    rows = db.execute(stmt.order_by(Entry.started_at.asc(), Entry.id.asc())).all()
+    return resolve_entry_activity_types(db, tracker_id, [(entry, at) for entry, at in rows])
 
 
 def compute_tracker_stats_for_tracker(
@@ -83,6 +89,11 @@ def compute_tracker_stats_for_tracker(
             fetch_start, time.min, tzinfo=tz
         ).astimezone(UTC)
     rows = fetch_completed_entries(db, tracker.id, window_start_utc, window_end_utc)
+    extra_kwargs: dict[str, Any] = {}
+    if tracker.category == "workout":
+        extra_kwargs["benchmark_rows"] = fetch_completed_entries(
+            db, tracker.id, activity_code="benchmark"
+        )
     compute_fn = _STATS_COMPUTERS.get(tracker.category, compute_tracker_stats)
     return compute_fn(
         tracker_id=tracker.id,
@@ -90,6 +101,7 @@ def compute_tracker_stats_for_tracker(
         start_date=resolved_start,
         end_date=resolved_end,
         tz=tz,
+        **extra_kwargs,
     )
 
 

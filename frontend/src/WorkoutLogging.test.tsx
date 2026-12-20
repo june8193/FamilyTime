@@ -49,6 +49,18 @@ const WORKOUT_ACTIVITY_TYPES: ActivityTypeItem[] = [
     display_order: 3,
     field_schema: null,
   },
+  {
+    id: 204,
+    tracker_id: 20,
+    category: 'workout',
+    code: 'benchmark',
+    name: '기록 측정',
+    source_type: 'built-in',
+    supports_timer: false,
+    is_active: true,
+    display_order: 4,
+    field_schema: null,
+  },
 ]
 
 const WORKOUT_TRACKER: TrackerDetail = {
@@ -69,6 +81,17 @@ const INITIAL_PRESETS: EntryFieldPresetItem[] = [
     activity_type_id: 201,
     field_key: 'exercise_name',
     value: '벤치프레스',
+    display_order: 1,
+    created_by: 1,
+    created_at: '2026-12-19T00:00:00Z',
+    updated_at: '2026-12-19T00:00:00Z',
+  },
+  {
+    id: 2,
+    tracker_id: 20,
+    activity_type_id: 204,
+    field_key: 'exercise_name',
+    value: '푸시업',
     display_order: 1,
     created_by: 1,
     created_at: '2026-12-19T00:00:00Z',
@@ -249,5 +272,94 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
     expect(within(timeline).getByText('폼롤러')).toBeInTheDocument()
+  })
+
+  it('logs, edits, copies previous, and deletes benchmark entries without timer via QuickEntryModal and detail modal', async () => {
+    const user = userEvent.setup()
+    const benchmarkCopyTracker: TrackerDetail = {
+      ...WORKOUT_TRACKER,
+      activity_types: WORKOUT_ACTIVITY_TYPES.map((at) =>
+        at.code === 'benchmark' ? { ...at, copy_previous_entry: true } : at,
+      ),
+    }
+    const transport = createInMemoryTrackerTransport({
+      trackers: [benchmarkCopyTracker],
+      presets: INITIAL_PRESETS,
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const quickBar = await screen.findByTestId('quick-action-bar')
+    await user.click(within(quickBar).getByRole('button', { name: '기록 측정' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('heading', { name: '기록 측정 기록' })).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: '타이머 시작' })).not.toBeInTheDocument()
+
+    // Use preset chip for exercise_name, fill metric_value, select unit, and memo
+    await user.click(within(dialog).getByRole('button', { name: '푸시업' }))
+    await user.type(within(dialog).getByLabelText('측정값 (필수)'), '30')
+    await user.click(within(dialog).getByRole('radio', { name: '회' }))
+    await user.type(within(dialog).getByLabelText('메모 (선택)'), '최대 반복')
+    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    const timeline = screen.getByTestId('entries-timeline')
+    expect(within(timeline).getByText(/푸시업 · 30회 · 최대 반복/)).toBeInTheDocument()
+
+    // Copy previous entry when opening quick entry modal again
+    await user.click(within(quickBar).getByRole('button', { name: '기록 측정' }))
+    const copyDialog = await screen.findByRole('dialog')
+    expect(within(copyDialog).getByLabelText('종목명 (필수)')).toHaveValue('푸시업')
+    expect(within(copyDialog).getByLabelText('측정값 (필수)')).toHaveValue(30)
+    expect(within(copyDialog).getByRole('radio', { name: '회' })).toBeChecked()
+    expect(within(copyDialog).getByLabelText('메모 (선택)')).toHaveValue('최대 반복')
+    await user.click(within(copyDialog).getByRole('button', { name: '취소' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    // Open detail modal to edit
+    await user.click(within(timeline).getByText(/푸시업 · 30회 · 최대 반복/))
+    const detailDialog = await screen.findByRole('dialog')
+    expect(within(detailDialog).getByRole('heading', { name: '기록 측정 상세' })).toBeInTheDocument()
+    const nameInput = within(detailDialog).getByLabelText('종목명 (필수)')
+    await user.clear(nameInput)
+    await user.type(nameInput, '플랭크')
+    const valInput = within(detailDialog).getByLabelText('측정값 (필수)')
+    await user.clear(valInput)
+    await user.type(valInput, '90')
+    await user.click(within(detailDialog).getByRole('radio', { name: '초' }))
+    const memoInput = within(detailDialog).getByLabelText('메모 (선택)')
+    await user.clear(memoInput)
+    await user.type(memoInput, '수정 메모')
+    await user.click(within(detailDialog).getByRole('button', { name: '저장' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(within(timeline).getByText(/플랭크 · 90초 · 수정 메모/)).toBeInTheDocument()
+
+    // Delete via detail modal
+    await user.click(within(timeline).getByText(/플랭크 · 90초 · 수정 메모/))
+    const deleteDialog = await screen.findByRole('dialog')
+    await user.click(within(deleteDialog).getByRole('button', { name: '삭제' }))
+    const confirmDeleteBtn = await screen.findByRole('button', { name: '삭제 확인' })
+    await user.click(confirmDeleteBtn)
+
+    await waitFor(() => {
+      expect(within(timeline).queryByText(/플랭크 · 90초/)).not.toBeInTheDocument()
+    })
   })
 })

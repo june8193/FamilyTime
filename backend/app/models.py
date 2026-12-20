@@ -346,6 +346,8 @@ class RoutineRule(Base):
     daily_end: Mapped[str | None] = mapped_column(String(5), nullable=True)
     max_consecutive_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     rest_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    target_unit: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    activated_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
     message: Mapped[str | None] = mapped_column(String(160), nullable=True)
     is_enabled: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=text("1"), nullable=False
