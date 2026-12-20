@@ -707,3 +707,114 @@ def test_get_prefill_skips_deleted_formula_and_respects_20_entry_window(
     assert ledger.get_prefill(tracker.id).formula_last_amount_ml == 200
     ledger.delete_entry(tracker.id, recent_formula.id, owner.id)
     assert ledger.get_prefill(tracker.id).formula_last_amount_ml is None
+
+
+def test_update_entry_noop_preserves_updater_and_updated_at(
+    db_session: Session,
+) -> None:
+    tracker, activity_map, owner, editor = _seed_tracker(db_session)
+    ledger = EntryLedger(db_session)
+    t0 = datetime(2026, 12, 17, 9, 0, tzinfo=UTC)
+
+    created = ledger.create_entry(
+        tracker,
+        owner.id,
+        EntryCreateRequest(
+            activity_type_id=activity_map["sleep"].id,
+            started_at=t0,
+            ended_at=t0 + timedelta(hours=1),
+            memo="잘 잠",
+            details={"sleep_type": "낮잠"},
+        ),
+    )
+    assert created.created_at == created.updated_at
+    assert created.updated_by == owner.id
+    assert created.updated_by_name == "아빠"
+
+    # Another Member sends identical values (with whitespace padding on memo) -> no-op
+    noop = ledger.update_entry(
+        tracker.id,
+        created.id,
+        editor.id,
+        EntryUpdateRequest(
+            started_at=t0,
+            ended_at=t0 + timedelta(hours=1),
+            memo="  잘 잠  ",
+            details={"sleep_type": "낮잠"},
+        ),
+    )
+    assert noop.updated_by == owner.id
+    assert noop.updated_by_name == "아빠"
+    assert noop.updated_at == created.updated_at
+
+    # Real change by editor updates updated_by and updated_at
+    changed = ledger.update_entry(
+        tracker.id,
+        created.id,
+        editor.id,
+        EntryUpdateRequest(memo="깨어남"),
+    )
+    assert changed.memo == "깨어남"
+    assert changed.updated_by == editor.id
+    assert changed.updated_by_name == "엄마"
+    assert changed.updated_at >= created.updated_at
+
+
+def test_update_timer_noop_preserves_updater_and_stop_timer_updates_it(
+    db_session: Session,
+) -> None:
+    tracker, activity_map, owner, editor = _seed_tracker(db_session)
+    ledger = EntryLedger(db_session)
+    t0 = datetime(2026, 12, 17, 21, 0, tzinfo=UTC)
+
+    timer = ledger.start_timer(
+        tracker,
+        owner.id,
+        TimerStartRequest(
+            activity_type_id=activity_map["sleep"].id,
+            started_at=t0,
+            memo="밤잠 시작",
+            details={"sleep_type": "밤잠"},
+        ),
+    )
+    assert timer.created_at == timer.updated_at
+    assert timer.updated_by == owner.id
+    assert timer.updated_by_name == "아빠"
+
+    # Another Member sends identical values to update_timer -> no-op
+    noop = ledger.update_timer(
+        tracker.id,
+        timer.id,
+        editor.id,
+        TimerUpdateRequest(
+            started_at=t0,
+            memo="  밤잠 시작  ",
+            details={"sleep_type": "밤잠"},
+        ),
+    )
+    assert noop.updated_by == owner.id
+    assert noop.updated_by_name == "아빠"
+    assert noop.updated_at == timer.updated_at
+
+    # Real change to started_at updates updated_by and updated_at
+    shifted = ledger.update_timer(
+        tracker.id,
+        timer.id,
+        editor.id,
+        TimerUpdateRequest(started_at=t0 + timedelta(minutes=5)),
+    )
+    assert shifted.updated_by == editor.id
+    assert shifted.updated_by_name == "엄마"
+    assert shifted.updated_at >= timer.updated_at
+
+    # Another Member (owner) stops the timer -> updated_by becomes owner
+    stopped = ledger.stop_timer(
+        tracker.id,
+        timer.id,
+        owner.id,
+        TimerStopRequest(ended_at=t0 + timedelta(hours=8)),
+    )
+    assert stopped.ended_at == t0 + timedelta(hours=8)
+    assert stopped.updated_by == owner.id
+    assert stopped.updated_by_name == "아빠"
+    assert stopped.updated_at >= shifted.updated_at

@@ -423,3 +423,55 @@ def test_sse_broadcasts_origin_client_id_from_x_client_id_header(
     for item in expected:
         assert item in payloads
 
+
+def test_patch_timer_noop_preserves_updater_and_stop_updates_it(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, editor, _viewer, _outsider = _setup_tracker(
+        client, db_session
+    )
+    t0 = datetime(2026, 12, 17, 21, 0, tzinfo=UTC)
+
+    _login_as(client, db_session, owner)
+    start_res = client.post(
+        f"/api/trackers/{tracker_id}/timers/start",
+        json={
+            "activity_type_id": activity_map["sleep"],
+            "started_at": t0.isoformat(),
+            "memo": "밤잠",
+            "details": {"sleep_type": "밤잠"},
+        },
+    )
+    assert start_res.status_code == 201
+    started = start_res.json()
+    assert started["created_at"] == started["updated_at"]
+
+    # Another Member sends identical values to PATCH /timers/{id} -> no-op
+    _login_as(client, db_session, editor)
+    noop_res = client.patch(
+        f"/api/trackers/{tracker_id}/timers/{started['id']}",
+        json={
+            "started_at": t0.isoformat(),
+            "memo": " 밤잠 ",
+            "details": {"sleep_type": "밤잠"},
+        },
+    )
+    assert noop_res.status_code == 200
+    noop_body = noop_res.json()
+    assert noop_body["updated_by"] == owner.id
+    assert noop_body["updated_by_name"] == owner.display_name
+    assert noop_body["updated_at"] == started["updated_at"]
+
+    # Another Member stops the timer -> updated_by becomes editor
+    stop_res = client.post(
+        f"/api/trackers/{tracker_id}/timers/{started['id']}/stop",
+        json={"ended_at": (t0 + timedelta(hours=7)).isoformat()},
+    )
+    assert stop_res.status_code == 200
+    stopped = stop_res.json()
+    assert stopped["ended_at"] is not None
+    assert stopped["updated_by"] == editor.id
+    assert stopped["updated_by_name"] == editor.display_name
+    assert stopped["updated_at"] >= started["updated_at"]
+
+
