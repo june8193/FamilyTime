@@ -266,11 +266,19 @@ describe('PWA auto-update & update banner integration', () => {
   it('supports manual update check (up-to-date, failure, update detected) and apply in 앱 설정 > 앱 정보', async () => {
     const user = userEvent.setup()
     const transport = createInMemoryTrackerTransport(makeSeed())
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(makeManifestResponse('1.6.1', 'build-1'))
-      .mockRejectedValueOnce(new Error('network down'))
-      .mockResolvedValueOnce(makeManifestResponse('9.9.9', 'build-2'))
+    let versionChecks = 0
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === '/version.json') {
+        versionChecks += 1
+        if (versionChecks === 1) return makeManifestResponse('1.6.1', 'build-1')
+        if (versionChecks === 2) throw new Error('network down')
+        return makeManifestResponse('9.9.9', 'build-2')
+      }
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
     globalThis.fetch = fetchMock as unknown as typeof fetch
 
     const reload = vi.fn()

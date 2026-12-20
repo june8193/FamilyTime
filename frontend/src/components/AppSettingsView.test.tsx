@@ -657,4 +657,301 @@ describe('AppSettingsView', () => {
     expect(versionSection).not.toHaveClass('rounded-xl', 'border')
     expect(versionSection).toHaveClass('lg:rounded-xl', 'lg:border', 'lg:p-4')
   })
+
+  it('renders API 키 / MCP 연동 section in 화면 · 계정 tab with member API key list', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/api-keys') {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 10,
+              name: 'Antigravity 맥북',
+              key_prefix: 'ft_abc12345',
+              created_at: '2026-12-10T09:00:00Z',
+              last_used_at: '2026-12-19T14:30:00Z',
+              revoked_at: null,
+            },
+            {
+              id: 11,
+              name: '구형 노트북',
+              key_prefix: 'ft_old99999',
+              created_at: '2026-12-01T08:00:00Z',
+              last_used_at: null,
+              revoked_at: '2026-12-05T10:00:00Z',
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({}), { status: 404 })
+    })
+
+    renderAppSettings({ member: REGULAR_MEMBER, initialSubTab: 'general' })
+
+    const view = screen.getByTestId('app-settings-view')
+    expect(within(view).getByRole('heading', { name: 'API 키 / MCP 연동' })).toBeInTheDocument()
+
+    const activeRow = await within(view).findByTestId('member-api-key-10')
+    expect(within(activeRow).getByText('Antigravity 맥북')).toBeInTheDocument()
+    expect(within(activeRow).getByText('ft_abc12345')).toBeInTheDocument()
+    expect(within(activeRow).getByText('활성')).toBeInTheDocument()
+    expect(within(activeRow).getByText(/마지막 사용:/)).toBeInTheDocument()
+    expect(within(activeRow).getByText(/생성:/)).toBeInTheDocument()
+
+    const revokedRow = within(view).getByTestId('member-api-key-11')
+    expect(within(revokedRow).getByText('구형 노트북')).toBeInTheDocument()
+    expect(within(revokedRow).getByText('ft_old99999')).toBeInTheDocument()
+    expect(within(revokedRow).getByText('폐기됨')).toBeInTheDocument()
+    expect(within(revokedRow).getByText(/마지막 사용:\s*미사용/)).toBeInTheDocument()
+  })
+
+  it('issues a new API key, shows one-time raw key and mcp_config.json snippet with copy buttons, and hides raw key on dismiss', async () => {
+    const user = userEvent.setup()
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    })
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url === '/api/api-keys' && (!init?.method || init.method === 'GET')) {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url === '/api/api-keys' && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            id: 21,
+            name: '식단 리포트',
+            key_prefix: 'ft_secret_r',
+            created_at: '2026-12-20T06:00:00Z',
+            last_used_at: null,
+            revoked_at: null,
+            api_key: 'ft_secret_raw_key_123',
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({}), { status: 404 })
+    })
+
+    renderAppSettings({ member: REGULAR_MEMBER, initialSubTab: 'general' })
+    const view = screen.getByTestId('app-settings-view')
+    expect(await within(view).findByText('발급된 API 키가 없습니다.')).toBeInTheDocument()
+
+    await user.type(within(view).getByLabelText('용도명'), '식단 리포트')
+    await user.click(within(view).getByRole('button', { name: 'API 키 발급' }))
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/api-keys',
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+        body: JSON.stringify({ name: '식단 리포트' }),
+      }),
+    )
+
+    const revealPanel = await within(view).findByTestId('one-time-api-key-panel')
+    expect(within(revealPanel).getByText('ft_secret_raw_key_123')).toBeInTheDocument()
+
+    const expectedSnippet = JSON.stringify(
+      {
+        mcpServers: {
+          'family-time': {
+            url: `${window.location.origin}/mcp`,
+            headers: {
+              Authorization: 'Bearer ft_secret_raw_key_123',
+            },
+          },
+        },
+      },
+      null,
+      2,
+    )
+    expect(within(revealPanel).getByTestId('mcp-config-snippet')).toHaveTextContent(
+      `${window.location.origin}/mcp`,
+    )
+
+    await user.click(within(revealPanel).getByRole('button', { name: '원문 키 복사' }))
+    expect(writeTextMock).toHaveBeenCalledWith('ft_secret_raw_key_123')
+    expect(within(revealPanel).getByRole('status')).toHaveTextContent('복사됨')
+
+    await user.click(within(revealPanel).getByRole('button', { name: 'mcp_config.json 복사' }))
+    expect(writeTextMock).toHaveBeenCalledWith(expectedSnippet)
+
+    const newRow = within(view).getByTestId('member-api-key-21')
+    expect(within(newRow).getByText('식단 리포트')).toBeInTheDocument()
+    expect(within(newRow).getByText('ft_secret_r')).toBeInTheDocument()
+
+    await user.click(within(revealPanel).getByRole('button', { name: '닫기' }))
+    expect(within(view).queryByTestId('one-time-api-key-panel')).not.toBeInTheDocument()
+    expect(within(view).queryByText('ft_secret_raw_key_123')).not.toBeInTheDocument()
+  })
+
+  it('revokes a member API key after confirmation and updates the list immediately', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url === '/api/api-keys' && (!init?.method || init.method === 'GET')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 30,
+              name: '모바일 테스트',
+              key_prefix: 'ft_mob12345',
+              created_at: '2026-12-15T09:00:00Z',
+              last_used_at: null,
+              revoked_at: null,
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/api-keys/30/revoke' && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            id: 30,
+            name: '모바일 테스트',
+            key_prefix: 'ft_mob12345',
+            created_at: '2026-12-15T09:00:00Z',
+            last_used_at: null,
+            revoked_at: '2026-12-20T06:10:00Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({}), { status: 404 })
+    })
+
+    renderAppSettings({ member: REGULAR_MEMBER, initialSubTab: 'general' })
+    const view = screen.getByTestId('app-settings-view')
+    const row = await within(view).findByTestId('member-api-key-30')
+    expect(within(row).getByText('활성')).toBeInTheDocument()
+
+    await user.click(within(row).getByRole('button', { name: '폐기' }))
+
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText(/모바일 테스트/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: '폐기 확인' }))
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/api-keys/30/revoke',
+      expect.objectContaining({ method: 'POST', credentials: 'include' }),
+    )
+
+    expect(await within(row).findByText('폐기됨')).toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: '폐기' })).not.toBeInTheDocument()
+  })
+
+  it('shows all members API keys with force-revoke in 가족 계정 tab for System Admin and hides from regular Member', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url === '/api/api-keys') {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url === '/api/admin/members') {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url === '/api/admin/api-keys' && (!init?.method || init.method === 'GET')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 51,
+              member_id: 2,
+              member_email: 'mom@family.org',
+              member_display_name: '엄마',
+              member_is_active: true,
+              name: '엄마 식단 MCP',
+              key_prefix: 'ft_mom12345',
+              created_at: '2026-12-18T09:00:00Z',
+              last_used_at: '2026-12-19T12:00:00Z',
+              revoked_at: null,
+            },
+            {
+              id: 52,
+              member_id: 3,
+              member_email: 'guest@family.org',
+              member_display_name: '손님',
+              member_is_active: false,
+              name: '임시 키',
+              key_prefix: 'ft_gst99999',
+              created_at: '2026-12-10T09:00:00Z',
+              last_used_at: null,
+              revoked_at: '2026-12-12T09:00:00Z',
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/admin/api-keys/51/revoke' && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            id: 51,
+            member_id: 2,
+            member_email: 'mom@family.org',
+            member_display_name: '엄마',
+            member_is_active: true,
+            name: '엄마 식단 MCP',
+            key_prefix: 'ft_mom12345',
+            created_at: '2026-12-18T09:00:00Z',
+            last_used_at: '2026-12-19T12:00:00Z',
+            revoked_at: '2026-12-20T06:15:00Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({}), { status: 404 })
+    })
+
+    // Non-admin member cannot see admin API keys section even when initialSubTab='family'
+    const { unmount } = renderAppSettings({
+      member: REGULAR_MEMBER,
+      initialSubTab: 'family',
+    })
+    expect(screen.queryByRole('heading', { name: '전체 API 키 관리' })).not.toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/admin/api-keys', expect.anything())
+    unmount()
+
+    // System Admin sees all members' API keys and can force-revoke
+    renderAppSettings({
+      member: ADMIN_MEMBER,
+      initialSubTab: 'family',
+    })
+    const view = screen.getByTestId('app-settings-view')
+    expect(await within(view).findByRole('heading', { name: '전체 API 키 관리' })).toBeInTheDocument()
+
+    const momRow = await within(view).findByTestId('admin-api-key-51')
+    expect(within(momRow).getByText('엄마 식단 MCP')).toBeInTheDocument()
+    expect(within(momRow).getByText('엄마')).toBeInTheDocument()
+    expect(within(momRow).getByText('mom@family.org')).toBeInTheDocument()
+    expect(within(momRow).getByText('ft_mom12345')).toBeInTheDocument()
+    expect(within(momRow).getByText('활성')).toBeInTheDocument()
+
+    const guestRow = within(view).getByTestId('admin-api-key-52')
+    expect(within(guestRow).getByText('손님')).toBeInTheDocument()
+    expect(within(guestRow).getByText('비활성 계정')).toBeInTheDocument()
+    expect(within(guestRow).getByText('폐기됨')).toBeInTheDocument()
+    expect(within(guestRow).queryByRole('button', { name: '강제 폐기' })).not.toBeInTheDocument()
+
+    await user.click(within(momRow).getByRole('button', { name: '강제 폐기' }))
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: '강제 폐기' }))
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/admin/api-keys/51/revoke',
+      expect.objectContaining({ method: 'POST', credentials: 'include' }),
+    )
+    expect(await within(momRow).findByText('폐기됨')).toBeInTheDocument()
+    expect(within(momRow).queryByRole('button', { name: '강제 폐기' })).not.toBeInTheDocument()
+  })
 })

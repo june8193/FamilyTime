@@ -15,6 +15,7 @@ import {
 import type { OsScheme, ThemePreference } from '../hooks/useThemePreference'
 import type { MemberProfile } from '../types/tracker'
 import type { AppMetadata } from '../utils/appMetadata'
+import { AdminApiKeysSection } from './AdminApiKeysSection'
 import { AdminSystemLogsPanel } from './AdminSystemLogsPanel'
 import { AdminWhitelistPanel } from './AdminWhitelistPanel'
 import { AppSettingsAboutSection } from './AppSettingsAboutSection'
@@ -181,7 +182,12 @@ export function AppSettingsView({
           />
         )}
 
-        {activeSubTab === 'family' && member.is_system_admin && <AdminWhitelistPanel />}
+        {activeSubTab === 'family' && member.is_system_admin && (
+          <>
+            <AdminWhitelistPanel />
+            <AdminApiKeysSection />
+          </>
+        )}
 
         {activeSubTab === 'logs' && member.is_system_admin && (
           <AdminSystemLogsPanel onLogsAcknowledged={onLogsAcknowledged} />

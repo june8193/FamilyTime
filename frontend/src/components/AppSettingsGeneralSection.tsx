@@ -1,5 +1,6 @@
 import type { OsScheme, ThemePreference } from '../hooks/useThemePreference'
 import type { MemberProfile } from '../types/tracker'
+import { MemberApiKeysSection } from './MemberApiKeysSection'
 import { SETTINGS_DIVIDER_STACK_CLASS, SETTINGS_SECTION_CARD_CLASS } from './subtabStyles'
 import { ThemeToggle } from './ThemeToggle'
 
@@ -92,6 +93,8 @@ export function AppSettingsGeneralSection({
           </button>
         </div>
       </div>
+
+      <MemberApiKeysSection />
     </div>
   )
 }
