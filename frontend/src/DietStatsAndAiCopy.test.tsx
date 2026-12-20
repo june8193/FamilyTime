@@ -260,4 +260,184 @@ describe('Diet TodaySummaryCard, StatsDashboard, and AI copy', () => {
     expect(within(dashboard).getByText('아침')).toBeInTheDocument()
     expect(within(dashboard).getByText('3건 (50%)')).toBeInTheDocument()
   })
+
+  it('renders weekly/monthly diet calendar with meal/water/alcohol indicators, period shift, and selected-day entries', async () => {
+    const user = userEvent.setup()
+    const requestedUrls: string[] = []
+
+    const makeWeekDaily = (dates: string[]) =>
+      dates.map((d) => {
+        if (d === '2026-12-15') {
+          return {
+            date: d,
+            label: '12/15',
+            meal_count: 1,
+            snack_count: 0,
+            water_ml: 300,
+            calories_kcal: 450,
+            has_calories: true,
+            alcohol_count: 1,
+            alcohol_day: true,
+            entries: [
+              {
+                id: 101,
+                activity_type_id: 40,
+                code: 'meal',
+                name: '식사',
+                started_at: '2026-12-15T08:30:00+09:00',
+                ended_at: '2026-12-15T08:30:00+09:00',
+                details: { meal_type: '아침', menu: '오트밀', calories_kcal: 450 },
+                memo: '단백질 추가',
+              },
+              {
+                id: 102,
+                activity_type_id: 42,
+                code: 'water',
+                name: '수분',
+                started_at: '2026-12-15T10:00:00+09:00',
+                ended_at: '2026-12-15T10:00:00+09:00',
+                details: { amount_ml: 300 },
+                memo: null,
+              },
+              {
+                id: 103,
+                activity_type_id: 43,
+                code: 'alcohol',
+                name: '음주',
+                started_at: '2026-12-15T20:00:00+09:00',
+                ended_at: '2026-12-15T20:00:00+09:00',
+                details: { drink_type: '맥주', amount: '500ml' },
+                memo: null,
+              },
+            ],
+          }
+        }
+        return {
+          date: d,
+          label: d.slice(5).replace('-', '/'),
+          meal_count: 0,
+          snack_count: 0,
+          water_ml: 0,
+          calories_kcal: 0,
+          has_calories: false,
+          alcohol_count: 0,
+          alcohol_day: false,
+          entries: [],
+        }
+      })
+
+    const weekDates = [
+      '2026-12-14',
+      '2026-12-15',
+      '2026-12-16',
+      '2026-12-17',
+      '2026-12-18',
+      '2026-12-19',
+      '2026-12-20',
+    ]
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      requestedUrls.push(url)
+      if (url.includes('/api/trackers/400/stats')) {
+        const parsed = new URL(url, 'http://localhost')
+        const start = parsed.searchParams.get('start_date') ?? '2026-12-14'
+        const end = parsed.searchParams.get('end_date') ?? '2026-12-20'
+        const spanDays = Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1
+        const base = makeDietStatsResponse(true)
+        if (spanDays > 7) {
+          const monthDates = Array.from({ length: spanDays }, (_, i) => {
+            const dayNum = String(i + 1).padStart(2, '0')
+            return `${start.slice(0, 7)}-${dayNum}`
+          })
+          return jsonResponse({
+            ...base,
+            start_date: start,
+            end_date: end,
+            days: spanDays,
+            diet: {
+              ...base.diet,
+              daily: makeWeekDaily(monthDates),
+            },
+          })
+        }
+        return jsonResponse({
+          ...base,
+          start_date: start,
+          end_date: end,
+          days: 7,
+          diet: {
+            ...base.diet,
+            daily: makeWeekDaily(weekDates),
+          },
+        })
+      }
+      return jsonResponse({ detail: 'not mocked' }, 404)
+    })
+
+    render(
+      <TrackerShell
+        member={{ id: 1, email: 'dieter@family.org', display_name: '준', is_system_admin: false }}
+        isAdminRoute={false}
+        onLogout={vi.fn().mockResolvedValue(undefined)}
+        transport={createInMemoryTrackerTransport({ trackers: [DIET_TRACKER] })}
+      />,
+    )
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(within(sidebar).getByRole('button', { name: '요약·통계' }))
+
+    const dashboard = await screen.findByTestId('stats-dashboard')
+    await waitFor(() => {
+      expect(within(dashboard).getByTestId('diet-calendar-grid')).toBeInTheDocument()
+    })
+
+    // Week / Month toggle buttons instead of 7일/14일/30일
+    expect(within(dashboard).getByRole('button', { name: '주간' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(dashboard).getByRole('button', { name: '월간' })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(dashboard).queryByRole('button', { name: '7일' })).not.toBeInTheDocument()
+
+    // 7 day cells in weekly view
+    const calendarGrid = within(dashboard).getByTestId('diet-calendar-grid')
+    const dayButtons = within(calendarGrid).getAllByRole('button')
+    expect(dayButtons).toHaveLength(7)
+
+    // 2026-12-15 shows meal, water, alcohol indicators
+    const dec15Button = within(calendarGrid).getByRole('button', { name: /2026-12-15/ })
+    expect(dec15Button.querySelector('[data-diet-indicator="meal"]')).toBeInTheDocument()
+    expect(dec15Button.querySelector('[data-diet-indicator="water"]')).toBeInTheDocument()
+    expect(dec15Button.querySelector('[data-diet-indicator="alcohol"]')).toBeInTheDocument()
+
+    // Click 2026-12-15 -> shows selected day's diet entries
+    await user.click(dec15Button)
+    const selectedCard = within(dashboard).getByTestId('diet-selected-day-entries')
+    expect(within(selectedCard).getByText('2026-12-15 식단 내역')).toBeInTheDocument()
+    expect(within(selectedCard).getByText('3건')).toBeInTheDocument()
+    expect(within(selectedCard).getByText('아침 · 오트밀 · 450kcal')).toBeInTheDocument()
+    expect(within(selectedCard).getByText('단백질 추가')).toBeInTheDocument()
+    expect(within(selectedCard).getByText('300ml')).toBeInTheDocument()
+    expect(within(selectedCard).getByText('맥주 · 500ml')).toBeInTheDocument()
+
+    // Click empty day 2026-12-14 -> shows empty state
+    await user.click(within(calendarGrid).getByRole('button', { name: /2026-12-14/ }))
+    expect(within(selectedCard).getByText('2026-12-14 식단 내역')).toBeInTheDocument()
+    expect(within(selectedCard).getByText('기록된 식단 내역이 없습니다.')).toBeInTheDocument()
+
+    // Existing summary metrics remain below
+    expect(within(dashboard).getByText('이번 주 음주')).toBeInTheDocument()
+    expect(within(dashboard).getByText('일별 수분 · 식사 · 칼로리 추이')).toBeInTheDocument()
+    expect(within(dashboard).getByText('식사 구분별 분포')).toBeInTheDocument()
+
+    // Switch to 월간 mode and shift period with '<'
+    await user.click(within(dashboard).getByRole('button', { name: '월간' }))
+    await waitFor(() => {
+      expect(within(within(dashboard).getByTestId('diet-calendar-grid')).getAllByRole('button').length).toBeGreaterThan(28)
+    })
+
+    const countBeforeShift = requestedUrls.length
+    await user.click(within(dashboard).getByRole('button', { name: '이전 기간' }))
+    await waitFor(() => {
+      expect(requestedUrls.length).toBeGreaterThan(countBeforeShift)
+    })
+  })
 })

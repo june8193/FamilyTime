@@ -134,3 +134,16 @@ export function resolveRoutineBlockColor(
   const subtype = block.subtype ?? target.defaultSubtype
   return resolveActivityColorWithSubtype(target.code, subtype, activityType)
 }
+
+export function buildActivityColorResolver(
+  activityTypes?: readonly (ActivityTypeColorSource & { id: number })[],
+): (item: { activity_type_id: number; code: string; color?: string | null }) => ActivityColorKey {
+  const byId = new Map((activityTypes ?? []).map((at) => [at.id, at]))
+  return (item) => {
+    const source = byId.get(item.activity_type_id)
+    return resolveActivityTypeColor({
+      code: item.code,
+      color: item.color ?? source?.color,
+    })
+  }
+}

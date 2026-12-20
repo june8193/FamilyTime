@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
-import type { DailyStatsItem, TrackerStatsResponse } from '../types/stats'
+import type { CalendarMode, DailyStatsItem, TrackerStatsResponse } from '../types/stats'
 import type { ActivityTypeItem, TrackerCategory } from '../types/tracker'
 import { resolveRoutineBlockColor, resolveSubtypeColorOverride } from '../utils/activityColor'
 import {
@@ -83,13 +83,13 @@ function DailyBarRow({
   )
 }
 
-function useStatsPeriodController(isWorkout: boolean) {
+function useStatsPeriodController(isCalendarCategory: boolean) {
   const [days, setDays] = useState<PresetDays>(7)
   const [endDate, setEndDate] = useState<string>(() => getLocalDateString())
-  const [calendarMode, setCalendarMode] = useState<'week' | 'month'>('week')
+  const [calendarMode, setCalendarMode] = useState<CalendarMode>('week')
   const [anchorDate, setAnchorDate] = useState<string>(() => getLocalDateString())
 
-  const workoutRange = useMemo(() => {
+  const calendarRange = useMemo(() => {
     if (calendarMode === 'month') {
       const m = getMonthBounds(anchorDate)
       return { startDate: m.startDate, endDate: m.endDate, days: m.days, label: m.monthLabel }
@@ -99,7 +99,7 @@ function useStatsPeriodController(isWorkout: boolean) {
   }, [calendarMode, anchorDate])
 
   const shiftPeriod = (direction: -1 | 1) => {
-    if (isWorkout) {
+    if (isCalendarCategory) {
       setAnchorDate((prev) =>
         calendarMode === 'month'
           ? shiftMonthString(prev, direction)
@@ -110,12 +110,12 @@ function useStatsPeriodController(isWorkout: boolean) {
     setEndDate((prev) => shiftDateString(prev, direction * days))
   }
 
-  const queryParams = isWorkout
-    ? { startDate: workoutRange.startDate, endDate: workoutRange.endDate, days: workoutRange.days }
+  const queryParams = isCalendarCategory
+    ? { startDate: calendarRange.startDate, endDate: calendarRange.endDate, days: calendarRange.days }
     : { days, endDate }
 
-  const keyPart = isWorkout
-    ? `workout:${calendarMode}:${workoutRange.startDate}:${workoutRange.endDate}`
+  const keyPart = isCalendarCategory
+    ? `cal:${calendarMode}:${calendarRange.startDate}:${calendarRange.endDate}`
     : `${days}:${endDate}`
 
   return {
@@ -124,7 +124,7 @@ function useStatsPeriodController(isWorkout: boolean) {
     endDate,
     calendarMode,
     setCalendarMode,
-    workoutRange,
+    calendarRange,
     shiftPeriod,
     queryParams,
     keyPart,
@@ -142,8 +142,9 @@ export function StatsDashboard({
   const [stats, setStats] = useState<TrackerStatsResponse | null>(null)
   const [loadedKey, setLoadedKey] = useState<string | null>(null)
 
-  const isWorkout = (category ?? stats?.category) === 'workout'
-  const period = useStatsPeriodController(isWorkout)
+  const resolvedCategory = category ?? stats?.category
+  const isCalendarCategory = resolvedCategory === 'workout' || resolvedCategory === 'diet'
+  const period = useStatsPeriodController(isCalendarCategory)
   const requestKey = `${trackerId}:${period.keyPart}:${refreshTrigger}`
   const loading = loadedKey !== requestKey
 
@@ -196,9 +197,9 @@ export function StatsDashboard({
         <div
           className="flex flex-wrap items-center gap-1.5"
           role="group"
-          aria-label={isWorkout ? '캘린더 보기 전환' : '조회 기간 프리셋'}
+          aria-label={isCalendarCategory ? '캘린더 보기 전환' : '조회 기간 프리셋'}
         >
-          {(isWorkout
+          {(isCalendarCategory
             ? ([
                 { key: 'week', label: '주간', active: period.calendarMode === 'week', onSelect: () => period.setCalendarMode('week') },
                 { key: 'month', label: '월간', active: period.calendarMode === 'month', onSelect: () => period.setCalendarMode('month') },
@@ -236,8 +237,8 @@ export function StatsDashboard({
             &lt;
           </button>
           <span className="whitespace-nowrap text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums">
-            {isWorkout
-              ? period.workoutRange.label
+            {isCalendarCategory
+              ? period.calendarRange.label
               : stats
                 ? `${stats.start_date} ~ ${stats.end_date}`
                 : period.endDate}
@@ -269,7 +270,11 @@ export function StatsDashboard({
       )}
 
       {stats && stats.category === 'diet' && stats.diet && (
-        <DietStatsSection diet={stats.diet} />
+        <DietStatsSection
+          diet={stats.diet}
+          calendarMode={period.calendarMode}
+          activityTypes={activityTypes}
+        />
       )}
 
       {stats && stats.category === 'general' && stats.general && (

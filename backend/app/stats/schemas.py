@@ -96,13 +96,17 @@ class WorkoutWeeklyItem(BaseModel):
     total_volume_kg: float
 
 
-class WorkoutActivityRef(BaseModel):
-    """Shared activity identity and color metadata for workout stats items."""
+class ActivityStatsRef(BaseModel):
+    """Shared Activity Type identity and color metadata for stats items."""
 
     activity_type_id: int
     code: str
     name: str
     color: str | None = None
+
+
+class WorkoutActivityRef(ActivityStatsRef):
+    """Shared activity identity and color metadata for workout stats items."""
 
 
 class WorkoutDayActivityItem(WorkoutActivityRef):
@@ -278,6 +282,16 @@ class DietMonthlyAlcoholItem(BaseModel):
     alcohol_count: int
 
 
+class DietDayEntryItem(ActivityStatsRef):
+    """Serialized diet Entry belonging to a single calendar day."""
+
+    id: int
+    started_at: str
+    ended_at: str
+    details: dict[str, Any] = Field(default_factory=dict)
+    memo: str | None = None
+
+
 class DietDailyItem(BaseModel):
     """Per-day aggregated diet statistics."""
 
@@ -290,6 +304,7 @@ class DietDailyItem(BaseModel):
     has_calories: bool
     alcohol_count: int
     alcohol_day: bool
+    entries: list[DietDayEntryItem] = Field(default_factory=list)
 
 
 class DietMealTypeItem(BaseModel):

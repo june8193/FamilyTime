@@ -77,24 +77,31 @@ export interface WorkoutWeeklyItem {
   total_volume_kg: number
 }
 
-export interface WorkoutActivityRef {
+export type CalendarMode = 'week' | 'month'
+
+export interface ActivityStatsRef {
   activity_type_id: number
   code: string
   name: string
   color?: string | null
 }
 
+export interface CalendarDayEntryBase extends ActivityStatsRef {
+  id: number
+  started_at: string
+  ended_at: string
+  details: Record<string, unknown>
+  memo?: string | null
+}
+
+export type WorkoutActivityRef = ActivityStatsRef
+
 export interface WorkoutDayActivityItem extends WorkoutActivityRef {
   count: number
 }
 
-export interface WorkoutDayEntryItem extends WorkoutActivityRef {
-  id: number
-  started_at: string
-  ended_at: string
+export interface WorkoutDayEntryItem extends CalendarDayEntryBase {
   duration_minutes: number
-  details: Record<string, unknown>
-  memo?: string | null
 }
 
 export interface WorkoutDailyItem {
@@ -225,6 +232,8 @@ export interface DietMonthlyAlcoholItem {
   alcohol_count: number
 }
 
+export type DietDayEntryItem = CalendarDayEntryBase
+
 export interface DietDailyItem {
   date: string
   label: string
@@ -235,6 +244,7 @@ export interface DietDailyItem {
   has_calories: boolean
   alcohol_count: number
   alcohol_day: boolean
+  entries?: DietDayEntryItem[]
 }
 
 export interface DietMealTypeItem {

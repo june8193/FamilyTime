@@ -1,10 +1,81 @@
 import { useMemo, type ReactNode } from 'react'
-import type { DietStatsPayload } from '../types/stats'
+import type { CalendarMode, DietDailyItem, DietDayEntryItem, DietStatsPayload } from '../types/stats'
+import type { ActivityTypeItem } from '../types/tracker'
+import { extractClockHhMm } from '../utils/stats'
 import { EDGE_CARD_SECTION_CLASS, EDGE_STRIP_SECTION_CLASS } from './layoutStyles'
+import { StatsCalendarPanel } from './StatsCalendarPanel'
 
 const STATS_SECTION_CLASS = `${EDGE_CARD_SECTION_CLASS} py-4 lg:p-4`
 const KPI_TILE_CLASS =
   'min-w-0 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3.5 lg:bg-[var(--ft-bg-surface)] lg:shadow-sm'
+
+interface DietIndicator {
+  key: 'meal' | 'water' | 'alcohol'
+  label: string
+  colorClass: string
+}
+
+function getDietDayIndicators(day: DietDailyItem): DietIndicator[] {
+  const indicators: DietIndicator[] = []
+  const mealAndSnack = day.meal_count + day.snack_count
+  if (mealAndSnack > 0) {
+    indicators.push({ key: 'meal', label: `식사·간식 ${mealAndSnack}건`, colorClass: 'bg-emerald-500' })
+  }
+  if (day.water_ml > 0) {
+    indicators.push({ key: 'water', label: `수분 ${day.water_ml}ml`, colorClass: 'bg-sky-500' })
+  }
+  if (day.alcohol_count > 0) {
+    indicators.push({ key: 'alcohol', label: `음주 ${day.alcohol_count}건`, colorClass: 'bg-rose-500' })
+  }
+  return indicators
+}
+
+function hasDietEntries(day: DietDailyItem): boolean {
+  return day.meal_count + day.snack_count > 0 || day.water_ml > 0 || day.alcohol_count > 0
+}
+
+function buildDayAriaLabel(day: DietDailyItem): string {
+  const indicators = getDietDayIndicators(day)
+  return indicators.length > 0
+    ? `${day.date} (${indicators.map((i) => i.label).join(', ')})`
+    : `${day.date} (기록 없음)`
+}
+
+function formatDietEntryDetail(entry: DietDayEntryItem): string | null {
+  const { details } = entry
+  const parts: string[] = []
+  if (entry.code === 'meal') {
+    if (typeof details.meal_type === 'string' && details.meal_type.trim()) {
+      parts.push(details.meal_type.trim())
+    }
+    if (typeof details.menu === 'string' && details.menu.trim()) {
+      parts.push(details.menu.trim())
+    }
+  } else if (entry.code === 'snack') {
+    if (typeof details.snack_type === 'string' && details.snack_type.trim()) {
+      parts.push(details.snack_type.trim())
+    }
+    if (typeof details.menu === 'string' && details.menu.trim()) {
+      parts.push(details.menu.trim())
+    }
+  } else if (entry.code === 'water') {
+    if (typeof details.amount_ml === 'number' && details.amount_ml > 0) {
+      parts.push(`${details.amount_ml.toLocaleString('ko-KR')}ml`)
+    }
+  } else if (entry.code === 'alcohol') {
+    if (typeof details.drink_type === 'string' && details.drink_type.trim()) {
+      parts.push(details.drink_type.trim())
+    }
+    if (typeof details.amount === 'string' && details.amount.trim()) {
+      parts.push(details.amount.trim())
+    }
+  }
+
+  if (typeof details.calories_kcal === 'number' && details.calories_kcal > 0) {
+    parts.push(`${details.calories_kcal.toLocaleString('ko-KR')}kcal`)
+  }
+  return parts.length > 0 ? parts.join(' · ') : null
+}
 
 function DietBarRow({
   label,
@@ -39,7 +110,15 @@ function DietBarRow({
   )
 }
 
-export function DietStatsSection({ diet }: { diet: DietStatsPayload }) {
+export function DietStatsSection({
+  diet,
+  calendarMode = 'week',
+  activityTypes,
+}: {
+  diet: DietStatsPayload
+  calendarMode?: CalendarMode
+  activityTypes?: ActivityTypeItem[]
+}) {
   const maxMonthlyAlcoholDays = useMemo(
     () => Math.max(1, ...diet.monthly_alcohol.map((m) => m.alcohol_days)),
     [diet.monthly_alcohol],
@@ -56,6 +135,51 @@ export function DietStatsSection({ diet }: { diet: DietStatsPayload }) {
 
   return (
     <>
+      <StatsCalendarPanel
+        title="식단 캘린더"
+        headerRight={
+          <div className="flex items-center gap-2.5 ft-text-xs text-[var(--ft-text-muted)]">
+            <span className="inline-flex items-center gap-1">
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-500" />
+              식사
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-sky-500" />
+              수분
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-rose-500" />
+              음주
+            </span>
+          </div>
+        }
+        calendarTestId="diet-calendar-grid"
+        entriesTestId="diet-selected-day-entries"
+        daily={diet.daily}
+        calendarMode={calendarMode}
+        isActiveDay={hasDietEntries}
+        getDayAriaLabel={buildDayAriaLabel}
+        renderDayIndicators={(day) => (
+          <div className="flex items-center justify-center gap-1">
+            {getDietDayIndicators(day).map((ind) => (
+              <span
+                key={ind.key}
+                data-diet-indicator={ind.key}
+                title={ind.label}
+                className={`h-2 w-2 rounded-full ${ind.colorClass}`}
+              />
+            ))}
+          </div>
+        )}
+        getEntriesTitle={(date) => `${date} 식단 내역`}
+        getEntriesCountLabel={(day) => `${(day?.entries ?? []).length}건`}
+        getDayEntries={(day) => day?.entries ?? []}
+        emptyMessage="기록된 식단 내역이 없습니다."
+        activityTypes={activityTypes}
+        formatTimeLabel={(entry) => extractClockHhMm(entry.started_at)}
+        formatDetailSummary={formatDietEntryDetail}
+      />
+
       {/* 1. 식단 · 음주 핵심 KPI 카드 */}
       <div className={EDGE_STRIP_SECTION_CLASS}>
         <div className="grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 min-[360px]:gap-3 sm:grid-cols-4">

@@ -7,11 +7,13 @@ from app.activity_types import ResolvedActivityType
 from app.models import ActivityType, Entry, ensure_utc
 from app.stats.aggregator import (
     WindowAggregationResult,
+    WindowEntry,
     aggregate_date_range_metrics,
     validate_date_range,
 )
 from app.stats.schemas import (
     DietDailyItem,
+    DietDayEntryItem,
     DietDrinkTypeItem,
     DietKpiSummary,
     DietMealTypeItem,
@@ -181,6 +183,20 @@ def _accumulate_diet_entry(
         acc.calories_kcal += cal
 
 
+def _build_diet_day_entry_item(entry: WindowEntry) -> DietDayEntryItem:
+    return DietDayEntryItem(
+        id=entry.entry_id,
+        activity_type_id=entry.activity_type_id,
+        code=entry.code,
+        name=entry.name,
+        color=entry.color,
+        started_at=entry.start_local.isoformat(),
+        ended_at=entry.end_local.isoformat(),
+        details=dict(entry.details),
+        memo=entry.memo or None,
+    )
+
+
 def summarize_diet_window(
     agg: WindowAggregationResult,
     alcohol_summary: DietAlcoholSummary,
@@ -231,6 +247,7 @@ def summarize_diet_window(
                 has_calories=acc.has_calories,
                 alcohol_count=acc.alcohol_count,
                 alcohol_day=is_alcohol_day,
+                entries=[_build_diet_day_entry_item(entry) for entry in d.entries],
             )
         )
 

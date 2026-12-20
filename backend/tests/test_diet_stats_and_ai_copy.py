@@ -400,3 +400,93 @@ def test_diet_ai_copy_formats_summary_alcohol_days_optional_calories_and_timelin
     )
     assert res_empty.status_code == 200
     assert "- 기록된 식단이 없습니다." in res_empty.json()["markdown"]
+
+
+def test_diet_stats_calendar_returns_daily_entries_for_week_and_month(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, viewer, _outsider = _setup_diet_tracker(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    # 2026-12-05 (same month, outside week 12-14..12-20)
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["meal"],
+        "2026-12-05T12:00:00+09:00",
+        {"meal_type": "점심", "menu": "김치찌개"},
+        memo="외식",
+    )
+    # 2026-12-15 (inside week): meal + water + alcohol
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["meal"],
+        "2026-12-15T08:30:00+09:00",
+        {"meal_type": "아침", "menu": "오트밀", "calories_kcal": 450},
+        memo="단백질 추가",
+    )
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["water"],
+        "2026-12-15T10:00:00+09:00",
+        {"amount_ml": 300},
+    )
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["alcohol"],
+        "2026-12-15T20:00:00+09:00",
+        {"drink_type": "맥주", "amount": "500ml"},
+    )
+
+    # Weekly range (Mon 2026-12-14 ~ Sun 2026-12-20)
+    _login_as(client, db_session, viewer)
+    week_res = client.get(
+        f"/api/trackers/{tracker_id}/stats",
+        params={
+            "start_date": "2026-12-14",
+            "end_date": "2026-12-20",
+            "days": 7,
+            "tz_offset_minutes": 540,
+        },
+    )
+    assert week_res.status_code == 200
+    week_diet = week_res.json()["diet"]
+    assert len(week_diet["daily"]) == 7
+
+    by_date = {d["date"]: d for d in week_diet["daily"]}
+    assert by_date["2026-12-14"]["entries"] == []
+
+    day_15 = by_date["2026-12-15"]
+    assert day_15["meal_count"] == 1
+    assert day_15["water_ml"] == 300
+    assert day_15["alcohol_count"] == 1
+    assert day_15["alcohol_day"] is True
+    assert [e["code"] for e in day_15["entries"]] == ["meal", "water", "alcohol"]
+    assert day_15["entries"][0]["name"] == "식사"
+    assert day_15["entries"][0]["details"]["menu"] == "오트밀"
+    assert day_15["entries"][0]["memo"] == "단백질 추가"
+    assert day_15["entries"][1]["details"]["amount_ml"] == 300
+    assert day_15["entries"][2]["details"]["drink_type"] == "맥주"
+    assert day_15["entries"][2]["memo"] is None
+
+    # Monthly range (2026-12-01 ~ 2026-12-31)
+    month_res = client.get(
+        f"/api/trackers/{tracker_id}/stats",
+        params={
+            "start_date": "2026-12-01",
+            "end_date": "2026-12-31",
+            "days": 31,
+            "tz_offset_minutes": 540,
+        },
+    )
+    assert month_res.status_code == 200
+    month_daily = {d["date"]: d for d in month_res.json()["diet"]["daily"]}
+    assert len(month_daily) == 31
+    assert len(month_daily["2026-12-05"]["entries"]) == 1
+    assert month_daily["2026-12-05"]["entries"][0]["memo"] == "외식"
+    assert len(month_daily["2026-12-15"]["entries"]) == 3

@@ -1,22 +1,18 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type {
-  WorkoutDailyItem,
+  CalendarMode,
   WorkoutDayEntryItem,
   WorkoutStatsPayload,
 } from '../types/stats'
 import type { ActivityTypeItem } from '../types/tracker'
-import { type ActivityColorKey, resolveActivityTypeColor } from '../utils/activityColor'
-import {
-  formatMinutesAsDuration,
-  getIsoWeekdayMonFirst,
-  getLocalDateString,
-} from '../utils/stats'
+import { buildActivityColorResolver } from '../utils/activityColor'
+import { extractClockHhMm, formatMinutesAsDuration } from '../utils/stats'
 import { EDGE_CARD_SECTION_CLASS, EDGE_STRIP_SECTION_CLASS } from './layoutStyles'
+import { StatsCalendarPanel } from './StatsCalendarPanel'
 
 const STATS_SECTION_CLASS = `${EDGE_CARD_SECTION_CLASS} py-4 lg:p-4`
 const KPI_TILE_CLASS =
   'min-w-0 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3.5 lg:bg-[var(--ft-bg-surface)] lg:shadow-sm'
-const WEEKDAY_LABELS = ['월', '화', '수', '목', '금', '토', '일'] as const
 
 function formatBenchmarkNumber(value: number): string {
   const rounded = Math.round(value * 100) / 100
@@ -33,16 +29,6 @@ function formatBenchmarkDelta(delta: number | null, unit: string): string | null
   if (rounded > 0) return `+${formatBenchmarkNumber(rounded)}${unit}`
   if (rounded < 0) return `${formatBenchmarkNumber(rounded)}${unit}`
   return `0${unit}`
-}
-
-function extractClockHhMm(isoTimestamp: string): string {
-  const match = /T(\d{2}:\d{2})/.exec(isoTimestamp)
-  return match ? match[1] : isoTimestamp
-}
-
-function extractDayOfMonth(isoDate: string): number {
-  const [, , dayPart] = isoDate.split('-')
-  return Number(dayPart)
 }
 
 function formatEntryTimeLabel(entry: WorkoutDayEntryItem): string {
@@ -107,25 +93,6 @@ function formatEntryDetailSummary(entry: WorkoutDayEntryItem): string | null {
   return filtered.length > 0 ? filtered.join(' · ') : null
 }
 
-function getActivityColorKey(
-  item: { activity_type_id: number; code: string; color?: string | null },
-  activityColorById: ReadonlyMap<number, ActivityTypeItem>,
-): ActivityColorKey {
-  const source = activityColorById.get(item.activity_type_id)
-  return resolveActivityTypeColor({
-    code: item.code,
-    color: item.color ?? source?.color,
-  })
-}
-
-function resolveDefaultSelectedDate(daily: readonly WorkoutDailyItem[]): string {
-  if (daily.length === 0) return getLocalDateString()
-  const todayStr = getLocalDateString()
-  if (daily.some((d) => d.date === todayStr)) return todayStr
-  const lastActive = daily.findLast((d) => d.workout_count > 0)
-  return lastActive ? lastActive.date : daily[daily.length - 1].date
-}
-
 export function WorkoutStatsSection({
   workout,
   calendarMode = 'week',
@@ -133,179 +100,64 @@ export function WorkoutStatsSection({
   onOpenAiCopy,
 }: {
   workout: WorkoutStatsPayload
-  calendarMode?: 'week' | 'month'
+  calendarMode?: CalendarMode
   activityTypes?: ActivityTypeItem[]
   onOpenAiCopy?: () => void
 }) {
-  const [selectedDateOverride, setSelectedDateOverride] = useState<string | null>(null)
-  const todayStr = getLocalDateString()
-
-  const activityColorById = useMemo(
-    () => new Map((activityTypes ?? []).map((at) => [at.id, at])),
+  const activityBreakdown = workout.by_activity_type ?? []
+  const resolveColorKey = useMemo(
+    () => buildActivityColorResolver(activityTypes),
     [activityTypes],
   )
 
-  const selectedDate = useMemo(() => {
-    if (selectedDateOverride && workout.daily.some((d) => d.date === selectedDateOverride)) {
-      return selectedDateOverride
-    }
-    return resolveDefaultSelectedDate(workout.daily)
-  }, [selectedDateOverride, workout.daily])
-
-  const selectedDay = useMemo(
-    () => workout.daily.find((d) => d.date === selectedDate) ?? null,
-    [workout.daily, selectedDate],
-  )
-
-  const leadingEmptyDays = useMemo(() => {
-    if (calendarMode !== 'month' || workout.daily.length === 0) return 0
-    return getIsoWeekdayMonFirst(workout.daily[0].date)
-  }, [calendarMode, workout.daily])
-
-  const activityBreakdown = workout.by_activity_type ?? []
-
   return (
     <>
-      {/* 1. 주간/월간 운동 캘린더 */}
-      <div className={STATS_SECTION_CLASS}>
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">운동 캘린더</h3>
+      <StatsCalendarPanel
+        title="운동 캘린더"
+        headerRight={
           <span className="ft-text-xs text-[var(--ft-text-muted)]">날짜를 선택해 내역을 확인하세요</span>
-        </div>
-
-        <div className="grid grid-cols-7 gap-1 text-center">
-          {WEEKDAY_LABELS.map((label) => (
-            <span
-              key={label}
-              className="py-1 ft-text-2xs font-semibold text-[var(--ft-text-muted)]"
-            >
-              {label}
-            </span>
-          ))}
-        </div>
-
-        <div
-          data-testid="workout-calendar-grid"
-          className="mt-1 grid grid-cols-7 gap-1"
-        >
-          {Array.from({ length: leadingEmptyDays }, (_, idx) => (
-            <div key={`empty-${idx}`} aria-hidden="true" className="h-14 rounded-xl" />
-          ))}
-
-          {workout.daily.map((day) => {
-            const isSelected = day.date === selectedDate
-            const isToday = day.date === todayStr
-            const activities = day.activities ?? []
-            const hasWorkout = day.workout_count > 0
-            const dayNum = extractDayOfMonth(day.date)
-            const visibleActivities = activities.slice(0, 4)
-            const extraCount = activities.length - visibleActivities.length
-
-            return (
-              <button
-                key={day.date}
-                type="button"
-                aria-label={`${day.date}${hasWorkout ? ` (${day.workout_count}건)` : ' (휴식일)'}`}
-                aria-pressed={isSelected}
-                onClick={() => setSelectedDateOverride(day.date)}
-                className={`flex h-14 flex-col items-center justify-between rounded-xl border px-1 py-1.5 transition ${
-                  isSelected
-                    ? 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-                    : hasWorkout
-                      ? 'border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] text-[var(--ft-text-primary)] hover:border-[var(--ft-border-strong)]'
-                      : 'border-transparent bg-transparent text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-subtle)]'
-                }`}
-              >
-                <span
-                  className={`text-xs tabular-nums ${
-                    isToday ? 'font-extrabold underline decoration-[var(--ft-accent)]' : 'font-semibold'
-                  }`}
-                >
-                  {dayNum}
-                </span>
-
-                {hasWorkout ? (
-                  <div className="flex max-w-full flex-wrap items-center justify-center gap-0.5">
-                    {visibleActivities.map((act) => {
-                      const colorKey = getActivityColorKey(act, activityColorById)
-                      return (
-                        <span
-                          key={`${day.date}-${act.activity_type_id}-${act.code}`}
-                          data-activity-color={colorKey}
-                          title={`${act.name} ${act.count}회`}
-                          className="h-2 w-2 rounded-full bg-[var(--ft-at-bar)]"
-                        />
-                      )
-                    })}
-                    {extraCount > 0 && (
-                      <span className="ft-text-2xs font-bold text-[var(--ft-text-muted)]">
-                        +{extraCount}
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  <span aria-hidden="true" className="h-2" />
-                )}
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* 2. 선택 날짜 운동 내역 */}
-      <div className={STATS_SECTION_CLASS} data-testid="workout-selected-day-entries">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-[var(--ft-text-primary)] tabular-nums">
-            {selectedDate} 운동 내역
-          </h3>
-          <span className="ft-text-xs font-medium text-[var(--ft-text-muted)] tabular-nums">
-            {selectedDay ? `${selectedDay.workout_count}건` : '0건'}
-          </span>
-        </div>
-
-        {!selectedDay || (selectedDay.entries ?? []).length === 0 ? (
-          <p className="rounded-xl border border-dashed border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-4 text-center text-xs text-[var(--ft-text-muted)]">
-            휴식일 — 기록된 운동이 없습니다.
-          </p>
-        ) : (
-          <ul className="space-y-2">
-            {(selectedDay.entries ?? []).map((entry) => {
-              const colorKey = getActivityColorKey(entry, activityColorById)
-              const detailText = formatEntryDetailSummary(entry)
-              return (
-                <li
-                  key={entry.id}
-                  className="flex items-start gap-2.5 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-2.5"
-                >
+        }
+        calendarTestId="workout-calendar-grid"
+        entriesTestId="workout-selected-day-entries"
+        daily={workout.daily}
+        calendarMode={calendarMode}
+        isActiveDay={(day) => day.workout_count > 0}
+        getDayAriaLabel={(day) =>
+          `${day.date}${day.workout_count > 0 ? ` (${day.workout_count}건)` : ' (휴식일)'}`
+        }
+        renderDayIndicators={(day, resolveColorKey) => {
+          const activities = day.activities ?? []
+          const visibleActivities = activities.slice(0, 4)
+          const extraCount = activities.length - visibleActivities.length
+          return (
+            <div className="flex max-w-full flex-wrap items-center justify-center gap-0.5">
+              {visibleActivities.map((act) => {
+                const colorKey = resolveColorKey(act)
+                return (
                   <span
+                    key={`${day.date}-${act.activity_type_id}-${act.code}`}
                     data-activity-color={colorKey}
-                    aria-hidden="true"
-                    className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--ft-at-bar)]"
+                    title={`${act.name} ${act.count}회`}
+                    className="h-2 w-2 rounded-full bg-[var(--ft-at-bar)]"
                   />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <span className="text-xs font-bold text-[var(--ft-text-primary)]">
-                        {entry.name}
-                      </span>
-                      <span className="ft-text-xs text-[var(--ft-text-muted)] tabular-nums">
-                        {formatEntryTimeLabel(entry)}
-                      </span>
-                    </div>
-                    {detailText && (
-                      <p className="mt-0.5 text-xs text-[var(--ft-text-secondary)]">
-                        {detailText}
-                      </p>
-                    )}
-                    {entry.memo && (
-                      <p className="mt-0.5 ft-text-xs text-[var(--ft-text-muted)]">{entry.memo}</p>
-                    )}
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </div>
+                )
+              })}
+              {extraCount > 0 && (
+                <span className="ft-text-2xs font-bold text-[var(--ft-text-muted)]">
+                  +{extraCount}
+                </span>
+              )}
+            </div>
+          )
+        }}
+        getEntriesTitle={(date) => `${date} 운동 내역`}
+        getEntriesCountLabel={(day) => (day ? `${day.workout_count}건` : '0건')}
+        getDayEntries={(day) => day?.entries ?? []}
+        emptyMessage="휴식일 — 기록된 운동이 없습니다."
+        activityTypes={activityTypes}
+        formatTimeLabel={formatEntryTimeLabel}
+        formatDetailSummary={formatEntryDetailSummary}
+      />
 
       {/* 3. 기간 요약 KPI 카드 */}
       <div className={EDGE_STRIP_SECTION_CLASS}>
@@ -354,7 +206,7 @@ export function WorkoutStatsSection({
         ) : (
           <ul className="space-y-2.5">
             {activityBreakdown.map((item) => {
-              const colorKey = getActivityColorKey(item, activityColorById)
+              const colorKey = resolveColorKey(item)
               const metricParts = [`${item.count}회`]
               if (item.total_sets > 0) {
                 metricParts.push(`${item.total_sets}세트`)

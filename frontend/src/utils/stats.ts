@@ -130,6 +130,29 @@ export function shiftMonthString(anchorDate: string, deltaMonths: number): strin
   return getLocalDateString(dt)
 }
 
+export const WEEKDAY_LABELS = ['월', '화', '수', '목', '금', '토', '일'] as const
+
+export function extractClockHhMm(isoTimestamp: string): string {
+  const match = /T(\d{2}:\d{2})/.exec(isoTimestamp)
+  return match ? match[1] : isoTimestamp
+}
+
+export function extractDayOfMonth(isoDate: string): number {
+  const [, , dayPart] = isoDate.split('-')
+  return Number(dayPart)
+}
+
+export function resolveDefaultSelectedDate<T extends { date: string }>(
+  daily: readonly T[],
+  isActiveDay: (day: T) => boolean,
+): string {
+  if (daily.length === 0) return getLocalDateString()
+  const todayStr = getLocalDateString()
+  if (daily.some((d) => d.date === todayStr)) return todayStr
+  const lastActive = daily.findLast(isActiveDay)
+  return lastActive ? lastActive.date : daily[daily.length - 1].date
+}
+
 export function getLocalTzOffsetMinutes(): number {
   const offset = -new Date().getTimezoneOffset()
   return Number.isFinite(offset) ? offset : 540
