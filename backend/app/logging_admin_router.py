@@ -113,6 +113,32 @@ class LogQueryResponse(BaseModel):
     offset: int
 
 
+def build_log_query_response(
+    manager: LoggingManager,
+    *,
+    level: LogLevel | None = None,
+    source: LogSource | None = None,
+    target_date: date | None = None,
+    request_id: str | None = None,
+    q: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> LogQueryResponse:
+    """Flush active logs and query structured log events in reverse chronological order."""
+    manager.flush()
+    items, total = query_log_events(
+        manager.active_log_dir,
+        level=level,
+        source=source,
+        target_date=target_date,
+        request_id=request_id,
+        keyword=q,
+        limit=limit,
+        offset=offset,
+    )
+    return LogQueryResponse(items=items, total=total, limit=limit, offset=offset)
+
+
 @logging_admin_router.get("", response_model=LogQueryResponse)
 def query_logs(
     _admin: Annotated[Member, Depends(require_system_admin)],
@@ -126,18 +152,16 @@ def query_logs(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> LogQueryResponse:
     """Query active and rotated JSONL logs in reverse chronological order."""
-    manager.flush()
-    items, total = query_log_events(
-        manager.active_log_dir,
+    return build_log_query_response(
+        manager,
         level=level,
         source=source,
         target_date=target_date,
         request_id=request_id,
-        keyword=q,
+        q=q,
         limit=limit,
         offset=offset,
     )
-    return LogQueryResponse(items=items, total=total, limit=limit, offset=offset)
 
 
 class LogSummaryResponse(_LogStatusBase):
@@ -154,18 +178,23 @@ class LogAckResponse(BaseModel):
     unacknowledged_error_count: int = 0
 
 
-@logging_admin_router.get("/summary", response_model=LogSummaryResponse)
-def get_log_summary(
-    _admin: Annotated[Member, Depends(require_system_admin)],
-    manager: Annotated[LoggingManager, Depends(get_logging_manager)],
-) -> LogSummaryResponse:
-    """Return count of ERROR events since last_acknowledged_at."""
+def build_log_summary_response(manager: LoggingManager) -> LogSummaryResponse:
+    """Flush active logs and build unacknowledged error summary with fallback status."""
     manager.flush()
     count = count_unacknowledged_errors(manager.active_log_dir, manager.last_acknowledged_at)
     return LogSummaryResponse(
         unacknowledged_error_count=count,
         **_status_kwargs(manager),
     )
+
+
+@logging_admin_router.get("/summary", response_model=LogSummaryResponse)
+def get_log_summary(
+    _admin: Annotated[Member, Depends(require_system_admin)],
+    manager: Annotated[LoggingManager, Depends(get_logging_manager)],
+) -> LogSummaryResponse:
+    """Return count of ERROR events since last_acknowledged_at."""
+    return build_log_summary_response(manager)
 
 
 @logging_admin_router.post("/ack", response_model=LogAckResponse)

@@ -992,3 +992,336 @@ def test_mcp_get_tracker_ai_copy_supports_presets_custom_and_validates_inputs(
                 request_id=62,
             )
             assert err_res["isError"] is True
+
+
+def _seed_admin_and_regular_mcp_keys(
+    db_session: Session, tmp_path: Path
+) -> tuple[Member, str, Member, str, Path]:
+    admin = Member(
+        email="admin@family.org",
+        display_name="관리자",
+        is_active=True,
+        is_system_admin=True,
+    )
+    regular = Member(
+        email="regular@family.org",
+        display_name="일반구성원",
+        is_active=True,
+        is_system_admin=False,
+    )
+    db_session.add_all([admin, regular])
+    db_session.commit()
+
+    _, admin_key = create_member_api_key(db_session, admin, "Admin MCP")
+    _, regular_key = create_member_api_key(db_session, regular, "Regular MCP")
+
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    return admin, admin_key, regular, regular_key, log_dir
+
+
+def test_mcp_query_system_logs_requires_admin_and_filters_events(
+    db_session: Session, tmp_path: Path
+) -> None:
+    admin, admin_key, _regular, regular_key, log_dir = _seed_admin_and_regular_mcp_keys(
+        db_session, tmp_path
+    )
+    events = [
+        {
+            "ts": "2026-12-19T10:00:00Z",
+            "level": "INFO",
+            "source": "backend",
+            "event": "http_request",
+            "message": "GET /api/trackers",
+            "request_id": "req-1",
+        },
+        {
+            "ts": "2026-12-20T01:00:00Z",
+            "level": "ERROR",
+            "source": "backend",
+            "event": "unhandled_exception",
+            "message": "Database timeout on entries",
+            "request_id": "req-2",
+            "error_type": "TimeoutError",
+        },
+        {
+            "ts": "2026-12-20T02:00:00Z",
+            "level": "ERROR",
+            "source": "frontend",
+            "event": "client_error",
+            "message": "TypeError in React component",
+            "request_id": "req-3",
+        },
+    ]
+    (log_dir / "app.log").write_text(
+        "\n".join(json.dumps(e) for e in events) + "\n", encoding="utf-8"
+    )
+
+    with _create_mcp_test_client(db_session, tmp_path) as client:
+        admin_session = _initialize_mcp_session(client, admin_key)
+        regular_session = _initialize_mcp_session(client, regular_key)
+
+        # Non-admin Member is rejected
+        denied = _call_mcp_tool(
+            client,
+            regular_key,
+            regular_session,
+            "query_system_logs",
+            arguments={},
+            request_id=70,
+        )
+        assert denied["isError"] is True
+
+        # Admin queries all logs in reverse chronological order
+        res_all = _call_mcp_tool(
+            client,
+            admin_key,
+            admin_session,
+            "query_system_logs",
+            arguments={},
+            request_id=71,
+        )
+        assert res_all["isError"] is False
+        all_payload = json.loads(res_all["content"][0]["text"])
+        assert all_payload["total"] >= 3
+        returned_ids = [item.get("request_id") for item in all_payload["items"] if item.get("request_id")]
+        assert returned_ids == ["req-3", "req-2", "req-1"]
+
+        # Filter by level, source, date, request_id, q, limit, offset
+        res_filtered = _call_mcp_tool(
+            client,
+            admin_key,
+            admin_session,
+            "query_system_logs",
+            arguments={
+                "level": "ERROR",
+                "source": "backend",
+                "date": "2026-12-20",
+                "request_id": "req-2",
+                "q": "timeout",
+                "limit": 10,
+                "offset": 0,
+            },
+            request_id=72,
+        )
+        assert res_filtered["isError"] is False
+        filtered_payload = json.loads(res_filtered["content"][0]["text"])
+        assert filtered_payload["total"] == 1
+        assert len(filtered_payload["items"]) == 1
+        assert filtered_payload["items"][0]["request_id"] == "req-2"
+
+        # Invalid limit / offset rejected
+        for bad_args in ({"limit": 0}, {"limit": 201}, {"offset": -1}):
+            bad_res = _call_mcp_tool(
+                client,
+                admin_key,
+                admin_session,
+                "query_system_logs",
+                arguments=bad_args,
+                request_id=73,
+            )
+            assert bad_res["isError"] is True
+
+        # Revoking System Admin privilege immediately blocks subsequent calls
+        admin.is_system_admin = False
+        db_session.commit()
+        revoked_res = _call_mcp_tool(
+            client,
+            admin_key,
+            admin_session,
+            "query_system_logs",
+            arguments={},
+            request_id=74,
+        )
+        assert revoked_res["isError"] is True
+
+
+def test_mcp_get_system_log_summary_requires_admin_and_returns_status(
+    db_session: Session, tmp_path: Path
+) -> None:
+    admin, admin_key, _regular, regular_key, log_dir = _seed_admin_and_regular_mcp_keys(
+        db_session, tmp_path
+    )
+    events = [
+        {"ts": "2026-12-19T10:00:00Z", "level": "INFO", "source": "backend", "message": "ok"},
+        {"ts": "2026-12-20T01:00:00Z", "level": "ERROR", "source": "backend", "message": "err1"},
+        {"ts": "2026-12-20T02:00:00Z", "level": "ERROR", "source": "frontend", "message": "err2"},
+    ]
+    (log_dir / "app.log").write_text(
+        "\n".join(json.dumps(e) for e in events) + "\n", encoding="utf-8"
+    )
+
+    with _create_mcp_test_client(db_session, tmp_path) as client:
+        admin_session = _initialize_mcp_session(client, admin_key)
+        regular_session = _initialize_mcp_session(client, regular_key)
+
+        denied = _call_mcp_tool(
+            client,
+            regular_key,
+            regular_session,
+            "get_system_log_summary",
+            arguments={},
+            request_id=80,
+        )
+        assert denied["isError"] is True
+
+        res = _call_mcp_tool(
+            client,
+            admin_key,
+            admin_session,
+            "get_system_log_summary",
+            arguments={},
+            request_id=81,
+        )
+        assert res["isError"] is False
+        summary = json.loads(res["content"][0]["text"])
+        assert summary["unacknowledged_error_count"] == 2
+        assert summary["last_acknowledged_at"] is None
+        assert summary["is_fallback"] is False
+        assert summary["fallback_reason"] is None
+
+        # After acknowledging errors, unacknowledged_error_count becomes 0
+        client.app.state.logging_manager.acknowledge_errors()
+        res_acked = _call_mcp_tool(
+            client,
+            admin_key,
+            admin_session,
+            "get_system_log_summary",
+            arguments={},
+            request_id=82,
+        )
+        assert res_acked["isError"] is False
+        acked_summary = json.loads(res_acked["content"][0]["text"])
+        assert acked_summary["unacknowledged_error_count"] == 0
+        assert acked_summary["last_acknowledged_at"] is not None
+
+        # Revoked admin is rejected
+        admin.is_system_admin = False
+        db_session.commit()
+        revoked = _call_mcp_tool(
+            client,
+            admin_key,
+            admin_session,
+            "get_system_log_summary",
+            arguments={},
+            request_id=83,
+        )
+        assert revoked["isError"] is True
+
+
+def test_mcp_read_pm2_logs_enforces_admin_whitelist_tail_cap_and_missing_file_safety(
+    db_session: Session, tmp_path: Path
+) -> None:
+    admin, admin_key, _regular, regular_key, log_dir = _seed_admin_and_regular_mcp_keys(
+        db_session, tmp_path
+    )
+    (log_dir / "runner-out.log").write_text("runner secret\n", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text("outside secret\n", encoding="utf-8")
+
+    with _create_mcp_test_client(db_session, tmp_path) as client:
+        admin_session = _initialize_mcp_session(client, admin_key)
+        regular_session = _initialize_mcp_session(client, regular_key)
+
+        # Non-admin Member is rejected
+        denied = _call_mcp_tool(
+            client,
+            regular_key,
+            regular_session,
+            "read_pm2_logs",
+            arguments={"target": "err", "lines": 10},
+            request_id=90,
+        )
+        assert denied["isError"] is True
+
+        # Missing PM2 log files return empty result + status without crashing
+        missing_out = _call_mcp_tool(
+            client,
+            admin_key,
+            admin_session,
+            "read_pm2_logs",
+            arguments={"target": "out", "lines": 20},
+            request_id=91,
+        )
+        assert missing_out["isError"] is False
+        missing_payload = json.loads(missing_out["content"][0]["text"])
+        assert missing_payload == {
+            "target": "out",
+            "file_name": "pm2-out.log",
+            "exists": False,
+            "status": "not_found",
+            "lines_requested": 20,
+            "line_count": 0,
+            "lines": [],
+        }
+
+        # Populate pm2-out.log and pm2-err.log
+        (log_dir / "pm2-out.log").write_text(
+            "\n".join(f"out-{i}" for i in range(1, 11)) + "\n", encoding="utf-8"
+        )
+        (log_dir / "pm2-err.log").write_text(
+            "\n".join(f"err-{i}" for i in range(1, 6)) + "\n", encoding="utf-8"
+        )
+
+        res_out = _call_mcp_tool(
+            client,
+            admin_key,
+            admin_session,
+            "read_pm2_logs",
+            arguments={"target": "out", "lines": 3},
+            request_id=92,
+        )
+        assert res_out["isError"] is False
+        out_payload = json.loads(res_out["content"][0]["text"])
+        assert out_payload["exists"] is True
+        assert out_payload["status"] == "ok"
+        assert out_payload["file_name"] == "pm2-out.log"
+        assert out_payload["line_count"] == 3
+        assert out_payload["lines"] == ["out-8", "out-9", "out-10"]
+
+        res_err = _call_mcp_tool(
+            client,
+            admin_key,
+            admin_session,
+            "read_pm2_logs",
+            arguments={"target": "err", "lines": 10},
+            request_id=93,
+        )
+        assert res_err["isError"] is False
+        err_payload = json.loads(res_err["content"][0]["text"])
+        assert err_payload["exists"] is True
+        assert err_payload["status"] == "ok"
+        assert err_payload["file_name"] == "pm2-err.log"
+        assert err_payload["line_count"] == 5
+        assert err_payload["lines"] == ["err-1", "err-2", "err-3", "err-4", "err-5"]
+
+        # Tail line cap & invalid targets are blocked
+        for bad_args in (
+            {"target": "out", "lines": 0},
+            {"target": "out", "lines": 501},
+            {"target": "runner-out", "lines": 10},
+            {"target": "app.log", "lines": 10},
+            {"target": "../secret.txt", "lines": 10},
+            {"target": "pm2-out.log", "lines": 10},
+        ):
+            bad_res = _call_mcp_tool(
+                client,
+                admin_key,
+                admin_session,
+                "read_pm2_logs",
+                arguments=bad_args,
+                request_id=94,
+            )
+            assert bad_res["isError"] is True
+
+        # Revoked admin is rejected
+        admin.is_system_admin = False
+        db_session.commit()
+        revoked = _call_mcp_tool(
+            client,
+            admin_key,
+            admin_session,
+            "read_pm2_logs",
+            arguments={"target": "err", "lines": 5},
+            request_id=95,
+        )
+        assert revoked["isError"] is True

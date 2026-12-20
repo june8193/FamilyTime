@@ -1,5 +1,6 @@
 from collections.abc import Generator
 from contextlib import contextmanager
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from mcp.server.mcpserver import Context
@@ -40,12 +41,18 @@ def open_app_db_session(app: FastAPI) -> Generator[Session, None, None]:
         yield provided
 
 
-@contextmanager
-def open_mcp_member_session(ctx: Context) -> Generator[tuple[Session, Member], None, None]:
-    """Open a DB session and load the authenticated active Member for an MCP tool call."""
+def _require_http_request(ctx: Context) -> Request:
+    """Extract and validate the FastAPI Request from an MCP Context."""
     request = ctx.request_context.request
     if not isinstance(request, Request):
         raise TypeError("HTTP request context is required")
+    return request
+
+
+@contextmanager
+def open_mcp_member_session(ctx: Context) -> Generator[tuple[Session, Member], None, None]:
+    """Open a DB session and load the authenticated active Member for an MCP tool call."""
+    request = _require_http_request(ctx)
     member_id = getattr(request.state, "member_id", None)
     if member_id is None:
         raise ValueError("Authenticated Member is required")
@@ -64,3 +71,12 @@ def require_mcp_tracker_access(db: Session, tracker_id: int, member: Member) -> 
         return get_tracker_access(db, tracker_id, member)
     except HTTPException as exc:
         raise ValueError(str(exc.detail)) from exc
+
+
+@contextmanager
+def open_mcp_admin_app_state(ctx: Context) -> Generator[Any, None, None]:
+    """Verify an active System Admin Member for the MCP call and yield FastAPI app.state."""
+    with open_mcp_member_session(ctx) as (_db, member):
+        if not member.is_system_admin:
+            raise ValueError("System Admin privileges required")
+        yield _require_http_request(ctx).app.state
