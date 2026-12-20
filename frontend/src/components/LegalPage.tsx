@@ -1,3 +1,5 @@
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
+
 export type LegalPageVariant = 'privacy' | 'terms'
 
 interface LegalSection {
@@ -96,6 +98,7 @@ const LEGAL_CONTENT: Record<
 
 export function LegalPage({ variant }: { variant: LegalPageVariant }) {
   const doc = LEGAL_CONTENT[variant]
+  useDocumentTitle(variant === 'privacy' ? '개인정보처리방침' : '이용약관')
 
   return (
     <main className="min-h-screen bg-[var(--ft-bg-canvas)] px-4 py-10 text-[var(--ft-text-primary)]">

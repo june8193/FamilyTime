@@ -4,6 +4,7 @@ import {
   type AppUpdateController,
 } from '../controllers/appUpdateController'
 import { createToastController } from '../controllers/toastController'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { useThemePreference } from '../hooks/useThemePreference'
 import { useVisibilityNow } from '../hooks/useVisibilityNow'
 import { createTrackerLiveStore } from '../stores/trackerLiveStore'
@@ -414,6 +415,9 @@ export function TrackerShell({
     if (primaryView === 'settings' && canAccessTrackerSettings) return 'settings'
     return 'log'
   })()
+  useDocumentTitle(
+    effectiveView === 'app-settings' ? '앱 설정' : (activeTracker?.name ?? null),
+  )
   const statsRefreshKey = useMemo(
     () =>
       `${entries.map((e) => `${e.id}:${e.updated_at}`).join('|')}::${activeTimers

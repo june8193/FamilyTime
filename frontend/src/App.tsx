@@ -3,6 +3,7 @@ import { appMetadata } from 'virtual:app-metadata'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { LegalPage, type LegalPageVariant } from './components/LegalPage'
 import { TrackerShell } from './components/TrackerShell'
+import { useDocumentTitle } from './hooks/useDocumentTitle'
 import type { MemberProfile } from './types/tracker'
 import { formatAppVersionLabel } from './utils/appMetadata'
 import { installClientErrorReporter } from './utils/clientErrorReporter'
@@ -53,6 +54,8 @@ function AppContent() {
   const [auth, setAuth] = useState<AuthState>({ status: 'loading' })
   const [devPersonas, setDevPersonas] = useState<DevPersona[]>([])
   const [busyPersona, setBusyPersona] = useState<string | null>(null)
+
+  useDocumentTitle(null, legalRoute === null && auth.status !== 'authenticated')
 
   const loadSession = useCallback(async () => {
     setAuth(await fetchAuthState())
