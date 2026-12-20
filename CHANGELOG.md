@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [2.5.0] - 2026-12-20
+
+### Added
+- **운동(`workout`) 커스텀 활동 템플릿 및 2계층 운동 루틴(`일반 운동` · `기록 측정`) 도입** ([상세 스펙](.backlog/done/workout-and-diet-redesign/spec.md))
+  - 커스텀 운동 활동 유형에서 기본 템플릿 필드(`세트(중량/횟수)`, `횟수`, `메모`) ON/OFF, 추가 커스텀 필드, 홈 `바로 기록` 단독 노출(`standalone`) 설정을 지원(`0024_workout_activity_templates` Alembic 마이그레이션)하고, 상세 기록 모달 열기 시 직전 입력값을 자동 프리필하도록 구현
+  - `일반 운동(regular)`(활동별 일일 목표 `없음`/`횟수`/`세트`/`시간(분)`/`건수(완료)`)과 `기록 측정(benchmark)`(측정 단위 `회`/`kg`/`초`/`분`/`km`/`m`) 루틴 CRUD 및 오늘 활성화/해제 API(`0025_workout_routines` Alembic 마이그레이션)와 트래커 설정 내 `운동 루틴` 관리 섹션 추가
+- **운동 · 식단 `요약·통계` 주간/월간 캘린더 및 선택 날짜 내역 조회 추가** ([상세 스펙](.backlog/done/workout-and-diet-redesign/spec.md))
+  - 운동 `요약·통계` 최상단에 주간/월간 캘린더(`StatsCalendarPanel`)와 선택 날짜 운동 내역을 배치하고, 하단에 기간 요약(운동 일수·연속 달성·총 기록·활동별 요약), 기존 내장 `benchmark`와 `기록 측정` 루틴 기록을 통합 집계한 `종목별 기록 측정(PR)` 카드, `AI 운동 복사` 제공
+  - 식단 `요약·통계` 상단에도 주간/월간 캘린더(식사·수분·음주 표시) 및 선택 날짜 식단 내역을 추가하고 기존 음주·수분·식사 통계 지표 유지
+
+### Changed
+- **운동 · 식단 홈 화면 및 카테고리별 설정 격리 개편** ([상세 스펙](.backlog/done/workout-and-diet-redesign/spec.md))
+  - `workout` 및 `diet` 카테고리에서 육아용 `경과 요약 배너`·`일과 가이드` 및 관련 설정 탭(`경과 요약`·`일과 규칙`)을 숨김 처리
+  - 운동 홈을 대기 루틴 활성화 칩, 단독 운동 바로 기록 버튼, 오늘 활성화된 루틴 카드를 한곳에 모은 통합 `오늘의 운동` 섹션과 `타임라인`으로 재설계
+  - 식단 홈을 `오늘 식단 요약 바(식사·수분·음주)` + `빠른 기록` + `타임라인` 구조로 단순화
+
 ## [2.4.0] - 2026-12-20
 
 ### Added
