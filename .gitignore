@@ -24,3 +24,6 @@ data/backups/
 node_modules/
 frontend/dist/
 frontend/node_modules/.tmp/
+
+# Local MCP config (contains API key)
+mcp_config.json
