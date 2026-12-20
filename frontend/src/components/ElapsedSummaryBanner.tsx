@@ -1,16 +1,18 @@
 import { useId, useMemo, useState } from 'react'
 import { useVisibilityNow } from '../hooks/useVisibilityNow'
-import type { ActivityTypeItem, EntryItem } from '../types/tracker'
-import { formatElapsedSince } from '../utils/babycare'
+import type { ActivityTypeItem, EntryItem, TrackerCategory } from '../types/tracker'
+import {
+  buildElapsedSummaryCards,
+  getElapsedSummaryOptions,
+  resolveElapsedSummaryKeys,
+  shouldShowElapsedSummaryBanner,
+} from '../utils/elapsedSummary'
 import { NativeDialog } from './NativeDialog'
 import { EDGE_STRIP_SECTION_CLASS } from './layoutStyles'
 
-const MEAL_KEY = '__meal__'
-const MEAL_CODES = new Set(['formula', 'breastfeeding', 'baby_food'])
-const DEFAULT_BANNER_KEYS = [MEAL_KEY, 'sleep', 'diaper']
-
 interface ElapsedSummaryBannerProps {
   trackerId: number | null
+  category: TrackerCategory
   elapsedSummaryKeys: string[] | null
   canEdit: boolean
   activityTypes: ActivityTypeItem[]
@@ -21,6 +23,7 @@ interface ElapsedSummaryBannerProps {
 
 export function ElapsedSummaryBanner({
   trackerId,
+  category,
   elapsedSummaryKeys,
   canEdit,
   activityTypes,
@@ -30,64 +33,35 @@ export function ElapsedSummaryBanner({
 }: ElapsedSummaryBannerProps) {
   const configTitleId = useId()
   const [configOpen, setConfigOpen] = useState(false)
-  const [draftKeys, setDraftKeys] = useState<string[]>(DEFAULT_BANNER_KEYS)
+  const [draftKeys, setDraftKeys] = useState<string[]>([])
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const nowMs = useVisibilityNow(60_000)
 
-  const activeActivityTypes = useMemo(
-    () => activityTypes.filter((at) => at.is_active !== false),
-    [activityTypes],
+  const availableOptions = useMemo(
+    () => getElapsedSummaryOptions(category, activityTypes),
+    [category, activityTypes],
   )
 
-  const availableOptions = useMemo(() => {
-    const opts: Array<{ key: string; label: string }> = [
-      { key: MEAL_KEY, label: '마지막 식사' },
-    ]
-    for (const at of activeActivityTypes) {
-      opts.push({ key: at.code, label: `마지막 ${at.name}` })
-    }
-    return opts
-  }, [activeActivityTypes])
-
-  const labelByKey = useMemo(
-    () => new Map(availableOptions.map((o) => [o.key, o.label])),
-    [availableOptions],
+  const selectedKeys = useMemo(
+    () => resolveElapsedSummaryKeys(category, elapsedSummaryKeys, activityTypes),
+    [category, elapsedSummaryKeys, activityTypes],
   )
 
-  const selectedKeys = useMemo(() => {
-    const raw = elapsedSummaryKeys === null ? DEFAULT_BANNER_KEYS : elapsedSummaryKeys
-    return raw.filter((key) => labelByKey.has(key))
-  }, [elapsedSummaryKeys, labelByKey])
+  const cards = useMemo(
+    () =>
+      buildElapsedSummaryCards({
+        category,
+        selectedKeys,
+        options: availableOptions,
+        entries,
+        activeTimers,
+        nowMs,
+      }),
+    [category, selectedKeys, availableOptions, entries, activeTimers, nowMs],
+  )
 
-  const cards = useMemo(() => {
-    return selectedKeys.map((key) => {
-      const matchesCode = (code: string) => (key === MEAL_KEY ? MEAL_CODES.has(code) : code === key)
-      const isRunning = activeTimers.some((t) => matchesCode(t.activity_type_code))
-      if (isRunning) {
-        return { key, label: labelByKey.get(key) ?? key, value: '진행 중', isRunning: true }
-      }
-      let latestMs = -1
-      let latestIso: string | null = null
-      for (const entry of entries) {
-        if (!matchesCode(entry.activity_type_code)) continue
-        const iso = entry.ended_at ?? entry.started_at
-        const ms = new Date(iso).getTime()
-        if (!Number.isNaN(ms) && ms > latestMs) {
-          latestMs = ms
-          latestIso = iso
-        }
-      }
-      return {
-        key,
-        label: labelByKey.get(key) ?? key,
-        value: latestIso ? formatElapsedSince(latestIso, nowMs) : '-',
-        isRunning: false,
-      }
-    })
-  }, [selectedKeys, activeTimers, entries, labelByKey, nowMs])
-
-  if (elapsedSummaryKeys !== null && elapsedSummaryKeys.length === 0) {
+  if (!shouldShowElapsedSummaryBanner(elapsedSummaryKeys, activityTypes)) {
     return null
   }
 

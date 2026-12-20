@@ -545,19 +545,18 @@ export function TrackerShell({
                     }
                   />
 
-                  {isBabycareTracker && (
-                    <ElapsedSummaryBanner
-                      trackerId={selectedTrackerId}
-                      elapsedSummaryKeys={activeTracker.elapsed_summary_keys ?? null}
-                      canEdit={canAccessTrackerSettings}
-                      activityTypes={orderedActivityTypes}
-                      entries={entries}
-                      activeTimers={activeTimers}
-                      onSaveKeys={(keys) =>
-                        store.updateElapsedSummarySettings({ elapsed_summary_keys: keys })
-                      }
-                    />
-                  )}
+                  <ElapsedSummaryBanner
+                    trackerId={selectedTrackerId}
+                    category={activeTracker.category}
+                    elapsedSummaryKeys={activeTracker.elapsed_summary_keys ?? null}
+                    canEdit={canAccessTrackerSettings}
+                    activityTypes={orderedActivityTypes}
+                    entries={entries}
+                    activeTimers={activeTimers}
+                    onSaveKeys={(keys) =>
+                      store.updateElapsedSummarySettings({ elapsed_summary_keys: keys })
+                    }
+                  />
 
                   <RoutineGuideSection
                     triggeredCards={routineGuideProjection.triggeredCards}

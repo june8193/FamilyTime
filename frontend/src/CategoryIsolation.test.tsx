@@ -51,25 +51,138 @@ const WORKOUT_TRACKER: TrackerDetail = {
       id: 20,
       tracker_id: null,
       category: 'workout',
-      code: 'sleep', // Even if a custom/other code matched 'sleep', category gate must block babycare sleep window
+      code: 'strength',
       name: '근력 운동',
       source_type: 'built-in',
       supports_timer: true,
       display_order: 1,
       field_schema: null,
     },
+    {
+      id: 21,
+      tracker_id: null,
+      category: 'workout',
+      code: 'cardio',
+      name: '유산소',
+      source_type: 'built-in',
+      supports_timer: true,
+      display_order: 2,
+      field_schema: null,
+    },
   ],
 }
 
-describe('Category isolation for settings and babycare elapsed banner', () => {
+const GENERAL_EMPTY_TRACKER: TrackerDetail = {
+  id: 300,
+  category: 'general',
+  name: '빈 일반',
+  birth_date: null,
+  my_role: 'Owner',
+  created_at: '2026-12-01T00:00:00Z',
+  updated_at: '2026-12-01T00:00:00Z',
+  activity_types: [],
+}
+
+const GENERAL_ACTIVE_TRACKER: TrackerDetail = {
+  id: 301,
+  category: 'general',
+  name: '일상 기록',
+  birth_date: null,
+  my_role: 'Owner',
+  created_at: '2026-12-01T00:00:00Z',
+  updated_at: '2026-12-01T00:00:00Z',
+  activity_types: [
+    {
+      id: 31,
+      tracker_id: 301,
+      category: 'general',
+      code: 'custom_water',
+      name: '물 마시기',
+      source_type: 'custom',
+      supports_timer: false,
+      is_active: true,
+      display_order: 1,
+      field_schema: null,
+    },
+    {
+      id: 32,
+      tracker_id: 301,
+      category: 'general',
+      code: 'custom_read',
+      name: '독서',
+      source_type: 'custom',
+      supports_timer: true,
+      is_active: true,
+      display_order: 2,
+      field_schema: null,
+    },
+    {
+      id: 33,
+      tracker_id: 301,
+      category: 'general',
+      code: 'custom_clean',
+      name: '청소',
+      source_type: 'custom',
+      supports_timer: false,
+      is_active: true,
+      display_order: 3,
+      field_schema: null,
+    },
+  ],
+}
+
+describe('Category isolation for settings and category-specific elapsed banner', () => {
   afterEach(() => {
     localStorage.clear()
     vi.restoreAllMocks()
   })
 
-  it('renders ElapsedSummaryBanner only for babycare trackers and hides it for workout trackers', async () => {
+  it('renders category-specific ElapsedSummaryBanner for babycare, workout, and general (hidden when 0 active types)', async () => {
+    const recentIso = new Date(Date.now() - 10 * 60_000).toISOString()
     const transport = createInMemoryTrackerTransport({
-      trackers: [BABY_TRACKER, WORKOUT_TRACKER],
+      trackers: [BABY_TRACKER, WORKOUT_TRACKER, GENERAL_EMPTY_TRACKER, GENERAL_ACTIVE_TRACKER],
+      entries: [
+        {
+          id: 2001,
+          tracker_id: 200,
+          activity_type_id: 20,
+          activity_type_code: 'strength',
+          activity_type_name: '근력 운동',
+          started_at: recentIso,
+          ended_at: recentIso,
+          memo: null,
+          details: {},
+          created_by: 1,
+          created_by_name: '아빠',
+          updated_by: null,
+          updated_by_name: null,
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: recentIso,
+          updated_at: recentIso,
+        },
+        {
+          id: 3001,
+          tracker_id: 301,
+          activity_type_id: 32,
+          activity_type_code: 'custom_read',
+          activity_type_name: '독서',
+          started_at: recentIso,
+          ended_at: null,
+          memo: null,
+          details: {},
+          created_by: 1,
+          created_by_name: '아빠',
+          updated_by: null,
+          updated_by_name: null,
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: recentIso,
+          updated_at: recentIso,
+        },
+      ],
     })
     const user = userEvent.setup()
 
@@ -83,15 +196,53 @@ describe('Category isolation for settings and babycare elapsed banner', () => {
     )
 
     const mainColumn = await screen.findByTestId('main-column')
-    expect(await within(mainColumn).findByRole('region', { name: '경과 요약' })).toBeInTheDocument()
+    const babyBanner = await within(mainColumn).findByRole('region', { name: '경과 요약' })
+    expect(within(babyBanner).getByText('마지막 식사')).toBeInTheDocument()
 
+    // Workout tracker: shows 마지막 운동 (not 마지막 식사) and computes elapsed across workout entries
     const sidebar = screen.getByTestId('desktop-sidebar')
     await user.click(within(sidebar).getByRole('button', { name: /내 운동/ }))
 
     await waitFor(() => {
       expect(within(mainColumn).getByRole('heading', { name: '내 운동' })).toBeInTheDocument()
     })
+    const workoutBanner = await within(mainColumn).findByRole('region', { name: '경과 요약' })
+    expect(within(workoutBanner).getByText('마지막 운동')).toBeInTheDocument()
+    expect(within(workoutBanner).getByText('마지막 근력 운동')).toBeInTheDocument()
+    expect(within(workoutBanner).getByText('마지막 유산소')).toBeInTheDocument()
+    expect(within(workoutBanner).queryByText('마지막 식사')).not.toBeInTheDocument()
+    expect(within(workoutBanner).getAllByText('10분 전').length).toBeGreaterThanOrEqual(2)
+
+    await user.click(within(workoutBanner).getByRole('button', { name: '경과 요약 항목 설정' }))
+    const workoutDialog = await screen.findByRole('dialog', { name: '경과 요약 항목 설정' })
+    expect(within(workoutDialog).getByLabelText('마지막 운동')).toBeInTheDocument()
+    expect(within(workoutDialog).queryByLabelText('마지막 식사')).not.toBeInTheDocument()
+    await user.click(within(workoutDialog).getByRole('button', { name: '취소' }))
+
+    // General tracker with 0 active activity types: banner is automatically hidden
+    await user.click(within(sidebar).getByRole('button', { name: /빈 일반/ }))
+    await waitFor(() => {
+      expect(within(mainColumn).getByRole('heading', { name: '빈 일반' })).toBeInTheDocument()
+    })
     expect(within(mainColumn).queryByRole('region', { name: '경과 요약' })).not.toBeInTheDocument()
+
+    // General tracker with >=1 active activity types: shows 마지막 기록 + up to 2 display_order items, no 마지막 식사
+    await user.click(within(sidebar).getByRole('button', { name: /일상 기록/ }))
+    await waitFor(() => {
+      expect(within(mainColumn).getByRole('heading', { name: '일상 기록' })).toBeInTheDocument()
+    })
+    const generalBanner = await within(mainColumn).findByRole('region', { name: '경과 요약' })
+    expect(within(generalBanner).getByText('마지막 기록')).toBeInTheDocument()
+    expect(within(generalBanner).getByText('마지막 물 마시기')).toBeInTheDocument()
+    expect(within(generalBanner).getByText('마지막 독서')).toBeInTheDocument()
+    expect(within(generalBanner).queryByText('마지막 청소')).not.toBeInTheDocument()
+    expect(within(generalBanner).queryByText('마지막 식사')).not.toBeInTheDocument()
+    expect(within(generalBanner).getAllByText('진행 중').length).toBeGreaterThanOrEqual(2)
+
+    await user.click(within(generalBanner).getByRole('button', { name: '경과 요약 항목 설정' }))
+    const generalDialog = await screen.findByRole('dialog', { name: '경과 요약 항목 설정' })
+    expect(within(generalDialog).getByLabelText('마지막 기록')).toBeInTheDocument()
+    expect(within(generalDialog).queryByLabelText('마지막 식사')).not.toBeInTheDocument()
   })
 
   it('isolates birth_date and night sleep settings to babycare trackers and saves via PATCH /api/trackers/{id}', async () => {
