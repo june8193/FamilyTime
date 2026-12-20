@@ -338,18 +338,7 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
       expect(within(bottomNav).getByRole('button', { name: '앱 설정' })).toBeInTheDocument()
     })
 
-    const memberTrigger = screen.getByTestId('mobile-member-trigger')
-    expect(memberTrigger).toHaveTextContent('아빠')
-    await user.click(memberTrigger)
-    const memberPopover = await screen.findByTestId('mobile-member-popover')
-    expect(within(memberPopover).getByText('root@family.org')).toBeInTheDocument()
-    expect(within(memberPopover).queryByRole('group', { name: '화면 테마' })).not.toBeInTheDocument()
-    expect(within(memberPopover).getByRole('button', { name: '로그아웃' })).toBeInTheDocument()
-
-    await user.keyboard('{Escape}')
-    await waitFor(() => {
-      expect(memberTrigger).toHaveAttribute('aria-expanded', 'false')
-    })
+    expect(screen.queryByTestId('mobile-member-trigger')).not.toBeInTheDocument()
   })
 
   it('exposes 앱 설정 in desktop sidebar and mobile bottom nav for non-admin Member with zero trackers', async () => {
@@ -384,24 +373,20 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     expect(within(appSettingsView).queryByRole('tab', { name: '가족 계정' })).not.toBeInTheDocument()
   })
 
-  it('truncates both tracker and member triggers in mobile header, constrains popover width, and uses compact bottom nav padding', async () => {
+  it('renders pill-shaped tracker and notice triggers with translucent blur header, omits member trigger, and uses compact bottom nav padding', async () => {
     mockNavigationFetch({ isSystemAdmin: true, includeFitnessTracker: true })
 
-    const user = userEvent.setup()
     render(<App />)
 
+    const mobileHeader = await screen.findByTestId('mobile-header')
+    expect(mobileHeader).toHaveClass('ft-mobile-top-header', 'bg-[var(--ft-bg-surface)]/95', 'backdrop-blur')
+
     const trackerTrigger = await screen.findByTestId('mobile-tracker-trigger')
-    expect(trackerTrigger).toHaveClass('min-w-0')
+    expect(trackerTrigger).toHaveClass('min-w-0', 'rounded-full')
     expect(trackerTrigger.querySelector('.truncate')).not.toBeNull()
 
-    const memberTrigger = screen.getByTestId('mobile-member-trigger')
-    expect(memberTrigger).toHaveClass('max-w-full')
-    expect(memberTrigger.parentElement).toHaveClass('max-w-[45%]')
-    expect(memberTrigger.querySelector('.truncate')).not.toBeNull()
-
-    await user.click(memberTrigger)
-    const memberPopover = await screen.findByTestId('mobile-member-popover')
-    expect(memberPopover).toHaveClass('max-w-[calc(100vw-2rem)]')
+    expect(screen.queryByTestId('mobile-member-trigger')).not.toBeInTheDocument()
+    expect(within(mobileHeader).getByRole('button', { name: '+ 공지' })).toHaveClass('rounded-full')
 
     const bottomNav = screen.getByTestId('mobile-bottom-nav')
     expect(bottomNav).toHaveClass('px-1')
@@ -452,7 +437,7 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     await within(mobileHeader).findByText('장현 육아')
     const logTrigger = within(mobileHeader).getByTestId('mobile-tracker-trigger')
     expect(logTrigger).toHaveTextContent('장현 육아')
-    expect(logTrigger).toHaveTextContent(/생후 \d+(개월|일)/)
+    expect(within(mobileHeader).getByText(/생후 \d+(개월|일)/)).toBeInTheDocument()
     expect(within(mobileHeader).getByRole('button', { name: '+ 공지' })).toBeInTheDocument()
     const bodyHeading = within(screen.getByTestId('main-column')).getByRole('heading', { name: '장현 육아' })
     expect(bodyHeading.parentElement).toHaveClass('sr-only', 'lg:not-sr-only')
@@ -463,7 +448,7 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     await user.click(within(bottomNav).getByRole('button', { name: '요약·통계' }))
     const summaryTrigger = within(mobileHeader).getByTestId('mobile-tracker-trigger')
     expect(summaryTrigger).toHaveTextContent('장현 육아')
-    expect(summaryTrigger).toHaveTextContent(/생후 \d+(개월|일)/)
+    expect(within(mobileHeader).getByText(/생후 \d+(개월|일)/)).toBeInTheDocument()
     expect(within(mobileHeader).queryByRole('button', { name: '+ 공지' })).not.toBeInTheDocument()
 
     // 3. 트래커 설정 view: title + compact tracker trigger

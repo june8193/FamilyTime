@@ -69,4 +69,8 @@ describe('Global stylesheet mobile layout & touch target contract', () => {
     expect(indexCss).toMatch(/\.ft-subtab-scroller\s*\{[^}]*scrollbar-width:\s*none;/)
     expect(indexCss).toMatch(/\.ft-subtab-scroller::-webkit-scrollbar\s*\{\s*display:\s*none;\s*\}/)
   })
+
+  it('declares safe-area-inset-top padding on .ft-mobile-top-header', () => {
+    expect(indexCss).toMatch(/\.ft-mobile-top-header\s*\{[^}]*padding-top:\s*env\(safe-area-inset-top,\s*0px\);/)
+  })
 })

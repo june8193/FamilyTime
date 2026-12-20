@@ -285,14 +285,9 @@ describe('Option B responsive layout shell and Tracker/Role management', () => {
       expect(activeBtn.className).toContain('border-l-4')
       expect(inactiveBtn).not.toHaveAttribute('aria-current')
 
-      // ThemeToggle is removed from sidebar and mobile member popover, and moved to 앱 설정 > 화면 · 계정
+      // ThemeToggle and member popover are removed from sidebar and mobile header, and moved to 앱 설정 > 화면 · 계정
       expect(within(sidebar).queryByRole('group', { name: '화면 테마' })).not.toBeInTheDocument()
-
-      const memberTrigger = screen.getByTestId('mobile-member-trigger')
-      await user.click(memberTrigger)
-      const memberPopover = await screen.findByTestId('mobile-member-popover')
-      expect(within(memberPopover).queryByRole('group', { name: '화면 테마' })).not.toBeInTheDocument()
-      await user.keyboard('{Escape}')
+      expect(screen.queryByTestId('mobile-member-trigger')).not.toBeInTheDocument()
 
       await user.click(within(sidebar).getByRole('button', { name: /앱 설정/ }))
       const appSettingsView = await screen.findByTestId('app-settings-view')
