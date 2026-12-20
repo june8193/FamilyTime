@@ -29,6 +29,38 @@ interface EntryTimelineProps {
   copyingRoutine?: boolean
 }
 
+const MEMBER_BADGE_BASE_CLASS =
+  'truncate rounded-full border border-[var(--ft-border)] py-0.5 ft-text-xs font-semibold text-[var(--ft-text-secondary)]'
+
+function MemberBadge({
+  roleLabel,
+  name,
+  className,
+}: {
+  roleLabel: '작성자' | '수정자'
+  name: string
+  className: string
+}) {
+  const label = `${roleLabel}: ${name}`
+  return (
+    <span
+      aria-label={label}
+      title={label}
+      className={`${MEMBER_BADGE_BASE_CLASS} ${className}`}
+    >
+      {name}
+    </span>
+  )
+}
+
+function hasDistinctEditor(entry: EntryItem): boolean {
+  if (!entry.created_by_name || !entry.updated_by_name) return false
+  if (entry.created_by != null && entry.updated_by != null) {
+    return entry.updated_by !== entry.created_by
+  }
+  return entry.updated_by_name !== entry.created_by_name
+}
+
 export function EntryTimeline({
   entries,
   activityTypes,
@@ -257,11 +289,30 @@ export function EntryTimeline({
                           </div>
                         </div>
 
-                        {entry.created_by_name && (
-                          <span className="max-w-[40%] shrink-0 truncate rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2.5 py-0.5 ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
-                            {entry.created_by_name}
-                          </span>
-                        )}
+                        {entry.created_by_name &&
+                          (hasDistinctEditor(entry) && entry.updated_by_name ? (
+                            <div
+                              data-testid="entry-member-badges"
+                              className="flex max-w-[45%] shrink-0 items-center gap-1"
+                            >
+                              <MemberBadge
+                                roleLabel="작성자"
+                                name={entry.created_by_name}
+                                className="min-w-0 bg-[var(--ft-bg-surface)] px-2"
+                              />
+                              <MemberBadge
+                                roleLabel="수정자"
+                                name={entry.updated_by_name}
+                                className="min-w-0 bg-[var(--ft-bg-subtle)] px-2"
+                              />
+                            </div>
+                          ) : (
+                            <MemberBadge
+                              roleLabel="작성자"
+                              name={entry.created_by_name}
+                              className="max-w-[40%] shrink-0 bg-[var(--ft-bg-surface)] px-2.5"
+                            />
+                          ))}
                       </button>
                     </li>
                   )

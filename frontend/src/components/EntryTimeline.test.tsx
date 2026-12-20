@@ -203,6 +203,193 @@ describe('EntryTimeline activity colors', () => {
   })
 })
 
+describe('EntryTimeline author and editor badges', () => {
+  it('renders author and editor badges side by side with accessible labels across activity types when updated by a different member', () => {
+    const entries: EntryItem[] = [
+      makeEntry({
+        id: 401,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: '2026-04-10T22:00:00Z',
+        ended_at: '2026-04-11T06:30:00Z',
+        created_by: 1,
+        created_by_name: '엄마',
+        updated_by: 2,
+        updated_by_name: '아빠',
+      }),
+      makeEntry({
+        id: 402,
+        activity_type_id: 2,
+        activity_type_code: 'formula',
+        activity_type_name: '분유',
+        created_by: 2,
+        created_by_name: '아빠',
+        updated_by: 1,
+        updated_by_name: '엄마',
+      }),
+      makeEntry({
+        id: 403,
+        activity_type_id: 5,
+        activity_type_code: 'diaper',
+        activity_type_name: '기저귀',
+        created_by: 1,
+        created_by_name: '엄마',
+        updated_by: 3,
+        updated_by_name: '할머니',
+      }),
+      makeEntry({
+        id: 404,
+        activity_type_id: 6,
+        activity_type_code: 'strength',
+        activity_type_name: '근력 운동',
+        created_by: 1,
+        created_by_name: '엄마',
+        updated_by: 2,
+        updated_by_name: '아빠',
+      }),
+    ]
+
+    render(
+      <EntryTimeline
+        entries={entries}
+        activityTypes={[]}
+        largeTextMode={false}
+        onSelectEntry={vi.fn()}
+      />,
+    )
+
+    for (const [id, author, editor] of [
+      [401, '엄마', '아빠'],
+      [402, '아빠', '엄마'],
+      [403, '엄마', '할머니'],
+      [404, '엄마', '아빠'],
+    ] as const) {
+      const row = screen.getByTestId(`entry-row-${id}`)
+      const authorBadge = within(row).getByLabelText(`작성자: ${author}`)
+      const editorBadge = within(row).getByLabelText(`수정자: ${editor}`)
+
+      expect(authorBadge).toHaveTextContent(author)
+      expect(editorBadge).toHaveTextContent(editor)
+      expect(authorBadge).toHaveAttribute('title', `작성자: ${author}`)
+      expect(editorBadge).toHaveAttribute('title', `수정자: ${editor}`)
+      expect(
+        authorBadge.compareDocumentPosition(editorBadge) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    }
+  })
+
+  it('renders only a single author badge when editor matches author, updated_by_name is null, or IDs fall back to name comparison', () => {
+    const entries: EntryItem[] = [
+      makeEntry({
+        id: 411,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        created_by: 1,
+        created_by_name: '엄마',
+        updated_by: 1,
+        updated_by_name: '엄마',
+      }),
+      makeEntry({
+        id: 412,
+        activity_type_id: 2,
+        activity_type_code: 'formula',
+        activity_type_name: '분유',
+        created_by: 1,
+        created_by_name: '엄마',
+        updated_by: 2,
+        updated_by_name: null,
+      }),
+      makeEntry({
+        id: 413,
+        activity_type_id: 3,
+        activity_type_code: 'diaper',
+        activity_type_name: '기저귀',
+        created_by: null,
+        created_by_name: '엄마',
+        updated_by: null,
+        updated_by_name: '엄마',
+      }),
+      makeEntry({
+        id: 414,
+        activity_type_id: 4,
+        activity_type_code: 'bath',
+        activity_type_name: '목욕',
+        created_by: null,
+        created_by_name: '엄마',
+        updated_by: null,
+        updated_by_name: '아빠',
+      }),
+      makeEntry({
+        id: 415,
+        activity_type_id: 5,
+        activity_type_code: 'memo',
+        activity_type_name: '메모',
+        created_by: null,
+        created_by_name: null,
+        updated_by: 2,
+        updated_by_name: '아빠',
+      }),
+    ]
+
+    render(
+      <EntryTimeline
+        entries={entries}
+        activityTypes={[]}
+        largeTextMode={false}
+        onSelectEntry={vi.fn()}
+      />,
+    )
+
+    for (const id of [411, 412, 413]) {
+      const row = screen.getByTestId(`entry-row-${id}`)
+      expect(within(row).getByLabelText('작성자: 엄마')).toBeInTheDocument()
+      expect(within(row).queryByLabelText(/^수정자:/)).not.toBeInTheDocument()
+      expect(within(row).queryByTestId('entry-member-badges')).not.toBeInTheDocument()
+    }
+
+    const fallbackDiffRow = screen.getByTestId('entry-row-414')
+    expect(within(fallbackDiffRow).getByLabelText('작성자: 엄마')).toBeInTheDocument()
+    expect(within(fallbackDiffRow).getByLabelText('수정자: 아빠')).toBeInTheDocument()
+
+    const noAuthorRow = screen.getByTestId('entry-row-415')
+    expect(within(noAuthorRow).queryByLabelText(/^작성자:/)).not.toBeInTheDocument()
+    expect(within(noAuthorRow).queryByLabelText(/^수정자:/)).not.toBeInTheDocument()
+  })
+
+  it('truncates long author and editor badges side by side without wrapping on narrow mobile widths', () => {
+    render(
+      <EntryTimeline
+        entries={[
+          makeEntry({
+            id: 421,
+            activity_type_id: 1,
+            activity_type_code: 'sleep',
+            activity_type_name: '수면',
+            created_by: 1,
+            created_by_name: '아주긴작성자닉네임테스트',
+            updated_by: 2,
+            updated_by_name: '아주긴수정자닉네임테스트',
+          }),
+        ]}
+        activityTypes={[]}
+        largeTextMode={false}
+        onSelectEntry={vi.fn()}
+      />,
+    )
+
+    const row = screen.getByTestId('entry-row-421')
+    const badgeGroup = within(row).getByTestId('entry-member-badges')
+    const authorBadge = within(row).getByLabelText('작성자: 아주긴작성자닉네임테스트')
+    const editorBadge = within(row).getByLabelText('수정자: 아주긴수정자닉네임테스트')
+
+    expect(badgeGroup).toHaveClass('flex', 'shrink-0', 'items-center', 'max-w-[45%]')
+    expect(authorBadge).toHaveClass('min-w-0', 'truncate')
+    expect(editorBadge).toHaveClass('min-w-0', 'truncate')
+  })
+})
+
 describe('EntryTimeline duration display', () => {
   it('displays formatted duration in parentheses for timer-capable entries when ended_at > started_at', () => {
     const activityTypes: ActivityTypeItem[] = [
