@@ -232,13 +232,15 @@ def test_tracker_scoped_activity_type_lookup_and_isolation(db_session: Session):
     db_session.flush()
 
     # Single lookup: active_only=True excludes inactive, other tracker, and other category
-    assert get_tracker_activity_type(db_session, tracker_a, builtin_sleep.id) is builtin_sleep
-    assert get_tracker_activity_type(db_session, tracker_a, custom_a_active.id) is custom_a_active
+    sleep_resolved = get_tracker_activity_type(db_session, tracker_a, builtin_sleep.id)
+    assert sleep_resolved is not None and sleep_resolved.id == builtin_sleep.id
+    custom_resolved = get_tracker_activity_type(db_session, tracker_a, custom_a_active.id)
+    assert custom_resolved is not None and custom_resolved.id == custom_a_active.id
     assert get_tracker_activity_type(db_session, tracker_a, custom_a_inactive.id) is None
-    assert (
-        get_tracker_activity_type(db_session, tracker_a, custom_a_inactive.id, active_only=False)
-        is custom_a_inactive
+    inactive_resolved = get_tracker_activity_type(
+        db_session, tracker_a, custom_a_inactive.id, active_only=False
     )
+    assert inactive_resolved is not None and inactive_resolved.id == custom_a_inactive.id
     assert get_tracker_activity_type(db_session, tracker_a, custom_b_active.id) is None
     assert get_tracker_activity_type(db_session, tracker_a, builtin_other_cat.id) is None
 

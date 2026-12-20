@@ -1,7 +1,9 @@
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
+from typing import Any
 
+from app.activity_types import ResolvedActivityType, extract_extra_details
 from app.models import ActivityType, Entry, ensure_utc
 from app.stats.aggregator import (
     WindowAggregationResult,
@@ -102,10 +104,16 @@ def _format_custom_details(details: dict) -> str:
     return ", ".join(str(v) for v in details.values() if v is not None and v != "")
 
 
+def _extract_extra_detail_values(code: str, details: dict[str, Any]) -> list[str]:
+    return [str(val) for val in extract_extra_details(code, details).values()]
+
+
 def _format_formula_bullet(entry: WindowEntry) -> str:
     amount = int(entry.details.get("amount_ml") or 0)
     start_str = entry.start_local.strftime("%H:%M")
-    return f"{start_str} 분유 {amount}ml" if amount else f"{start_str} 분유"
+    base = f"{start_str} {entry.name} {amount}ml" if amount else f"{start_str} {entry.name}"
+    extras = _extract_extra_detail_values(entry.code, entry.details)
+    return f"{base} ({', '.join(extras)})" if extras else base
 
 
 def _format_breastfeeding_bullet(entry: WindowEntry) -> str:
@@ -118,8 +126,9 @@ def _format_breastfeeding_bullet(entry: WindowEntry) -> str:
         time_part = f"{start_str} ~ {entry.end_local.strftime('%H:%M')}"
     else:
         time_part = start_str
+    meta.extend(_extract_extra_detail_values(entry.code, entry.details))
     suffix = f" ({', '.join(meta)})" if meta else ""
-    return f"{time_part} 모유수유{suffix}"
+    return f"{time_part} {entry.name}{suffix}"
 
 
 def _format_baby_food_bullet(entry: WindowEntry) -> str:
@@ -128,22 +137,25 @@ def _format_baby_food_bullet(entry: WindowEntry) -> str:
         meta.append(str(entry.details["menu"]))
     if entry.details.get("amount_g"):
         meta.append(f"{int(entry.details['amount_g'])}g")
+    meta.extend(_extract_extra_detail_values(entry.code, entry.details))
     suffix = f" ({', '.join(meta)})" if meta else ""
-    return f"{entry.start_local.strftime('%H:%M')} 이유식{suffix}"
+    return f"{entry.start_local.strftime('%H:%M')} {entry.name}{suffix}"
 
 
-def _format_subtype_bullet(entry: WindowEntry, detail_key: str, label: str) -> str:
+def _format_subtype_bullet(entry: WindowEntry, detail_key: str) -> str:
     subtype = entry.details.get(detail_key)
+    meta = [str(subtype)] if subtype else []
+    meta.extend(_extract_extra_detail_values(entry.code, entry.details))
     start_str = entry.start_local.strftime("%H:%M")
-    return f"{start_str} {label} ({subtype})" if subtype else f"{start_str} {label}"
+    return f"{start_str} {entry.name} ({', '.join(meta)})" if meta else f"{start_str} {entry.name}"
 
 
 def _format_diaper_bullet(entry: WindowEntry) -> str:
-    return _format_subtype_bullet(entry, "diaper_type", "기저귀")
+    return _format_subtype_bullet(entry, "diaper_type")
 
 
 def _format_bath_bullet(entry: WindowEntry) -> str:
-    return _format_subtype_bullet(entry, "bath_type", "목욕")
+    return _format_subtype_bullet(entry, "bath_type")
 
 
 _NON_SLEEP_FORMATTERS: dict[str, Callable[[WindowEntry], str]] = {
@@ -252,8 +264,13 @@ def _format_strength_bullet(entry: WindowEntry) -> str:
     raw_sets = details.get("sets") if isinstance(details.get("sets"), list) else []
     set_strs = [s for s in (_format_workout_set(item) for item in raw_sets) if s is not None]
     vol_part = f", 총 {_format_number_clean(volume_kg)}kg" if volume_kg > 0 else ""
+    extras = _extract_extra_detail_values(entry.code, details)
+    extra_part = f", {', '.join(extras)}" if extras else ""
     sets_detail = f": {', '.join(set_strs)}" if set_strs else ""
-    return f"{time_part} {entry.name} — {ex_name}{bp_part} ({set_count}세트{vol_part}){sets_detail}"
+    return (
+        f"{time_part} {entry.name} — {ex_name}{bp_part} "
+        f"({set_count}세트{vol_part}{extra_part}){sets_detail}"
+    )
 
 
 def _format_cardio_bullet(entry: WindowEntry) -> str:
@@ -270,6 +287,7 @@ def _format_cardio_bullet(entry: WindowEntry) -> str:
     kcal = to_non_negative_int(details.get("calories_kcal"))
     if kcal > 0:
         meta.append(f"{kcal}kcal")
+    meta.extend(_extract_extra_detail_values(entry.code, details))
     suffix = f" ({', '.join(meta)})" if meta else ""
     return f"{time_part} {title}{suffix}"
 
@@ -278,7 +296,11 @@ def _format_mobility_bullet(entry: WindowEntry) -> str:
     time_part, duration_min = _format_entry_time_part(entry)
     ex_name = str(entry.details.get("exercise_name") or "").strip()
     title = f"{entry.name} — {ex_name}" if ex_name else entry.name
-    suffix = f" ({format_duration_ko(duration_min)})" if duration_min > 0 else ""
+    meta: list[str] = []
+    if duration_min > 0:
+        meta.append(format_duration_ko(duration_min))
+    meta.extend(_extract_extra_detail_values(entry.code, entry.details))
+    suffix = f" ({', '.join(meta)})" if meta else ""
     return f"{time_part} {title}{suffix}"
 
 
@@ -397,7 +419,7 @@ _CATEGORY_AI_COPY_BUILDERS: dict[str, Callable[[str, WindowAggregationResult, Ai
 def build_ai_copy_markdown(
     tracker_name: str,
     birth_date: date | None,
-    rows: list[tuple[Entry, ActivityType]],
+    rows: Sequence[tuple[Entry, ActivityType | ResolvedActivityType]],
     window: AiCopyWindow,
     category: str = "babycare",
 ) -> str:
@@ -426,9 +448,13 @@ def build_ai_copy_markdown(
         bullets: list[tuple[int, str]] = []
         for seg in day_metrics.sleep_segments:
             sleep_label = "밤잠" if seg.is_night else "낮잠"
+            sleep_meta = [sleep_label, format_duration_ko(seg.duration_minutes)]
+            extra_text = _format_custom_details(seg.extra_details) if seg.extra_details else ""
+            if extra_text:
+                sleep_meta.append(extra_text)
             line = (
                 f"- {_format_hhmm(seg.start_minute)} ~ {_format_hhmm(seg.end_minute)} "
-                f"수면 ({sleep_label}, {format_duration_ko(seg.duration_minutes)})"
+                f"{seg.name} ({', '.join(sleep_meta)})"
             )
             if seg.memo:
                 line += f" — {seg.memo}"

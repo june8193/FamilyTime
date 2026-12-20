@@ -179,6 +179,7 @@ class CustomActivityTypeCreateRequest(BaseModel):
 
     name: str = Field(min_length=1, max_length=120)
     supports_timer: bool = False
+    copy_previous_entry: bool = False
     color: ActivityColorLiteral | None = None
     field_schema: list[CustomFieldDefinition] = Field(default_factory=list, max_length=30)
 
@@ -188,13 +189,15 @@ class CustomActivityTypeCreateRequest(BaseModel):
         return _validate_unique_field_keys(v)
 
 
-class CustomActivityTypeUpdateRequest(BaseModel):
-    """Request body for updating or deactivating a custom Activity Type."""
+class ActivityTypeUpdateRequest(BaseModel):
+    """Request body for updating a built-in override or custom Activity Type."""
 
     name: str | None = Field(default=None, min_length=1, max_length=120)
     supports_timer: bool | None = None
     is_active: bool | None = None
+    copy_previous_entry: bool | None = None
     color: ActivityColorLiteral | None = None
+    subtype_colors: dict[str, ActivityColorLiteral | None] | None = None
     field_schema: list[CustomFieldDefinition] | None = Field(default=None, max_length=30)
 
     @field_validator("field_schema")
@@ -225,6 +228,7 @@ class ActivityTypeResponse(BaseModel):
     source_type: str
     supports_timer: bool
     is_active: bool
+    copy_previous_entry: bool = False
     display_order: int
     color: ActivityColorLiteral | None = None
     subtype_colors: dict[str, ActivityColorLiteral] = Field(default_factory=dict)

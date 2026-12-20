@@ -5,6 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.activity_types import (
+    ResolvedActivityType,
+    resolve_entry_activity_types,
+)
 from app.auth.sessions import get_current_member
 from app.db import get_db
 from app.models import ActivityType, Entry, Member
@@ -29,7 +33,7 @@ def _fetch_completed_entries(
     tracker_id: int,
     window_start_utc: datetime,
     window_end_utc: datetime,
-) -> list[tuple[Entry, ActivityType]]:
+) -> list[tuple[Entry, ResolvedActivityType]]:
     rows = db.execute(
         select(Entry, ActivityType)
         .join(ActivityType, ActivityType.id == Entry.activity_type_id)
@@ -42,7 +46,8 @@ def _fetch_completed_entries(
         )
         .order_by(Entry.started_at.asc(), Entry.id.asc())
     ).all()
-    return [(entry, at) for entry, at in rows]
+    raw_rows = [(entry, at) for entry, at in rows]
+    return resolve_entry_activity_types(db, tracker_id, raw_rows)
 
 
 @stats_router.get("", response_model=TrackerStatsResponse)

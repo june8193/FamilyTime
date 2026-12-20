@@ -1,8 +1,15 @@
 from app.activity_types.lookup import (
+    ResolvedActivityType,
+    get_tracker_activity_override,
     get_tracker_activity_type,
     get_tracker_activity_types_by_ids,
+    is_builtin_activity_type,
     list_tracker_activity_types,
+    load_tracker_activity_overrides,
+    merge_activity_type_with_override,
     require_tracker_activity_type,
+    resolve_activity_type_for_tracker,
+    resolve_entry_activity_types,
     tracker_activity_types_filter,
 )
 from app.activity_types.spec import (
@@ -11,7 +18,9 @@ from app.activity_types.spec import (
     ActivityTypeSpec,
     FieldKind,
     FieldSpec,
+    extract_extra_details,
     get_activity_type_spec,
+    get_builtin_core_field_keys,
     resolve_activity_type_spec,
 )
 
@@ -21,11 +30,20 @@ __all__ = [
     "ActivityTypeSpec",
     "FieldKind",
     "FieldSpec",
+    "ResolvedActivityType",
+    "extract_extra_details",
     "get_activity_type_spec",
+    "get_builtin_core_field_keys",
+    "get_tracker_activity_override",
     "get_tracker_activity_type",
     "get_tracker_activity_types_by_ids",
+    "is_builtin_activity_type",
     "list_tracker_activity_types",
+    "load_tracker_activity_overrides",
+    "merge_activity_type_with_override",
     "require_tracker_activity_type",
+    "resolve_activity_type_for_tracker",
     "resolve_activity_type_spec",
+    "resolve_entry_activity_types",
     "tracker_activity_types_filter",
 ]

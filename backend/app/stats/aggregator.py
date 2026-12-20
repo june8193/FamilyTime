@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime, time, timedelta, timezone, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from app.activity_types import ResolvedActivityType, extract_extra_details
 from app.models import ActivityType, Entry, ensure_utc
 
 MAX_WINDOW_DAYS = 90
@@ -76,6 +77,8 @@ class SleepSegment:
     duration_minutes: int
     is_night: bool
     memo: str = ""
+    name: str = "수면"
+    extra_details: dict[str, Any] = field(default_factory=dict)
 
 
 def split_interval_by_midnight(
@@ -84,6 +87,8 @@ def split_interval_by_midnight(
     *,
     is_night: bool = False,
     memo: str = "",
+    name: str = "수면",
+    extra_details: dict[str, Any] | None = None,
 ) -> list[SleepSegment]:
     """Split a local [start, end) interval across calendar days at 00:00 boundaries."""
     start_utc = start_local.astimezone(UTC)
@@ -119,6 +124,8 @@ def split_interval_by_midnight(
                         duration_minutes=duration_min,
                         is_night=is_night,
                         memo=memo,
+                        name=name,
+                        extra_details=dict(extra_details) if extra_details else {},
                     )
                 )
         current_date += timedelta(days=1)
@@ -215,7 +222,7 @@ def _accumulate_non_sleep(
 
 
 def aggregate_window_metrics(
-    rows: Sequence[tuple[Entry, ActivityType]],
+    rows: Sequence[tuple[Entry, ActivityType | ResolvedActivityType]],
     window_start_local: datetime,
     window_end_local: datetime,
 ) -> WindowAggregationResult:
@@ -263,11 +270,14 @@ def aggregate_window_metrics(
                 if win_start_utc <= end_utc < win_end_utc:
                     night_waketimes.append(end_local)
 
+            extra_sleep_details = extract_extra_details(code, details)
             for segment in split_interval_by_midnight(
                 clamped_start_utc.astimezone(tz),
                 clamped_end_utc.astimezone(tz),
                 is_night=is_night,
                 memo=memo_clean,
+                name=activity_type.name,
+                extra_details=extra_sleep_details,
             ):
                 acc = day_map.get(segment.day)
                 if acc is None:
@@ -327,7 +337,7 @@ def aggregate_window_metrics(
 
 
 def aggregate_date_range_metrics(
-    rows: Sequence[tuple[Entry, ActivityType]],
+    rows: Sequence[tuple[Entry, ActivityType | ResolvedActivityType]],
     start_date: date,
     end_date: date,
     tz: tzinfo,

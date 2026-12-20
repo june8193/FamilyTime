@@ -418,17 +418,39 @@ def _build_custom_spec(
     return ActivityTypeSpec(fields=tuple(fields))
 
 
+def get_builtin_core_field_keys(code: str) -> frozenset[str]:
+    """Return core field keys defined for a built-in Activity Type code."""
+    spec = BUILTIN_SPECS.get(code)
+    if spec is None:
+        return frozenset()
+    return frozenset(field.key for field in spec.fields)
+
+
+def extract_extra_details(code: str, details: dict[str, Any]) -> dict[str, Any]:
+    """Return non-empty detail entries whose keys are not core built-in fields."""
+    core_keys = get_builtin_core_field_keys(code)
+    return {
+        key: val
+        for key, val in details.items()
+        if key not in core_keys and val is not None and val != ""
+    }
+
+
 def get_activity_type_spec(
     source_type: str,
     code: str,
     field_schema: list[dict[str, Any]] | dict[str, Any] | None,
 ) -> ActivityTypeSpec:
-    """Resolve an ActivityTypeSpec from source_type, code, and optional custom field_schema."""
+    """Resolve an ActivityTypeSpec from source_type, code, and optional custom/extra field_schema."""
     if source_type == "custom":
         return _build_custom_spec(field_schema)
     spec = BUILTIN_SPECS.get(code)
     if spec is None:
         raise ValueError(f"Unsupported built-in Activity Type: {code}")
+    if field_schema:
+        extra_spec = _build_custom_spec(field_schema)
+        if extra_spec.fields:
+            return ActivityTypeSpec(fields=spec.fields + extra_spec.fields)
     return spec
 
 

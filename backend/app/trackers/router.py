@@ -7,7 +7,12 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.activity_types import (
-    get_tracker_activity_type,
+    ResolvedActivityType,
+    get_builtin_core_field_keys,
+    get_tracker_activity_override,
+    is_builtin_activity_type,
+    merge_activity_type_with_override,
+    resolve_activity_type_for_tracker,
     resolve_activity_type_spec,
     tracker_activity_types_filter,
 )
@@ -19,9 +24,11 @@ from app.db import get_db
 from app.entries.sse import TrackerEventBroker, get_sse_broker
 from app.models import (
     ActivityType,
+    Entry,
     Member,
     Tracker,
     TrackerActivityColorOverride,
+    TrackerActivityOverride,
     TrackerCategory,
     TrackerMembership,
     TrackerRole,
@@ -30,8 +37,8 @@ from app.trackers.rbac import EDITOR_TRACKER_ROLES, OWNER_TRACKER_ROLES, get_tra
 from app.trackers.schemas import (
     ActivityTypeColorsUpdateRequest,
     ActivityTypeResponse,
+    ActivityTypeUpdateRequest,
     CustomActivityTypeCreateRequest,
-    CustomActivityTypeUpdateRequest,
     MemberDirectoryResponse,
     TrackerCreateRequest,
     TrackerDetailResponse,
@@ -93,7 +100,7 @@ def _to_tracker_member_response(member: Member, role: str) -> TrackerMemberRespo
 
 
 def _to_activity_type_responses(
-    db: Session, tracker_id: int, activity_types: list[ActivityType]
+    db: Session, tracker_id: int, activity_types: list[ActivityType | ResolvedActivityType]
 ) -> list[ActivityTypeResponse]:
     if not activity_types:
         return []
@@ -346,17 +353,27 @@ def list_tracker_activity_types(
     return _to_activity_type_responses(db, access.tracker.id, activity_types)
 
 
-def _get_editable_custom_activity_type(
+def _get_tracker_activity_type_orm(
     db: Session, tracker: Tracker, activity_type_id: int
 ) -> ActivityType:
-    activity_type = get_tracker_activity_type(
-        db, tracker, activity_type_id, active_only=False
+    activity_type = db.scalar(
+        select(ActivityType).where(
+            ActivityType.id == activity_type_id,
+            tracker_activity_types_filter(tracker),
+        )
     )
     if activity_type is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Activity Type not found"
         )
-    if activity_type.source_type == "built-in" or activity_type.tracker_id is None:
+    return activity_type
+
+
+def _get_editable_custom_activity_type(
+    db: Session, tracker: Tracker, activity_type_id: int
+) -> ActivityType:
+    activity_type = _get_tracker_activity_type_orm(db, tracker, activity_type_id)
+    if is_builtin_activity_type(activity_type):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Built-in Activity Types cannot be modified or deleted",
@@ -395,6 +412,7 @@ def create_custom_activity_type(
         source_type="custom",
         supports_timer=payload.supports_timer,
         is_active=True,
+        copy_previous_entry=payload.copy_previous_entry,
         display_order=next_order,
         color=payload.color,
         field_schema=[field.model_dump() for field in payload.field_schema],
@@ -405,35 +423,145 @@ def create_custom_activity_type(
     return ActivityTypeResponse.model_validate(activity_type)
 
 
+def _apply_subtype_colors(
+    db: Session,
+    tracker_id: int,
+    activity_type: ActivityType | ResolvedActivityType,
+    subtype_colors_payload: dict[str, str | None] | None,
+) -> None:
+    if subtype_colors_payload is None:
+        db.execute(
+            delete(TrackerActivityColorOverride).where(
+                TrackerActivityColorOverride.tracker_id == tracker_id,
+                TrackerActivityColorOverride.activity_type_id == activity_type.id,
+                TrackerActivityColorOverride.subtype_key != "",
+            )
+        )
+        return
+
+    allowed_subtypes = resolve_activity_type_spec(activity_type).allowed_subtype_color_keys()
+    invalid_keys = [k for k in subtype_colors_payload if k not in allowed_subtypes]
+    if invalid_keys:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Unsupported subtype keys for {activity_type.code}: {', '.join(invalid_keys)}",
+        )
+    for subtype_key, color_val in subtype_colors_payload.items():
+        _set_color_override(db, tracker_id, activity_type.id, subtype_key, color_val)
+
+
+def _apply_color_and_subtype_updates(
+    db: Session,
+    tracker_id: int,
+    activity_type: ActivityType,
+    resolved: ResolvedActivityType,
+    payload: ActivityTypeUpdateRequest | ActivityTypeColorsUpdateRequest,
+    *,
+    is_builtin: bool,
+) -> None:
+    if "subtype_colors" in payload.model_fields_set:
+        _apply_subtype_colors(db, tracker_id, resolved, payload.subtype_colors)
+    if "color" in payload.model_fields_set:
+        if is_builtin:
+            _set_color_override(db, tracker_id, activity_type.id, "", payload.color)
+        else:
+            activity_type.color = payload.color
+
+
+def _commit_and_serialize_activity_type(
+    db: Session, tracker_id: int, activity_type: ActivityType
+) -> ActivityTypeResponse:
+    db.commit()
+    db.refresh(activity_type)
+    resolved_after = resolve_activity_type_for_tracker(db, tracker_id, activity_type)
+    return _to_activity_type_responses(db, tracker_id, [resolved_after])[0]
+
+
+def _apply_common_activity_type_fields(
+    target: ActivityType | TrackerActivityOverride,
+    payload: ActivityTypeUpdateRequest,
+) -> None:
+    if "name" in payload.model_fields_set and payload.name is not None:
+        target.name = _require_non_blank(payload.name, "Activity Type name")
+    if "supports_timer" in payload.model_fields_set and payload.supports_timer is not None:
+        target.supports_timer = payload.supports_timer
+    if "is_active" in payload.model_fields_set and payload.is_active is not None:
+        target.is_active = payload.is_active
+    if (
+        "copy_previous_entry" in payload.model_fields_set
+        and payload.copy_previous_entry is not None
+    ):
+        target.copy_previous_entry = payload.copy_previous_entry
+
+
 @trackers_router.patch(
     "/trackers/{tracker_id}/activity-types/{activity_type_id}",
     response_model=ActivityTypeResponse,
 )
-def update_custom_activity_type(
+def update_activity_type(
     tracker_id: int,
     activity_type_id: int,
-    payload: CustomActivityTypeUpdateRequest,
+    payload: ActivityTypeUpdateRequest,
     current_member: Annotated[Member, Depends(get_current_member)],
     db: Annotated[Session, Depends(get_db)],
 ) -> ActivityTypeResponse:
-    """Update a custom Activity Type on a Tracker (Owner or Editor, built-in blocked)."""
+    """Update a built-in override or custom Activity Type on a Tracker (Owner or Editor)."""
     access = get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
-    activity_type = _get_editable_custom_activity_type(db, access.tracker, activity_type_id)
+    activity_type = _get_tracker_activity_type_orm(db, access.tracker, activity_type_id)
 
-    if "name" in payload.model_fields_set and payload.name is not None:
-        activity_type.name = _require_non_blank(payload.name, "Activity Type name")
-    if "supports_timer" in payload.model_fields_set and payload.supports_timer is not None:
-        activity_type.supports_timer = payload.supports_timer
-    if "is_active" in payload.model_fields_set and payload.is_active is not None:
-        activity_type.is_active = payload.is_active
-    if "color" in payload.model_fields_set:
-        activity_type.color = payload.color
-    if "field_schema" in payload.model_fields_set and payload.field_schema is not None:
-        activity_type.field_schema = [field.model_dump() for field in payload.field_schema]
+    if "supports_timer" in payload.model_fields_set and payload.supports_timer is False:
+        running_timer_id = db.scalar(
+            select(Entry.id)
+            .where(
+                Entry.tracker_id == access.tracker.id,
+                Entry.activity_type_id == activity_type.id,
+                Entry.ended_at.is_(None),
+                Entry.deleted_at.is_(None),
+            )
+            .limit(1)
+        )
+        if running_timer_id is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="진행 중인 타이머가 있어 타이머 기능을 끌 수 없습니다",
+            )
 
-    db.commit()
-    db.refresh(activity_type)
-    return ActivityTypeResponse.model_validate(activity_type)
+    is_builtin = is_builtin_activity_type(activity_type)
+    if is_builtin:
+        override = get_tracker_activity_override(db, access.tracker.id, activity_type.id)
+        if override is None:
+            override = TrackerActivityOverride(
+                tracker_id=access.tracker.id,
+                activity_type_id=activity_type.id,
+            )
+            db.add(override)
+
+        _apply_common_activity_type_fields(override, payload)
+        if "field_schema" in payload.model_fields_set:
+            if payload.field_schema is not None:
+                core_keys = get_builtin_core_field_keys(activity_type.code)
+                colliding = [field.key for field in payload.field_schema if field.key in core_keys]
+                if colliding:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                        detail=f"Core built-in field keys cannot be overridden: {', '.join(colliding)}",
+                    )
+                override.extra_field_schema = [field.model_dump() for field in payload.field_schema]
+            else:
+                override.extra_field_schema = None
+
+        resolved = merge_activity_type_with_override(activity_type, override)
+    else:
+        _apply_common_activity_type_fields(activity_type, payload)
+        if "field_schema" in payload.model_fields_set and payload.field_schema is not None:
+            activity_type.field_schema = [field.model_dump() for field in payload.field_schema]
+
+        resolved = merge_activity_type_with_override(activity_type, None)
+
+    _apply_color_and_subtype_updates(
+        db, access.tracker.id, activity_type, resolved, payload, is_builtin=is_builtin
+    )
+    return _commit_and_serialize_activity_type(db, access.tracker.id, activity_type)
 
 
 def _set_color_override(
@@ -482,49 +610,14 @@ def update_activity_type_colors(
     access = get_tracker_access(
         db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES
     )
-    activity_type = get_tracker_activity_type(
-        db, access.tracker, activity_type_id, active_only=False
+    activity_type = _get_tracker_activity_type_orm(db, access.tracker, activity_type_id)
+
+    is_builtin = is_builtin_activity_type(activity_type)
+    resolved = resolve_activity_type_for_tracker(db, access.tracker.id, activity_type)
+    _apply_color_and_subtype_updates(
+        db, access.tracker.id, activity_type, resolved, payload, is_builtin=is_builtin
     )
-    if activity_type is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Activity Type not found"
-        )
-
-    is_builtin = activity_type.source_type == "built-in" or activity_type.tracker_id is None
-
-    if "subtype_colors" in payload.model_fields_set:
-        if payload.subtype_colors is None:
-            db.execute(
-                delete(TrackerActivityColorOverride).where(
-                    TrackerActivityColorOverride.tracker_id == access.tracker.id,
-                    TrackerActivityColorOverride.activity_type_id == activity_type.id,
-                    TrackerActivityColorOverride.subtype_key != "",
-                )
-            )
-        else:
-            allowed_subtypes = resolve_activity_type_spec(
-                activity_type
-            ).allowed_subtype_color_keys()
-            invalid_keys = [k for k in payload.subtype_colors if k not in allowed_subtypes]
-            if invalid_keys:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    detail=f"Unsupported subtype keys for {activity_type.code}: {', '.join(invalid_keys)}",
-                )
-            for subtype_key, color_val in payload.subtype_colors.items():
-                _set_color_override(
-                    db, access.tracker.id, activity_type.id, subtype_key, color_val
-                )
-
-    if "color" in payload.model_fields_set:
-        if is_builtin:
-            _set_color_override(db, access.tracker.id, activity_type.id, "", payload.color)
-        else:
-            activity_type.color = payload.color
-
-    db.commit()
-    db.refresh(activity_type)
-    return _to_activity_type_responses(db, access.tracker.id, [activity_type])[0]
+    return _commit_and_serialize_activity_type(db, access.tracker.id, activity_type)
 
 
 @trackers_router.delete(

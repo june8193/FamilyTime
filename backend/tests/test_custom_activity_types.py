@@ -66,14 +66,7 @@ def test_owner_and_editor_can_manage_custom_activity_types_and_builtin_is_immuta
     assert len(builtin_types) == 9
     sleep_id = next(t["id"] for t in builtin_types if t["code"] == "sleep")
 
-    # Built-in cannot be modified or deleted even by Owner
-    assert (
-        client.patch(
-            f"/api/trackers/{tracker_id}/activity-types/{sleep_id}",
-            json={"name": "수면 변경"},
-        ).status_code
-        == 403
-    )
+    # Built-in cannot be deleted even by Owner (overrides via PATCH are allowed for Owner/Editor)
     assert (
         client.delete(f"/api/trackers/{tracker_id}/activity-types/{sleep_id}").status_code == 403
     )
@@ -101,15 +94,8 @@ def test_owner_and_editor_can_manage_custom_activity_types_and_builtin_is_immuta
     res = client.post(f"/api/trackers/{tracker_id}/activity-types", json=custom_payload)
     assert res.status_code == 403
 
-    # Editor can create, update, and deactivate custom Activity Type (built-in still 403)
+    # Editor can create, update, and deactivate custom Activity Type (built-in delete still 403)
     _login_as(client, db_session, editor)
-    assert (
-        client.patch(
-            f"/api/trackers/{tracker_id}/activity-types/{sleep_id}",
-            json={"name": "수면 변경"},
-        ).status_code
-        == 403
-    )
     assert (
         client.delete(f"/api/trackers/{tracker_id}/activity-types/{sleep_id}").status_code == 403
     )
@@ -354,17 +340,16 @@ def test_custom_activity_type_color_validation_persistence_and_rbac(
 ) -> None:
     tracker_id, owner, editor, viewer = _setup_tracker_with_roles(client, db_session)
 
-    # Built-in activity type color cannot be modified even by Owner
+    # Built-in activity type color can be overridden per-Tracker by Owner via PATCH
     _login_as(client, db_session, owner)
     builtin_types = client.get(f"/api/trackers/{tracker_id}/activity-types").json()
     sleep_id = next(t["id"] for t in builtin_types if t["code"] == "sleep")
-    assert (
-        client.patch(
-            f"/api/trackers/{tracker_id}/activity-types/{sleep_id}",
-            json={"color": "rose"},
-        ).status_code
-        == 403
+    builtin_color_res = client.patch(
+        f"/api/trackers/{tracker_id}/activity-types/{sleep_id}",
+        json={"color": "rose"},
     )
+    assert builtin_color_res.status_code == 200
+    assert builtin_color_res.json()["color"] == "rose"
 
     # Invalid color value (e.g. arbitrary hex or unknown key) is rejected with 422
     for invalid_color in ("#ff0000", "neon", ""):

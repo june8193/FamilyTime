@@ -191,6 +191,9 @@ class ActivityType(Base):
     is_active: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=text("1"), nullable=False
     )
+    copy_previous_entry: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("0"), nullable=False
+    )
     display_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     color: Mapped[str | None] = mapped_column(String(32), nullable=True)
     field_schema: Mapped[dict[str, Any] | list[dict[str, Any]] | None] = mapped_column(
@@ -393,6 +396,39 @@ class TrackerActivityColorOverride(Base):
         String(64), default="", server_default=text("''"), nullable=False
     )
     color: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    tracker: Mapped[Tracker] = relationship()
+    activity_type: Mapped[ActivityType] = relationship()
+
+
+class TrackerActivityOverride(Base):
+    """Per-Tracker override for built-in Activity Type metadata and extra custom fields."""
+
+    __tablename__ = "tracker_activity_overrides"
+    __table_args__ = (
+        UniqueConstraint(
+            "tracker_id",
+            "activity_type_id",
+            name="uq_tracker_activity_overrides_tracker_activity",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tracker_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("trackers.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    activity_type_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("activity_types.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    supports_timer: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    is_active: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    copy_previous_entry: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    extra_field_schema: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False

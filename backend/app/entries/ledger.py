@@ -10,8 +10,10 @@ from sqlalchemy.orm import Session
 
 from app.activity_types import (
     BUILTIN_BABYCARE_SPECS,
+    ResolvedActivityType,
     get_tracker_activity_type,
     resolve_activity_type_spec,
+    resolve_entry_activity_types,
 )
 from app.entries.schemas import (
     EntryCreateRequest,
@@ -156,7 +158,7 @@ def _validate_time_range(
 
 
 def _normalize_entry_timestamps(
-    activity_type: ActivityType,
+    activity_type: ActivityType | ResolvedActivityType,
     started_at: datetime,
     ended_at: datetime | None,
 ) -> tuple[datetime, datetime | None]:
@@ -167,7 +169,9 @@ def _normalize_entry_timestamps(
 
 
 def _validate_entry_payload(
-    activity_type: ActivityType, details: dict[str, Any], memo: str | None
+    activity_type: ActivityType | ResolvedActivityType,
+    details: dict[str, Any],
+    memo: str | None,
 ) -> tuple[dict[str, Any], str | None]:
     try:
         return resolve_activity_type_spec(activity_type).validate_entry_payload(details, memo)
@@ -181,7 +185,9 @@ class EntryLedger:
     def __init__(self, db: Session) -> None:
         self._db = db
 
-    def _require_activity_type(self, tracker: Tracker, activity_type_id: int) -> ActivityType:
+    def _require_activity_type(
+        self, tracker: Tracker, activity_type_id: int
+    ) -> ResolvedActivityType:
         activity_type = get_tracker_activity_type(self._db, tracker, activity_type_id)
         if activity_type is None:
             raise InvalidActivityType(
@@ -203,7 +209,10 @@ class EntryLedger:
         return {mid: name for mid, name in rows}
 
     def _to_response(
-        self, entry: Entry, activity_type: ActivityType, member_names: dict[int, str]
+        self,
+        entry: Entry,
+        activity_type: ActivityType | ResolvedActivityType,
+        member_names: dict[int, str],
     ) -> EntryResponse:
         return EntryResponse(
             id=entry.id,
@@ -226,12 +235,14 @@ class EntryLedger:
             updated_at=ensure_utc(entry.updated_at),
         )
 
-    def _serialize(self, entry: Entry, activity_type: ActivityType) -> EntryResponse:
+    def _serialize(
+        self, entry: Entry, activity_type: ActivityType | ResolvedActivityType
+    ) -> EntryResponse:
         names = self._load_member_names([entry])
         return self._to_response(entry, activity_type, names)
 
     def _raise_active_timer_conflict(
-        self, tracker_id: int, activity_type: ActivityType
+        self, tracker_id: int, activity_type: ActivityType | ResolvedActivityType
     ) -> NoReturn:
         existing = self._db.scalar(
             select(Entry).where(
@@ -261,7 +272,9 @@ class EntryLedger:
             display_name=creator_name,
         )
 
-    def _commit_or_timer_conflict(self, tracker_id: int, activity_type: ActivityType) -> None:
+    def _commit_or_timer_conflict(
+        self, tracker_id: int, activity_type: ActivityType | ResolvedActivityType
+    ) -> None:
         try:
             self._db.commit()
         except IntegrityError:
@@ -270,7 +283,7 @@ class EntryLedger:
 
     def _get_entry_with_type(
         self, tracker_id: int, entry_id: int, *, include_deleted: bool = False
-    ) -> tuple[Entry, ActivityType]:
+    ) -> tuple[Entry, ResolvedActivityType]:
         stmt = (
             select(Entry, ActivityType)
             .join(ActivityType, ActivityType.id == Entry.activity_type_id)
@@ -281,11 +294,11 @@ class EntryLedger:
         row = self._db.execute(stmt).first()
         if row is None:
             raise EntryNotFound("Entry not found")
-        return row[0], row[1]
+        return resolve_entry_activity_types(self._db, tracker_id, [(row[0], row[1])])[0]
 
     def _get_active_timer_or_error(
         self, tracker_id: int, entry_id: int
-    ) -> tuple[Entry, ActivityType]:
+    ) -> tuple[Entry, ResolvedActivityType]:
         entry, activity_type = self._get_entry_with_type(
             tracker_id, entry_id, include_deleted=True
         )
@@ -298,7 +311,7 @@ class EntryLedger:
     def _apply_lww_patch(
         self,
         entry: Entry,
-        activity_type: ActivityType,
+        activity_type: ActivityType | ResolvedActivityType,
         payload: EntryUpdateRequest | TimerStopRequest | TimerUpdateRequest,
         member_id: int,
         *,
@@ -348,7 +361,7 @@ class EntryLedger:
     def _finalize(
         self,
         entry: Entry,
-        activity_type: ActivityType,
+        activity_type: ActivityType | ResolvedActivityType,
         *,
         check_timer_conflict: bool = False,
     ) -> EntryResponse:
@@ -361,10 +374,11 @@ class EntryLedger:
 
     def _list_entries_where(
         self,
+        tracker_id: int,
         *filters: Any,
         order_by: tuple[Any, ...],
         limit: int | None = None,
-    ) -> list[tuple[Entry, ActivityType]]:
+    ) -> list[tuple[Entry, ResolvedActivityType]]:
         stmt = (
             select(Entry, ActivityType)
             .join(ActivityType, ActivityType.id == Entry.activity_type_id)
@@ -373,16 +387,19 @@ class EntryLedger:
         )
         if limit is not None:
             stmt = stmt.limit(limit)
-        return list(self._db.execute(stmt).all())
+        raw_rows = [(entry, at) for entry, at in self._db.execute(stmt).all()]
+        return resolve_entry_activity_types(self._db, tracker_id, raw_rows)
 
-    def _serialize_rows(self, rows: list[tuple[Entry, ActivityType]]) -> list[EntryResponse]:
+    def _serialize_rows(
+        self, rows: list[tuple[Entry, ActivityType | ResolvedActivityType]]
+    ) -> list[EntryResponse]:
         names = self._load_member_names([entry for entry, _ in rows])
         return [self._to_response(entry, activity_type, names) for entry, activity_type in rows]
 
     def _create_and_finalize_entry(
         self,
         tracker: Tracker,
-        activity_type: ActivityType,
+        activity_type: ActivityType | ResolvedActivityType,
         member_id: int,
         *,
         started_at: datetime,
@@ -452,6 +469,7 @@ class EntryLedger:
             )
 
         rows = self._list_entries_where(
+            tracker_id,
             *filters,
             order_by=(Entry.started_at.desc(), Entry.id.desc()),
             limit=limit + 1,
@@ -506,6 +524,7 @@ class EntryLedger:
     def list_active_timers(self, tracker_id: int) -> list[EntryResponse]:
         """List currently running Active Timers for a Tracker ordered oldest first."""
         rows = self._list_entries_where(
+            tracker_id,
             Entry.tracker_id == tracker_id,
             Entry.ended_at.is_(None),
             Entry.deleted_at.is_(None),
