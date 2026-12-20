@@ -7,6 +7,7 @@ import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
 
 const AI_COPY_BUTTON_LABEL: Record<string, string> = {
   workout: 'AI 운동 복사',
+  diet: 'AI 식단 복사',
   general: 'AI 복사',
   babycare: 'AI 일과 복사',
 }
@@ -46,8 +47,10 @@ export function TodaySummaryCard({
   const activeStats = trackerId !== null && todayStats?.tracker_id === trackerId ? todayStats : null
   const activeCategory = activeStats?.category ?? 'babycare'
   const isWorkoutStats = activeCategory === 'workout' && Boolean(activeStats?.workout)
+  const isDietStats = activeCategory === 'diet' && Boolean(activeStats?.diet)
   const isGeneralStats = activeCategory === 'general' && Boolean(activeStats?.general)
   const workoutDay = activeStats?.workout?.daily[0]
+  const dietDay = activeStats?.diet?.daily[0]
   const generalDay = activeStats?.general?.daily[0]
   const day = activeStats?.daily[0]
   const routineDay = activeStats?.routine_days[0]
@@ -75,10 +78,38 @@ export function TodaySummaryCard({
         )}
       </div>
 
-      {trackerId === null || (!day && !workoutDay && !generalDay) ? (
+      {trackerId === null || (!day && !workoutDay && !dietDay && !generalDay) ? (
         <p className="mt-2 text-xs text-[var(--ft-text-muted)]">
           {trackerId === null ? '트래커를 선택하면 오늘 요약이 표시됩니다.' : '오늘 요약 불러오는 중...'}
         </p>
+      ) : isDietStats && dietDay && activeStats?.diet ? (
+        <div className="mt-3 space-y-2">
+          <div className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-3">
+            {[
+              { label: '오늘 식사·간식', value: `${dietDay.meal_count + dietDay.snack_count}건` },
+              { label: '오늘 수분', value: `${dietDay.water_ml.toLocaleString('ko-KR')}ml` },
+              { label: '이번 주 음주', value: `${activeStats.diet.kpi.this_week_alcohol_days}일` },
+            ].map((tile) => (
+              <div
+                key={tile.label}
+                className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5"
+              >
+                <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">{tile.label}</p>
+                <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
+                  {tile.value}
+                </p>
+              </div>
+            ))}
+          </div>
+          {dietDay.has_calories && (
+            <p className="ft-text-xs font-medium text-[var(--ft-text-secondary)] tabular-nums">
+              오늘 기록된 칼로리:{' '}
+              <span className="font-bold text-[var(--ft-text-primary)]">
+                {dietDay.calories_kcal.toLocaleString('ko-KR')}kcal
+              </span>
+            </p>
+          )}
+        </div>
       ) : isWorkoutStats && workoutDay ? (
         <div className="mt-3 grid grid-cols-2 gap-2 min-[360px]:grid-cols-3">
           <div className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">

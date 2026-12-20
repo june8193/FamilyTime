@@ -1,0 +1,402 @@
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from tests.test_stats_api import _login_as, _make_member
+
+
+def _setup_diet_tracker(
+    client: TestClient, db_session: Session
+) -> tuple[int, dict[str, int], object, object, object]:
+    owner = _make_member(db_session, "dieter@family.org", "준")
+    viewer = _make_member(db_session, "viewer@family.org", "가족")
+    outsider = _make_member(db_session, "outsider@family.org", "외부인")
+
+    _login_as(client, db_session, owner)
+    tracker_res = client.post(
+        "/api/trackers",
+        json={"category": "diet", "name": "내 식단"},
+    )
+    assert tracker_res.status_code == 201
+    tracker_id = tracker_res.json()["id"]
+
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/members",
+            json={"member_id": viewer.id, "role": "Viewer"},
+        ).status_code
+        == 201
+    )
+
+    detail = client.get(f"/api/trackers/{tracker_id}").json()
+    activity_map = {at["code"]: at["id"] for at in detail["activity_types"]}
+    return tracker_id, activity_map, owner, viewer, outsider
+
+
+def _post_entry(
+    client: TestClient,
+    tracker_id: int,
+    activity_type_id: int,
+    started_at: str,
+    details: dict[str, object] | None = None,
+    memo: str | None = None,
+) -> None:
+    payload: dict[str, object] = {
+        "activity_type_id": activity_type_id,
+        "started_at": started_at,
+        "details": details or {},
+    }
+    if memo is not None:
+        payload["memo"] = memo
+    res = client.post(f"/api/trackers/{tracker_id}/entries", json=payload)
+    assert res.status_code == 201
+
+
+def test_diet_stats_aggregates_alcohol_days_6_months_and_daily_metrics(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, viewer, outsider = _setup_diet_tracker(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    # Outside 6-month window (2026-06-15) -> must be excluded from monthly_alcohol
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["alcohol"],
+        "2026-06-15T20:00:00+09:00",
+        {"drink_type": "와인", "amount": "1잔"},
+    )
+    # After end_date (2026-12-22) -> must be excluded when end_date=2026-12-20
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["alcohol"],
+        "2026-12-22T20:00:00+09:00",
+        {"drink_type": "맥주", "amount": "1캔"},
+    )
+
+    # 2026-07 (6th month back from 2026-12): 1 drinking day, 1 entry
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["alcohol"],
+        "2026-07-10T19:00:00+09:00",
+        {"drink_type": "맥주", "amount": "500ml"},
+    )
+    # 2026-10: 2 drinking days, 3 entries
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["alcohol"],
+        "2026-10-03T19:00:00+09:00",
+        {"drink_type": "소주", "amount": "1병"},
+    )
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["alcohol"],
+        "2026-10-03T22:00:00+09:00",
+        {"drink_type": "맥주", "amount": "1잔"},
+    )
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["alcohol"],
+        "2026-10-18T20:00:00+09:00",
+        {"drink_type": "와인", "amount": "2잔"},
+    )
+    # Earlier in 2026-12 (outside 7d range 12-14~12-20, inside this_month): 12-05
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["alcohol"],
+        "2026-12-05T21:00:00+09:00",
+        {"drink_type": "소주", "amount": "1병"},
+    )
+
+    # Within 7d range (2026-12-14 Mon ~ 2026-12-20 Sun)
+    # 12-15: meal (아침, 450kcal) + water (300ml) + alcohol (맥주, 200kcal)
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["meal"],
+        "2026-12-15T08:30:00+09:00",
+        {"meal_type": "아침", "menu": "오트밀", "calories_kcal": 450},
+    )
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["water"],
+        "2026-12-15T10:00:00+09:00",
+        {"amount_ml": 300},
+    )
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["alcohol"],
+        "2026-12-15T19:30:00+09:00",
+        {"drink_type": "맥주", "amount": "1캔", "calories_kcal": 200},
+    )
+
+    # 12-18: meal (점심, no calories) + snack (no calories) + water (400ml)
+    #        + 2 alcohol entries on the SAME day -> 1 drinking day, 2 entries!
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["meal"],
+        "2026-12-18T12:30:00+09:00",
+        {"meal_type": "점심", "menu": "비빔밥"},
+    )
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["snack"],
+        "2026-12-18T15:30:00+09:00",
+        {"menu": "아몬드"},
+    )
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["water"],
+        "2026-12-18T16:00:00+09:00",
+        {"amount_ml": 400},
+    )
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["alcohol"],
+        "2026-12-18T19:00:00+09:00",
+        {"drink_type": "소주", "amount": "1병"},
+    )
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["alcohol"],
+        "2026-12-18T22:00:00+09:00",
+        {"amount": "하이볼 1잔"},
+    )
+
+    # 12-20: meal (저녁, 650kcal) + snack (150kcal)
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["meal"],
+        "2026-12-20T18:30:00+09:00",
+        {"meal_type": "저녁", "menu": "연어 샐러드", "calories_kcal": 650},
+    )
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["snack"],
+        "2026-12-20T21:00:00+09:00",
+        {"menu": "요거트", "calories_kcal": 150},
+    )
+
+    res = client.get(
+        f"/api/trackers/{tracker_id}/stats",
+        params={"days": 7, "end_date": "2026-12-20", "tz_offset_minutes": 540},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["category"] == "diet"
+    assert body["start_date"] == "2026-12-14"
+    assert body["end_date"] == "2026-12-20"
+    assert body["days"] == 7
+
+    diet = body["diet"]
+    kpi = diet["kpi"]
+    assert kpi["active_days"] == 3
+    assert kpi["total_meals"] == 3
+    assert kpi["total_snacks"] == 2
+    assert kpi["total_water_ml"] == 700
+    assert kpi["avg_daily_water_ml"] == 100
+    assert kpi["total_calories_kcal"] == 1450
+    assert kpi["calorie_recorded_days"] == 2
+    assert kpi["avg_recorded_day_calories_kcal"] == 725
+    assert kpi["alcohol_days"] == 2
+    assert kpi["alcohol_count"] == 3
+    assert kpi["this_week_alcohol_days"] == 2
+    assert kpi["this_week_alcohol_count"] == 3
+    assert kpi["this_month_alcohol_days"] == 3
+    assert kpi["this_month_alcohol_count"] == 4
+
+    # 6-month trend: 2026-07 .. 2026-12
+    monthly = diet["monthly_alcohol"]
+    assert len(monthly) == 6
+    assert [m["month"] for m in monthly] == [
+        "2026-07",
+        "2026-08",
+        "2026-09",
+        "2026-10",
+        "2026-11",
+        "2026-12",
+    ]
+    monthly_by_key = {m["month"]: m for m in monthly}
+    assert monthly_by_key["2026-07"]["alcohol_days"] == 1
+    assert monthly_by_key["2026-07"]["alcohol_count"] == 1
+    assert monthly_by_key["2026-08"]["alcohol_days"] == 0
+    assert monthly_by_key["2026-10"]["alcohol_days"] == 2
+    assert monthly_by_key["2026-10"]["alcohol_count"] == 3
+    assert monthly_by_key["2026-12"]["alcohol_days"] == 3
+    assert monthly_by_key["2026-12"]["alcohol_count"] == 4
+
+    # Weekly in range
+    assert len(diet["weekly"]) == 1
+    assert diet["weekly"][0]["alcohol_days"] == 2
+    assert diet["weekly"][0]["alcohol_count"] == 3
+
+    # Daily in range
+    daily_by_date = {d["date"]: d for d in diet["daily"]}
+    assert daily_by_date["2026-12-15"]["meal_count"] == 1
+    assert daily_by_date["2026-12-15"]["water_ml"] == 300
+    assert daily_by_date["2026-12-15"]["calories_kcal"] == 650
+    assert daily_by_date["2026-12-15"]["has_calories"] is True
+    assert daily_by_date["2026-12-15"]["alcohol_day"] is True
+    assert daily_by_date["2026-12-15"]["alcohol_count"] == 1
+
+    assert daily_by_date["2026-12-18"]["has_calories"] is False
+    assert daily_by_date["2026-12-18"]["calories_kcal"] == 0
+    assert daily_by_date["2026-12-18"]["alcohol_day"] is True
+    assert daily_by_date["2026-12-18"]["alcohol_count"] == 2
+
+    # Meal types & drink types in range
+    meal_types = {m["meal_type"]: m for m in diet["meal_types"]}
+    assert meal_types["아침"]["count"] == 1
+    assert meal_types["점심"]["count"] == 1
+    assert meal_types["저녁"]["count"] == 1
+
+    drink_types = {d["drink_type"]: d for d in diet["drink_types"]}
+    assert drink_types["맥주"]["count"] == 1
+    assert drink_types["소주"]["count"] == 1
+    assert drink_types["미지정"]["count"] == 1
+
+    # RBAC: viewer allowed, outsider forbidden
+    _login_as(client, db_session, viewer)
+    assert (
+        client.get(
+            f"/api/trackers/{tracker_id}/stats",
+            params={"days": 7, "end_date": "2026-12-20"},
+        ).status_code
+        == 200
+    )
+    _login_as(client, db_session, outsider)
+    assert (
+        client.get(
+            f"/api/trackers/{tracker_id}/stats",
+            params={"days": 7, "end_date": "2026-12-20"},
+        ).status_code
+        == 404
+    )
+
+
+def test_diet_ai_copy_formats_summary_alcohol_days_optional_calories_and_timeline(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, _viewer, _outsider = _setup_diet_tracker(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    # Earlier in the same month (12-04) and earlier in the same week (12-16)
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["alcohol"],
+        "2026-12-04T20:00:00+09:00",
+        {"drink_type": "와인", "amount": "1잔"},
+    )
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["alcohol"],
+        "2026-12-16T20:00:00+09:00",
+        {"drink_type": "소주", "amount": "1병"},
+    )
+
+    # Today (2026-12-20): meal (no calories), water, snack (no calories)
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["meal"],
+        "2026-12-20T08:30:00+09:00",
+        {"meal_type": "아침", "menu": "토스트"},
+        memo="가볍게",
+    )
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["water"],
+        "2026-12-20T10:00:00+09:00",
+        {"amount_ml": 350},
+    )
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["snack"],
+        "2026-12-20T15:00:00+09:00",
+        {"menu": "바나나"},
+    )
+
+    # 1) When no calories are recorded in window, calorie line is omitted
+    res_no_cal = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={
+            "preset": "today",
+            "now_iso": "2026-12-20T22:00:00+09:00",
+            "tz_offset_minutes": 540,
+        },
+    )
+    assert res_no_cal.status_code == 200
+    md_no_cal = res_no_cal.json()["markdown"]
+    assert "# 내 식단 식단 일지" in md_no_cal
+    assert "- 식사·간식: 총 2건 (식사 1건 · 간식 1건)" in md_no_cal
+    assert "- 수분: 총 350ml" in md_no_cal
+    assert "칼로리" not in md_no_cal
+    assert "- 음주: 기간 내 0일 (0건) | 이번 주 1일 · 이번 달 2일" in md_no_cal
+    assert "- 08:30 식사 (아침, 토스트) — 가볍게" in md_no_cal
+    assert "- 10:00 수분 (350ml)" in md_no_cal
+    assert "- 15:00 간식 (바나나)" in md_no_cal
+
+    # 2) Add calories + alcohol on 12-20 and check last_7d
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["meal"],
+        "2026-12-20T18:30:00+09:00",
+        {"meal_type": "저녁", "menu": "닭가슴살 샐러드", "calories_kcal": 480},
+    )
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["alcohol"],
+        "2026-12-20T20:30:00+09:00",
+        {"drink_type": "맥주", "amount": "500ml", "calories_kcal": 220},
+    )
+    res_with_cal = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={
+            "preset": "last_7d",
+            "now_iso": "2026-12-20T22:00:00+09:00",
+            "tz_offset_minutes": 540,
+        },
+    )
+    assert res_with_cal.status_code == 200
+    md_with_cal = res_with_cal.json()["markdown"]
+    assert "- 칼로리: 총 700kcal (기록 1일 · 일평균 700kcal)" in md_with_cal
+    assert "- 음주: 기간 내 2일 (2건) | 이번 주 2일 · 이번 달 3일" in md_with_cal
+    assert "- 주종: 맥주 1건, 소주 1건" in md_with_cal
+    assert "- 18:30 식사 (저녁, 닭가슴살 샐러드, 480kcal)" in md_with_cal
+    assert "- 20:30 음주 (맥주, 500ml, 220kcal)" in md_with_cal
+
+    # 3) Empty window message
+    res_empty = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={
+            "preset": "today",
+            "now_iso": "2026-12-25T12:00:00+09:00",
+            "tz_offset_minutes": 540,
+        },
+    )
+    assert res_empty.status_code == 200
+    assert "- 기록된 식단이 없습니다." in res_empty.json()["markdown"]

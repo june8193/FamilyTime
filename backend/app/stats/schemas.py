@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-StatsCategory = Literal["babycare", "workout", "general"]
+StatsCategory = Literal["babycare", "workout", "diet", "general"]
 
 RoutineBlockKind = Literal[
     "night_sleep",
@@ -185,6 +185,85 @@ class GeneralStatsPayload(BaseModel):
     daily: list[GeneralDailyItem]
 
 
+class DietKpiSummary(BaseModel):
+    """Aggregated KPI metrics for a diet Tracker over the selected date range."""
+
+    active_days: int
+    total_meals: int
+    total_snacks: int
+    total_water_ml: int
+    avg_daily_water_ml: int
+    total_calories_kcal: int
+    calorie_recorded_days: int
+    avg_recorded_day_calories_kcal: int | None
+    alcohol_days: int
+    alcohol_count: int
+    this_week_alcohol_days: int
+    this_week_alcohol_count: int
+    this_month_alcohol_days: int
+    this_month_alcohol_count: int
+
+
+class DietWeeklyItem(BaseModel):
+    """Per-week drinking days and entry count summary."""
+
+    week_start: str
+    label: str
+    alcohol_days: int
+    alcohol_count: int
+
+
+class DietMonthlyAlcoholItem(BaseModel):
+    """Per-month drinking days and entry count summary for the last 6 months."""
+
+    month: str
+    label: str
+    alcohol_days: int
+    alcohol_count: int
+
+
+class DietDailyItem(BaseModel):
+    """Per-day aggregated diet statistics."""
+
+    date: str
+    label: str
+    meal_count: int
+    snack_count: int
+    water_ml: int
+    calories_kcal: int
+    has_calories: bool
+    alcohol_count: int
+    alcohol_day: bool
+
+
+class DietMealTypeItem(BaseModel):
+    """Meal count distribution by meal_type."""
+
+    meal_type: str
+    count: int
+    share_pct: float
+
+
+class DietDrinkTypeItem(BaseModel):
+    """Alcohol count and drinking-day distribution by drink_type."""
+
+    drink_type: str
+    count: int
+    days: int
+    share_pct: float
+
+
+class DietStatsPayload(BaseModel):
+    """Complete diet tracker statistics payload."""
+
+    kpi: DietKpiSummary
+    weekly: list[DietWeeklyItem]
+    monthly_alcohol: list[DietMonthlyAlcoholItem]
+    daily: list[DietDailyItem]
+    meal_types: list[DietMealTypeItem]
+    drink_types: list[DietDrinkTypeItem]
+
+
 class TrackerStatsResponse(BaseModel):
     """Complete category-aware statistics payload for a Tracker and date range."""
 
@@ -197,6 +276,7 @@ class TrackerStatsResponse(BaseModel):
     daily: list[DailyStatsItem] = Field(default_factory=list)
     routine_days: list[RoutineDayItem] = Field(default_factory=list)
     workout: WorkoutStatsPayload | None = None
+    diet: DietStatsPayload | None = None
     general: GeneralStatsPayload | None = None
 
 

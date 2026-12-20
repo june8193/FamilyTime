@@ -148,6 +148,71 @@ export interface GeneralStatsPayload {
   daily: GeneralDailyItem[]
 }
 
+export interface DietKpiSummary {
+  active_days: number
+  total_meals: number
+  total_snacks: number
+  total_water_ml: number
+  avg_daily_water_ml: number
+  total_calories_kcal: number
+  calorie_recorded_days: number
+  avg_recorded_day_calories_kcal: number | null
+  alcohol_days: number
+  alcohol_count: number
+  this_week_alcohol_days: number
+  this_week_alcohol_count: number
+  this_month_alcohol_days: number
+  this_month_alcohol_count: number
+}
+
+export interface DietWeeklyItem {
+  week_start: string
+  label: string
+  alcohol_days: number
+  alcohol_count: number
+}
+
+export interface DietMonthlyAlcoholItem {
+  month: string
+  label: string
+  alcohol_days: number
+  alcohol_count: number
+}
+
+export interface DietDailyItem {
+  date: string
+  label: string
+  meal_count: number
+  snack_count: number
+  water_ml: number
+  calories_kcal: number
+  has_calories: boolean
+  alcohol_count: number
+  alcohol_day: boolean
+}
+
+export interface DietMealTypeItem {
+  meal_type: string
+  count: number
+  share_pct: number
+}
+
+export interface DietDrinkTypeItem {
+  drink_type: string
+  count: number
+  days: number
+  share_pct: number
+}
+
+export interface DietStatsPayload {
+  kpi: DietKpiSummary
+  weekly: DietWeeklyItem[]
+  monthly_alcohol: DietMonthlyAlcoholItem[]
+  daily: DietDailyItem[]
+  meal_types: DietMealTypeItem[]
+  drink_types: DietDrinkTypeItem[]
+}
+
 export interface TrackerStatsResponse {
   tracker_id: number
   category?: TrackerCategory
@@ -158,6 +223,7 @@ export interface TrackerStatsResponse {
   daily: DailyStatsItem[]
   routine_days: RoutineDayItem[]
   workout?: WorkoutStatsPayload | null
+  diet?: DietStatsPayload | null
   general?: GeneralStatsPayload | null
 }
 

@@ -1,0 +1,241 @@
+import { useMemo, type ReactNode } from 'react'
+import type { DietStatsPayload } from '../types/stats'
+import { EDGE_CARD_SECTION_CLASS, EDGE_STRIP_SECTION_CLASS } from './layoutStyles'
+
+const STATS_SECTION_CLASS = `${EDGE_CARD_SECTION_CLASS} py-4 lg:p-4`
+const KPI_TILE_CLASS =
+  'min-w-0 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3.5 lg:bg-[var(--ft-bg-surface)] lg:shadow-sm'
+
+function DietBarRow({
+  label,
+  summaryLabel,
+  summaryWidthClass = 'sm:w-36',
+  children,
+}: {
+  label: string
+  summaryLabel: string
+  summaryWidthClass?: string
+  children: ReactNode
+}) {
+  return (
+    <li className="flex flex-col gap-1.5 text-xs sm:flex-row sm:items-center sm:gap-2">
+      <div className="flex items-baseline justify-between gap-2 sm:contents">
+        <span className="w-12 shrink-0 ft-text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums sm:order-1">
+          {label}
+        </span>
+        <span
+          className={`min-w-0 text-right ft-text-xs font-medium text-[var(--ft-text-secondary)] tabular-nums sm:order-3 sm:shrink-0 ${summaryWidthClass}`}
+        >
+          {summaryLabel}
+        </span>
+      </div>
+      <div
+        aria-hidden="true"
+        className="flex h-4 w-full overflow-hidden rounded-md bg-[var(--ft-bg-muted)] sm:order-2 sm:w-auto sm:flex-1"
+      >
+        {children}
+      </div>
+    </li>
+  )
+}
+
+export function DietStatsSection({ diet }: { diet: DietStatsPayload }) {
+  const maxMonthlyAlcoholDays = useMemo(
+    () => Math.max(1, ...diet.monthly_alcohol.map((m) => m.alcohol_days)),
+    [diet.monthly_alcohol],
+  )
+  const maxDailyWater = useMemo(
+    () => Math.max(1, ...diet.daily.map((d) => d.water_ml)),
+    [diet.daily],
+  )
+  const maxDailyIntakeCount = useMemo(
+    () => Math.max(1, ...diet.daily.map((d) => d.meal_count + d.snack_count)),
+    [diet.daily],
+  )
+  const hasAnyWater = diet.kpi.total_water_ml > 0
+
+  return (
+    <>
+      {/* 1. 식단 · 음주 핵심 KPI 카드 */}
+      <div className={EDGE_STRIP_SECTION_CLASS}>
+        <div className="grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 min-[360px]:gap-3 sm:grid-cols-4">
+          <div className={KPI_TILE_CLASS}>
+            <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">이번 주 음주</p>
+            <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
+              {diet.kpi.this_week_alcohol_days}일
+            </p>
+            <p className="mt-0.5 ft-text-xs text-[var(--ft-text-muted)] tabular-nums">
+              {diet.kpi.this_week_alcohol_count}건
+            </p>
+          </div>
+          <div className={KPI_TILE_CLASS}>
+            <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">이번 달 음주</p>
+            <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
+              {diet.kpi.this_month_alcohol_days}일
+            </p>
+            <p className="mt-0.5 ft-text-xs text-[var(--ft-text-muted)] tabular-nums">
+              {diet.kpi.this_month_alcohol_count}건
+            </p>
+          </div>
+          <div className={KPI_TILE_CLASS}>
+            <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">일평균 수분</p>
+            <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
+              {diet.kpi.avg_daily_water_ml.toLocaleString('ko-KR')}ml
+            </p>
+            <p className="mt-0.5 ft-text-xs text-[var(--ft-text-muted)] tabular-nums">
+              총 {diet.kpi.total_water_ml.toLocaleString('ko-KR')}ml
+            </p>
+          </div>
+          {diet.kpi.calorie_recorded_days > 0 && diet.kpi.avg_recorded_day_calories_kcal !== null ? (
+            <div className={KPI_TILE_CLASS}>
+              <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">일평균 칼로리</p>
+              <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
+                {diet.kpi.avg_recorded_day_calories_kcal.toLocaleString('ko-KR')}kcal
+              </p>
+              <p className="mt-0.5 ft-text-xs text-[var(--ft-text-muted)] tabular-nums">
+                총 {diet.kpi.total_calories_kcal.toLocaleString('ko-KR')}kcal
+              </p>
+            </div>
+          ) : (
+            <div className={KPI_TILE_CLASS}>
+              <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">식사 · 간식</p>
+              <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
+                {diet.kpi.total_meals + diet.kpi.total_snacks}건
+              </p>
+              <p className="mt-0.5 ft-text-xs text-[var(--ft-text-muted)] tabular-nums">
+                기록 {diet.kpi.active_days}일
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 2. 주별 음주 빈도 */}
+      <div className={STATS_SECTION_CLASS}>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">주별 음주 빈도</h3>
+          <span className="ft-text-xs text-[var(--ft-text-muted)]">음주 일수 기준 (보조: 건수)</span>
+        </div>
+        <ul className="space-y-2">
+          {diet.weekly.map((week) => (
+            <DietBarRow
+              key={week.week_start}
+              label={week.label}
+              summaryLabel={`${week.alcohol_days}일 · ${week.alcohol_count}건`}
+              summaryWidthClass="sm:w-28"
+            >
+              <div
+                className="bg-rose-500"
+                style={{ width: `${Math.min(100, (week.alcohol_days / 7) * 100)}%` }}
+              />
+            </DietBarRow>
+          ))}
+        </ul>
+      </div>
+
+      {/* 3. 최근 6개월 음주 추이 */}
+      <div className={STATS_SECTION_CLASS}>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">최근 6개월 음주 추이</h3>
+          <span className="ft-text-xs text-[var(--ft-text-muted)]">월별 음주 일수</span>
+        </div>
+        <ul className="space-y-2">
+          {diet.monthly_alcohol.map((month) => (
+            <DietBarRow
+              key={month.month}
+              label={month.label}
+              summaryLabel={`${month.alcohol_days}일 · ${month.alcohol_count}건`}
+              summaryWidthClass="sm:w-28"
+            >
+              <div
+                className="bg-amber-500"
+                style={{ width: `${(month.alcohol_days / maxMonthlyAlcoholDays) * 100}%` }}
+              />
+            </DietBarRow>
+          ))}
+        </ul>
+      </div>
+
+      {/* 4. 주종별 분포 */}
+      <div className={STATS_SECTION_CLASS}>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">주종별 분포</h3>
+          <span className="ft-text-xs text-[var(--ft-text-muted)]">
+            기간 음주 {diet.kpi.alcohol_days}일 · {diet.kpi.alcohol_count}건
+          </span>
+        </div>
+        {diet.drink_types.length === 0 ? (
+          <p className="text-xs text-[var(--ft-text-muted)]">기록된 음주가 없습니다.</p>
+        ) : (
+          <ul className="space-y-2">
+            {diet.drink_types.map((dt) => (
+              <DietBarRow
+                key={dt.drink_type}
+                label={dt.drink_type}
+                summaryLabel={`${dt.count}건 · ${dt.days}일 (${dt.share_pct}%)`}
+                summaryWidthClass="sm:w-40"
+              >
+                <div className="bg-indigo-500" style={{ width: `${dt.share_pct}%` }} />
+              </DietBarRow>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* 5. 일별 수분 · 식사 · 칼로리 추이 */}
+      <div className={STATS_SECTION_CLASS}>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">일별 수분 · 식사 · 칼로리 추이</h3>
+          <span className="ft-text-xs text-[var(--ft-text-muted)]">
+            {hasAnyWater ? '수분(ml) 기준' : '식사·간식 건수'}
+          </span>
+        </div>
+        <ul className="space-y-2">
+          {diet.daily.map((day) => {
+            const pct = hasAnyWater
+              ? (day.water_ml / maxDailyWater) * 100
+              : ((day.meal_count + day.snack_count) / maxDailyIntakeCount) * 100
+            const baseSummary = `${day.water_ml.toLocaleString('ko-KR')}ml · 식사 ${day.meal_count} · 간식 ${day.snack_count}`
+            const summaryLabel = day.has_calories
+              ? `${baseSummary} · ${day.calories_kcal.toLocaleString('ko-KR')}kcal`
+              : baseSummary
+            return (
+              <DietBarRow
+                key={day.date}
+                label={day.label}
+                summaryLabel={summaryLabel}
+                summaryWidthClass="sm:w-56"
+              >
+                <div className="bg-sky-500" style={{ width: `${pct}%` }} />
+              </DietBarRow>
+            )
+          })}
+        </ul>
+      </div>
+
+      {/* 6. 식사 구분별 분포 */}
+      <div className={STATS_SECTION_CLASS}>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">식사 구분별 분포</h3>
+          <span className="ft-text-xs text-[var(--ft-text-muted)]">총 {diet.kpi.total_meals}건</span>
+        </div>
+        {diet.meal_types.length === 0 ? (
+          <p className="text-xs text-[var(--ft-text-muted)]">기록된 식사가 없습니다.</p>
+        ) : (
+          <ul className="space-y-2">
+            {diet.meal_types.map((mt) => (
+              <DietBarRow
+                key={mt.meal_type}
+                label={mt.meal_type}
+                summaryLabel={`${mt.count}건 (${mt.share_pct}%)`}
+                summaryWidthClass="sm:w-28"
+              >
+                <div className="bg-emerald-500" style={{ width: `${mt.share_pct}%` }} />
+              </DietBarRow>
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
+  )
+}

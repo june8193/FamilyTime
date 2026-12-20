@@ -673,8 +673,8 @@ def test_ai_copy_non_babycare_empty_entries_returns_zero_summary_and_empty_notic
     )
     assert res.status_code == 200
     md = res.json()["markdown"]
-    assert "# 장현 식단 일과\n" in md
-    assert "## 요약\n- 총 기록: 0건\n\n- 기록된 일과가 없습니다." in md
+    assert "# 장현 식단 식단 일지\n" in md
+    assert "- 기록된 식단이 없습니다." in md
 
 
 def test_ai_copy_non_babycare_excludes_active_timer_soft_deleted_member_name_and_enforces_rbac(

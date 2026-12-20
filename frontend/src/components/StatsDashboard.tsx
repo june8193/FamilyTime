@@ -9,6 +9,7 @@ import {
   ROUTINE_BLOCK_LEGEND,
   shiftDateString,
 } from '../utils/stats'
+import { DietStatsSection } from './DietStatsSection'
 import { GeneralStatsSection } from './GeneralStatsSection'
 import { RoutineBlockStrip, RoutineHourAxis } from './RoutineBlockStrip'
 import { WorkoutStatsSection } from './WorkoutStatsSection'
@@ -180,6 +181,10 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
 
       {stats && stats.category === 'workout' && stats.workout && (
         <WorkoutStatsSection workout={stats.workout} />
+      )}
+
+      {stats && stats.category === 'diet' && stats.diet && (
+        <DietStatsSection diet={stats.diet} />
       )}
 
       {stats && stats.category === 'general' && stats.general && (

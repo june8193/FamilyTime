@@ -12,6 +12,12 @@ from app.stats.aggregator import (
     elapsed_minutes,
     validate_date_range,
 )
+from app.stats.diet import (
+    DietAlcoholSummary,
+    extract_optional_calories,
+    summarize_alcohol_anchor,
+    summarize_diet_window,
+)
 from app.stats.general import summarize_general_window
 from app.stats.schemas import AiCopyPreset
 from app.stats.workout import (
@@ -311,6 +317,63 @@ _WORKOUT_BULLET_FORMATTERS: dict[str, Callable[[WindowEntry], str]] = {
 }
 
 
+def _format_bullet_with_meta(entry: WindowEntry, meta: list[str]) -> str:
+    suffix = f" ({', '.join(meta)})" if meta else ""
+    return f"{entry.start_local.strftime('%H:%M')} {entry.name}{suffix}"
+
+
+def _append_diet_calories_and_extras(meta: list[str], entry: WindowEntry) -> None:
+    cal = extract_optional_calories(entry.details)
+    if cal is not None:
+        meta.append(f"{cal}kcal")
+    meta.extend(_extract_extra_detail_values(entry.code, entry.details))
+
+
+def _format_diet_meal_bullet(entry: WindowEntry) -> str:
+    meta: list[str] = []
+    if entry.details.get("meal_type"):
+        meta.append(str(entry.details["meal_type"]))
+    if entry.details.get("menu"):
+        meta.append(str(entry.details["menu"]))
+    _append_diet_calories_and_extras(meta, entry)
+    return _format_bullet_with_meta(entry, meta)
+
+
+def _format_diet_snack_bullet(entry: WindowEntry) -> str:
+    meta: list[str] = []
+    if entry.details.get("menu"):
+        meta.append(str(entry.details["menu"]))
+    _append_diet_calories_and_extras(meta, entry)
+    return _format_bullet_with_meta(entry, meta)
+
+
+def _format_diet_water_bullet(entry: WindowEntry) -> str:
+    meta: list[str] = []
+    amount_ml = to_non_negative_int(entry.details.get("amount_ml"))
+    if amount_ml > 0:
+        meta.append(f"{amount_ml}ml")
+    meta.extend(_extract_extra_detail_values(entry.code, entry.details))
+    return _format_bullet_with_meta(entry, meta)
+
+
+def _format_diet_alcohol_bullet(entry: WindowEntry) -> str:
+    meta: list[str] = []
+    if entry.details.get("drink_type"):
+        meta.append(str(entry.details["drink_type"]))
+    if entry.details.get("amount"):
+        meta.append(str(entry.details["amount"]))
+    _append_diet_calories_and_extras(meta, entry)
+    return _format_bullet_with_meta(entry, meta)
+
+
+_DIET_BULLET_FORMATTERS: dict[str, Callable[[WindowEntry], str]] = {
+    "meal": _format_diet_meal_bullet,
+    "snack": _format_diet_snack_bullet,
+    "water": _format_diet_water_bullet,
+    "alcohol": _format_diet_alcohol_bullet,
+}
+
+
 def _append_chronological_entry_bullets(
     lines: list[str],
     agg: WindowAggregationResult,
@@ -410,6 +473,52 @@ def _build_workout_ai_copy_markdown(
     return "\n".join(lines)
 
 
+def _build_diet_ai_copy_markdown(
+    tracker_name: str,
+    agg: WindowAggregationResult,
+    window: AiCopyWindow,
+    alcohol_summary: DietAlcoholSummary | None = None,
+) -> str:
+    resolved_alcohol = alcohol_summary or summarize_alcohol_anchor(
+        [], window.end_local.date(), window.end_local.tzinfo or UTC
+    )
+    payload = summarize_diet_window(agg, resolved_alcohol)
+    kpi = payload.kpi
+
+    water_line = f"- 수분: 총 {kpi.total_water_ml:,}ml"
+    if (agg.end_date - agg.start_date).days > 0:
+        water_line += f" · 일평균 {kpi.avg_daily_water_ml:,}ml"
+
+    summary_lines = [
+        f"- 식사·간식: 총 {kpi.total_meals + kpi.total_snacks}건 (식사 {kpi.total_meals}건 · 간식 {kpi.total_snacks}건)",
+        water_line,
+    ]
+    if kpi.calorie_recorded_days > 0 and kpi.avg_recorded_day_calories_kcal is not None:
+        summary_lines.append(
+            f"- 칼로리: 총 {kpi.total_calories_kcal:,}kcal "
+            f"(기록 {kpi.calorie_recorded_days}일 · 일평균 {kpi.avg_recorded_day_calories_kcal:,}kcal)"
+        )
+    summary_lines.append(
+        f"- 음주: 기간 내 {kpi.alcohol_days}일 ({kpi.alcohol_count}건) | "
+        f"이번 주 {kpi.this_week_alcohol_days}일 · 이번 달 {kpi.this_month_alcohol_days}일"
+    )
+    if payload.drink_types:
+        drink_parts = [f"{dt.drink_type} {dt.count}건" for dt in payload.drink_types]
+        summary_lines.append(f"- 주종: {', '.join(drink_parts)}")
+
+    lines = [
+        f"# {tracker_name} 식단 일지",
+        f"기간: {window.start_label} ~ {window.end_label}",
+        "",
+        "## 요약",
+        *summary_lines,
+    ]
+    _append_chronological_entry_bullets(
+        lines, agg, _DIET_BULLET_FORMATTERS, "- 기록된 식단이 없습니다."
+    )
+    return "\n".join(lines)
+
+
 _CATEGORY_AI_COPY_BUILDERS: dict[str, Callable[[str, WindowAggregationResult, AiCopyWindow], str]] = {
     "workout": _build_workout_ai_copy_markdown,
     "general": _build_general_ai_copy_markdown,
@@ -422,9 +531,12 @@ def build_ai_copy_markdown(
     rows: Sequence[tuple[Entry, ActivityType | ResolvedActivityType]],
     window: AiCopyWindow,
     category: str = "babycare",
+    alcohol_summary: DietAlcoholSummary | None = None,
 ) -> str:
     """Build structured Markdown for AI consultation, excluding Active Timers and Member names."""
     agg = aggregate_window_metrics(rows, window.start_local, window.end_local)
+    if category == "diet":
+        return _build_diet_ai_copy_markdown(tracker_name, agg, window, alcohol_summary)
     category_builder = _CATEGORY_AI_COPY_BUILDERS.get(category)
     if category_builder is not None:
         return category_builder(tracker_name, agg, window)
