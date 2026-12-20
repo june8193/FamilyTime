@@ -16,8 +16,6 @@ from app.stats.schemas import (
     TrackerStatsResponse,
     WorkoutActivitySummaryItem,
     WorkoutBenchmarkItem,
-    WorkoutBodyPartItem,
-    WorkoutCardioSummary,
     WorkoutDailyItem,
     WorkoutDayActivityItem,
     WorkoutDayEntryItem,
@@ -106,12 +104,6 @@ class _WorkoutDayAcc:
     workout_count: int = 0
     total_sets: int = 0
     total_volume_kg: float = 0.0
-    cardio_minutes: int = 0
-    cardio_distance_km: float = 0.0
-    cardio_calories_kcal: int = 0
-    mobility_minutes: int = 0
-    mobility_count: int = 0
-    cardio_count: int = 0
     activities: list[WorkoutDayActivityItem] | None = None
     entries: list[WorkoutDayEntryItem] | None = None
 
@@ -143,12 +135,6 @@ class _WorkoutActivityAcc:
 
 
 @dataclass
-class _BodyPartAcc:
-    sets: int = 0
-    volume_kg: float = 0.0
-
-
-@dataclass
 class _WeekAcc:
     week_start: date
     active_days: int = 0
@@ -159,33 +145,14 @@ class _WeekAcc:
 
 def _accumulate_workout_entry(
     acc: _WorkoutDayAcc,
-    body_part_map: dict[str, _BodyPartAcc],
     code: str,
     details: dict[str, Any],
-    start_local: datetime,
-    end_local: datetime,
 ) -> None:
     acc.workout_count += 1
-    if code == "strength":
+    if not is_benchmark_entry(code, details):
         set_count, _total_reps, volume_kg = extract_sets_and_reps(details)
         acc.total_sets += set_count
         acc.total_volume_kg = round(acc.total_volume_kg + volume_kg, 2)
-
-        raw_bp = details.get("body_part")
-        body_part = raw_bp.strip() if isinstance(raw_bp, str) and raw_bp.strip() else "미지정"
-        bp_acc = body_part_map.setdefault(body_part, _BodyPartAcc())
-        bp_acc.sets += set_count
-        bp_acc.volume_kg = round(bp_acc.volume_kg + volume_kg, 2)
-    elif code == "cardio":
-        acc.cardio_count += 1
-        acc.cardio_minutes += elapsed_minutes(start_local, end_local)
-        acc.cardio_distance_km = round(
-            acc.cardio_distance_km + to_non_negative_float(details.get("distance_km")), 2
-        )
-        acc.cardio_calories_kcal += to_non_negative_int(details.get("calories_kcal"))
-    elif code == "mobility":
-        acc.mobility_count += 1
-        acc.mobility_minutes += elapsed_minutes(start_local, end_local)
 
 
 def _entry_activity_key(entry: WindowEntry) -> _ActivityKey:
@@ -251,7 +218,6 @@ def _finalize_workout_payload(
     start_date: date,
     end_date: date,
     day_map: dict[date, _WorkoutDayAcc],
-    body_part_map: dict[str, _BodyPartAcc],
     activity_map: dict[_ActivityKey, _WorkoutActivityAcc],
 ) -> WorkoutStatsPayload:
     daily_items: list[WorkoutDailyItem] = []
@@ -261,12 +227,6 @@ def _finalize_workout_payload(
     total_workouts = 0
     total_sets = 0
     total_volume_kg = 0.0
-    total_cardio_sessions = 0
-    total_cardio_minutes = 0
-    total_cardio_distance_km = 0.0
-    total_cardio_calories_kcal = 0
-    total_mobility_count = 0
-    total_mobility_minutes = 0
 
     for d_acc in day_map.values():
         is_active = d_acc.workout_count > 0
@@ -275,12 +235,6 @@ def _finalize_workout_payload(
         total_workouts += d_acc.workout_count
         total_sets += d_acc.total_sets
         total_volume_kg = round(total_volume_kg + d_acc.total_volume_kg, 2)
-        total_cardio_sessions += d_acc.cardio_count
-        total_cardio_minutes += d_acc.cardio_minutes
-        total_cardio_distance_km = round(total_cardio_distance_km + d_acc.cardio_distance_km, 2)
-        total_cardio_calories_kcal += d_acc.cardio_calories_kcal
-        total_mobility_count += d_acc.mobility_count
-        total_mobility_minutes += d_acc.mobility_minutes
 
         daily_items.append(
             WorkoutDailyItem(
@@ -289,10 +243,6 @@ def _finalize_workout_payload(
                 workout_count=d_acc.workout_count,
                 total_sets=d_acc.total_sets,
                 total_volume_kg=d_acc.total_volume_kg,
-                cardio_minutes=d_acc.cardio_minutes,
-                cardio_distance_km=d_acc.cardio_distance_km,
-                cardio_calories_kcal=d_acc.cardio_calories_kcal,
-                mobility_minutes=d_acc.mobility_minutes,
                 activities=d_acc.activities or [],
                 entries=d_acc.entries or [],
             )
@@ -320,24 +270,6 @@ def _finalize_workout_payload(
             total_volume_kg=w.total_volume_kg,
         )
         for w in week_map.values()
-    ]
-
-    body_part_items = [
-        WorkoutBodyPartItem(
-            body_part=bp_name,
-            sets=bp_acc.sets,
-            volume_kg=bp_acc.volume_kg,
-            set_share_pct=round((bp_acc.sets / total_sets) * 100.0, 1) if total_sets > 0 else 0.0,
-            volume_share_pct=(
-                round((bp_acc.volume_kg / total_volume_kg) * 100.0, 1)
-                if total_volume_kg > 0
-                else 0.0
-            ),
-        )
-        for bp_name, bp_acc in sorted(
-            body_part_map.items(),
-            key=lambda item: (-item[1].volume_kg, -item[1].sets, item[0]),
-        )
     ]
 
     streak_days = _compute_max_streak(list(day_map.values()))
@@ -370,21 +302,9 @@ def _finalize_workout_payload(
             total_workouts=total_workouts,
             total_sets=total_sets,
             total_volume_kg=total_volume_kg,
-            total_cardio_minutes=total_cardio_minutes,
-            total_cardio_distance_km=total_cardio_distance_km,
-            total_cardio_calories_kcal=total_cardio_calories_kcal,
-            total_mobility_count=total_mobility_count,
-            total_mobility_minutes=total_mobility_minutes,
         ),
         weekly=weekly_items,
         daily=daily_items,
-        body_parts=body_part_items,
-        cardio_summary=WorkoutCardioSummary(
-            session_count=total_cardio_sessions,
-            total_minutes=total_cardio_minutes,
-            total_distance_km=total_cardio_distance_km,
-            total_calories_kcal=total_cardio_calories_kcal,
-        ),
         by_activity_type=by_activity_type,
     )
 
@@ -464,21 +384,18 @@ def summarize_workout_window(
 ) -> WorkoutStatsPayload:
     """Build WorkoutStatsPayload from an existing WindowAggregationResult."""
     day_map: dict[date, _WorkoutDayAcc] = {}
-    body_part_map: dict[str, _BodyPartAcc] = {}
     activity_map: dict[_ActivityKey, _WorkoutActivityAcc] = {}
     for d in agg.daily:
         acc = _WorkoutDayAcc(day=d.day)
         ordered_entries = sorted(d.entries, key=lambda e: (e.start_local, e.entry_id))
         for entry in ordered_entries:
-            _accumulate_workout_entry(
-                acc, body_part_map, entry.code, entry.details, entry.start_local, entry.end_local
-            )
+            _accumulate_workout_entry(acc, entry.code, entry.details)
             _accumulate_activity_summary(activity_map, entry)
         acc.activities = _summarize_day_activities(ordered_entries)
         acc.entries = [_build_day_entry_item(entry) for entry in ordered_entries]
         day_map[d.day] = acc
     payload = _finalize_workout_payload(
-        agg.start_date, agg.end_date, day_map, body_part_map, activity_map
+        agg.start_date, agg.end_date, day_map, activity_map
     )
     if benchmarks is not None:
         payload.benchmarks = benchmarks
