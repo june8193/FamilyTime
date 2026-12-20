@@ -239,6 +239,10 @@ textarea {
   bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
 }
 
+.ft-mobile-top-header {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
 .ft-mobile-bottom-nav {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
 }

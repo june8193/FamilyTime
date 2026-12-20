@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { appMetadata } from 'virtual:app-metadata'
 import {
   TRACKER_ROLE_LABEL,
@@ -147,9 +147,26 @@ interface NavigationShellProps {
   children: ReactNode
 }
 
+function ChevronDownIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-3.5 w-3.5 shrink-0 text-[var(--ft-text-muted)]"
+    >
+      <path d="M4.5 6.5L8 10l3.5-3.5" />
+    </svg>
+  )
+}
+
 /**
  * Responsive navigation chrome: desktop left sidebar + mobile top header
- * (Tracker switcher bottom sheet & Member popover) + mobile bottom tab bar.
+ * (Tracker switcher bottom sheet) + mobile bottom tab bar.
  */
 export function NavigationShell({
   member,
@@ -174,31 +191,7 @@ export function NavigationShell({
 }: NavigationShellProps) {
   const mobileTrackerSheetId = useId()
   const mobileTrackerSheetTitleId = useId()
-  const mobileMemberMenuId = useId()
-  const mobileMemberMenuRef = useRef<HTMLDivElement | null>(null)
   const [mobileTrackerSheetOpen, setMobileTrackerSheetOpen] = useState(false)
-  const [mobileMemberMenuOpen, setMobileMemberMenuOpen] = useState(false)
-
-  useEffect(() => {
-    if (!mobileMemberMenuOpen) return
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setMobileMemberMenuOpen(false)
-      }
-    }
-    const handlePointerDown = (event: PointerEvent) => {
-      const container = mobileMemberMenuRef.current
-      if (container && !container.contains(event.target as Node)) {
-        setMobileMemberMenuOpen(false)
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    document.addEventListener('pointerdown', handlePointerDown)
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown)
-      document.removeEventListener('pointerdown', handlePointerDown)
-    }
-  }, [mobileMemberMenuOpen])
 
   const handleSelectTrackerFromChrome = (trackerId: number) => {
     setMobileTrackerSheetOpen(false)
@@ -206,117 +199,79 @@ export function NavigationShell({
   }
 
   const openMobileTrackerSheet = () => {
-    setMobileMemberMenuOpen(false)
     setMobileTrackerSheetOpen(true)
   }
 
-  const mobileTrackerTriggerProps = {
-    type: 'button' as const,
-    'data-testid': 'mobile-tracker-trigger',
-    onClick: openMobileTrackerSheet,
-    'aria-controls': mobileTrackerSheetId,
-    'aria-expanded': mobileTrackerSheetOpen,
+  const renderMobileTrackerTrigger = (size: 'compact' | 'default') => {
+    const sizeClass = size === 'compact' ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-sm'
+    return (
+      <button
+        type="button"
+        data-testid="mobile-tracker-trigger"
+        onClick={openMobileTrackerSheet}
+        aria-controls={mobileTrackerSheetId}
+        aria-expanded={mobileTrackerSheetOpen}
+        className={`inline-flex min-w-0 items-center gap-1 rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] ${sizeClass}`}
+      >
+        <span className="truncate">
+          {activeTracker ? activeTracker.name : '트래커 선택'}
+        </span>
+        <ChevronDownIcon />
+      </button>
+    )
   }
 
   return (
     <>
       <header
         data-testid="mobile-header"
-        className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-4 py-2.5 lg:hidden"
+        className="ft-mobile-top-header sticky top-0 z-30 border-b border-[var(--ft-border)] bg-[var(--ft-bg-surface)]/95 backdrop-blur lg:hidden"
       >
-        {effectiveView === 'app-settings' ? (
-          <span className="truncate text-base font-bold text-[var(--ft-text-primary)]">
-            앱 설정
-          </span>
-        ) : effectiveView === 'settings' ? (
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="shrink-0 text-base font-bold text-[var(--ft-text-primary)]">
-              트래커 설정
+        <div className="flex min-h-12 items-center justify-between gap-2 px-4 py-1.5">
+          {effectiveView === 'app-settings' ? (
+            <span className="truncate text-base font-bold text-[var(--ft-text-primary)]">
+              앱 설정
             </span>
-            <button
-              {...mobileTrackerTriggerProps}
-              className="inline-flex min-w-0 items-center gap-1 rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-text-primary)]"
-            >
-              <span className="truncate">
-                {activeTracker ? activeTracker.name : '트래커 선택'}
+          ) : effectiveView === 'settings' ? (
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 text-base font-bold text-[var(--ft-text-primary)]">
+                트래커 설정
               </span>
-              <span aria-hidden="true" className="shrink-0 text-[var(--ft-text-muted)]">▾</span>
-            </button>
-          </div>
-        ) : (
-          <button
-            {...mobileTrackerTriggerProps}
-            className="inline-flex min-w-0 flex-col items-start rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 text-left"
-          >
-            <span className="flex max-w-full items-center gap-1.5 text-xs font-semibold text-[var(--ft-text-primary)]">
-              <span className="truncate">
-                {activeTracker ? activeTracker.name : '트래커 선택'}
-              </span>
-              <span aria-hidden="true" className="shrink-0 text-[var(--ft-text-muted)]">▾</span>
-            </span>
-            {activeTracker && ageLabel && (
-              <span className="max-w-full truncate ft-text-2xs text-[var(--ft-text-muted)]">
-                {ageLabel}
-              </span>
-            )}
-          </button>
-        )}
-
-        <div className="flex shrink-0 items-center gap-1.5">
-          {effectiveView === 'log' && activeTracker && (
-            activeTracker.my_role === 'Viewer' ? (
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--ft-bg-muted)] px-2.5 py-1 ft-text-2xs font-semibold text-[var(--ft-text-secondary)]">
-                읽기 전용
-              </span>
-            ) : (
-              showAddNoticeAction && onOpenNotices && (
-                <button
-                  type="button"
-                  onClick={onOpenNotices}
-                  className={`shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1.5 font-semibold text-[var(--ft-text-secondary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] ${
-                    largeTextMode ? 'text-sm' : 'text-xs'
-                  }`}
-                >
-                  + 공지
-                </button>
-              )
-            )
+              {renderMobileTrackerTrigger('compact')}
+            </div>
+          ) : (
+            <div className="flex min-w-0 items-center gap-2">
+              {renderMobileTrackerTrigger('default')}
+              {activeTracker && ageLabel && (
+                <span className="shrink-0 whitespace-nowrap text-xs font-medium text-[var(--ft-text-muted)]">
+                  {ageLabel}
+                </span>
+              )}
+            </div>
           )}
 
-          <div ref={mobileMemberMenuRef} className="relative max-w-[45%] min-w-0 shrink-0">
-          <button
-            type="button"
-            data-testid="mobile-member-trigger"
-            onClick={() => setMobileMemberMenuOpen((prev) => !prev)}
-            aria-controls={mobileMemberMenuId}
-            aria-expanded={mobileMemberMenuOpen}
-            className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-2 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
-          >
-            <span className="truncate">{member.display_name}</span>
-            <span aria-hidden="true" className="shrink-0 text-[var(--ft-text-muted)]">▾</span>
-          </button>
-
-          {mobileMemberMenuOpen && (
-            <div
-              id={mobileMemberMenuId}
-              data-testid="mobile-member-popover"
-              className="absolute right-0 top-full z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 shadow-xl"
-            >
-              <div className="border-b border-[var(--ft-border)] pb-3">
-                <MemberIdentity member={member} showAdminBadge />
-              </div>
-
-              <div className="mt-3">
-                <LogoutButton
-                  onLogout={() => {
-                    setMobileMemberMenuOpen(false)
-                    void onLogout()
-                  }}
-                />
-              </div>
-              </div>
-            )}
-          </div>
+          {effectiveView === 'log' && activeTracker && (
+            <div className="flex shrink-0 items-center gap-1.5">
+              {activeTracker.my_role === 'Viewer' ? (
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--ft-bg-muted)] px-2.5 py-1 ft-text-2xs font-semibold text-[var(--ft-text-secondary)]">
+                  읽기 전용
+                </span>
+              ) : (
+                showAddNoticeAction &&
+                onOpenNotices && (
+                  <button
+                    type="button"
+                    onClick={onOpenNotices}
+                    className={`shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 font-semibold text-[var(--ft-text-secondary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] ${
+                      largeTextMode ? 'text-sm' : 'text-xs'
+                    }`}
+                  >
+                    + 공지
+                  </button>
+                )
+              )}
+            </div>
+          )}
         </div>
       </header>
 
