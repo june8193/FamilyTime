@@ -7,6 +7,7 @@ import {
 } from '../utils/activityCatalog'
 import {
   formatEntryTimeRange,
+  formatTimeHHmm,
   formatTimelineDateHeader,
   getLocalDateKey,
 } from '../utils/babycare'
@@ -185,10 +186,14 @@ export function EntryTimeline({
                   const summary = formatEntrySummary(entry, activityTypes)
                   const activityType = activityTypeById.get(entry.activity_type_id)
                   const colorKey = resolveEntryColor(entry, activityType)
-                  const timeText = formatEntryTimeRange(
-                    entry.started_at,
-                    activityType?.supports_timer === false ? null : entry.ended_at,
-                  )
+                  const isOngoingTimer =
+                    entry.ended_at === null && Boolean(activityType?.supports_timer)
+                  const timeText = isOngoingTimer
+                    ? `${formatTimeHHmm(entry.started_at)} ~ 진행 중`
+                    : formatEntryTimeRange(
+                        entry.started_at,
+                        activityType?.supports_timer === false ? null : entry.ended_at,
+                      )
                   const isPending = pendingEntryIds?.has(entry.id) ?? false
                   const strengthSummary =
                     entry.activity_type_code === 'strength'
@@ -227,6 +232,18 @@ export function EntryTimeline({
                                 {entry.activity_type_name}
                               </span>
                               <span className="text-xs font-medium text-[var(--ft-text-muted)] tabular-nums">{timeText}</span>
+                              {isOngoingTimer && (
+                                <span
+                                  data-testid="entry-in-progress-badge"
+                                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] px-2 py-0.5 ft-text-xs font-bold text-[var(--ft-timer-text)]"
+                                >
+                                  <span
+                                    aria-hidden="true"
+                                    className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--ft-timer-btn)] motion-reduce:animate-none"
+                                  />
+                                  진행 중
+                                </span>
+                              )}
                               {isPending && (
                                 <span className="shrink-0 whitespace-nowrap ft-text-xs font-medium text-[var(--ft-text-muted)]">
                                   동기화 중...

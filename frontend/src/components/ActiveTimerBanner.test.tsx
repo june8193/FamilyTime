@@ -218,4 +218,46 @@ describe('ActiveTimerBanner activity colors', () => {
     }
     expect(within(banner).getByText(/동기화 중/)).toBeInTheDocument()
   })
+
+  it('formats elapsed time in Korean units for both under 1 hour and 1 hour or more', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-18T03:00:00Z'))
+
+    render(
+      <ActiveTimerBanner
+        timers={[
+          makeTimer({
+            id: 41,
+            activity_type_id: 1,
+            activity_type_code: 'sleep',
+            activity_type_name: '수면',
+            started_at: '2026-12-18T02:59:15Z',
+          }),
+          makeTimer({
+            id: 42,
+            activity_type_id: 2,
+            activity_type_code: 'breastfeeding',
+            activity_type_name: '모유수유',
+            started_at: '2026-12-18T02:41:43Z',
+          }),
+          makeTimer({
+            id: 43,
+            activity_type_id: 3,
+            activity_type_code: 'cardio',
+            activity_type_name: '유산소',
+            started_at: '2026-12-18T01:54:48Z',
+          }),
+        ]}
+        activityTypes={[]}
+        myRole="Editor"
+        largeTextMode={false}
+        onStopTimer={vi.fn(async () => {})}
+        onSelectTimer={vi.fn()}
+      />,
+    )
+
+    expect(within(screen.getByTestId('active-timer-41')).getByText('0분 45초')).toBeInTheDocument()
+    expect(within(screen.getByTestId('active-timer-42')).getByText('18분 17초')).toBeInTheDocument()
+    expect(within(screen.getByTestId('active-timer-43')).getByText('1시간 05분 12초')).toBeInTheDocument()
+  })
 })

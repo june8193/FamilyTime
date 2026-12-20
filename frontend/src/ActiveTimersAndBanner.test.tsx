@@ -465,14 +465,14 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     )
 
     const timerBanner = await screen.findByTestId('active-timer-71')
-    expect(within(timerBanner).getByText('00:10')).toBeInTheDocument()
+    expect(within(timerBanner).getByText('0분 10초')).toBeInTheDocument()
 
     await act(async () => {})
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000)
     })
-    expect(within(timerBanner).getByText('00:11')).toBeInTheDocument()
+    expect(within(timerBanner).getByText('0분 11초')).toBeInTheDocument()
 
     act(() => {
       setVisibilityState('hidden')
@@ -481,17 +481,17 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000)
     })
-    expect(within(timerBanner).getByText('00:11')).toBeInTheDocument()
+    expect(within(timerBanner).getByText('0분 11초')).toBeInTheDocument()
 
     act(() => {
       setVisibilityState('visible')
     })
-    expect(within(timerBanner).getByText('00:16')).toBeInTheDocument()
+    expect(within(timerBanner).getByText('0분 16초')).toBeInTheDocument()
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000)
     })
-    expect(within(timerBanner).getByText('00:17')).toBeInTheDocument()
+    expect(within(timerBanner).getByText('0분 17초')).toBeInTheDocument()
   })
 
   it('pauses ElapsedSummaryBanner 60s interval when hidden and immediately resyncs + resumes on visible', async () => {

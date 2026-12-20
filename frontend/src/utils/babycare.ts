@@ -76,7 +76,7 @@ export function formatEntryTimeRange(
 
 export function formatTimerElapsed(startedAtIso: string, nowMs: number): string {
   const startedMs = new Date(startedAtIso).getTime()
-  if (Number.isNaN(startedMs)) return '00:00'
+  if (Number.isNaN(startedMs)) return '0분 00초'
   const totalSeconds = Math.max(0, Math.floor((nowMs - startedMs) / 1000))
   const hours = Math.floor(totalSeconds / 3600)
   const minutes = Math.floor((totalSeconds % 3600) / 60)
@@ -84,7 +84,7 @@ export function formatTimerElapsed(startedAtIso: string, nowMs: number): string 
   if (hours > 0) {
     return `${hours}시간 ${pad2(minutes)}분 ${pad2(seconds)}초`
   }
-  return `${pad2(minutes)}:${pad2(seconds)}`
+  return `${minutes}분 ${pad2(seconds)}초`
 }
 
 const relativeTimeFormatterKo = new Intl.RelativeTimeFormat('ko-KR', { numeric: 'always' })

@@ -509,8 +509,12 @@ describe('EntryTimeline duration display', () => {
     expect(within(screen.getByTestId('entry-row-205')).getByText('09:00')).toBeInTheDocument()
     expect(within(screen.getByTestId('entry-row-206')).getByText('09:00 ~ 09:00')).toBeInTheDocument()
     expect(within(screen.getByTestId('entry-row-207')).getByText('09:00 ~ 09:00 (1분)')).toBeInTheDocument()
-    expect(within(screen.getByTestId('entry-row-208')).getByText('09:00')).toBeInTheDocument()
+    expect(within(screen.getByTestId('entry-row-208')).getByText('09:00 ~ 진행 중')).toBeInTheDocument()
+    expect(within(screen.getByTestId('entry-row-208')).getByTestId('entry-in-progress-badge')).toHaveTextContent(
+      '진행 중',
+    )
     expect(within(screen.getByTestId('entry-row-209')).getByText('09:00')).toBeInTheDocument()
+    expect(within(screen.getByTestId('entry-row-209')).queryByTestId('entry-in-progress-badge')).not.toBeInTheDocument()
   })
 
   it('renders only single HH:mm for non-timer entries even when ended_at !== started_at', () => {
@@ -745,5 +749,85 @@ describe('EntryTimeline duration display', () => {
 
     const mobilityRow = screen.getByTestId('entry-row-103')
     expect(within(mobilityRow).getByText(/폼롤러/)).toBeInTheDocument()
+  })
+
+  it('renders HH:mm ~ 진행 중 and highlighted 진행 중 badge only for ongoing timer-supporting entries', () => {
+    const activityTypes: ActivityTypeItem[] = [
+      {
+        id: 1,
+        tracker_id: null,
+        category: 'babycare',
+        code: 'sleep',
+        name: '수면',
+        source_type: 'built-in',
+        supports_timer: true,
+        display_order: 1,
+        field_schema: null,
+      },
+      {
+        id: 2,
+        tracker_id: null,
+        category: 'babycare',
+        code: 'formula',
+        name: '분유',
+        source_type: 'built-in',
+        supports_timer: false,
+        display_order: 2,
+        field_schema: null,
+      },
+    ]
+
+    const ongoingSleep = makeEntry({
+      id: 401,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      activity_type_name: '수면',
+      started_at: '2026-04-10T09:15:00',
+      ended_at: null,
+    })
+    const completedSleep = makeEntry({
+      id: 402,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      activity_type_name: '수면',
+      started_at: '2026-04-10T10:00:00',
+      ended_at: '2026-04-10T11:00:00',
+    })
+    const pointFormula = makeEntry({
+      id: 403,
+      activity_type_id: 2,
+      activity_type_code: 'formula',
+      activity_type_name: '분유',
+      started_at: '2026-04-10T12:30:00',
+      ended_at: null,
+    })
+
+    const onSelectEntry = vi.fn()
+    render(
+      <EntryTimeline
+        entries={[ongoingSleep, completedSleep, pointFormula]}
+        activityTypes={activityTypes}
+        largeTextMode={false}
+        onSelectEntry={onSelectEntry}
+      />,
+    )
+
+    const ongoingRow = screen.getByTestId('entry-row-401')
+    expect(within(ongoingRow).getByText('09:15 ~ 진행 중')).toBeInTheDocument()
+    const badge = within(ongoingRow).getByTestId('entry-in-progress-badge')
+    expect(badge).toHaveTextContent('진행 중')
+    expect(badge.querySelector('.animate-pulse')).not.toBeNull()
+
+    ongoingRow.click()
+    expect(onSelectEntry).toHaveBeenCalledWith(ongoingSleep)
+
+    const completedRow = screen.getByTestId('entry-row-402')
+    expect(within(completedRow).queryByText(/진행 중/)).not.toBeInTheDocument()
+    expect(within(completedRow).queryByTestId('entry-in-progress-badge')).not.toBeInTheDocument()
+
+    const pointRow = screen.getByTestId('entry-row-403')
+    expect(within(pointRow).getByText('12:30')).toBeInTheDocument()
+    expect(within(pointRow).queryByText(/진행 중/)).not.toBeInTheDocument()
+    expect(within(pointRow).queryByTestId('entry-in-progress-badge')).not.toBeInTheDocument()
   })
 })
