@@ -243,7 +243,9 @@ export function createInMemoryTrackerTransport(
 
     async getTracker(trackerId) {
       takeFailure('getTracker')
-      return clone(requireTracker(trackerId))
+      const tracker = clone(requireTracker(trackerId))
+      tracker.activity_types = tracker.activity_types.filter((a) => a.is_active !== false)
+      return tracker
     },
 
     async listActivityTypes(trackerId, options) {
@@ -268,6 +270,7 @@ export function createInMemoryTrackerTransport(
         source_type: 'custom',
         supports_timer: payload.supports_timer,
         is_active: true,
+        copy_previous_entry: payload.copy_previous_entry ?? false,
         display_order: tracker.activity_types.length + 1,
         color: payload.color,
         subtype_colors: null,
@@ -281,9 +284,30 @@ export function createInMemoryTrackerTransport(
       takeFailure('updateActivityType')
       const tracker = requireTracker(trackerId)
       const item = requireActivityType(tracker, activityTypeId)
+      if (payload.supports_timer === false && hasActiveTimer(trackerId, activityTypeId)) {
+        throw new TransportError('진행 중인 타이머가 있어 타이머 기능을 끌 수 없습니다', 409)
+      }
       if (payload.name !== undefined) item.name = payload.name
       if (payload.supports_timer !== undefined) item.supports_timer = payload.supports_timer
+      if (payload.copy_previous_entry !== undefined) {
+        item.copy_previous_entry = payload.copy_previous_entry
+      }
       if (payload.color !== undefined) item.color = payload.color
+      if (payload.subtype_colors !== undefined) {
+        if (payload.subtype_colors === null) {
+          item.subtype_colors = null
+        } else {
+          const next: Record<string, string> = { ...(item.subtype_colors ?? {}) }
+          for (const [key, value] of Object.entries(payload.subtype_colors)) {
+            if (value === null) {
+              delete next[key]
+            } else {
+              next[key] = value
+            }
+          }
+          item.subtype_colors = Object.keys(next).length > 0 ? next : null
+        }
+      }
       if (payload.field_schema !== undefined) {
         item.field_schema = payload.field_schema ? clone(payload.field_schema) : null
       }

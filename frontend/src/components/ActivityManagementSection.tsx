@@ -1,0 +1,840 @@
+import { useId, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
+import type { TrackerLiveStore } from '../stores/trackerLiveStore'
+import type { ActivityColorUpdatePayload } from '../transport/trackerTransport'
+import type {
+  ActivityTypeItem,
+  CustomFieldDefinition,
+  CustomFieldType,
+} from '../types/tracker'
+import {
+  getBuiltInCoreFields,
+  getBuiltInDefaultColor,
+  getBuiltInRecommendedColorPresets,
+  getSubtypeColorOptions,
+} from '../utils/activityCatalog'
+import {
+  ACTIVITY_COLOR_LABELS,
+  isActivityColorKey,
+  resolveActivityTypeColor,
+  type ActivityColorKey,
+} from '../utils/activityColor'
+import { ColorSwatchPicker } from './ColorSwatchPicker'
+
+interface DraftField {
+  uid: string
+  key: string
+  label: string
+  type: CustomFieldType
+  required: boolean
+  unit: string
+  optionsText: string
+  displayMode: 'chip' | 'dropdown'
+}
+
+function generateFieldKey(fields: readonly DraftField[], reservedKeys?: ReadonlySet<string>): string {
+  const used = new Set(fields.map((f) => f.key))
+  let idx = fields.length + 1
+  let candidate = `field_${idx}`
+  while (used.has(candidate) || reservedKeys?.has(candidate)) {
+    idx += 1
+    candidate = `extra_${idx}`
+  }
+  return candidate
+}
+
+function emptyDraftField(
+  uid: string,
+  fields: readonly DraftField[],
+  reservedKeys?: ReadonlySet<string>,
+): DraftField {
+  return {
+    uid,
+    key: generateFieldKey(fields, reservedKeys),
+    label: '',
+    type: 'text',
+    required: false,
+    unit: '',
+    optionsText: '',
+    displayMode: 'chip',
+  }
+}
+
+function toDraftFields(
+  schema: CustomFieldDefinition[] | null,
+  makeUid: () => string,
+): DraftField[] {
+  if (!Array.isArray(schema)) return []
+  return schema.map((f) => ({
+    uid: makeUid(),
+    key: f.key,
+    label: f.label,
+    type: f.type,
+    required: f.required,
+    unit: f.unit ?? '',
+    optionsText: Array.isArray(f.options) ? f.options.join(', ') : '',
+    displayMode: f.display_mode === 'dropdown' ? 'dropdown' : 'chip',
+  }))
+}
+
+function toFieldSchemaPayload(fields: DraftField[]): CustomFieldDefinition[] {
+  return fields.map((f, idx) => ({
+    key: f.key.trim() || `field_${idx + 1}`,
+    label: f.label.trim(),
+    type: f.type,
+    required: f.required,
+    unit: f.type === 'number' && f.unit.trim() ? f.unit.trim() : null,
+    options:
+      f.type === 'select'
+        ? f.optionsText
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : null,
+    display_mode: f.type === 'select' ? f.displayMode : null,
+  }))
+}
+
+interface ActivityBasicFieldsProps {
+  idPrefix: string
+  nameLabel: string
+  namePlaceholder?: string
+  name: string
+  supportsTimer: boolean
+  copyPreviousEntry: boolean
+  disabled?: boolean
+  onNameChange: (value: string) => void
+  onSupportsTimerChange: (checked: boolean) => void
+  onCopyPreviousEntryChange: (checked: boolean) => void
+}
+
+function ActivityBasicFields({
+  idPrefix,
+  nameLabel,
+  namePlaceholder,
+  name,
+  supportsTimer,
+  copyPreviousEntry,
+  disabled = false,
+  onNameChange,
+  onSupportsTimerChange,
+  onCopyPreviousEntryChange,
+}: ActivityBasicFieldsProps) {
+  const nameInputId = `${idPrefix}-name`
+  const timerCheckId = `${idPrefix}-timer`
+  const copyPrevCheckId = `${idPrefix}-copy-prev`
+
+  return (
+    <div className="flex flex-wrap items-end gap-3">
+      <div className="min-w-0 flex-1 basis-40">
+        <label
+          htmlFor={nameInputId}
+          className="block text-xs font-medium text-[var(--ft-text-secondary)]"
+        >
+          {nameLabel}
+        </label>
+        <input
+          id={nameInputId}
+          type="text"
+          required
+          disabled={disabled}
+          value={name}
+          onChange={(e) => onNameChange(e.target.value)}
+          placeholder={namePlaceholder}
+          className="mt-1 w-full min-w-0 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs text-[var(--ft-text-primary)]"
+        />
+      </div>
+      <label
+        htmlFor={timerCheckId}
+        className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap pb-1.5 text-xs font-medium text-[var(--ft-text-secondary)]"
+      >
+        <input
+          id={timerCheckId}
+          type="checkbox"
+          disabled={disabled}
+          checked={supportsTimer}
+          onChange={(e) => onSupportsTimerChange(e.target.checked)}
+        />
+        <span>타이머 지원</span>
+      </label>
+      <label
+        htmlFor={copyPrevCheckId}
+        className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap pb-1.5 text-xs font-medium text-[var(--ft-text-secondary)]"
+      >
+        <input
+          id={copyPrevCheckId}
+          type="checkbox"
+          disabled={disabled}
+          checked={copyPreviousEntry}
+          onChange={(e) => onCopyPreviousEntryChange(e.target.checked)}
+        />
+        <span>추가 시 이전 기록 복사</span>
+      </label>
+    </div>
+  )
+}
+
+interface CustomFieldSchemaEditorProps {
+  idPrefix: string
+  heading: string
+  fields: DraftField[]
+  disabled?: boolean
+  reservedKeys?: ReadonlySet<string>
+  makeUid: () => string
+  onChange: (next: DraftField[]) => void
+}
+
+function CustomFieldSchemaEditor({
+  idPrefix,
+  heading,
+  fields,
+  disabled = false,
+  reservedKeys,
+  makeUid,
+  onChange,
+}: CustomFieldSchemaEditorProps) {
+  const updateField = (idx: number, patch: Partial<DraftField>) => {
+    onChange(fields.map((f, i) => (i === idx ? { ...f, ...patch } : f)))
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums">
+          {heading} ({fields.length})
+        </span>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onChange([...fields, emptyDraftField(makeUid(), fields, reservedKeys)])}
+          className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+        >
+          + 필드 추가
+        </button>
+      </div>
+
+      {fields.map((field, idx) => {
+        const labelInputId = `${idPrefix}-${field.uid}-label`
+        const typeSelectId = `${idPrefix}-${field.uid}-type`
+        const unitInputId = `${idPrefix}-${field.uid}-unit`
+        const optionsInputId = `${idPrefix}-${field.uid}-options`
+        const modeSelectId = `${idPrefix}-${field.uid}-mode`
+        const requiredCheckId = `${idPrefix}-${field.uid}-required`
+
+        return (
+          <div
+            key={field.uid}
+            className="space-y-2 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5"
+          >
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor={labelInputId}
+                  className="block ft-text-xs font-medium text-[var(--ft-text-secondary)]"
+                >
+                  필드 {idx + 1} 이름
+                </label>
+                <input
+                  id={labelInputId}
+                  type="text"
+                  required
+                  disabled={disabled}
+                  value={field.label}
+                  onChange={(e) => updateField(idx, { label: e.target.value })}
+                  placeholder="예: 수면 장소, 체온"
+                  className="mt-1 w-full min-w-0 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 text-xs text-[var(--ft-text-primary)]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor={typeSelectId}
+                  className="block ft-text-xs font-medium text-[var(--ft-text-secondary)]"
+                >
+                  필드 {idx + 1} 타입
+                </label>
+                <select
+                  id={typeSelectId}
+                  disabled={disabled}
+                  value={field.type}
+                  onChange={(e) =>
+                    updateField(idx, { type: e.target.value as CustomFieldType })
+                  }
+                  className="mt-1 w-full min-w-0 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 text-xs text-[var(--ft-text-primary)]"
+                >
+                  <option value="text">텍스트</option>
+                  <option value="number">숫자</option>
+                  <option value="select">선택</option>
+                  <option value="boolean">예/아니오</option>
+                </select>
+              </div>
+            </div>
+
+            {field.type === 'number' && (
+              <div>
+                <label
+                  htmlFor={unitInputId}
+                  className="block ft-text-xs font-medium text-[var(--ft-text-secondary)]"
+                >
+                  필드 {idx + 1} 단위
+                </label>
+                <input
+                  id={unitInputId}
+                  type="text"
+                  disabled={disabled}
+                  value={field.unit}
+                  onChange={(e) => updateField(idx, { unit: e.target.value })}
+                  placeholder="예: ℃, ml, 분"
+                  className="mt-1 w-full min-w-0 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 text-xs text-[var(--ft-text-primary)]"
+                />
+              </div>
+            )}
+
+            {field.type === 'select' && (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor={optionsInputId}
+                    className="block ft-text-xs font-medium text-[var(--ft-text-secondary)]"
+                  >
+                    필드 {idx + 1} 선택지 (쉼표 구분)
+                  </label>
+                  <input
+                    id={optionsInputId}
+                    type="text"
+                    required
+                    disabled={disabled}
+                    value={field.optionsText}
+                    onChange={(e) => updateField(idx, { optionsText: e.target.value })}
+                    placeholder="예: 아기침대, 안아서"
+                    className="mt-1 w-full min-w-0 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 text-xs text-[var(--ft-text-primary)]"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor={modeSelectId}
+                    className="block ft-text-xs font-medium text-[var(--ft-text-secondary)]"
+                  >
+                    필드 {idx + 1} 표시 방식
+                  </label>
+                  <select
+                    id={modeSelectId}
+                    disabled={disabled}
+                    value={field.displayMode}
+                    onChange={(e) =>
+                      updateField(idx, {
+                        displayMode: e.target.value === 'dropdown' ? 'dropdown' : 'chip',
+                      })
+                    }
+                    className="mt-1 w-full min-w-0 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 text-xs text-[var(--ft-text-primary)]"
+                  >
+                    <option value="chip">칩 버튼</option>
+                    <option value="dropdown">드롭다운</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <label
+                htmlFor={requiredCheckId}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap ft-text-xs text-[var(--ft-text-secondary)]"
+              >
+                <input
+                  id={requiredCheckId}
+                  type="checkbox"
+                  disabled={disabled}
+                  checked={field.required}
+                  onChange={(e) => updateField(idx, { required: e.target.checked })}
+                />
+                <span>필드 {idx + 1} 필수</span>
+              </label>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onChange(fields.filter((_, i) => i !== idx))}
+                className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2 py-0.5 ft-text-xs font-medium text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-50"
+              >
+                삭제
+              </button>
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+interface ActivityAccordionItemProps {
+  activityType: ActivityTypeItem
+  store: TrackerLiveStore
+  bulkSaving: boolean
+  makeUid: () => string
+  onError: (msg: string | null) => void
+}
+
+function ActivityAccordionItem({
+  activityType,
+  store,
+  bulkSaving,
+  makeUid,
+  onError,
+}: ActivityAccordionItemProps) {
+  const isBuiltIn = activityType.source_type === 'built-in'
+  const currentlyActive = activityType.is_active !== false
+  const effectiveColor = resolveActivityTypeColor(activityType)
+  const formResetKey = JSON.stringify([
+    activityType.name,
+    activityType.supports_timer,
+    Boolean(activityType.copy_previous_entry),
+    activityType.color ?? null,
+    activityType.subtype_colors ?? null,
+    activityType.field_schema ?? null,
+  ])
+
+  return (
+    <details
+      className={`group rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] ${
+        currentlyActive ? '' : 'opacity-70'
+      }`}
+    >
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-xs font-semibold text-[var(--ft-text-primary)] [&::-webkit-details-marker]:hidden">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          className="h-3.5 w-3.5 shrink-0 text-[var(--ft-text-muted)] transition-transform group-open:rotate-90 motion-reduce:transition-none"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
+          <path d="M6 4l4 4-4 4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span
+          aria-hidden="true"
+          data-activity-color={effectiveColor}
+          className="inline-block h-3 w-3 shrink-0 rounded-full border border-[var(--ft-at-border)] bg-[var(--ft-at-bar)]"
+        />
+        <span className="min-w-0 truncate">{activityType.name}</span>
+        <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ft-text-muted)]">
+          {isBuiltIn ? '기본' : '커스텀'}
+        </span>
+        {!currentlyActive && (
+          <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ft-warn-text)]">
+            숨김
+          </span>
+        )}
+        <span className="ml-auto shrink-0 whitespace-nowrap ft-text-xs font-normal text-[var(--ft-text-muted)]">
+          {ACTIVITY_COLOR_LABELS[effectiveColor]}
+        </span>
+      </summary>
+
+      <ActivityAccordionForm
+        key={formResetKey}
+        activityType={activityType}
+        store={store}
+        bulkSaving={bulkSaving}
+        makeUid={makeUid}
+        onError={onError}
+      />
+    </details>
+  )
+}
+
+function ActivityAccordionForm({
+  activityType,
+  store,
+  bulkSaving,
+  makeUid,
+  onError,
+}: ActivityAccordionItemProps) {
+  const itemPrefix = useId()
+  const formRef = useRef<HTMLFormElement>(null)
+  useAccessibleFormValidation(formRef)
+
+  const isBuiltIn = activityType.source_type === 'built-in'
+  const currentlyActive = activityType.is_active !== false
+  const effectiveColor = resolveActivityTypeColor(activityType)
+  const defaultColor = isBuiltIn ? getBuiltInDefaultColor(activityType.code) : null
+  const initialSelectedRepColor =
+    isBuiltIn && defaultColor !== null && effectiveColor === defaultColor
+      ? null
+      : isActivityColorKey(activityType.color)
+        ? activityType.color
+        : null
+
+  const [name, setName] = useState(activityType.name)
+  const [supportsTimer, setSupportsTimer] = useState(activityType.supports_timer)
+  const [copyPreviousEntry, setCopyPreviousEntry] = useState(
+    Boolean(activityType.copy_previous_entry),
+  )
+  const [repColor, setRepColor] = useState<ActivityColorKey | null>(initialSelectedRepColor)
+  const [subtypeColors, setSubtypeColors] = useState<Record<string, ActivityColorKey | null>>(() => {
+    const initial: Record<string, ActivityColorKey | null> = {}
+    if (activityType.subtype_colors) {
+      for (const [k, v] of Object.entries(activityType.subtype_colors)) {
+        initial[k] = isActivityColorKey(v) ? v : null
+      }
+    }
+    return initial
+  })
+  const [fields, setFields] = useState<DraftField[]>(() =>
+    toDraftFields(activityType.field_schema, makeUid),
+  )
+  const [saving, setSaving] = useState(false)
+
+  const coreFields = isBuiltIn ? getBuiltInCoreFields(activityType.code) : []
+  const coreKeySet = new Set(coreFields.map((f) => f.key))
+  const subtypeOptions = isBuiltIn ? getSubtypeColorOptions(activityType.code) : []
+  const isBusy = bulkSaving || saving
+
+  const handleSave = async (e: FormEvent) => {
+    e.preventDefault()
+    onError(null)
+    setSaving(true)
+    try {
+      const payload: Parameters<TrackerLiveStore['updateActivityType']>[1] = {
+        name: name.trim(),
+        supports_timer: supportsTimer,
+        copy_previous_entry: copyPreviousEntry,
+        color: repColor,
+        field_schema: toFieldSchemaPayload(fields),
+      }
+      if (isBuiltIn && subtypeOptions.length > 0) {
+        const cleanedSubtypes: Record<string, string | null> = {}
+        for (const sub of subtypeOptions) {
+          cleanedSubtypes[sub.key] = subtypeColors[sub.key] ?? null
+        }
+        payload.subtype_colors = cleanedSubtypes
+      }
+      const err = await store.updateActivityType(activityType.id, payload)
+      if (err) {
+        onError(err)
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleToggleActive = async () => {
+    onError(null)
+    setSaving(true)
+    try {
+      const err = await store.updateActivityType(activityType.id, {
+        is_active: !currentlyActive,
+      })
+      if (err) {
+        onError(err)
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form
+      ref={formRef}
+      onSubmit={(e) => void handleSave(e)}
+      className="space-y-3 border-t border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-3"
+    >
+      <ActivityBasicFields
+        idPrefix={itemPrefix}
+        nameLabel="활동 이름"
+        name={name}
+        supportsTimer={supportsTimer}
+        copyPreviousEntry={copyPreviousEntry}
+        disabled={isBusy}
+        onNameChange={setName}
+        onSupportsTimerChange={setSupportsTimer}
+        onCopyPreviousEntryChange={setCopyPreviousEntry}
+      />
+
+      <ColorSwatchPicker
+        legend="대표 색상"
+        resetLabel={isBuiltIn ? '기본값' : '자동'}
+        value={repColor}
+        disabled={isBusy}
+        ringOffsetClass="peer-checked:ring-offset-[var(--ft-bg-surface)]"
+        onChange={setRepColor}
+      />
+
+      {subtypeOptions.map((sub) => (
+        <div key={sub.key} className="border-t border-[var(--ft-border)] pt-3">
+          <ColorSwatchPicker
+            legend={sub.label}
+            resetLabel={sub.resetLabel}
+            value={subtypeColors[sub.key] ?? null}
+            disabled={isBusy}
+            ringOffsetClass="peer-checked:ring-offset-[var(--ft-bg-surface)]"
+            onChange={(next) =>
+              setSubtypeColors((prev) => ({ ...prev, [sub.key]: next }))
+            }
+          />
+        </div>
+      ))}
+
+      {isBuiltIn && coreFields.length > 0 && (
+        <div className="space-y-1.5 border-t border-[var(--ft-border)] pt-3">
+          <span className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
+            핵심 기본 필드
+          </span>
+          <ul className="space-y-1.5">
+            {coreFields.map((core) => (
+              <li
+                key={core.key}
+                className="flex items-center justify-between gap-2 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1.5 text-xs"
+              >
+                <span className="min-w-0 truncate font-medium text-[var(--ft-text-primary)]">
+                  {core.label}
+                </span>
+                <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ft-text-muted)]">
+                  기본 필드 · 보호됨
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="border-t border-[var(--ft-border)] pt-3">
+        <CustomFieldSchemaEditor
+          idPrefix={`${itemPrefix}-fields`}
+          heading={isBuiltIn ? '추가 커스텀 필드' : '입력 필드'}
+          fields={fields}
+          disabled={isBusy}
+          reservedKeys={isBuiltIn ? coreKeySet : undefined}
+          makeUid={makeUid}
+          onChange={setFields}
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--ft-border)] pt-3">
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => void handleToggleActive()}
+          className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+        >
+          {currentlyActive ? '숨기기' : '다시 표시'}
+        </button>
+        <button
+          type="submit"
+          disabled={isBusy}
+          className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+        >
+          {saving ? '저장 중…' : '저장'}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+interface ActivityManagementSectionProps {
+  store: TrackerLiveStore
+  onError: (msg: string | null) => void
+}
+
+export function ActivityManagementSection({
+  store,
+  onError,
+}: ActivityManagementSectionProps) {
+  const idPrefix = useId()
+  const headingId = `${idPrefix}-heading`
+  const nextUidRef = useRef(0)
+  const makeUid = () => `${idPrefix}-uid-${nextUidRef.current++}`
+  const createFormRef = useRef<HTMLFormElement>(null)
+  useAccessibleFormValidation(createFormRef)
+
+  const { allActivityTypes } = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [newName, setNewName] = useState('')
+  const [newSupportsTimer, setNewSupportsTimer] = useState(false)
+  const [newCopyPrevious, setNewCopyPrevious] = useState(false)
+  const [newColor, setNewColor] = useState<ActivityColorKey | null>(null)
+  const [newFields, setNewFields] = useState<DraftField[]>([])
+  const [creating, setCreating] = useState(false)
+  const [bulkSaving, setBulkSaving] = useState(false)
+
+  const builtInTypes = allActivityTypes.filter((t) => t.source_type === 'built-in')
+
+  const resetCreateForm = () => {
+    setNewName('')
+    setNewSupportsTimer(false)
+    setNewCopyPrevious(false)
+    setNewColor(null)
+    setNewFields([])
+    setCreateOpen(false)
+  }
+
+  const handleCreate = async (e: FormEvent) => {
+    e.preventDefault()
+    onError(null)
+    setCreating(true)
+    try {
+      const err = await store.createActivityType({
+        name: newName.trim(),
+        supports_timer: newSupportsTimer,
+        copy_previous_entry: newCopyPrevious,
+        color: newColor,
+        field_schema: toFieldSchemaPayload(newFields),
+      })
+      if (err) {
+        onError(err)
+        return
+      }
+      resetCreateForm()
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const applyColorUpdates = async (
+    updates: Array<{ activityTypeId: number; payload: ActivityColorUpdatePayload }>,
+  ) => {
+    onError(null)
+    setBulkSaving(true)
+    try {
+      const err = await store.updateActivityColors(updates)
+      if (err) {
+        onError(err)
+      }
+    } finally {
+      setBulkSaving(false)
+    }
+  }
+
+  const handleApplyRecommended = () => {
+    const presets = getBuiltInRecommendedColorPresets()
+    void applyColorUpdates(
+      builtInTypes
+        .filter((t) => t.code in presets)
+        .map((t) => ({ activityTypeId: t.id, payload: presets[t.code] })),
+    )
+  }
+
+  const handleResetAllColors = () => {
+    const customized = builtInTypes.filter((t) => {
+      const defaultColor = getBuiltInDefaultColor(t.code)
+      const hasCustomRep = defaultColor !== null && resolveActivityTypeColor(t) !== defaultColor
+      const hasCustomSubtypes = Boolean(t.subtype_colors && Object.keys(t.subtype_colors).length > 0)
+      return hasCustomRep || hasCustomSubtypes
+    })
+    const targets = customized.length > 0 ? customized : builtInTypes
+    void applyColorUpdates(
+      targets.map((t) => ({ activityTypeId: t.id, payload: { color: null, subtype_colors: null } })),
+    )
+  }
+
+  return (
+    <section aria-labelledby={headingId} className="space-y-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 sm:flex-1">
+          <h3 id={headingId} className="text-sm font-semibold text-[var(--ft-text-primary)]">
+            활동 유형 관리
+          </h3>
+          <p className="mt-0.5 ft-text-xs text-[var(--ft-text-muted)]">
+            기본 활동과 커스텀 활동의 이름, 타이머, 이전 기록 복사, 색상, 입력 필드를 한 곳에서 관리할 수 있습니다.
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            aria-expanded={createOpen}
+            onClick={() => setCreateOpen((prev) => !prev)}
+            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 ft-text-xs font-semibold text-white hover:opacity-90"
+          >
+            + 새 활동 추가
+          </button>
+          {builtInTypes.length > 0 && (
+            <>
+              <button
+                type="button"
+                disabled={bulkSaving}
+                onClick={handleApplyRecommended}
+                className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+              >
+                추천 색상
+              </button>
+              <button
+                type="button"
+                disabled={bulkSaving}
+                onClick={handleResetAllColors}
+                className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+              >
+                색상 초기화
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {createOpen && (
+        <form
+          ref={createFormRef}
+          onSubmit={(e) => void handleCreate(e)}
+          className="space-y-3 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3"
+        >
+          <ActivityBasicFields
+            idPrefix={`${idPrefix}-new`}
+            nameLabel="활동 유형 이름"
+            namePlaceholder="예: 체온 측정, 터미타임"
+            name={newName}
+            supportsTimer={newSupportsTimer}
+            copyPreviousEntry={newCopyPrevious}
+            disabled={creating}
+            onNameChange={setNewName}
+            onSupportsTimerChange={setNewSupportsTimer}
+            onCopyPreviousEntryChange={setNewCopyPrevious}
+          />
+
+          <ColorSwatchPicker
+            legend="대표 색상"
+            resetLabel="자동"
+            value={newColor}
+            disabled={creating}
+            onChange={setNewColor}
+          />
+
+          <CustomFieldSchemaEditor
+            idPrefix={`${idPrefix}-create-fields`}
+            heading="입력 필드"
+            fields={newFields}
+            disabled={creating}
+            makeUid={makeUid}
+            onChange={setNewFields}
+          />
+
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={creating}
+              onClick={resetCreateForm}
+              className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+            >
+              취소
+            </button>
+            <button
+              type="submit"
+              disabled={creating}
+              className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+            >
+              {creating ? '저장 중…' : '활동 추가'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      <div className="space-y-2">
+        {allActivityTypes.map((activityType) => (
+          <ActivityAccordionItem
+            key={activityType.id}
+            activityType={activityType}
+            store={store}
+            bulkSaving={bulkSaving}
+            makeUid={makeUid}
+            onError={onError}
+          />
+        ))}
+      </div>
+    </section>
+  )
+}

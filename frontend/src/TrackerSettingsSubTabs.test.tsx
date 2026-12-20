@@ -123,14 +123,14 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
     // Only basic & role panel is visible initially
     expect(within(settingsView).getByLabelText('트래커 이름')).toBeInTheDocument()
     expect(within(settingsView).getByRole('heading', { name: '트래커 역할 관리' })).toBeInTheDocument()
-    expect(within(settingsView).queryByLabelText('활동 유형 이름')).not.toBeInTheDocument()
+    expect(within(settingsView).queryByRole('heading', { name: '활동 유형 관리' })).not.toBeInTheDocument()
     expect(within(settingsView).queryByRole('heading', { name: '빠른 입력 프리셋 관리' })).not.toBeInTheDocument()
 
     // Click 활동 관리
     await user.click(activitiesTab)
     expect(activitiesTab).toHaveAttribute('aria-selected', 'true')
     expect(basicTab).toHaveAttribute('aria-selected', 'false')
-    expect(within(settingsView).getByLabelText('활동 유형 이름')).toBeInTheDocument()
+    expect(within(settingsView).getByRole('heading', { name: '활동 유형 관리' })).toBeInTheDocument()
     expect(within(settingsView).queryByLabelText('트래커 이름')).not.toBeInTheDocument()
     expect(within(settingsView).queryByRole('heading', { name: '빠른 입력 프리셋 관리' })).not.toBeInTheDocument()
 
@@ -140,7 +140,7 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
     expect(activitiesTab).toHaveAttribute('aria-selected', 'false')
     await within(settingsView).findByRole('heading', { name: '빠른 입력 프리셋 관리' })
     expect(within(settingsView).queryByLabelText('트래커 이름')).not.toBeInTheDocument()
-    expect(within(settingsView).queryByLabelText('활동 유형 이름')).not.toBeInTheDocument()
+    expect(within(settingsView).queryByRole('heading', { name: '활동 유형 관리' })).not.toBeInTheDocument()
 
     // Click 일과 규칙
     await user.click(routineRulesTab)
@@ -162,7 +162,7 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
       expect(activitiesTab).toHaveFocus()
       expect(activitiesTab).toHaveAttribute('aria-selected', 'true')
     })
-    expect(within(settingsView).getByLabelText('활동 유형 이름')).toBeInTheDocument()
+    expect(within(settingsView).getByRole('heading', { name: '활동 유형 관리' })).toBeInTheDocument()
 
     await user.keyboard('{End}')
     await waitFor(() => {
@@ -200,7 +200,7 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
 
     await user.click(activitiesTab)
     expect(activitiesTab).toHaveAttribute('aria-selected', 'true')
-    expect(within(settingsView).getByLabelText('활동 유형 이름')).toBeInTheDocument()
+    expect(within(settingsView).getByRole('heading', { name: '활동 유형 관리' })).toBeInTheDocument()
 
     await user.click(routineRulesTab)
     expect(routineRulesTab).toHaveAttribute('aria-selected', 'true')
@@ -402,7 +402,7 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
     const activitiesTab = within(settingsView).getByRole('tab', { name: '활동 관리' })
     await user.click(activitiesTab)
 
-    const heading = await within(settingsView).findByRole('heading', { name: '기본 활동 색상 설정' })
+    const heading = await within(settingsView).findByRole('heading', { name: '활동 유형 관리' })
     const textColumn = heading.parentElement!
     const headerRow = textColumn.parentElement!
 

@@ -31,8 +31,7 @@ import {
   type TrackerRole,
 } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
-import { BuiltInActivityColorsSection } from './BuiltInActivityColorsSection'
-import { CustomActivityTypesSection } from './CustomActivityTypesSection'
+import { ActivityManagementSection } from './ActivityManagementSection'
 import { TrackerElapsedSummarySettingsSection } from './TrackerElapsedSummarySettingsSection'
 import { TrackerNoticesManager } from './TrackerNoticesManager'
 import { TrackerPresetsSection } from './TrackerPresetsSection'
@@ -438,14 +437,7 @@ export function TrackerSettingsView({
               </div>
             )}
             <div className="px-4 py-4 lg:border-t lg:border-[var(--ft-border)] lg:px-0 lg:pb-0 lg:pt-5">
-              <BuiltInActivityColorsSection
-                store={store}
-                activityTypes={tracker.activity_types}
-                onError={setError}
-              />
-            </div>
-            <div className="px-4 py-4 lg:border-t lg:border-[var(--ft-border)] lg:px-0 lg:pb-0 lg:pt-5">
-              <CustomActivityTypesSection
+              <ActivityManagementSection
                 store={store}
                 onError={setError}
               />

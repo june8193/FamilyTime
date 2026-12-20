@@ -5,6 +5,7 @@ import { TrackerShell } from './components/TrackerShell'
 import { createInMemoryTrackerTransport } from './transport/inMemoryTrackerTransport'
 import type {
   ActivityTypeItem,
+  EntryItem,
   MemberProfile,
   TrackerDetail,
   TrackerRole,
@@ -19,15 +20,15 @@ const MEMBER: MemberProfile = {
 
 function makeNineBuiltInTypes(): ActivityTypeItem[] {
   return [
-    { id: 1, tracker_id: null, category: 'babycare', code: 'sleep', name: '수면', source_type: 'built-in', supports_timer: true, is_active: true, display_order: 1, color: 'indigo', subtype_colors: {}, field_schema: null },
-    { id: 2, tracker_id: null, category: 'babycare', code: 'breastfeeding', name: '모유수유', source_type: 'built-in', supports_timer: true, is_active: true, display_order: 2, color: 'orange', subtype_colors: {}, field_schema: null },
-    { id: 3, tracker_id: null, category: 'babycare', code: 'formula', name: '분유', source_type: 'built-in', supports_timer: false, is_active: true, display_order: 3, color: 'amber', subtype_colors: {}, field_schema: null },
-    { id: 4, tracker_id: null, category: 'babycare', code: 'baby_food', name: '이유식', source_type: 'built-in', supports_timer: false, is_active: true, display_order: 4, color: 'emerald', subtype_colors: {}, field_schema: null },
-    { id: 5, tracker_id: null, category: 'babycare', code: 'diaper', name: '기저귀', source_type: 'built-in', supports_timer: false, is_active: true, display_order: 5, color: 'teal', subtype_colors: {}, field_schema: null },
-    { id: 6, tracker_id: null, category: 'babycare', code: 'medication', name: '투약', source_type: 'built-in', supports_timer: false, is_active: true, display_order: 6, color: 'rose', subtype_colors: {}, field_schema: null },
-    { id: 7, tracker_id: null, category: 'babycare', code: 'hospital', name: '병원', source_type: 'built-in', supports_timer: false, is_active: true, display_order: 7, color: 'red', subtype_colors: {}, field_schema: null },
-    { id: 8, tracker_id: null, category: 'babycare', code: 'bath', name: '목욕', source_type: 'built-in', supports_timer: false, is_active: true, display_order: 8, color: 'cyan', subtype_colors: {}, field_schema: null },
-    { id: 9, tracker_id: null, category: 'babycare', code: 'memo', name: '메모', source_type: 'built-in', supports_timer: false, is_active: true, display_order: 9, color: 'slate', subtype_colors: {}, field_schema: null },
+    { id: 1, tracker_id: null, category: 'babycare', code: 'sleep', name: '수면', source_type: 'built-in', supports_timer: true, is_active: true, copy_previous_entry: false, display_order: 1, color: 'indigo', subtype_colors: {}, field_schema: null },
+    { id: 2, tracker_id: null, category: 'babycare', code: 'breastfeeding', name: '모유수유', source_type: 'built-in', supports_timer: true, is_active: true, copy_previous_entry: false, display_order: 2, color: 'orange', subtype_colors: {}, field_schema: null },
+    { id: 3, tracker_id: null, category: 'babycare', code: 'formula', name: '분유', source_type: 'built-in', supports_timer: false, is_active: true, copy_previous_entry: false, display_order: 3, color: 'amber', subtype_colors: {}, field_schema: null },
+    { id: 4, tracker_id: null, category: 'babycare', code: 'baby_food', name: '이유식', source_type: 'built-in', supports_timer: false, is_active: true, copy_previous_entry: false, display_order: 4, color: 'emerald', subtype_colors: {}, field_schema: null },
+    { id: 5, tracker_id: null, category: 'babycare', code: 'diaper', name: '기저귀', source_type: 'built-in', supports_timer: false, is_active: true, copy_previous_entry: false, display_order: 5, color: 'teal', subtype_colors: {}, field_schema: null },
+    { id: 6, tracker_id: null, category: 'babycare', code: 'medication', name: '투약', source_type: 'built-in', supports_timer: false, is_active: true, copy_previous_entry: false, display_order: 6, color: 'rose', subtype_colors: {}, field_schema: null },
+    { id: 7, tracker_id: null, category: 'babycare', code: 'hospital', name: '병원', source_type: 'built-in', supports_timer: false, is_active: true, copy_previous_entry: false, display_order: 7, color: 'red', subtype_colors: {}, field_schema: null },
+    { id: 8, tracker_id: null, category: 'babycare', code: 'bath', name: '목욕', source_type: 'built-in', supports_timer: false, is_active: true, copy_previous_entry: false, display_order: 8, color: 'cyan', subtype_colors: {}, field_schema: null },
+    { id: 9, tracker_id: null, category: 'babycare', code: 'memo', name: '메모', source_type: 'built-in', supports_timer: false, is_active: true, copy_previous_entry: false, display_order: 9, color: 'slate', subtype_colors: {}, field_schema: null },
   ]
 }
 
@@ -51,7 +52,11 @@ interface ColorPatchRecord {
   }
 }
 
-function setupMockServer(role: TrackerRole = 'Owner') {
+function setupMockServer(
+  role: TrackerRole = 'Owner',
+  extraActivityTypes: ActivityTypeItem[] = [],
+  entries: EntryItem[] = [],
+) {
   const builtInTypes = makeNineBuiltInTypes()
   const trackers: TrackerDetail[] = [
     {
@@ -62,10 +67,10 @@ function setupMockServer(role: TrackerRole = 'Owner') {
       my_role: role,
       created_at: '2026-12-17T00:00:00Z',
       updated_at: '2026-12-17T00:00:00Z',
-      activity_types: builtInTypes,
+      activity_types: [...builtInTypes, ...extraActivityTypes],
     },
   ]
-  const transport = createInMemoryTrackerTransport({ trackers })
+  const transport = createInMemoryTrackerTransport({ trackers, entries })
   const colorPatchCalls: ColorPatchRecord[] = []
   let trackerFetchCount = 0
 
@@ -79,15 +84,27 @@ function setupMockServer(role: TrackerRole = 'Owner') {
   vi.spyOn(transport, 'updateActivityColors').mockImplementation(async (trackerId, activityTypeId, payload) => {
     colorPatchCalls.push({ activityTypeId, body: payload })
     await origUpdateColors(trackerId, activityTypeId, payload)
-    // Restore built-in default color when reset to null (mirrors backend behavior)
     if (payload.color === null) {
-      const target = (await origGetTracker(trackerId)).activity_types.find((t) => t.id === activityTypeId)
+      const target = (await transport.listActivityTypes(trackerId, { includeInactive: true })).find(
+        (t) => t.id === activityTypeId,
+      )
       if (target && target.code in DEFAULT_BUILTIN_COLORS) {
         await origUpdateColors(trackerId, activityTypeId, {
           color: DEFAULT_BUILTIN_COLORS[target.code],
         })
       }
     }
+  })
+
+  const origUpdateType = transport.updateActivityType.bind(transport)
+  vi.spyOn(transport, 'updateActivityType').mockImplementation(async (trackerId, activityTypeId, payload) => {
+    const updated = await origUpdateType(trackerId, activityTypeId, payload)
+    if (payload.color === null && updated.code in DEFAULT_BUILTIN_COLORS) {
+      await origUpdateType(trackerId, activityTypeId, {
+        color: DEFAULT_BUILTIN_COLORS[updated.code],
+      })
+    }
+    return updated
   })
 
   if (role === 'Owner') {
@@ -104,6 +121,7 @@ function setupMockServer(role: TrackerRole = 'Owner') {
   }
 
   return {
+    transport,
     colorPatchCalls,
     getTrackerFetchCount: () => trackerFetchCount,
     renderTracker: () =>
@@ -118,7 +136,7 @@ function setupMockServer(role: TrackerRole = 'Owner') {
   }
 }
 
-describe('활동 관리 tab — built-in color accordion & Editor access', () => {
+describe('활동 관리 tab — unified Option A accordion & built-in overrides', () => {
   beforeEach(() => {
     localStorage.clear()
   })
@@ -128,7 +146,75 @@ describe('활동 관리 tab — built-in color accordion & Editor access', () =>
     vi.unstubAllGlobals()
   })
 
-  it('allows Editor to customize built-in representative color, reset to default, and refresh QuickActionBar', async () => {
+  it('renders unified list of built-in and custom activities with collapsible + 새 활동 추가 and color preset buttons', async () => {
+    const customWalk: ActivityTypeItem = {
+      id: 201,
+      tracker_id: 100,
+      category: 'babycare',
+      code: 'custom_walk',
+      name: '산책',
+      source_type: 'custom',
+      supports_timer: true,
+      is_active: true,
+      copy_previous_entry: false,
+      display_order: 10,
+      color: 'olive',
+      subtype_colors: null,
+      field_schema: [],
+    }
+    const server = setupMockServer('Editor', [customWalk])
+    const user = userEvent.setup()
+    server.renderTracker()
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+
+    const settingsView = await screen.findByTestId('tracker-settings-view')
+    await user.click(within(settingsView).getByRole('tab', { name: '활동 관리' }))
+
+    const mgmtSection = within(settingsView).getByRole('region', { name: '활동 유형 관리' })
+    expect(within(mgmtSection).getByRole('button', { name: '+ 새 활동 추가' })).toBeInTheDocument()
+    expect(within(mgmtSection).getByRole('button', { name: '추천 색상' })).toBeInTheDocument()
+    expect(within(mgmtSection).getByRole('button', { name: '색상 초기화' })).toBeInTheDocument()
+
+    // Both built-in and custom appear in the unified list
+    expect(within(mgmtSection).getByText('수면').closest('details')).not.toBeNull()
+    expect(within(mgmtSection).getByText('기저귀').closest('details')).not.toBeNull()
+    expect(within(mgmtSection).getByText('산책').closest('details')).not.toBeNull()
+
+    // Create form is collapsed initially; clicking + 새 활동 추가 expands it
+    expect(within(mgmtSection).queryByLabelText('활동 유형 이름')).not.toBeInTheDocument()
+    await user.click(within(mgmtSection).getByRole('button', { name: '+ 새 활동 추가' }))
+    expect(within(mgmtSection).getByLabelText('활동 유형 이름')).toBeInTheDocument()
+
+    const createNameInput = within(mgmtSection).getByLabelText('활동 유형 이름')
+    const createForm = createNameInput.closest('form')!
+    await user.type(createNameInput, '터미타임')
+    await user.click(within(createForm).getByLabelText('타이머 지원'))
+    await user.click(within(createForm).getByLabelText('추가 시 이전 기록 복사'))
+    const createColorGroup = within(createForm).getByRole('group', { name: '대표 색상' })
+    await user.click(within(createColorGroup).getByRole('radio', { name: '브라운' }))
+    await user.click(within(createForm).getByRole('button', { name: '활동 추가' }))
+
+    await waitFor(() => {
+      expect(within(mgmtSection).getByText('터미타임').closest('details')).not.toBeNull()
+    })
+
+    // Recommended & Reset colors buttons
+    await user.click(within(mgmtSection).getByRole('button', { name: '추천 색상' }))
+    await waitFor(() => {
+      expect(server.colorPatchCalls.length).toBeGreaterThan(0)
+    })
+
+    const countBeforeReset = server.colorPatchCalls.length
+    await user.click(within(mgmtSection).getByRole('button', { name: '색상 초기화' }))
+    await waitFor(() => {
+      const resetCalls = server.colorPatchCalls.slice(countBeforeReset)
+      expect(resetCalls.some((c) => c.body.color === null && c.body.subtype_colors === null)).toBe(true)
+    })
+  }, 15000)
+
+  it('edits built-in name, timer, copy_previous_entry, colors, protected core fields, extra fields, and visibility', async () => {
     const server = setupMockServer('Editor')
     const user = userEvent.setup()
     server.renderTracker()
@@ -140,181 +226,235 @@ describe('활동 관리 tab — built-in color accordion & Editor access', () =>
     const settingsView = await screen.findByTestId('tracker-settings-view')
     await user.click(within(settingsView).getByRole('tab', { name: '활동 관리' }))
 
-    const builtInSection = within(settingsView).getByRole('region', { name: '기본 활동 색상 설정' })
-    const diaperSummary = within(builtInSection).getByText('기저귀').closest('summary')
-    expect(diaperSummary).not.toBeNull()
-    await user.click(diaperSummary!)
+    const mgmtSection = within(settingsView).getByRole('region', { name: '활동 유형 관리' })
+    const sleepDetails = within(mgmtSection).getByText('수면').closest('details')!
+    await user.click(sleepDetails.querySelector('summary')!)
 
-    const diaperDetails = diaperSummary!.closest('details')!
-    const repColorGroup = within(diaperDetails).getByRole('group', { name: '대표 색상' })
+    // Protected core field shown without delete button
+    expect(within(sleepDetails).getByText('수면 구분')).toBeInTheDocument()
+    expect(within(sleepDetails).getByText('기본 필드 · 보호됨')).toBeInTheDocument()
 
-    const fetchCountBefore = server.getTrackerFetchCount()
-    await user.click(within(repColorGroup).getByRole('radio', { name: '노랑' }))
+    // Edit name, copy_previous_entry, representative color, and subtype color
+    const nameInput = within(sleepDetails).getByLabelText('활동 이름')
+    await user.clear(nameInput)
+    await user.type(nameInput, '낮잠/밤잠')
+    await user.click(within(sleepDetails).getByLabelText('추가 시 이전 기록 복사'))
+
+    const repColorGroup = within(sleepDetails).getByRole('group', { name: '대표 색상' })
+    await user.click(within(repColorGroup).getByRole('radio', { name: '바이올렛' }))
+
+    const napGroup = within(sleepDetails).getByRole('group', { name: '낮잠' })
+    await user.click(within(napGroup).getByRole('radio', { name: '하늘' }))
+
+    // Add extra custom field to built-in sleep
+    await user.click(within(sleepDetails).getByRole('button', { name: '+ 필드 추가' }))
+    await user.type(within(sleepDetails).getByLabelText('필드 1 이름'), '수면 장소')
+    await user.selectOptions(within(sleepDetails).getByLabelText('필드 1 타입'), 'select')
+    await user.type(within(sleepDetails).getByLabelText('필드 1 선택지 (쉼표 구분)'), '아기침대, 안아서')
+
+    await user.click(within(sleepDetails).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
-      expect(server.colorPatchCalls).toContainEqual({
-        activityTypeId: 5,
-        body: { color: 'yellow' },
-      })
-      expect(server.getTrackerFetchCount()).toBeGreaterThan(fetchCountBefore)
+      expect(within(mgmtSection).getByText('낮잠/밤잠')).toBeInTheDocument()
     })
 
+    // Verify QuickActionBar reflects renamed & recolored built-in activity
     await user.click(within(sidebar).getByRole('button', { name: '기록' }))
-    expect(within(screen.getByTestId('quick-action-bar')).getByRole('button', { name: /기저귀/ })).toHaveAttribute(
-      'data-activity-color',
-      'yellow',
-    )
+    const quickBtn = within(screen.getByTestId('quick-action-bar')).getByRole('button', { name: /낮잠\/밤잠/ })
+    expect(quickBtn).toHaveAttribute('data-activity-color', 'violet')
 
-    // Reset to 기본값
+    // Hide (deactivate) built-in activity -> excluded from QuickActionBar; restore -> appears again
     await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
     const settingsAgain = await screen.findByTestId('tracker-settings-view')
     await user.click(within(settingsAgain).getByRole('tab', { name: '활동 관리' }))
-    const builtInAgain = within(settingsAgain).getByRole('region', { name: '기본 활동 색상 설정' })
-    const diaperSummaryAgain = within(builtInAgain).getByText('기저귀').closest('summary')!
-    await user.click(diaperSummaryAgain)
-    const diaperDetailsAgain = diaperSummaryAgain.closest('details')!
-    const repColorGroupAgain = within(diaperDetailsAgain).getByRole('group', { name: '대표 색상' })
-
-    await user.click(within(repColorGroupAgain).getByRole('radio', { name: '기본값' }))
+    const diaperDetails = within(settingsAgain).getByText('기저귀').closest('details')!
+    await user.click(diaperDetails.querySelector('summary')!)
+    await user.click(within(diaperDetails).getByRole('button', { name: '숨기기' }))
 
     await waitFor(() => {
-      expect(server.colorPatchCalls).toContainEqual({
-        activityTypeId: 5,
-        body: { color: null },
-      })
+      expect(within(diaperDetails).getByRole('button', { name: '다시 표시' })).toBeInTheDocument()
     })
 
     await user.click(within(sidebar).getByRole('button', { name: '기록' }))
-    expect(within(screen.getByTestId('quick-action-bar')).getByRole('button', { name: /기저귀/ })).toHaveAttribute(
-      'data-activity-color',
-      'teal',
-    )
-  })
+    expect(within(screen.getByTestId('quick-action-bar')).queryByRole('button', { name: /기저귀/ })).not.toBeInTheDocument()
 
-  it('supports subtype color swatches and reset options for sleep, diaper, and breastfeeding', async () => {
-    const server = setupMockServer('Owner')
-    const user = userEvent.setup()
-    server.renderTracker()
-
-    const sidebar = await screen.findByTestId('desktop-sidebar')
     await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
-    const settingsView = await screen.findByTestId('tracker-settings-view')
-    await user.click(within(settingsView).getByRole('tab', { name: '활동 관리' }))
-
-    const builtInSection = within(settingsView).getByRole('region', { name: '기본 활동 색상 설정' })
-
-    // 수면: 밤잠 (대표색 따름), 낮잠 (기본값)
-    const sleepDetails = within(builtInSection).getByText('수면').closest('details')!
-    await user.click(sleepDetails.querySelector('summary')!)
-    const nightGroup = within(sleepDetails).getByRole('group', { name: '밤잠' })
-    const napGroup = within(sleepDetails).getByRole('group', { name: '낮잠' })
-
-    await user.click(within(nightGroup).getByRole('radio', { name: '바이올렛' }))
-    await user.click(within(napGroup).getByRole('radio', { name: '핑크' }))
+    const settingsThird = await screen.findByTestId('tracker-settings-view')
+    await user.click(within(settingsThird).getByRole('tab', { name: '활동 관리' }))
+    const diaperDetailsAgain = within(settingsThird).getByText('기저귀').closest('details')!
+    await user.click(diaperDetailsAgain.querySelector('summary')!)
+    await user.click(within(diaperDetailsAgain).getByRole('button', { name: '다시 표시' }))
 
     await waitFor(() => {
-      expect(server.colorPatchCalls).toContainEqual({
-        activityTypeId: 1,
-        body: { subtype_colors: { 밤잠: 'violet' } },
-      })
-      expect(server.colorPatchCalls).toContainEqual({
-        activityTypeId: 1,
-        body: { subtype_colors: { 낮잠: 'pink' } },
-      })
+      expect(within(diaperDetailsAgain).getByRole('button', { name: '숨기기' })).toBeInTheDocument()
     })
-
-    await user.click(within(nightGroup).getByRole('radio', { name: '대표색 따름' }))
-    await user.click(within(napGroup).getByRole('radio', { name: '기본값' }))
-
-    await waitFor(() => {
-      expect(server.colorPatchCalls).toContainEqual({
-        activityTypeId: 1,
-        body: { subtype_colors: { 밤잠: null } },
-      })
-      expect(server.colorPatchCalls).toContainEqual({
-        activityTypeId: 1,
-        body: { subtype_colors: { 낮잠: null } },
-      })
-    })
-
-    // 기저귀: 소변, 대변, 혼합
-    const diaperDetails = within(builtInSection).getByText('기저귀').closest('details')!
-    await user.click(diaperDetails.querySelector('summary')!)
-    await user.click(within(within(diaperDetails).getByRole('group', { name: '소변' })).getByRole('radio', { name: '노랑' }))
-    await user.click(within(within(diaperDetails).getByRole('group', { name: '대변' })).getByRole('radio', { name: '브라운' }))
-    await user.click(within(within(diaperDetails).getByRole('group', { name: '혼합' })).getByRole('radio', { name: '주황' }))
-
-    await waitFor(() => {
-      expect(server.colorPatchCalls).toContainEqual({
-        activityTypeId: 5,
-        body: { subtype_colors: { 소변: 'yellow' } },
-      })
-      expect(server.colorPatchCalls).toContainEqual({
-        activityTypeId: 5,
-        body: { subtype_colors: { 대변: 'brown' } },
-      })
-      expect(server.colorPatchCalls).toContainEqual({
-        activityTypeId: 5,
-        body: { subtype_colors: { 혼합: 'orange' } },
-      })
-    })
-
-    // 모유수유: 좌, 우
-    const bfDetails = within(builtInSection).getByText('모유수유').closest('details')!
-    await user.click(bfDetails.querySelector('summary')!)
-    await user.click(within(within(bfDetails).getByRole('group', { name: '좌' })).getByRole('radio', { name: '시안' }))
-    await user.click(within(within(bfDetails).getByRole('group', { name: '우' })).getByRole('radio', { name: '로즈' }))
-
-    await waitFor(() => {
-      expect(server.colorPatchCalls).toContainEqual({
-        activityTypeId: 2,
-        body: { subtype_colors: { 좌: 'cyan' } },
-      })
-      expect(server.colorPatchCalls).toContainEqual({
-        activityTypeId: 2,
-        body: { subtype_colors: { 우: 'rose' } },
-      })
-    })
+    await user.click(within(sidebar).getByRole('button', { name: '기록' }))
+    expect(within(screen.getByTestId('quick-action-bar')).getByRole('button', { name: /기저귀/ })).toBeInTheDocument()
   }, 15000)
 
-  it('supports recommended palette preset, full reset, and Editor creating custom activity with 15-color palette', async () => {
-    const server = setupMockServer('Editor')
+  it('renders and saves built-in extra custom fields in QuickEntryModal, ActiveTimerSheet, EntryDetailModal, and EntryTimeline', async () => {
+    const builtInWithExtra = makeNineBuiltInTypes().map((at) => {
+      if (at.code === 'baby_food') {
+        return {
+          ...at,
+          field_schema: [
+            {
+              key: 'food_reaction',
+              label: '섭취 반응',
+              type: 'text' as const,
+              required: false,
+            },
+          ],
+        }
+      }
+      if (at.code === 'sleep') {
+        return {
+          ...at,
+          field_schema: [
+            {
+              key: 'sleep_place',
+              label: '수면 장소',
+              type: 'select' as const,
+              required: false,
+              options: ['아기침대', '안아서'],
+              display_mode: 'chip' as const,
+            },
+          ],
+        }
+      }
+      return at
+    })
+
+    const workoutTypes: ActivityTypeItem[] = [
+      {
+        id: 11,
+        tracker_id: null,
+        category: 'workout',
+        code: 'cardio',
+        name: '유산소',
+        source_type: 'built-in',
+        supports_timer: true,
+        is_active: true,
+        copy_previous_entry: false,
+        display_order: 1,
+        color: 'emerald',
+        subtype_colors: {},
+        field_schema: [
+          {
+            key: 'avg_hr',
+            label: '평균 심박수',
+            type: 'number',
+            required: false,
+            unit: 'bpm',
+          },
+        ],
+      },
+    ]
+
+    const trackers: TrackerDetail[] = [
+      {
+        id: 100,
+        category: 'babycare',
+        name: '장현 육아',
+        birth_date: '2026-06-15',
+        my_role: 'Owner',
+        created_at: '2026-12-17T00:00:00Z',
+        updated_at: '2026-12-17T00:00:00Z',
+        activity_types: builtInWithExtra,
+      },
+      {
+        id: 101,
+        category: 'workout',
+        name: '내 운동',
+        birth_date: null,
+        my_role: 'Owner',
+        created_at: '2026-12-17T00:00:00Z',
+        updated_at: '2026-12-17T00:00:00Z',
+        activity_types: workoutTypes,
+      },
+    ]
+    const activeSleepTimer: EntryItem = {
+      id: 500,
+      tracker_id: 100,
+      activity_type_id: 1,
+      activity_type_code: 'sleep',
+      activity_type_name: '수면',
+      started_at: '2026-12-17T09:00:00Z',
+      ended_at: null,
+      memo: null,
+      details: { sleep_type: '낮잠' },
+      created_by: 1,
+      created_by_name: '가족',
+      updated_by: null,
+      updated_by_name: null,
+      deleted_at: null,
+      deleted_by: null,
+      deleted_by_name: null,
+      created_at: '2026-12-17T09:00:00Z',
+      updated_at: '2026-12-17T09:00:00Z',
+    }
+    const transport = createInMemoryTrackerTransport({
+      trackers,
+      entries: [activeSleepTimer],
+    })
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/api/trackers/100/members' || url === '/api/members/directory') {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
     const user = userEvent.setup()
-    server.renderTracker()
-
-    const sidebar = await screen.findByTestId('desktop-sidebar')
-    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
-    const settingsView = await screen.findByTestId('tracker-settings-view')
-    await user.click(within(settingsView).getByRole('tab', { name: '활동 관리' }))
-
-    const builtInSection = within(settingsView).getByRole('region', { name: '기본 활동 색상 설정' })
-    await user.click(within(builtInSection).getByRole('button', { name: '추천 조합' }))
-
-    await waitFor(() => {
-      expect(server.colorPatchCalls.length).toBeGreaterThan(0)
-    })
-
-    const countAfterPreset = server.colorPatchCalls.length
-    await user.click(within(builtInSection).getByRole('button', { name: '전체 초기화' }))
-
-    await waitFor(() => {
-      const resetCalls = server.colorPatchCalls.slice(countAfterPreset)
-      expect(resetCalls.some((c) => c.body.color === null && c.body.subtype_colors === null)).toBe(true)
-    })
-
-    // Editor creates custom activity with 15-color palette (브라운)
-    const colorGroup = within(settingsView).getByRole('group', { name: '색상' })
-    await user.click(within(colorGroup).getByRole('radio', { name: '브라운' }))
-    await user.type(within(settingsView).getByLabelText('활동 유형 이름'), '산책')
-    await user.click(within(settingsView).getByRole('button', { name: '커스텀 활동 저장' }))
-
-    await waitFor(() => {
-      expect(within(settingsView).getByText('산책')).toBeInTheDocument()
-    })
-    await user.click(within(sidebar).getByRole('button', { name: '기록' }))
-    expect(within(screen.getByTestId('quick-action-bar')).getByRole('button', { name: /산책/ })).toHaveAttribute(
-      'data-activity-color',
-      'brown',
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
     )
-  })
+
+    // 1. ActiveTimerSheet for running sleep timer shows extra field '수면 장소' and saves progress
+    const banner = await screen.findByTestId('active-timers-section')
+    await user.click(within(banner).getByRole('button', { name: /수면/ }))
+    const timerSheet = await screen.findByRole('dialog', { name: /수면/ })
+    await user.click(within(timerSheet).getByRole('radio', { name: '아기침대' }))
+    await user.click(within(timerSheet).getByRole('button', { name: '진행 정보 저장' }))
+
+    const timeline = await screen.findByTestId('entries-timeline')
+    await waitFor(() => {
+      expect(within(timeline).getByText(/낮잠 · 아기침대/)).toBeInTheDocument()
+    })
+
+    // 2. Switch to workout tracker: QuickEntryModal for cardio shows extra field '평균 심박수' and saves it -> EntryDetailModal updates it
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(within(sidebar).getByRole('button', { name: /내 운동/ }))
+    const quickBar = await screen.findByTestId('quick-action-bar')
+    await user.click(within(quickBar).getByRole('button', { name: /유산소/ }))
+    const quickDialog = await screen.findByRole('dialog', { name: /유산소 기록/ })
+    await user.type(within(quickDialog).getByLabelText(/종목명/), '러닝')
+    await user.type(within(quickDialog).getByLabelText(/평균 심박수/), '145')
+    await user.click(within(quickDialog).getByRole('button', { name: '기록 저장' }))
+
+    const workoutTimeline = await screen.findByTestId('entries-timeline')
+    await waitFor(() => {
+      expect(within(workoutTimeline).getByText(/러닝 · 145bpm/)).toBeInTheDocument()
+    })
+
+    await user.click(within(workoutTimeline).getByText(/러닝 · 145bpm/).closest('button')!)
+    const detailDialog = await screen.findByRole('dialog', { name: /유산소 상세/ })
+    const hrInput = within(detailDialog).getByLabelText(/평균 심박수/)
+    expect(hrInput).toHaveValue(145)
+    await user.clear(hrInput)
+    await user.type(hrInput, '152')
+    await user.click(within(detailDialog).getByRole('button', { name: '저장' }))
+
+    await waitFor(() => {
+      expect(within(workoutTimeline).getByText(/러닝 · 152bpm/)).toBeInTheDocument()
+    })
+  }, 15000)
 })

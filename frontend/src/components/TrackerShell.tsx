@@ -132,6 +132,7 @@ export function TrackerShell({
     trackers,
     selectedTrackerId,
     activeTracker,
+    allActivityTypes,
     loadingTrackers,
     entries,
     entriesHasMore,
@@ -333,9 +334,12 @@ export function TrackerShell({
     void store.createDirectEntry(activityType)
   }
 
+  const resolvedActivityTypes =
+    allActivityTypes.length > 0 ? allActivityTypes : (activeTracker?.activity_types ?? [])
+
   const handleSelectTimelineEntry = (entry: EntryItem) => {
     if (pendingEntryIds.has(entry.id)) return
-    const matchedType = activeTracker?.activity_types.find((a) => a.id === entry.activity_type_id)
+    const matchedType = resolvedActivityTypes.find((a) => a.id === entry.activity_type_id)
     if (entry.ended_at === null && matchedType?.supports_timer) {
       setSelectedActiveTimer(entry)
       return
@@ -568,7 +572,7 @@ export function TrackerShell({
 
                   <ActiveTimerBanner
                     timers={activeTimers}
-                    activityTypes={activeTracker.activity_types}
+                    activityTypes={resolvedActivityTypes}
                     myRole={activeTracker.my_role}
                     largeTextMode={largeTextMode}
                     pendingEntryIds={pendingEntryIds}
@@ -592,7 +596,7 @@ export function TrackerShell({
 
                   <EntryTimeline
                     entries={entries}
-                    activityTypes={activeTracker.activity_types}
+                    activityTypes={resolvedActivityTypes}
                     largeTextMode={largeTextMode}
                     pendingEntryIds={pendingEntryIds}
                     hasMore={entriesHasMore}
@@ -694,7 +698,7 @@ export function TrackerShell({
                 timer={selectedActiveTimer}
                 canEdit={activeTracker.my_role !== 'Viewer'}
                 fieldSchema={
-                  activeTracker.activity_types.find((a) => a.id === selectedActiveTimer.activity_type_id)
+                  resolvedActivityTypes.find((a) => a.id === selectedActiveTimer.activity_type_id)
                     ?.field_schema
                 }
                 fieldPresets={buildPresetsForActivity(selectedActiveTimer.activity_type_id)}
@@ -711,11 +715,11 @@ export function TrackerShell({
                 entry={selectedEntry}
                 canEdit={activeTracker.my_role !== 'Viewer'}
                 supportsTimer={
-                  activeTracker.activity_types.find((a) => a.id === selectedEntry.activity_type_id)
+                  resolvedActivityTypes.find((a) => a.id === selectedEntry.activity_type_id)
                     ?.supports_timer ?? false
                 }
                 fieldSchema={
-                  activeTracker.activity_types.find((a) => a.id === selectedEntry.activity_type_id)
+                  resolvedActivityTypes.find((a) => a.id === selectedEntry.activity_type_id)
                     ?.field_schema
                 }
                 fieldPresets={buildPresetsForActivity(selectedEntry.activity_type_id)}

@@ -96,6 +96,7 @@ export interface CatalogFieldDescriptor extends Omit<CustomFieldDefinition, 'typ
   subtypeColorKey?: boolean
   subtypeResetLabels?: Readonly<Record<string, string>>
   directDefault?: boolean
+  isExtraCustomField?: boolean
 }
 
 export interface ResolvedActivityCatalog {
@@ -627,15 +628,21 @@ const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
 
 function normalizeCustomField(field: CustomFieldDefinition): CatalogFieldDescriptor {
   if (field.type === 'number') {
-    return toNumberField(field)
+    return { ...toNumberField(field), isExtraCustomField: true }
   }
   if (field.type === 'text') {
-    return toTextField({ ...field, presetMode: 'append' })
+    return { ...toTextField({ ...field, presetMode: 'append' }), isExtraCustomField: true }
   }
   return {
     ...field,
     supportsPreset: false,
+    isExtraCustomField: true,
   }
+}
+
+/** Returns the protected core fields for a built-in Activity Type code (empty for custom types). */
+export function getBuiltInCoreFields(code: string): readonly CatalogFieldDescriptor[] {
+  return BUILT_IN_CATALOG[code]?.fields ?? []
 }
 
 function createDefaultCatalog(
@@ -655,6 +662,23 @@ function createDefaultCatalog(
 export function resolveActivityCatalog(
   activityType: ActivityTypeDescriptor,
 ): ResolvedActivityCatalog {
+  const builtIn = BUILT_IN_CATALOG[activityType.code]
+  if (builtIn) {
+    if (Array.isArray(activityType.field_schema) && activityType.field_schema.length > 0) {
+      const coreKeys = new Set(builtIn.fields.map((f) => f.key))
+      const extraFields = activityType.field_schema
+        .filter((f) => !coreKeys.has(f.key))
+        .map(normalizeCustomField)
+      if (extraFields.length > 0) {
+        return {
+          ...builtIn,
+          fields: [...builtIn.fields, ...extraFields],
+        }
+      }
+    }
+    return builtIn
+  }
+
   if (Array.isArray(activityType.field_schema)) {
     return createDefaultCatalog(
       activityType.code,
@@ -662,7 +686,7 @@ export function resolveActivityCatalog(
     )
   }
 
-  return BUILT_IN_CATALOG[activityType.code] ?? createDefaultCatalog(activityType.code, [])
+  return createDefaultCatalog(activityType.code, [])
 }
 
 function hydrateWorkoutSets(rawVal: unknown): WorkoutSetDraft[] {
@@ -902,15 +926,24 @@ export function formatEntrySummary(
     matched ?? { code: entry.activity_type_code, field_schema: null },
   )
 
+  const extraFields = catalog.fields.filter((f) => f.isExtraCustomField)
+  const extraSummary =
+    extraFields.length > 0 ? formatCatalogFieldsSummary(entry.details, extraFields) : ''
+
+  let baseSummary: string | null = null
   if (catalog.staticSummary !== undefined) {
-    return catalog.staticSummary
+    baseSummary = catalog.staticSummary
+  } else if (catalog.usesMemoAsSummary) {
+    baseSummary = entry.memo ?? ''
+  } else if (catalog.formatDetailsSummary) {
+    baseSummary = catalog.formatDetailsSummary(entry)
   }
-  if (catalog.usesMemoAsSummary) {
-    return entry.memo ?? ''
+
+  if (baseSummary !== null) {
+    if (baseSummary && extraSummary) return `${baseSummary} · ${extraSummary}`
+    return baseSummary || extraSummary
   }
-  if (catalog.formatDetailsSummary) {
-    return catalog.formatDetailsSummary(entry)
-  }
+
   if (catalog.fields.length > 0) {
     const summary = formatCatalogFieldsSummary(entry.details, catalog.fields)
     if (summary) return summary

@@ -514,7 +514,7 @@ describe('TrackerLiveStore', () => {
 
     expect(await store.deactivateActivityType(customAt!.id)).toBeNull()
     expect(
-      store.getSnapshot().activeTracker?.activity_types.find((a) => a.id === customAt!.id)?.is_active,
+      store.getSnapshot().activeTracker?.activity_types.some((a) => a.id === customAt!.id),
     ).toBe(false)
     expect(
       store.getSnapshot().allActivityTypes.find((a) => a.id === customAt!.id)?.is_active,

@@ -140,7 +140,6 @@ export function EntryFieldsSection({
 }: EntryFieldsSectionProps) {
   const idPrefix = useId()
   const catalog = resolveActivityCatalog(activityType)
-  const isCustomSchema = Array.isArray(activityType.field_schema)
 
   const updateDetail = (key: string, value: EntryDraftDetailValue) => {
     onChange({
@@ -173,7 +172,8 @@ export function EntryFieldsSection({
     const rawVal = draft.details[field.key]
     const strVal = typeof rawVal === 'string' ? rawVal : ''
     const inputId = `${idPrefix}-field-${field.key}`
-    const labelText = formatFieldLabel(field, isCustomSchema)
+    const isCustomField = Boolean(field.isExtraCustomField)
+    const labelText = formatFieldLabel(field, isCustomField)
 
     if (field.type === 'workout_sets') {
       const setsVal = Array.isArray(rawVal) ? rawVal : [createEmptyWorkoutSet()]
@@ -204,7 +204,7 @@ export function EntryFieldsSection({
             step={field.step}
             min={field.min}
             max={field.max}
-            required={field.required && !isCustomSchema}
+            required={field.required && !isCustomField}
             placeholder={field.placeholder}
             disabled={readOnly}
             value={strVal}
@@ -256,7 +256,7 @@ export function EntryFieldsSection({
       const chipLegend =
         field.formatLegend?.({ nightSleepWindow }) ??
         field.legend ??
-        (isCustomSchema ? labelText : field.label)
+        (isCustomField ? labelText : field.label)
       return (
         <RadioChipGroup
           key={field.key}
@@ -274,7 +274,7 @@ export function EntryFieldsSection({
           disabled={readOnly}
           tone={field.tone ?? 'blue'}
           layout={field.layout ?? 'wrap'}
-          size={isCustomSchema ? 'xs' : 'sm'}
+          size={isCustomField ? 'xs' : 'sm'}
           onSelect={(opt) => updateDetail(field.key, opt)}
         />
       )

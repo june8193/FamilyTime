@@ -109,33 +109,35 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
     await user.click(within(settingsView).getByRole('tab', { name: '활동 관리' }))
 
     // Create custom Activity Type
+    await user.click(within(settingsView).getByRole('button', { name: '+ 새 활동 추가' }))
     const atNameInput = within(settingsView).getByLabelText('활동 유형 이름')
+    const createForm = atNameInput.closest('form')!
     expect(atNameInput.id).not.toBe('custom-at-name')
     await user.type(atNameInput, '체온 측정')
-    await user.click(within(settingsView).getByLabelText('타이머 지원'))
-    await user.click(within(settingsView).getByRole('button', { name: '+ 필드 추가' }))
-    await user.click(within(settingsView).getByRole('button', { name: '+ 필드 추가' }))
-    await user.click(within(settingsView).getByRole('button', { name: '+ 필드 추가' }))
+    await user.click(within(createForm).getByLabelText('타이머 지원'))
+    await user.click(within(createForm).getByRole('button', { name: '+ 필드 추가' }))
+    await user.click(within(createForm).getByRole('button', { name: '+ 필드 추가' }))
+    await user.click(within(createForm).getByRole('button', { name: '+ 필드 추가' }))
 
-    await user.type(within(settingsView).getByLabelText('필드 1 이름'), '체온')
-    await user.type(within(settingsView).getByLabelText('필드 2 이름'), '삭제될필드')
-    const thirdInput = within(settingsView).getByLabelText('필드 3 이름') as HTMLInputElement
+    await user.type(within(createForm).getByLabelText('필드 1 이름'), '체온')
+    await user.type(within(createForm).getByLabelText('필드 2 이름'), '삭제될필드')
+    const thirdInput = within(createForm).getByLabelText('필드 3 이름') as HTMLInputElement
     await user.type(thirdInput, '유지될필드')
 
     // Delete middle (2nd) field and verify 3rd field's DOM node & value are preserved
-    const deleteButtons = within(settingsView).getAllByRole('button', { name: '삭제' })
+    const deleteButtons = within(createForm).getAllByRole('button', { name: '삭제' })
     await user.click(deleteButtons[1])
-    expect(within(settingsView).getByLabelText('필드 2 이름')).toBe(thirdInput)
+    expect(within(createForm).getByLabelText('필드 2 이름')).toBe(thirdInput)
     expect(thirdInput).toHaveValue('유지될필드')
     // Clean up extra field so only 1st field remains for submission
-    const remainingDeleteButtons = within(settingsView).getAllByRole('button', { name: '삭제' })
+    const remainingDeleteButtons = within(createForm).getAllByRole('button', { name: '삭제' })
     await user.click(remainingDeleteButtons[1])
 
-    await user.selectOptions(within(settingsView).getByLabelText('필드 1 타입'), 'number')
-    await user.type(within(settingsView).getByLabelText('필드 1 단위'), '℃')
-    await user.click(within(settingsView).getByLabelText('필드 1 필수'))
+    await user.selectOptions(within(createForm).getByLabelText('필드 1 타입'), 'number')
+    await user.type(within(createForm).getByLabelText('필드 1 단위'), '℃')
+    await user.click(within(createForm).getByLabelText('필드 1 필수'))
 
-    await user.click(within(settingsView).getByRole('button', { name: '커스텀 활동 저장' }))
+    await user.click(within(createForm).getByRole('button', { name: '활동 추가' }))
 
     await waitFor(() => {
       expect(within(settingsView).getByText('체온 측정')).toBeInTheDocument()
@@ -157,7 +159,7 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
     await user.click(screen.getByRole('button', { name: '경과 요약 항목 설정' }))
     const bannerDialog = await screen.findByRole('dialog', { name: '경과 요약 항목 설정' })
     expect(within(bannerDialog).getByLabelText('마지막 체온 측정')).toBeInTheDocument()
-  })
+  }, 15000)
 
   it('renders dynamic 4-type form in bottom sheet, starts/overdue-corrects custom timer, and formats timeline summary', async () => {
     const customActivity: ActivityTypeItem = {
@@ -358,22 +360,23 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
     await user.click(within(settingsView).getByRole('tab', { name: '활동 관리' }))
 
     // Default color option is 자동, select 로즈 (rose)
-    const colorGroup = within(settingsView).getByRole('group', { name: '색상' })
+    await user.click(within(settingsView).getByRole('button', { name: '+ 새 활동 추가' }))
+    const createForm = within(settingsView).getByLabelText('활동 유형 이름').closest('form')!
+    const colorGroup = within(createForm).getByRole('group', { name: '대표 색상' })
     expect(within(colorGroup).getByRole('radio', { name: '자동' })).toBeChecked()
     await user.click(within(colorGroup).getByRole('radio', { name: '로즈' }))
 
-    await user.type(within(settingsView).getByLabelText('활동 유형 이름'), '체온 측정')
-    await user.click(within(settingsView).getByRole('button', { name: '커스텀 활동 저장' }))
+    await user.type(within(createForm).getByLabelText('활동 유형 이름'), '체온 측정')
+    await user.click(within(createForm).getByRole('button', { name: '활동 추가' }))
 
     await waitFor(() => {
       expect(postPayloads).toHaveLength(1)
       expect(postPayloads[0]?.color).toBe('rose')
     })
 
-    // Custom list item displays rose color dot
-    const listItem = within(settingsView).getByText('체온 측정').closest('li')
-    expect(listItem).not.toBeNull()
-    expect(listItem?.querySelector('[data-activity-color="rose"]')).not.toBeNull()
+    // Custom accordion item displays rose color dot
+    const detailsItem = within(settingsView).getByText('체온 측정').closest('details')!
+    expect(detailsItem.querySelector('[data-activity-color="rose"]')).not.toBeNull()
 
     // QuickActionBar and EntryTimeline reflect rose
     await user.click(within(sidebar).getByRole('button', { name: '기록' }))
@@ -387,12 +390,13 @@ describe('Custom Activity Types, dynamic field_schema form, and banner/timer int
     await user.click(within(sidebar).getByRole('button', { name: '트래커 설정' }))
     const settingsAgain = await screen.findByTestId('tracker-settings-view')
     await user.click(within(settingsAgain).getByRole('tab', { name: '활동 관리' }))
-    await user.click(within(settingsAgain).getByRole('button', { name: '수정' }))
+    const detailsAgain = within(settingsAgain).getByText('체온 측정').closest('details')!
+    await user.click(detailsAgain.querySelector('summary')!)
 
-    const editColorGroup = within(settingsAgain).getByRole('group', { name: '색상' })
+    const editColorGroup = within(detailsAgain).getByRole('group', { name: '대표 색상' })
     expect(within(editColorGroup).getByRole('radio', { name: '로즈' })).toBeChecked()
     await user.click(within(editColorGroup).getByRole('radio', { name: '자동' }))
-    await user.click(within(settingsAgain).getByRole('button', { name: '커스텀 활동 수정' }))
+    await user.click(within(detailsAgain).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(patchPayloads).toHaveLength(1)

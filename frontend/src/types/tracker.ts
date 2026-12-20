@@ -62,6 +62,7 @@ export interface ActivityTypeItem {
   source_type: 'built-in' | 'custom' | string
   supports_timer: boolean
   is_active?: boolean
+  copy_previous_entry?: boolean
   display_order: number
   color?: string | null
   subtype_colors?: Record<string, string> | null

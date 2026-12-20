@@ -206,16 +206,18 @@ describe('TrackerSettingsView single-store integration via InMemoryTrackerTransp
     // 2. Switch to 활동 관리 -> change built-in color & create custom activity type
     await user.click(within(settingsView).getByRole('tab', { name: '활동 관리' }))
 
-    // Change built-in colors via 추천 조합 (diaper becomes yellow -> 노랑)
+    // Change built-in colors via 추천 색상 (diaper becomes yellow -> 노랑)
     const diaperSummary = within(settingsView).getByText('기저귀').closest('summary')!
-    await user.click(within(settingsView).getByRole('button', { name: '추천 조합' }))
+    await user.click(within(settingsView).getByRole('button', { name: '추천 색상' }))
     await waitFor(() => {
       expect(within(diaperSummary).getByText('노랑')).toBeInTheDocument()
     })
 
     // Create custom activity type
-    await user.type(within(settingsView).getByLabelText('활동 유형 이름'), '체온 측정')
-    await user.click(within(settingsView).getByRole('button', { name: '커스텀 활동 저장' }))
+    await user.click(within(settingsView).getByRole('button', { name: '+ 새 활동 추가' }))
+    const createForm = within(settingsView).getByLabelText('활동 유형 이름').closest('form')!
+    await user.type(within(createForm).getByLabelText('활동 유형 이름'), '체온 측정')
+    await user.click(within(createForm).getByRole('button', { name: '활동 추가' }))
     expect(await within(settingsView).findByText('체온 측정')).toBeInTheDocument()
 
     // 3. Switch back to 기록 view and verify custom activity type & color are reflected in QuickActionBar
@@ -230,22 +232,23 @@ describe('TrackerSettingsView single-store integration via InMemoryTrackerTransp
   it('updates night sleep classification window in 활동 관리 and rejects equal start/end times', async () => {
     const { user, transport, settingsView } = await openTrackerSettingsTab('활동 관리')
 
-    const startInput = await within(settingsView).findByLabelText('시작 시각')
-    const endInput = within(settingsView).getByLabelText('종료 시각')
+    const sleepSection = within(settingsView).getByRole('region', { name: '밤잠 기준 시간대' })
+    const startInput = await within(sleepSection).findByLabelText('시작 시각')
+    const endInput = within(sleepSection).getByLabelText('종료 시각')
     expect(startInput).toHaveValue('18:00')
     expect(endInput).toHaveValue('05:00')
 
     // Validation: equal start and end times should show error and not update transport
     fireEvent.change(startInput, { target: { value: '18:30' } })
     fireEvent.change(endInput, { target: { value: '18:30' } })
-    await user.click(within(settingsView).getByRole('button', { name: '저장' }))
+    await user.click(within(sleepSection).getByRole('button', { name: '저장' }))
     expect(within(settingsView).getByRole('alert')).toHaveTextContent(
       '시작 시각과 종료 시각은 달라야 합니다.',
     )
 
     // Save valid custom window 18:30 ~ 05:30
     fireEvent.change(endInput, { target: { value: '05:30' } })
-    await user.click(within(settingsView).getByRole('button', { name: '저장' }))
+    await user.click(within(sleepSection).getByRole('button', { name: '저장' }))
 
     await waitFor(async () => {
       const updated = await transport.getTracker(100)
@@ -254,7 +257,7 @@ describe('TrackerSettingsView single-store integration via InMemoryTrackerTransp
     })
 
     // Default reset restores 18:00 ~ 05:00
-    await user.click(within(settingsView).getByRole('button', { name: '기본값 복원' }))
+    await user.click(within(sleepSection).getByRole('button', { name: '기본값 복원' }))
     await waitFor(async () => {
       const updated = await transport.getTracker(100)
       expect(updated.night_sleep_start).toBe('18:00')
@@ -270,11 +273,12 @@ describe('TrackerSettingsView single-store integration via InMemoryTrackerTransp
         role: 'Editor',
       })
 
-      const startInput = await within(settingsView).findByLabelText('시작 시각')
-      const endInput = within(settingsView).getByLabelText('종료 시각')
+      const sleepSection = within(settingsView).getByRole('region', { name: '밤잠 기준 시간대' })
+      const startInput = await within(sleepSection).findByLabelText('시작 시각')
+      const endInput = within(sleepSection).getByLabelText('종료 시각')
       fireEvent.change(startInput, { target: { value: '19:00' } })
       fireEvent.change(endInput, { target: { value: '05:00' } })
-      await user.click(within(settingsView).getByRole('button', { name: '저장' }))
+      await user.click(within(sleepSection).getByRole('button', { name: '저장' }))
 
       await waitFor(async () => {
         const updated = await transport.getTracker(100)

@@ -130,6 +130,7 @@ export interface NoticeUpdatePayload {
 export interface ActivityTypePayload {
   name: string
   supports_timer: boolean
+  copy_previous_entry?: boolean
   color: string | null
   field_schema: CustomFieldDefinition[] | null
 }
@@ -179,7 +180,10 @@ export interface TrackerTransport {
   updateActivityType(
     trackerId: number,
     activityTypeId: number,
-    payload: Partial<ActivityTypePayload> & { is_active?: boolean },
+    payload: Partial<ActivityTypePayload> & {
+      is_active?: boolean
+      subtype_colors?: Record<string, string | null> | null
+    },
   ): Promise<ActivityTypeItem>
   deactivateActivityType(trackerId: number, activityTypeId: number): Promise<void>
   updateActivityColors(

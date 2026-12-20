@@ -175,8 +175,11 @@ describe('TrackerSettingsView mobile responsive forms & 2-tier management cards'
       'activities',
     )
 
-    const recommendedBtn = screen.getByRole('button', { name: '추천 조합' })
-    const resetAllBtn = screen.getByRole('button', { name: '전체 초기화' })
+    const addActivityBtn = screen.getByRole('button', { name: '+ 새 활동 추가' })
+    const recommendedBtn = screen.getByRole('button', { name: '추천 색상' })
+    const resetAllBtn = screen.getByRole('button', { name: '색상 초기화' })
+    expect(addActivityBtn.className).toContain('shrink-0')
+    expect(addActivityBtn.className).toContain('whitespace-nowrap')
     expect(recommendedBtn.className).toContain('shrink-0')
     expect(recommendedBtn.className).toContain('whitespace-nowrap')
     expect(resetAllBtn.className).toContain('shrink-0')
@@ -188,38 +191,40 @@ describe('TrackerSettingsView mobile responsive forms & 2-tier management cards'
     expect(colorText?.className).toContain('shrink-0')
     expect(colorText?.className).toContain('whitespace-nowrap')
 
-    const timerLabel = screen.getByText('타이머 지원').closest('label')!
+    await user.click(addActivityBtn)
+    const createForm = screen.getByLabelText('활동 유형 이름').closest('form')!
+
+    const timerLabel = within(createForm).getByText('타이머 지원').closest('label')!
     expect(timerLabel.className).toContain('shrink-0')
     expect(timerLabel.className).toContain('whitespace-nowrap')
 
-    const addFieldBtn = screen.getByRole('button', { name: '+ 필드 추가' })
+    const addFieldBtn = within(createForm).getByRole('button', { name: '+ 필드 추가' })
     expect(addFieldBtn.className).toContain('shrink-0')
     expect(addFieldBtn.className).toContain('whitespace-nowrap')
     await user.click(addFieldBtn)
 
-    const fieldLabelInput = screen.getByLabelText('필드 1 이름')
+    const fieldLabelInput = within(createForm).getByLabelText('필드 1 이름')
     const fieldGrid = fieldLabelInput.closest('div.grid')
     expect(fieldGrid?.className).toContain('grid-cols-1')
     expect(fieldGrid?.className).toContain('sm:grid-cols-2')
 
-    const requiredLabel = screen.getByText('필드 1 필수').closest('label')!
+    const requiredLabel = within(createForm).getByText('필드 1 필수').closest('label')!
     expect(requiredLabel.className).toContain('shrink-0')
     expect(requiredLabel.className).toContain('whitespace-nowrap')
 
-    const saveCustomBtn = screen.getByRole('button', { name: '커스텀 활동 저장' })
+    const saveCustomBtn = within(createForm).getByRole('button', { name: '활동 추가' })
     expect(saveCustomBtn.className).toContain('shrink-0')
     expect(saveCustomBtn.className).toContain('whitespace-nowrap')
 
     const customNameEl = await screen.findByText('체온 측정')
-    const customRow = customNameEl.closest('li')!
-    expect(customRow.className).toContain('flex-col')
-    expect(customRow.className).toContain('sm:flex-row')
-    const editBtn = within(customRow).getByRole('button', { name: '수정' })
-    const toggleBtn = within(customRow).getByRole('button', { name: '비활성화' })
-    expect(editBtn.className).toContain('shrink-0')
-    expect(editBtn.className).toContain('whitespace-nowrap')
+    const customDetails = customNameEl.closest('details')!
+    await user.click(customDetails.querySelector('summary')!)
+    const toggleBtn = within(customDetails).getByRole('button', { name: '숨기기' })
+    const saveItemBtn = within(customDetails).getByRole('button', { name: '저장' })
     expect(toggleBtn.className).toContain('shrink-0')
     expect(toggleBtn.className).toContain('whitespace-nowrap')
+    expect(saveItemBtn.className).toContain('shrink-0')
+    expect(saveItemBtn.className).toContain('whitespace-nowrap')
   })
 
   it('wraps long preset values cleanly and keeps preset action/add buttons non-shrinking', async () => {

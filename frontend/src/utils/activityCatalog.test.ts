@@ -4,6 +4,7 @@ import {
   buildDirectEntryDetails,
   formatEntrySummary,
   getActivitySelectFilterFields,
+  getBuiltInCoreFields,
   getBuiltInDefaultColor,
   getBuiltInRecommendedColorPresets,
   getEntrySubtypeDetailKey,
@@ -721,6 +722,83 @@ describe('activityCatalog', () => {
           memo: null,
         }),
       ).toBe('폼롤러')
+    })
+
+    it('merges built-in core fields with extra custom field_schema and formats combined summary', () => {
+      const sleepWithExtra: ActivityTypeItem = {
+        ...makeBuiltIn('sleep', '수면'),
+        field_schema: [
+          {
+            key: 'sleep_place',
+            label: '수면 장소',
+            type: 'select',
+            required: false,
+            options: ['아기침대', '안아서'],
+            display_mode: 'chip',
+          },
+          {
+            key: 'sleep_type',
+            label: '충돌 무시',
+            type: 'text',
+            required: false,
+          },
+        ],
+      }
+
+      const coreFields = getBuiltInCoreFields('sleep')
+      expect(coreFields.map((f) => f.key)).toEqual(['sleep_type'])
+      expect(getBuiltInCoreFields('custom_walk')).toEqual([])
+
+      const catalog = resolveActivityCatalog(sleepWithExtra)
+      expect(catalog.fields.map((f) => f.key)).toEqual(['sleep_type', 'sleep_place'])
+      expect(catalog.fields[0].isExtraCustomField).toBeUndefined()
+      expect(catalog.fields[1].isExtraCustomField).toBe(true)
+
+      const draft = hydrateEntryDraft({
+        activityType: sleepWithExtra,
+        entry: {
+          started_at: '2026-12-17T10:00:00Z',
+          ended_at: '2026-12-17T11:00:00Z',
+          memo: null,
+          details: { sleep_type: '낮잠', sleep_place: '아기침대' },
+        },
+      })
+      expect(draft.details.sleep_type).toBe('낮잠')
+      expect(draft.details.sleep_place).toBe('아기침대')
+
+      const serialized = serializeEntryDraftPayload(sleepWithExtra, draft)
+      expect(serialized.details).toEqual({ sleep_type: '낮잠', sleep_place: '아기침대' })
+
+      expect(
+        formatEntrySummary(
+          {
+            activity_type_id: sleepWithExtra.id,
+            activity_type_code: 'sleep',
+            details: { sleep_type: '낮잠', sleep_place: '아기침대' },
+            memo: null,
+          },
+          [sleepWithExtra],
+        ),
+      ).toBe('낮잠 · 아기침대')
+
+      const memoWithExtra: ActivityTypeItem = {
+        ...makeBuiltIn('memo', '메모'),
+        id: 9,
+        field_schema: [
+          { key: 'mood', label: '기분', type: 'text', required: false },
+        ],
+      }
+      expect(
+        formatEntrySummary(
+          {
+            activity_type_id: 9,
+            activity_type_code: 'memo',
+            details: { mood: '좋음' },
+            memo: '낮에 잘 놀음',
+          },
+          [memoWithExtra],
+        ),
+      ).toBe('낮에 잘 놀음 · 좋음')
     })
   })
 })
