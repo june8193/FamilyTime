@@ -1312,4 +1312,33 @@ describe('TrackerLiveStore', () => {
     disconnect()
     toast.dispose()
   })
+
+  it('updates elapsed_summary_keys via store.updateElapsedSummarySettings and refreshes activeTracker immediately', async () => {
+    const transport = createInMemoryTrackerTransport(makeSeed())
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+    const disconnect = store.connect()
+
+    try {
+      await store.loadTrackers()
+      expect(store.getSnapshot().activeTracker?.elapsed_summary_keys ?? null).toBeNull()
+
+      const err1 = await store.updateElapsedSummarySettings({
+        elapsed_summary_keys: ['sleep', '__meal__', 'sleep'],
+      })
+      expect(err1).toBeNull()
+      expect(store.getSnapshot().activeTracker?.elapsed_summary_keys).toEqual(['sleep', '__meal__'])
+
+      const err2 = await store.updateElapsedSummarySettings({ elapsed_summary_keys: [] })
+      expect(err2).toBeNull()
+      expect(store.getSnapshot().activeTracker?.elapsed_summary_keys).toEqual([])
+
+      const err3 = await store.updateElapsedSummarySettings({ elapsed_summary_keys: null })
+      expect(err3).toBeNull()
+      expect(store.getSnapshot().activeTracker?.elapsed_summary_keys).toBeNull()
+    } finally {
+      disconnect()
+      toast.dispose()
+    }
+  })
 })

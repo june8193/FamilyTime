@@ -407,19 +407,22 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     await user.click(within(customDialog).getByLabelText('마지막 목욕'))
     await user.click(within(customDialog).getByRole('button', { name: '저장' }))
 
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /경과 요약 항목 설정/ })).not.toBeInTheDocument()
+    })
     expect(within(banner).queryByText('마지막 기저귀')).not.toBeInTheDocument()
     expect(within(banner).getByText('마지막 목욕')).toBeInTheDocument()
     expect(within(banner).getByText('5시간 전')).toBeInTheDocument()
 
-    // Minimum 1 item must remain selected
+    // B-plan allows unchecking all items in draft before saving/cancelling
     await user.click(within(banner).getByRole('button', { name: '경과 요약 항목 설정' }))
-    const minDialog = screen.getByRole('dialog', { name: /경과 요약 항목 설정/ })
+    const minDialog = await screen.findByRole('dialog', { name: /경과 요약 항목 설정/ })
     await user.click(within(minDialog).getByLabelText('마지막 식사'))
     await user.click(within(minDialog).getByLabelText('마지막 수면'))
     const lastCheckbox = within(minDialog).getByLabelText('마지막 목욕') as HTMLInputElement
     expect(lastCheckbox).toBeChecked()
     await user.click(lastCheckbox)
-    expect(lastCheckbox).toBeChecked()
+    expect(lastCheckbox).not.toBeChecked()
     await user.click(within(minDialog).getByRole('button', { name: '취소' }))
   })
 
@@ -873,5 +876,94 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     } finally {
       globalThis.IntersectionObserver = originalIO
     }
+  })
+
+  it('uses server elapsed_summary_keys instead of localStorage, hides banner on [], and resets to null via 기본값 복원', async () => {
+    localStorage.setItem('familytime:elapsed-banner:100', JSON.stringify(['bath']))
+    const seed = makeSeed()
+    seed.trackers[0].elapsed_summary_keys = ['__meal__', 'bath']
+    const transport = createInMemoryTrackerTransport(seed)
+    const user = userEvent.setup()
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
+
+    const banner = await screen.findByTestId('elapsed-summary-banner')
+    expect(within(banner).getByText('마지막 식사')).toBeInTheDocument()
+    expect(within(banner).getByText('마지막 목욕')).toBeInTheDocument()
+    expect(within(banner).queryByText('마지막 수면')).not.toBeInTheDocument()
+
+    await user.click(within(banner).getByRole('button', { name: '경과 요약 항목 설정' }))
+    const dialog = await screen.findByRole('dialog', { name: '경과 요약 항목 설정' })
+
+    // Reset to defaults (null)
+    await user.click(within(dialog).getByRole('button', { name: '기본값 복원' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '경과 요약 항목 설정' })).not.toBeInTheDocument()
+    })
+    expect((await transport.getTracker(100)).elapsed_summary_keys).toBeNull()
+    const updatedBanner = await screen.findByTestId('elapsed-summary-banner')
+    expect(within(updatedBanner).getByText('마지막 수면')).toBeInTheDocument()
+    expect(within(updatedBanner).getByText('마지막 기저귀')).toBeInTheDocument()
+
+    // Uncheck all items and save [] to hide banner
+    await user.click(within(updatedBanner).getByRole('button', { name: '경과 요약 항목 설정' }))
+    const hideDialog = await screen.findByRole('dialog', { name: '경과 요약 항목 설정' })
+    for (const checkbox of within(hideDialog).getAllByRole('checkbox')) {
+      if ((checkbox as HTMLInputElement).checked) {
+        await user.click(checkbox)
+      }
+    }
+    await user.click(within(hideDialog).getByRole('button', { name: '저장' }))
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('elapsed-summary-banner')).not.toBeInTheDocument()
+    })
+    expect((await transport.getTracker(100)).elapsed_summary_keys).toEqual([])
+  })
+
+  it('hides ElapsedSummaryBanner config button for Viewer and filters inactive or unknown Activity Type codes', async () => {
+    const seed = makeSeed()
+    seed.trackers[0].my_role = 'Viewer'
+    seed.trackers[0].activity_types = [
+      ...NINE_ACTIVITY_TYPES,
+      {
+        id: 99,
+        tracker_id: 100,
+        category: 'babycare',
+        code: 'custom_inactive',
+        name: '비활성 활동',
+        source_type: 'custom',
+        supports_timer: false,
+        is_active: false,
+        display_order: 10,
+        field_schema: null,
+      },
+    ]
+    seed.trackers[0].elapsed_summary_keys = ['__meal__', 'custom_inactive', 'unknown_code', 'sleep']
+
+    const transport = createInMemoryTrackerTransport(seed)
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
+
+    const banner = await screen.findByTestId('elapsed-summary-banner')
+    expect(within(banner).getByText('마지막 식사')).toBeInTheDocument()
+    expect(within(banner).getByText('마지막 수면')).toBeInTheDocument()
+    expect(within(banner).queryByText('비활성 활동')).not.toBeInTheDocument()
+    expect(within(banner).queryByText('custom_inactive')).not.toBeInTheDocument()
+    expect(within(banner).queryByText('unknown_code')).not.toBeInTheDocument()
+    expect(within(banner).queryByRole('button', { name: '경과 요약 항목 설정' })).not.toBeInTheDocument()
   })
 })

@@ -85,6 +85,28 @@ class TrackerSleepSettingsUpdateRequest(BaseModel):
         return self
 
 
+class TrackerElapsedSummarySettingsUpdateRequest(BaseModel):
+    """Request body for updating a Tracker's elapsed summary banner keys."""
+
+    elapsed_summary_keys: list[str] | None
+
+    @field_validator("elapsed_summary_keys")
+    @classmethod
+    def _validate_and_dedupe_keys(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return None
+        deduped: list[str] = []
+        seen: set[str] = set()
+        for raw in v:
+            key = raw.strip()
+            if not key:
+                raise ValueError("elapsed_summary_keys must not contain blank strings")
+            if key not in seen:
+                seen.add(key)
+                deduped.append(key)
+        return deduped
+
+
 class CustomFieldDefinition(BaseModel):
     """Schema definition for a single field on a custom Activity Type."""
 
@@ -219,6 +241,7 @@ class TrackerResponse(BaseModel):
     my_role: TrackerRole
     night_sleep_start: str = "18:00"
     night_sleep_end: str = "05:00"
+    elapsed_summary_keys: list[str] | None = None
     created_at: datetime
     updated_at: datetime
 

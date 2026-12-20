@@ -236,6 +236,7 @@ export function createInMemoryTrackerTransport(
         my_role: t.my_role,
         night_sleep_start: t.night_sleep_start,
         night_sleep_end: t.night_sleep_end,
+        elapsed_summary_keys: t.elapsed_summary_keys ?? null,
       }))
       return clone(summaries)
     },
@@ -324,6 +325,31 @@ export function createInMemoryTrackerTransport(
       const tracker = requireTracker(trackerId)
       tracker.night_sleep_start = payload.night_sleep_start
       tracker.night_sleep_end = payload.night_sleep_end
+    },
+
+    async updateElapsedSummarySettings(trackerId, payload) {
+      takeFailure('updateElapsedSummarySettings')
+      const tracker = requireTracker(trackerId)
+      if (tracker.my_role === 'Viewer') {
+        throw new TransportError('권한이 없습니다.', 403)
+      }
+      if (payload.elapsed_summary_keys === null) {
+        tracker.elapsed_summary_keys = null
+        return
+      }
+      const deduped: string[] = []
+      const seen = new Set<string>()
+      for (const raw of payload.elapsed_summary_keys) {
+        const key = typeof raw === 'string' ? raw.trim() : ''
+        if (!key) {
+          throw new TransportError('잘못된 경과 요약 항목입니다.', 422)
+        }
+        if (!seen.has(key)) {
+          seen.add(key)
+          deduped.push(key)
+        }
+      }
+      tracker.elapsed_summary_keys = deduped
     },
 
     async listEntries(trackerId, options) {

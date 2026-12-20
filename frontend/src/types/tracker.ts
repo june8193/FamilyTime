@@ -33,6 +33,7 @@ export interface TrackerSummary {
   my_role: TrackerRole
   night_sleep_start?: string
   night_sleep_end?: string
+  elapsed_summary_keys?: string[] | null
 }
 
 export type CustomFieldType = 'number' | 'text' | 'select' | 'boolean'
@@ -75,6 +76,7 @@ export interface TrackerDetail {
   my_role: TrackerRole
   night_sleep_start?: string
   night_sleep_end?: string
+  elapsed_summary_keys?: string[] | null
   created_at: string
   updated_at: string
   activity_types: ActivityTypeItem[]

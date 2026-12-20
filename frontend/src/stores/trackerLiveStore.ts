@@ -4,6 +4,7 @@ import {
   TransportError,
   type ActivityColorUpdatePayload,
   type ActivityTypePayload,
+  type ElapsedSummarySettingsUpdatePayload,
   type EntryCreatePayload,
   type EntryPageResponse,
   type EntryUpdatePayload,
@@ -115,6 +116,9 @@ export interface TrackerLiveStore {
     updates: Array<{ activityTypeId: number; payload: ActivityColorUpdatePayload }>,
   ): Promise<string | null>
   updateSleepSettings(payload: SleepSettingsUpdatePayload): Promise<string | null>
+  updateElapsedSummarySettings(
+    payload: ElapsedSummarySettingsUpdatePayload,
+  ): Promise<string | null>
 }
 
 function toErrorMessage(error: unknown, fallback: string): string {
@@ -1342,6 +1346,12 @@ export function createTrackerLiveStore(
     updateSleepSettings: (payload) =>
       runSettingsAction('밤잠 기준 시간대를 저장하지 못했습니다.', async (trackerId) => {
         await transport.updateSleepSettings(trackerId, payload)
+        await refreshTrackerData()
+      }),
+
+    updateElapsedSummarySettings: (payload) =>
+      runSettingsAction('경과 요약 항목 설정을 저장하지 못했습니다.', async (trackerId) => {
+        await transport.updateElapsedSummarySettings(trackerId, payload)
         await refreshTrackerData()
       }),
   }

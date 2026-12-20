@@ -157,6 +157,13 @@ export function createHttpTrackerTransport(): TrackerTransport {
         fallbackError: '밤잠 기준 시간대를 저장하지 못했습니다.',
       }),
 
+    updateElapsedSummarySettings: (trackerId, payload) =>
+      requestVoid(`/api/trackers/${trackerId}/elapsed-summary-settings`, {
+        method: 'PATCH',
+        body: payload,
+        fallbackError: '경과 요약 항목 설정을 저장하지 못했습니다.',
+      }),
+
     listEntries: (trackerId, options) => {
       const params = new URLSearchParams()
       if (options?.limit !== undefined) {

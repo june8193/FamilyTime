@@ -33,6 +33,7 @@ import {
 import { readErrorDetail } from '../utils/api'
 import { BuiltInActivityColorsSection } from './BuiltInActivityColorsSection'
 import { CustomActivityTypesSection } from './CustomActivityTypesSection'
+import { TrackerElapsedSummarySettingsSection } from './TrackerElapsedSummarySettingsSection'
 import { TrackerNoticesManager } from './TrackerNoticesManager'
 import { TrackerPresetsSection } from './TrackerPresetsSection'
 import { TrackerRoutineRulesSection } from './TrackerRoutineRulesSection'
@@ -421,8 +422,14 @@ export function TrackerSettingsView({
 
         {effectiveSubTab === 'activities' && canManageActivities && (
           <div className="divide-y divide-[var(--ft-border)] lg:divide-y-0 lg:space-y-6">
+            <div className="px-4 py-4 lg:p-0">
+              <TrackerElapsedSummarySettingsSection
+                store={store}
+                tracker={tracker}
+              />
+            </div>
             {showSleepSettings && (
-              <div className="px-4 py-4 lg:p-0">
+              <div className="px-4 py-4 lg:border-t lg:border-[var(--ft-border)] lg:px-0 lg:pb-0 lg:pt-5">
                 <TrackerSleepSettingsSection
                   store={store}
                   tracker={tracker}
@@ -430,7 +437,7 @@ export function TrackerSettingsView({
                 />
               </div>
             )}
-            <div className={`px-4 py-4 lg:px-0 lg:pb-0 ${showSleepSettings ? 'lg:border-t lg:border-[var(--ft-border)] lg:pt-5' : 'lg:pt-0'}`}>
+            <div className="px-4 py-4 lg:border-t lg:border-[var(--ft-border)] lg:px-0 lg:pb-0 lg:pt-5">
               <BuiltInActivityColorsSection
                 store={store}
                 activityTypes={tracker.activity_types}
