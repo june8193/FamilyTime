@@ -693,4 +693,64 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
       vi.useRealTimers()
     }
   })
+
+  it('creates a consecutive_days rule via modal and displays its summary in the rule list', async () => {
+    const ointmentActivity: ActivityTypeItem = {
+      id: 201,
+      tracker_id: 100,
+      category: 'babycare',
+      code: 'custom_ointment',
+      name: '연고',
+      source_type: 'custom',
+      supports_timer: false,
+      is_active: true,
+      display_order: 8,
+      field_schema: [
+        { key: 'kind', label: '종류', type: 'select', required: false, options: ['스테로이드', '보습제'] },
+      ],
+    }
+    const { postBodies } = setupMockFetch({
+      initialRules: [],
+      role: 'Editor',
+      activityTypes: [...ACTIVITY_TYPES, ointmentActivity],
+    })
+    const user = userEvent.setup()
+    renderTracker()
+
+    const settingsView = await openRoutineRulesTab(user)
+    await user.click(within(settingsView).getByRole('button', { name: '규칙 추가' }))
+
+    const dialog = await screen.findByRole('dialog', { name: '일과 규칙 추가' })
+    await user.type(within(dialog).getByLabelText('규칙 이름'), '스테로이드 연고 휴약')
+    await user.click(within(dialog).getByRole('radio', { name: '연속 사용일' }))
+
+    const sourceGroup = within(dialog).getByRole('group', { name: '기준 활동' })
+    await user.click(within(sourceGroup).getByRole('checkbox', { name: '연고' }))
+    const ointmentFilters = within(dialog).getByRole('group', { name: '연고 · 종류 세부 필터' })
+    await user.click(within(ointmentFilters).getByRole('button', { name: '스테로이드' }))
+
+    await user.type(within(dialog).getByLabelText('안내 문구 (선택)'), '2일 이상 휴약이 필요해요.')
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+
+    await waitFor(() => {
+      expect(postBodies).toHaveLength(1)
+    })
+    expect(postBodies[0]).toEqual(
+      expect.objectContaining({
+        name: '스테로이드 연고 휴약',
+        intent: 'restricted',
+        rule_type: 'consecutive_days',
+        source_activity_type_ids: [201],
+        source_activity_filters: { '201': { kind: ['스테로이드'] } },
+        max_consecutive_days: 5,
+        rest_days: 2,
+        message: '2일 이상 휴약이 필요해요.',
+      }),
+    )
+
+    const ruleList = await within(settingsView).findByTestId('routine-rules-list')
+    expect(within(ruleList).getByText('제한')).toBeInTheDocument()
+    expect(within(ruleList).getByText('스테로이드 연고 휴약')).toBeInTheDocument()
+    expect(within(ruleList).getByText('연고(스테로이드) · 최대 5일 연속 → 2일 휴약')).toBeInTheDocument()
+  })
 })

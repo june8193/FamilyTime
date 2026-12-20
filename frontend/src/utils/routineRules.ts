@@ -864,6 +864,16 @@ function buildActiveActivityMap(
   return map
 }
 
+function buildActiveNameMap(
+  activeById: ReadonlyMap<number, ActivityTypeItem>,
+): Map<number, string> {
+  const map = new Map<number, string>()
+  for (const [id, at] of activeById) {
+    map.set(id, at.name)
+  }
+  return map
+}
+
 /** Projects triggered guide cards, sorted upcoming rules, and quick-action badges from current tracker state. */
 export function projectRoutineGuide(input: RoutineGuideProjectionInput): RoutineGuideProjection {
   const activeActivityTypeIds = new Set(buildActiveActivityMap(input.activityTypes).keys())
@@ -1070,6 +1080,24 @@ export function formatRoutineRuleSummary(
       ? ` · ${rule.active_window_start}~${rule.active_window_end}`
       : ''
 
+  if (rule.rule_type === 'consecutive_days') {
+    const sources = formatFilteredActivityList(
+      rule.source_activity_type_ids,
+      activeActivityNameById,
+      rule.source_activity_filters,
+    )
+    const daysText =
+      rule.max_consecutive_days != null && rule.rest_days != null
+        ? `최대 ${rule.max_consecutive_days}일 연속 → ${rule.rest_days}일 휴약`
+        : '연속 사용일 제한'
+    const sourcePrefix = sources.length > 0 ? `${sources.join(', ')} · ` : ''
+    const targets = rule.target_activity_type_ids
+      .map((id) => activeActivityNameById.get(id))
+      .filter((name): name is string => Boolean(name))
+    const targetSuffix = targets.length > 0 ? ` · 대상: ${targets.join(', ')}` : ''
+    return `${sourcePrefix}${daysText}${targetSuffix}`
+  }
+
   if (rule.rule_type === 'count_interval') {
     const sources = formatFilteredActivityList(
       rule.source_activity_type_ids,
@@ -1113,10 +1141,7 @@ export function projectRoutineRuleListItems(
   activityTypes: readonly ActivityTypeItem[],
 ): RoutineRuleListItemProjection[] {
   const activeById = buildActiveActivityMap(activityTypes)
-  const activeNameById = new Map<number, string>()
-  for (const [id, at] of activeById) {
-    activeNameById.set(id, at.name)
-  }
+  const activeNameById = buildActiveNameMap(activeById)
   const activeIds = new Set(activeById.keys())
 
   return rules.map((rule) => ({
@@ -1148,6 +1173,8 @@ export interface RoutineRuleDraft {
   activeEnd: string
   dailyStart: string
   dailyEnd: string
+  maxConsecutiveDays: string
+  restDays: string
   message: string
   hadInactiveReferences: boolean
   hadInvalidFilters: boolean
@@ -1185,6 +1212,8 @@ export type RoutineRuleDraftAction =
   | { type: 'set_active_end'; value: string }
   | { type: 'set_daily_start'; value: string }
   | { type: 'set_daily_end'; value: string }
+  | { type: 'set_max_consecutive_days'; value: string }
+  | { type: 'set_rest_days'; value: string }
   | { type: 'set_message'; message: string }
 
 function splitMinutes(
@@ -1232,12 +1261,16 @@ export function createRoutineRuleDraft(
   const initialMin = splitMinutes(initialRule?.min_minutes, 180)
   const initialMax = splitMinutes(initialRule?.max_minutes, null)
 
+  const ruleType = initialRule?.rule_type ?? 'elapsed_interval'
+  const intent: RoutineRuleIntent =
+    ruleType === 'consecutive_days' ? 'restricted' : (initialRule?.intent ?? 'recommended')
+
   return {
     editingRuleId: initialRule?.id ?? null,
     isEnabled: initialRule?.is_enabled ?? true,
     name: initialRule?.name ?? '',
-    intent: initialRule?.intent ?? 'recommended',
-    ruleType: initialRule?.rule_type ?? 'elapsed_interval',
+    intent,
+    ruleType,
     sourceIds: initialActiveSourceIds,
     sourceFilters: sanitizedInitialFilters.filters,
     useSeparateTargets: initialActiveTargets.length > 0,
@@ -1257,6 +1290,9 @@ export function createRoutineRuleDraft(
     activeEnd: initialRule?.active_window_end ?? '21:00',
     dailyStart: initialRule?.daily_start ?? '20:30',
     dailyEnd: initialRule?.daily_end ?? '22:00',
+    maxConsecutiveDays:
+      initialRule?.max_consecutive_days != null ? String(initialRule.max_consecutive_days) : '5',
+    restDays: initialRule?.rest_days != null ? String(initialRule.rest_days) : '2',
     message: initialRule?.message ?? '',
     hadInactiveReferences,
     hadInvalidFilters:
@@ -1273,9 +1309,16 @@ export function routineRuleDraftReducer(
     case 'set_name':
       return { ...draft, name: action.name }
     case 'set_intent':
-      return { ...draft, intent: action.intent }
+      return {
+        ...draft,
+        intent: draft.ruleType === 'consecutive_days' ? 'restricted' : action.intent,
+      }
     case 'set_rule_type':
-      return { ...draft, ruleType: action.ruleType }
+      return {
+        ...draft,
+        ruleType: action.ruleType,
+        intent: action.ruleType === 'consecutive_days' ? 'restricted' : draft.intent,
+      }
     case 'toggle_source_id': {
       const wasSelected = draft.sourceIds.includes(action.activityTypeId)
       return {
@@ -1342,6 +1385,10 @@ export function routineRuleDraftReducer(
       return { ...draft, dailyStart: action.value }
     case 'set_daily_end':
       return { ...draft, dailyEnd: action.value }
+    case 'set_max_consecutive_days':
+      return { ...draft, maxConsecutiveDays: action.value }
+    case 'set_rest_days':
+      return { ...draft, restDays: action.value }
     case 'set_message':
       return { ...draft, message: action.message }
   }
@@ -1393,16 +1440,29 @@ function isValidHhmmRange(start: string, end: string): boolean {
   return startMin !== null && endMin !== null && startMin !== endMin
 }
 
-function parseTargetCount(value: string): { ok: true; count: number } | { ok: false; error: string } {
+export const CONSECUTIVE_DAYS_MIN = 1
+export const CONSECUTIVE_DAYS_MAX = 90
+
+function parseBoundedInteger(
+  value: string,
+  min: number,
+  max: number,
+  errorMessage: string,
+): { ok: true; value: number } | { ok: false; error: string } {
   const trimmed = value.trim()
   if (!/^\d+$/.test(trimmed)) {
-    return { ok: false, error: '누적 횟수는 1~99 사이의 정수로 입력해 주세요.' }
+    return { ok: false, error: errorMessage }
   }
-  const count = Number(trimmed)
-  if (!Number.isInteger(count) || count < 1 || count > 99) {
-    return { ok: false, error: '누적 횟수는 1~99 사이의 정수로 입력해 주세요.' }
+  const num = Number(trimmed)
+  if (!Number.isInteger(num) || num < min || num > max) {
+    return { ok: false, error: errorMessage }
   }
-  return { ok: true, count }
+  return { ok: true, value: num }
+}
+
+function parseTargetCount(value: string): { ok: true; count: number } | { ok: false; error: string } {
+  const parsed = parseBoundedInteger(value, 1, 99, '누적 횟수는 1~99 사이의 정수로 입력해 주세요.')
+  return parsed.ok ? { ok: true, count: parsed.value } : parsed
 }
 
 function areActivityFieldMapsEqual(
@@ -1486,6 +1546,8 @@ export function compileRoutineRuleDraft(
         active_window_end: null,
         daily_start: draft.dailyStart,
         daily_end: draft.dailyEnd,
+        max_consecutive_days: null,
+        rest_days: null,
         message: trimmedMessage,
         is_enabled: draft.isEnabled,
       },
@@ -1497,13 +1559,61 @@ export function compileRoutineRuleDraft(
     return { ok: false, error: '기준 활동을 1개 이상 선택해 주세요.' }
   }
 
-  if (draft.useActiveWindow && !isValidHhmmRange(draft.activeStart, draft.activeEnd)) {
-    return { ok: false, error: '적용 시간대의 시작·종료 시각이 올바르지 않습니다.' }
-  }
-
   const sanitizedFilters = activeTypeById
     ? sanitizeActivityFilters(draft.sourceFilters, activeSourceIds, activeTypeById).filters
     : draft.sourceFilters
+
+  if (draft.ruleType === 'consecutive_days') {
+    const daysRangeError = (label: string) =>
+      `${label} ${CONSECUTIVE_DAYS_MIN}~${CONSECUTIVE_DAYS_MAX} 사이의 정수로 입력해 주세요.`
+    const parsedMaxDays = parseBoundedInteger(
+      draft.maxConsecutiveDays,
+      CONSECUTIVE_DAYS_MIN,
+      CONSECUTIVE_DAYS_MAX,
+      daysRangeError('최대 연속 사용 일수는'),
+    )
+    if (!parsedMaxDays.ok) {
+      return parsedMaxDays
+    }
+    const parsedRestDays = parseBoundedInteger(
+      draft.restDays,
+      CONSECUTIVE_DAYS_MIN,
+      CONSECUTIVE_DAYS_MAX,
+      daysRangeError('필요 휴약 일수는'),
+    )
+    if (!parsedRestDays.ok) {
+      return parsedRestDays
+    }
+
+    return {
+      ok: true,
+      payload: {
+        name: trimmedName,
+        intent: 'restricted',
+        rule_type: 'consecutive_days',
+        source_activity_type_ids: activeSourceIds,
+        source_activity_filters: sanitizedFilters,
+        target_activity_type_ids: effectiveTargets,
+        target_activity_filters: {},
+        target_count: null,
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        active_window_start: null,
+        active_window_end: null,
+        daily_start: null,
+        daily_end: null,
+        max_consecutive_days: parsedMaxDays.value,
+        rest_days: parsedRestDays.value,
+        message: trimmedMessage,
+        is_enabled: draft.isEnabled,
+      },
+    }
+  }
+
+  if (draft.useActiveWindow && !isValidHhmmRange(draft.activeStart, draft.activeEnd)) {
+    return { ok: false, error: '적용 시간대의 시작·종료 시각이 올바르지 않습니다.' }
+  }
 
   if (draft.ruleType === 'count_interval') {
     const activeTargetIds = filterActive(draft.targetIds)
@@ -1549,6 +1659,8 @@ export function compileRoutineRuleDraft(
         active_window_end: draft.useActiveWindow ? draft.activeEnd : null,
         daily_start: null,
         daily_end: null,
+        max_consecutive_days: null,
+        rest_days: null,
         message: trimmedMessage,
         is_enabled: draft.isEnabled,
       },
@@ -1588,6 +1700,8 @@ export function compileRoutineRuleDraft(
       active_window_end: draft.useActiveWindow ? draft.activeEnd : null,
       daily_start: null,
       daily_end: null,
+      max_consecutive_days: null,
+      rest_days: null,
       message: trimmedMessage,
       is_enabled: draft.isEnabled,
     },
@@ -1603,14 +1717,43 @@ export function projectRoutineRulePreview(
   const badgeStatus: QuickActionRuleBadgeStatus =
     draft.intent === 'restricted' ? 'restricted' : 'active'
 
+  if (draft.ruleType === 'consecutive_days') {
+    const parsedMaxDays = parseBoundedInteger(
+      draft.maxConsecutiveDays,
+      CONSECUTIVE_DAYS_MIN,
+      CONSECUTIVE_DAYS_MAX,
+      '',
+    )
+    const parsedRestDays = parseBoundedInteger(
+      draft.restDays,
+      CONSECUTIVE_DAYS_MIN,
+      CONSECUTIVE_DAYS_MAX,
+      '',
+    )
+    const activeNameById = buildActiveNameMap(activeTypeById)
+    const sources = formatFilteredActivityList(draft.sourceIds, activeNameById, draft.sourceFilters)
+    const maxLabel = parsedMaxDays.ok ? `${parsedMaxDays.value}일` : 'N일'
+    const restLabel = parsedRestDays.ok ? `${parsedRestDays.value}일` : 'R일'
+
+    return {
+      ruleId: null,
+      badgeStatus: 'restricted',
+      name: draft.name.trim() || '규칙 이름 미리보기',
+      timing: parsedRestDays.ok ? `휴약 1/${parsedRestDays.value}일차` : '휴약 기간',
+      referenceSubtitle:
+        sources.length > 0
+          ? `기준: ${sources.join(', ')} · 최대 ${maxLabel} 연속 → ${restLabel} 휴약`
+          : '기준 활동을 선택하면 요약이 표시됩니다',
+      referenceMuted: sources.length === 0,
+      message: draft.message.trim() || null,
+    }
+  }
+
   if (draft.ruleType === 'count_interval') {
     const parsedCount = parseTargetCount(draft.targetCount)
     const countLabel = parsedCount.ok ? `${parsedCount.count}회 누적` : '횟수 누적'
     const timing = parsedCount.ok ? `${parsedCount.count}/${parsedCount.count}회` : '횟수 누적'
-    const activeNameById = new Map<number, string>()
-    for (const [id, at] of activeTypeById) {
-      activeNameById.set(id, at.name)
-    }
+    const activeNameById = buildActiveNameMap(activeTypeById)
     const sources = formatFilteredActivityList(draft.sourceIds, activeNameById, draft.sourceFilters)
     const targets = formatFilteredActivityList(draft.targetIds, activeNameById, draft.targetFilters)
     const hasBoth = sources.length > 0 && targets.length > 0

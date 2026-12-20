@@ -441,4 +441,146 @@ describe('RoutineRuleModal', () => {
       )
     })
   })
+
+  it('supports consecutive_days creation with restricted intent lock, validation, detail filters, and rest-card preview', async () => {
+    const onSave = vi.fn(async () => null)
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+
+    render(
+      <RoutineRuleModal
+        open
+        initialRule={null}
+        activityTypes={ACTIVITY_TYPES}
+        onClose={onClose}
+        onSave={onSave}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '일과 규칙 추가' })
+
+    await user.type(within(dialog).getByLabelText('규칙 이름'), '야외 놀이 연속 제한')
+    await user.click(within(dialog).getByRole('radio', { name: '연속 사용일' }))
+
+    // Intent is locked to 'restricted' and '권장' is disabled with guidance
+    expect(within(dialog).getByRole('radio', { name: '제한' })).toBeChecked()
+    expect(within(dialog).getByRole('radio', { name: '권장' })).toBeDisabled()
+    expect(
+      within(dialog).getByText('연속 사용일 규칙은 제한 성격으로만 설정할 수 있습니다.'),
+    ).toBeInTheDocument()
+    expect(within(dialog).queryByRole('checkbox', { name: '특정 시간대만 적용' })).not.toBeInTheDocument()
+
+    // Select source activity and 2-stage detail filter
+    const sourceGroup = within(dialog).getByRole('group', { name: '기준 활동' })
+    await user.click(within(sourceGroup).getByRole('checkbox', { name: '놀이' }))
+    const playFilters = within(dialog).getByRole('group', { name: '놀이 · 장소 세부 필터' })
+    await user.click(within(playFilters).getByRole('button', { name: '야외' }))
+
+    // Invalid max_consecutive_days -> blocked
+    const maxDaysInput = within(dialog).getByLabelText('최대 연속 사용 일수')
+    const restDaysInput = within(dialog).getByLabelText('필요 휴약 일수')
+    await user.clear(maxDaysInput)
+    await user.type(maxDaysInput, '91')
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      '최대 연속 사용 일수는 1~90 사이의 정수로 입력해 주세요.',
+    )
+
+    await user.clear(maxDaysInput)
+    await user.type(maxDaysInput, '5')
+    await user.clear(restDaysInput)
+    await user.type(restDaysInput, '2')
+
+    // Optional target activity
+    await user.click(within(dialog).getByRole('checkbox', { name: '대상 활동 따로 지정' }))
+    const targetGroup = within(dialog).getByRole('group', { name: '대상 활동' })
+    await user.click(within(targetGroup).getByRole('checkbox', { name: '간식' }))
+
+    await user.type(within(dialog).getByLabelText('안내 문구 (선택)'), '이틀 동안 쉬어가요')
+
+    // Live preview reflects restricted rest-card shape
+    const preview = within(dialog).getByTestId('routine-rule-preview')
+    expect(within(preview).getByText('제한')).toBeInTheDocument()
+    expect(within(preview).getByText('야외 놀이 연속 제한')).toBeInTheDocument()
+    expect(within(preview).getByText('휴약 1/2일차')).toBeInTheDocument()
+    expect(within(preview).getByText('기준: 놀이(야외) · 최대 5일 연속 → 2일 휴약')).toBeInTheDocument()
+    expect(within(preview).getByText('이틀 동안 쉬어가요')).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: '야외 놀이 연속 제한',
+          intent: 'restricted',
+          rule_type: 'consecutive_days',
+          source_activity_type_ids: [102],
+          source_activity_filters: { '102': { place: ['야외'] } },
+          target_activity_type_ids: [101],
+          target_activity_filters: {},
+          max_consecutive_days: 5,
+          rest_days: 2,
+          active_window_start: null,
+          active_window_end: null,
+          message: '이틀 동안 쉬어가요',
+        }),
+        null,
+      )
+    })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('restores consecutive_days fields on edit and submits updated payload', async () => {
+    const onSave = vi.fn(async () => null)
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+
+    render(
+      <RoutineRuleModal
+        open
+        initialRule={makeRule({
+          id: 31,
+          name: '스테로이드 연고',
+          intent: 'restricted',
+          rule_type: 'consecutive_days',
+          source_activity_type_ids: [102],
+          source_activity_filters: { '102': { place: ['실내'] } },
+          target_activity_type_ids: [],
+          anchor: null,
+          min_minutes: null,
+          max_minutes: null,
+          max_consecutive_days: 5,
+          rest_days: 2,
+          message: '휴약 필요',
+        })}
+        activityTypes={ACTIVITY_TYPES}
+        onClose={onClose}
+        onSave={onSave}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '일과 규칙 편집' })
+    expect(within(dialog).getByRole('radio', { name: '연속 사용일' })).toBeChecked()
+    expect(within(dialog).getByRole('radio', { name: '제한' })).toBeChecked()
+    expect(within(dialog).getByRole('radio', { name: '권장' })).toBeDisabled()
+    expect(within(dialog).getByLabelText('최대 연속 사용 일수')).toHaveValue(5)
+    expect(within(dialog).getByLabelText('필요 휴약 일수')).toHaveValue(2)
+
+    const restDaysInput = within(dialog).getByLabelText('필요 휴약 일수')
+    await user.clear(restDaysInput)
+    await user.type(restDaysInput, '3')
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          intent: 'restricted',
+          rule_type: 'consecutive_days',
+          max_consecutive_days: 5,
+          rest_days: 3,
+        }),
+        31,
+      )
+    })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
 })
