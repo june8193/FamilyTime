@@ -3,6 +3,7 @@ import { createEmptyWorkoutSet, type WorkoutSetDraft } from '../utils/activityCa
 
 interface WorkoutSetsFieldProps {
   label: string
+  required?: boolean
   sets: WorkoutSetDraft[]
   readOnly: boolean
   onChange: (nextSets: WorkoutSetDraft[]) => void
@@ -14,6 +15,7 @@ interface WorkoutSetsFieldProps {
  */
 export function WorkoutSetsField({
   label,
+  required = true,
   sets,
   readOnly,
   onChange,
@@ -44,7 +46,9 @@ export function WorkoutSetsField({
   return (
     <fieldset className="min-w-0 border-0 p-0">
       <legend className="mb-1.5 flex w-full items-center justify-between gap-2 text-xs font-semibold text-[var(--ft-text-secondary)]">
-        <span>{label} (필수)</span>
+        <span>
+          {label} ({required ? '필수' : '선택'})
+        </span>
         <span className="tabular-nums text-[var(--ft-text-muted)]">{rows.length}세트</span>
       </legend>
 

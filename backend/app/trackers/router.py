@@ -1,6 +1,6 @@
 import uuid
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import delete, func, select
@@ -19,6 +19,7 @@ from app.activity_types import (
 from app.activity_types import (
     list_tracker_activity_types as query_tracker_activity_types,
 )
+from app.activity_types.spec import WORKOUT_TEMPLATE_DETAIL_KEYS, WorkoutTemplateFieldsMap
 from app.auth.sessions import get_current_member
 from app.db import get_db
 from app.entries.sse import TrackerEventBroker, get_sse_broker
@@ -49,6 +50,7 @@ from app.trackers.schemas import (
     TrackerResponse,
     TrackerSleepSettingsUpdateRequest,
     TrackerUpdateRequest,
+    WorkoutTemplateFields,
 )
 
 trackers_router = APIRouter(prefix="/api", tags=["trackers"])
@@ -381,6 +383,38 @@ def _get_editable_custom_activity_type(
     return activity_type
 
 
+def _validate_workout_template_fields(
+    category: str,
+    template_fields: WorkoutTemplateFields | WorkoutTemplateFieldsMap | dict[str, bool] | None,
+    field_schema: list[Any] | None,
+) -> dict[str, bool] | None:
+    if template_fields is None:
+        return None
+    if category != TrackerCategory.WORKOUT.value:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="template_fields is only supported for workout trackers",
+        )
+    tpl = (
+        template_fields.model_dump()
+        if isinstance(template_fields, WorkoutTemplateFields)
+        else dict(template_fields)
+    )
+    reserved = {key for key in WORKOUT_TEMPLATE_DETAIL_KEYS if tpl.get(key) is True}
+    if reserved and field_schema:
+        schema_keys = {
+            item["key"] if isinstance(item, dict) else item.key
+            for item in field_schema
+        }
+        colliding = sorted(reserved & schema_keys)
+        if colliding:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Custom field keys cannot collide with active template_fields: {', '.join(colliding)}",
+            )
+    return tpl
+
+
 @trackers_router.post(
     "/trackers/{tracker_id}/activity-types",
     response_model=ActivityTypeResponse,
@@ -395,6 +429,14 @@ def create_custom_activity_type(
     """Create a custom Activity Type on a Tracker (Owner or Editor)."""
     access = get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
     name = _require_non_blank(payload.name, "Activity Type name")
+    template_fields = _validate_workout_template_fields(
+        access.tracker.category, payload.template_fields, payload.field_schema
+    )
+    copy_previous_entry = (
+        payload.copy_previous_entry
+        if payload.copy_previous_entry is not None
+        else (access.tracker.category == TrackerCategory.WORKOUT.value)
+    )
 
     max_order = db.scalar(
         select(func.max(ActivityType.display_order)).where(
@@ -412,7 +454,9 @@ def create_custom_activity_type(
         source_type="custom",
         supports_timer=payload.supports_timer,
         is_active=True,
-        copy_previous_entry=payload.copy_previous_entry,
+        copy_previous_entry=copy_previous_entry,
+        standalone=payload.standalone,
+        template_fields=template_fields,
         display_order=next_order,
         color=payload.color,
         field_schema=[field.model_dump() for field in payload.field_schema],
@@ -553,6 +597,23 @@ def update_activity_type(
         resolved = merge_activity_type_with_override(activity_type, override)
     else:
         _apply_common_activity_type_fields(activity_type, payload)
+        if "standalone" in payload.model_fields_set and payload.standalone is not None:
+            activity_type.standalone = payload.standalone
+        next_template_fields = (
+            payload.template_fields
+            if "template_fields" in payload.model_fields_set
+            else activity_type.template_fields
+        )
+        next_field_schema = (
+            payload.field_schema
+            if "field_schema" in payload.model_fields_set and payload.field_schema is not None
+            else activity_type.field_schema
+        )
+        validated_tpl = _validate_workout_template_fields(
+            access.tracker.category, next_template_fields, next_field_schema
+        )
+        if "template_fields" in payload.model_fields_set:
+            activity_type.template_fields = validated_tpl
         if "field_schema" in payload.model_fields_set and payload.field_schema is not None:
             activity_type.field_schema = [field.model_dump() for field in payload.field_schema]
 

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TrackerShell } from './components/TrackerShell'
 import { createInMemoryTrackerTransport } from './transport/inMemoryTrackerTransport'
 import type { ActivityTypeItem, EntryFieldPresetItem, MemberProfile, TrackerDetail } from './types/tracker'
@@ -102,6 +102,10 @@ const INITIAL_PRESETS: EntryFieldPresetItem[] = [
 describe('Workout logging, set editing, timers, and timeline rendering', () => {
   beforeEach(() => {
     localStorage.clear()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
   it('logs strength workout via quick entry modal with preset chip, body_part, dynamic sets (add/duplicate/delete/bodyweight), and updates timeline', async () => {
@@ -360,6 +364,212 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
 
     await waitFor(() => {
       expect(within(timeline).queryByText(/플랭크 · 90초/)).not.toBeInTheDocument()
+    })
+  })
+
+  it('creates and edits custom workout activity with template toggles, standalone flag, and hides built-in activity', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    )
+    const user = userEvent.setup()
+    const transport = createInMemoryTrackerTransport({
+      trackers: [WORKOUT_TRACKER],
+      presets: INITIAL_PRESETS,
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+    const settingsView = await screen.findByTestId('tracker-settings-view')
+    await user.click(within(settingsView).getByRole('tab', { name: '활동 관리' }))
+
+    // Create custom workout activity with sets/reps/memo template toggles, standalone, and custom field
+    await user.click(within(settingsView).getByRole('button', { name: '+ 새 활동 추가' }))
+    const nameInput = within(settingsView).getByLabelText('활동 유형 이름')
+    const createForm = nameInput.closest('form')!
+    await user.type(nameInput, '푸시업')
+    await user.click(within(createForm).getByLabelText('세트(중량/횟수)'))
+    await user.click(within(createForm).getByLabelText('횟수'))
+    await user.click(within(createForm).getByLabelText('메모')) // uncheck memo (default ON)
+    await user.click(within(createForm).getByLabelText('바로 기록 노출'))
+    await user.click(within(createForm).getByRole('button', { name: '+ 필드 추가' }))
+    await user.type(within(createForm).getByLabelText('필드 1 이름'), '그립')
+    await user.selectOptions(within(createForm).getByLabelText('필드 1 타입'), 'select')
+    await user.type(within(createForm).getByLabelText('필드 1 선택지 (쉼표 구분)'), '기본, 와이드')
+    await user.click(within(createForm).getByRole('button', { name: '활동 추가' }))
+
+    await waitFor(() => {
+      expect(within(settingsView).getByText('푸시업')).toBeInTheDocument()
+    })
+
+    // Verify stored payload on transport
+    const afterCreate = await transport.listActivityTypes(WORKOUT_TRACKER.id, { includeInactive: true })
+    const createdPushup = afterCreate.find((a) => a.name === '푸시업')
+    expect(createdPushup).toBeDefined()
+    expect(createdPushup?.standalone).toBe(true)
+    expect(createdPushup?.template_fields).toEqual({ sets: true, reps: true, memo: false })
+    expect(createdPushup?.copy_previous_entry).toBe(true)
+
+    // Edit the custom workout activity (toggle sets OFF, memo ON, standalone OFF)
+    const pushupSummary = within(settingsView).getByText('푸시업').closest('summary')!
+    await user.click(pushupSummary)
+    const pushupForm = pushupSummary.closest('details')!.querySelector('form')!
+    await user.click(within(pushupForm).getByLabelText('세트(중량/횟수)'))
+    await user.click(within(pushupForm).getByLabelText('메모'))
+    await user.click(within(pushupForm).getByLabelText('바로 기록 노출'))
+    await user.click(within(pushupForm).getByRole('button', { name: '저장' }))
+
+    await waitFor(async () => {
+      const updated = (
+        await transport.listActivityTypes(WORKOUT_TRACKER.id, { includeInactive: true })
+      ).find((a) => a.name === '푸시업')
+      expect(updated?.standalone).toBe(false)
+      expect(updated?.template_fields).toEqual({ sets: false, reps: true, memo: true })
+    })
+
+    // Hide built-in strength activity
+    const strengthSummary = within(settingsView).getByText('근력 운동').closest('summary')!
+    await user.click(strengthSummary)
+    const strengthForm = strengthSummary.closest('details')!.querySelector('form')!
+    await user.click(within(strengthForm).getByRole('button', { name: '숨기기' }))
+
+    await waitFor(async () => {
+      const active = await transport.listActivityTypes(WORKOUT_TRACKER.id)
+      expect(active.some((a) => a.code === 'strength')).toBe(false)
+    })
+  }, 15000)
+
+  it('prefills custom workout QuickEntryModal from latest entry, hides memo when disabled, and edits/deletes via detail modal', async () => {
+    const user = userEvent.setup()
+    const customBench: ActivityTypeItem = {
+      id: 99,
+      tracker_id: WORKOUT_TRACKER.id,
+      category: 'workout',
+      code: 'custom_bench',
+      name: '벤치프레스',
+      source_type: 'custom',
+      supports_timer: false,
+      is_active: true,
+      copy_previous_entry: true,
+      standalone: true,
+      template_fields: { sets: true, reps: true, memo: false },
+      display_order: 5,
+      color: 'indigo',
+      field_schema: [
+        {
+          key: 'grip',
+          label: '그립',
+          type: 'select',
+          required: false,
+          options: ['기본', '와이드'],
+          display_mode: 'chip',
+        },
+      ],
+    }
+    const trackerWithCustom: TrackerDetail = {
+      ...WORKOUT_TRACKER,
+      activity_types: [...WORKOUT_ACTIVITY_TYPES, customBench],
+    }
+    const transport = createInMemoryTrackerTransport({
+      trackers: [trackerWithCustom],
+      entries: [
+        {
+          id: 500,
+          tracker_id: WORKOUT_TRACKER.id,
+          activity_type_id: 99,
+          activity_type_code: 'custom_bench',
+          activity_type_name: '벤치프레스',
+          started_at: '2026-12-18T10:00:00Z',
+          ended_at: '2026-12-18T10:00:00Z',
+          memo: null,
+          details: {
+            sets: [{ weight_kg: 60, reps: 10 }],
+            reps: 10,
+            grip: '와이드',
+          },
+          created_by: MEMBER.id,
+          created_by_name: MEMBER.display_name,
+          updated_by: MEMBER.id,
+          updated_by_name: MEMBER.display_name,
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-18T10:00:00Z',
+          updated_at: '2026-12-18T10:00:00Z',
+        },
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const quickBar = await screen.findByTestId('quick-action-bar')
+    await user.click(within(quickBar).getByRole('button', { name: '벤치프레스' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('heading', { name: '벤치프레스 기록' })).toBeInTheDocument()
+    // Prefilled from previous entry
+    expect(within(dialog).getByLabelText('1세트 중량 (kg)')).toHaveValue(60)
+    expect(within(dialog).getByLabelText('1세트 횟수')).toHaveValue(10)
+    expect(within(dialog).getByLabelText('횟수 (회, 선택)')).toHaveValue(10)
+    expect(within(dialog).getByRole('radio', { name: '와이드' })).toBeChecked()
+    // Memo is hidden when template_fields.memo is false
+    expect(within(dialog).queryByLabelText('메모 (선택)')).not.toBeInTheDocument()
+
+    // Save prefilled entry
+    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    const timeline = screen.getByTestId('entries-timeline')
+    const createdSummaries = within(timeline).getAllByText(/1세트 · 600kg · 10회 · 와이드/)
+    expect(createdSummaries.length).toBe(2)
+
+    // Click newest entry to open detail modal, verify memo still hidden, edit reps -> 12
+    await user.click(createdSummaries[0])
+    const detailDialog = await screen.findByRole('dialog')
+    expect(within(detailDialog).getByRole('heading', { name: '벤치프레스 상세' })).toBeInTheDocument()
+    expect(within(detailDialog).queryByLabelText('메모 (선택)')).not.toBeInTheDocument()
+
+    const repsInput = within(detailDialog).getByLabelText('횟수 (회, 선택)')
+    await user.clear(repsInput)
+    await user.type(repsInput, '12')
+    await user.click(within(detailDialog).getByRole('button', { name: '저장' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(within(timeline).getByText(/1세트 · 600kg · 12회 · 와이드/)).toBeInTheDocument()
+
+    // Delete via detail modal
+    await user.click(within(timeline).getByText(/1세트 · 600kg · 12회 · 와이드/))
+    const deleteDialog = await screen.findByRole('dialog')
+    await user.click(within(deleteDialog).getByRole('button', { name: '삭제' }))
+    await user.click(await screen.findByRole('button', { name: '삭제 확인' }))
+
+    await waitFor(() => {
+      expect(within(timeline).queryByText(/12회 · 와이드/)).not.toBeInTheDocument()
     })
   })
 })

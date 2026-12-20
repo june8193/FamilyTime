@@ -6,6 +6,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.activity_types.spec import WorkoutTemplateFieldsMap
 from app.models import ActivityType, Tracker, TrackerActivityOverride
 
 
@@ -22,6 +23,8 @@ class ResolvedActivityType:
     supports_timer: bool
     is_active: bool
     copy_previous_entry: bool
+    standalone: bool
+    template_fields: WorkoutTemplateFieldsMap | dict[str, bool] | None
     display_order: int
     color: str | None
     field_schema: dict[str, Any] | list[dict[str, Any]] | None
@@ -48,6 +51,8 @@ def merge_activity_type_with_override(
             supports_timer=activity_type.supports_timer,
             is_active=activity_type.is_active,
             copy_previous_entry=activity_type.copy_previous_entry,
+            standalone=activity_type.standalone,
+            template_fields=activity_type.template_fields,
             display_order=activity_type.display_order,
             color=activity_type.color,
             field_schema=activity_type.field_schema,
@@ -72,6 +77,8 @@ def merge_activity_type_with_override(
             if override.copy_previous_entry is not None
             else activity_type.copy_previous_entry
         ),
+        standalone=activity_type.standalone,
+        template_fields=activity_type.template_fields,
         display_order=activity_type.display_order,
         color=activity_type.color,
         field_schema=extra_schema if extra_schema is not None else activity_type.field_schema,

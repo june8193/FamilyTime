@@ -14,6 +14,7 @@ import type {
   TrackerDetail,
   TrackerNoticeItem,
   TrackerSummary,
+  WorkoutTemplateFields,
 } from '../types/tracker'
 
 export type TrackerEventName = 'tracker_updated' | 'routine_rules_updated' | 'notices_updated'
@@ -137,6 +138,8 @@ export interface ActivityTypePayload {
   name: string
   supports_timer: boolean
   copy_previous_entry?: boolean
+  standalone?: boolean
+  template_fields?: WorkoutTemplateFields | null
   color: string | null
   field_schema: CustomFieldDefinition[] | null
 }

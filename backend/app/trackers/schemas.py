@@ -174,12 +174,24 @@ def _validate_unique_field_keys(
     return fields
 
 
+class WorkoutTemplateFields(BaseModel):
+    """Toggle configuration for built-in workout template fields on a custom Activity Type."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sets: bool = False
+    reps: bool = False
+    memo: bool = True
+
+
 class CustomActivityTypeCreateRequest(BaseModel):
     """Request body for creating a custom Activity Type on a Tracker."""
 
     name: str = Field(min_length=1, max_length=120)
     supports_timer: bool = False
-    copy_previous_entry: bool = False
+    copy_previous_entry: bool | None = None
+    standalone: bool = False
+    template_fields: WorkoutTemplateFields | None = None
     color: ActivityColorLiteral | None = None
     field_schema: list[CustomFieldDefinition] = Field(default_factory=list, max_length=30)
 
@@ -196,6 +208,8 @@ class ActivityTypeUpdateRequest(BaseModel):
     supports_timer: bool | None = None
     is_active: bool | None = None
     copy_previous_entry: bool | None = None
+    standalone: bool | None = None
+    template_fields: WorkoutTemplateFields | None = None
     color: ActivityColorLiteral | None = None
     subtype_colors: dict[str, ActivityColorLiteral | None] | None = None
     field_schema: list[CustomFieldDefinition] | None = Field(default=None, max_length=30)
@@ -229,6 +243,8 @@ class ActivityTypeResponse(BaseModel):
     supports_timer: bool
     is_active: bool
     copy_previous_entry: bool = False
+    standalone: bool = False
+    template_fields: WorkoutTemplateFields | None = None
     display_order: int
     color: ActivityColorLiteral | None = None
     subtype_colors: dict[str, ActivityColorLiteral] = Field(default_factory=dict)

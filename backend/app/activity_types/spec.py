@@ -1,8 +1,18 @@
 import math
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 FieldKind = Literal["text", "number", "select", "boolean", "workout_sets"]
+
+WORKOUT_TEMPLATE_DETAIL_KEYS: tuple[Literal["sets", "reps"], ...] = ("sets", "reps")
+
+
+class WorkoutTemplateFieldsMap(TypedDict):
+    """Toggle map for built-in workout template fields on a custom Activity Type."""
+
+    sets: bool
+    reps: bool
+    memo: bool
 
 _WORKOUT_SET_ALLOWED_KEYS = frozenset({"weight_kg", "reps"})
 
@@ -523,37 +533,65 @@ BUILTIN_SPECS: dict[str, ActivityTypeSpec] = {
 }
 
 
-def _build_custom_spec(
-    field_schema: list[dict[str, Any]] | dict[str, Any] | None,
-) -> ActivityTypeSpec:
-    if not isinstance(field_schema, list):
-        return ActivityTypeSpec(fields=())
-
+def _build_template_fields(
+    template_fields: WorkoutTemplateFieldsMap | dict[str, bool] | None,
+) -> list[FieldSpec]:
+    if not isinstance(template_fields, dict):
+        return []
     fields: list[FieldSpec] = []
-    for raw_field in field_schema:
-        if not isinstance(raw_field, dict):
-            continue
-        key = raw_field.get("key")
-        ftype = raw_field.get("type")
-        if not isinstance(key, str) or ftype not in ("text", "number", "select", "boolean"):
-            continue
-        label = raw_field.get("label")
-        label_str = label if isinstance(label, str) and label else key
-        raw_options = raw_field.get("options")
-        options = (
-            tuple(opt for opt in raw_options if isinstance(opt, str))
-            if ftype == "select" and isinstance(raw_options, list)
-            else ()
-        )
+    if template_fields.get("sets") is True:
         fields.append(
             FieldSpec(
-                key=key,
-                label=label_str,
-                field_type=ftype,
-                required=False,  # Custom Activity Types use relaxed required validation on Entry
-                options=options,
+                key="sets",
+                label="sets",
+                field_type="workout_sets",
+                required=False,
             )
         )
+    if template_fields.get("reps") is True:
+        fields.append(
+            FieldSpec(
+                key="reps",
+                label="reps",
+                field_type="number",
+                required=False,
+                integer_only=True,
+                min_value=1,
+            )
+        )
+    return fields
+
+
+def _build_custom_spec(
+    field_schema: list[dict[str, Any]] | dict[str, Any] | None,
+    template_fields: WorkoutTemplateFieldsMap | dict[str, bool] | None = None,
+) -> ActivityTypeSpec:
+    fields: list[FieldSpec] = _build_template_fields(template_fields)
+    if isinstance(field_schema, list):
+        for raw_field in field_schema:
+            if not isinstance(raw_field, dict):
+                continue
+            key = raw_field.get("key")
+            ftype = raw_field.get("type")
+            if not isinstance(key, str) or ftype not in ("text", "number", "select", "boolean"):
+                continue
+            label = raw_field.get("label")
+            label_str = label if isinstance(label, str) and label else key
+            raw_options = raw_field.get("options")
+            options = (
+                tuple(opt for opt in raw_options if isinstance(opt, str))
+                if ftype == "select" and isinstance(raw_options, list)
+                else ()
+            )
+            fields.append(
+                FieldSpec(
+                    key=key,
+                    label=label_str,
+                    field_type=ftype,
+                    required=False,  # Custom Activity Types use relaxed required validation on Entry
+                    options=options,
+                )
+            )
     return ActivityTypeSpec(fields=tuple(fields))
 
 
@@ -579,10 +617,11 @@ def get_activity_type_spec(
     source_type: str,
     code: str,
     field_schema: list[dict[str, Any]] | dict[str, Any] | None,
+    template_fields: WorkoutTemplateFieldsMap | dict[str, bool] | None = None,
 ) -> ActivityTypeSpec:
     """Resolve an ActivityTypeSpec from source_type, code, and optional custom/extra field_schema."""
     if source_type == "custom":
-        return _build_custom_spec(field_schema)
+        return _build_custom_spec(field_schema, template_fields=template_fields)
     spec = BUILTIN_SPECS.get(code)
     if spec is None:
         raise ValueError(f"Unsupported built-in Activity Type: {code}")
@@ -599,4 +638,5 @@ def resolve_activity_type_spec(activity_type: Any) -> ActivityTypeSpec:
         activity_type.source_type,
         activity_type.code,
         activity_type.field_schema,
+        template_fields=getattr(activity_type, "template_fields", None),
     )

@@ -387,7 +387,7 @@ export function TrackerShell({
         return
       }
     }
-    if (requiresQuickEntryModal(activityType.code)) {
+    if (requiresQuickEntryModal(activityType)) {
       setQuickEntryActivityType(activityType)
       return
     }
@@ -787,10 +787,9 @@ export function TrackerShell({
               <ActiveTimerSheet
                 timer={selectedActiveTimer}
                 canEdit={activeTracker.my_role !== 'Viewer'}
-                fieldSchema={
-                  resolvedActivityTypes.find((a) => a.id === selectedActiveTimer.activity_type_id)
-                    ?.field_schema
-                }
+                activityType={resolvedActivityTypes.find(
+                  (a) => a.id === selectedActiveTimer.activity_type_id,
+                )}
                 fieldPresets={buildPresetsForActivity(selectedActiveTimer.activity_type_id)}
                 nightSleepWindow={resolveNightSleepWindow(activeTracker)}
                 onClose={() => setSelectedActiveTimer(null)}
@@ -800,25 +799,24 @@ export function TrackerShell({
               />
             )}
 
-            {selectedEntry && activeTracker && (
+            {selectedEntry && activeTracker && (() => {
+              const matchedEntryType = resolvedActivityTypes.find(
+                (a) => a.id === selectedEntry.activity_type_id,
+              )
+              return (
               <EntryDetailModal
                 entry={selectedEntry}
                 canEdit={activeTracker.my_role !== 'Viewer'}
-                supportsTimer={
-                  resolvedActivityTypes.find((a) => a.id === selectedEntry.activity_type_id)
-                    ?.supports_timer ?? false
-                }
-                fieldSchema={
-                  resolvedActivityTypes.find((a) => a.id === selectedEntry.activity_type_id)
-                    ?.field_schema
-                }
+                supportsTimer={matchedEntryType?.supports_timer ?? false}
+                activityType={matchedEntryType}
                 fieldPresets={buildPresetsForActivity(selectedEntry.activity_type_id)}
                 nightSleepWindow={resolveNightSleepWindow(activeTracker)}
                 onClose={() => setSelectedEntry(null)}
                 onSave={store.updateEntry}
                 onDelete={(target) => void store.deleteEntry(target)}
               />
-            )}
+              )
+            })()}
 
             {pendingRestrictedConfirmation && (
               <RestrictedRuleConfirmModal

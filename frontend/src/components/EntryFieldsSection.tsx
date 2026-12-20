@@ -181,6 +181,7 @@ export function EntryFieldsSection({
         <WorkoutSetsField
           key={field.key}
           label={field.label}
+          required={field.required}
           sets={setsVal}
           readOnly={readOnly}
           onChange={(nextSets) => updateDetail(field.key, nextSets)}
@@ -389,24 +390,26 @@ export function EntryFieldsSection({
         </p>
       )}
 
-      <div>
-        <label
-          htmlFor={`${idPrefix}-memo`}
-          className="block text-xs font-semibold text-[var(--ft-text-secondary)]"
-        >
-          {catalog.memoLabel}
-        </label>
-        <textarea
-          id={`${idPrefix}-memo`}
-          rows={2}
-          disabled={readOnly}
-          value={draft.memo}
-          onChange={(e) => onChange({ memo: e.target.value })}
-          placeholder="특이사항을 입력하세요"
-          className="ft-textarea-autosize mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
-        />
-        {renderPresetChips('memo', 'append', draft.memo, (memo) => onChange({ memo }))}
-      </div>
+      {catalog.showMemo !== false && (
+        <div>
+          <label
+            htmlFor={`${idPrefix}-memo`}
+            className="block text-xs font-semibold text-[var(--ft-text-secondary)]"
+          >
+            {catalog.memoLabel}
+          </label>
+          <textarea
+            id={`${idPrefix}-memo`}
+            rows={2}
+            disabled={readOnly}
+            value={draft.memo}
+            onChange={(e) => onChange({ memo: e.target.value })}
+            placeholder="특이사항을 입력하세요"
+            className="ft-textarea-autosize mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)] disabled:bg-[var(--ft-bg-subtle)]"
+          />
+          {renderPresetChips('memo', 'append', draft.memo, (memo) => onChange({ memo }))}
+        </div>
+      )}
     </>
   )
 }

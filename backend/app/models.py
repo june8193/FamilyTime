@@ -217,6 +217,10 @@ class ActivityType(Base):
     copy_previous_entry: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("0"), nullable=False
     )
+    standalone: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("0"), nullable=False
+    )
+    template_fields: Mapped[dict[str, bool] | None] = mapped_column(JSON, nullable=True)
     display_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     color: Mapped[str | None] = mapped_column(String(32), nullable=True)
     field_schema: Mapped[dict[str, Any] | list[dict[str, Any]] | None] = mapped_column(

@@ -59,6 +59,12 @@ export interface CustomFieldDefinition {
   display_mode?: 'chip' | 'dropdown' | null
 }
 
+export interface WorkoutTemplateFields {
+  sets: boolean
+  reps: boolean
+  memo: boolean
+}
+
 export interface ActivityTypeItem {
   id: number
   tracker_id: number | null
@@ -69,6 +75,8 @@ export interface ActivityTypeItem {
   supports_timer: boolean
   is_active?: boolean
   copy_previous_entry?: boolean
+  standalone?: boolean
+  template_fields?: WorkoutTemplateFields | null
   display_order: number
   color?: string | null
   subtype_colors?: Record<string, string> | null

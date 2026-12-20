@@ -3,9 +3,10 @@ import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidatio
 import { useEntryDraft } from '../hooks/useEntryDraft'
 import type { EntryUpdatePayload } from '../transport/trackerTransport'
 import type { FieldPresetsController } from '../utils/presets'
-import type { CustomFieldDefinition, EntryItem } from '../types/tracker'
+import type { EntryItem } from '../types/tracker'
 import {
   serializeEntryDraftPayload,
+  type ActivityTypeDescriptor,
   type NightSleepWindow,
 } from '../utils/activityCatalog'
 import { formatLocalDateTime } from '../utils/babycare'
@@ -17,7 +18,7 @@ interface EntryDetailModalProps {
   entry: EntryItem
   canEdit: boolean
   supportsTimer: boolean
-  fieldSchema?: CustomFieldDefinition[] | null
+  activityType?: ActivityTypeDescriptor | null
   fieldPresets?: FieldPresetsController
   nightSleepWindow?: NightSleepWindow
   onClose: () => void
@@ -41,7 +42,7 @@ export function EntryDetailModal({
   entry,
   canEdit,
   supportsTimer,
-  fieldSchema,
+  activityType: activityTypeProp,
   fieldPresets,
   nightSleepWindow,
   onClose,
@@ -53,11 +54,13 @@ export function EntryDetailModal({
   const historyTitleId = useId()
   const formRef = useRef<HTMLFormElement>(null)
   useAccessibleFormValidation(formRef)
-  const activityType = {
-    code: entry.activity_type_code,
-    field_schema: fieldSchema ?? null,
-    supports_timer: supportsTimer,
-  }
+  const activityType: ActivityTypeDescriptor = activityTypeProp
+    ? { ...activityTypeProp, supports_timer: supportsTimer }
+    : {
+        code: entry.activity_type_code,
+        field_schema: null,
+        supports_timer: supportsTimer,
+      }
   const { draft, patchDraft, handleStartedAtChange } = useEntryDraft({
     activityType,
     entry,

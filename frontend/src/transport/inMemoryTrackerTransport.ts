@@ -271,7 +271,9 @@ export function createInMemoryTrackerTransport(
         source_type: 'custom',
         supports_timer: payload.supports_timer,
         is_active: true,
-        copy_previous_entry: payload.copy_previous_entry ?? false,
+        copy_previous_entry: payload.copy_previous_entry ?? tracker.category === 'workout',
+        standalone: payload.standalone ?? false,
+        template_fields: payload.template_fields ? clone(payload.template_fields) : null,
         display_order: tracker.activity_types.length + 1,
         color: payload.color,
         subtype_colors: null,
@@ -292,6 +294,12 @@ export function createInMemoryTrackerTransport(
       if (payload.supports_timer !== undefined) item.supports_timer = payload.supports_timer
       if (payload.copy_previous_entry !== undefined) {
         item.copy_previous_entry = payload.copy_previous_entry
+      }
+      if (payload.standalone !== undefined) {
+        item.standalone = payload.standalone
+      }
+      if (payload.template_fields !== undefined) {
+        item.template_fields = payload.template_fields ? clone(payload.template_fields) : null
       }
       if (payload.color !== undefined) item.color = payload.color
       if (payload.subtype_colors !== undefined) {

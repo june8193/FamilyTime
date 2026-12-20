@@ -6,6 +6,7 @@ import type {
   ActivityTypeItem,
   CustomFieldDefinition,
   CustomFieldType,
+  WorkoutTemplateFields,
 } from '../types/tracker'
 import {
   getBuiltInCoreFields,
@@ -365,8 +366,115 @@ function CustomFieldSchemaEditor({
   )
 }
 
+const DEFAULT_WORKOUT_TEMPLATE_FIELDS: WorkoutTemplateFields = {
+  sets: false,
+  reps: false,
+  memo: true,
+}
+
+function resolveInitialTemplateFields(
+  activityType: ActivityTypeItem,
+): WorkoutTemplateFields {
+  if (activityType.template_fields) {
+    return {
+      sets: Boolean(activityType.template_fields.sets),
+      reps: Boolean(activityType.template_fields.reps),
+      memo: activityType.template_fields.memo !== false,
+    }
+  }
+  return { ...DEFAULT_WORKOUT_TEMPLATE_FIELDS }
+}
+
+function getWorkoutTemplateReservedKeys(
+  isWorkout: boolean,
+  isBuiltIn: boolean,
+  templateFields: WorkoutTemplateFields,
+): ReadonlySet<string> | undefined {
+  if (!isWorkout || isBuiltIn) return undefined
+  const keys = new Set<string>()
+  if (templateFields.sets) keys.add('sets')
+  if (templateFields.reps) keys.add('reps')
+  return keys.size > 0 ? keys : undefined
+}
+
+interface WorkoutTemplateOptionsProps {
+  idPrefix: string
+  templateFields: WorkoutTemplateFields
+  standalone: boolean
+  disabled?: boolean
+  onTemplateFieldsChange: (next: WorkoutTemplateFields) => void
+  onStandaloneChange: (checked: boolean) => void
+}
+
+const WORKOUT_TEMPLATE_FIELD_OPTIONS: ReadonlyArray<{
+  key: keyof WorkoutTemplateFields
+  label: string
+}> = [
+  { key: 'sets', label: '세트(중량/횟수)' },
+  { key: 'reps', label: '횟수' },
+  { key: 'memo', label: '메모' },
+]
+
+function WorkoutTemplateOptions({
+  idPrefix,
+  templateFields,
+  standalone,
+  disabled = false,
+  onTemplateFieldsChange,
+  onStandaloneChange,
+}: WorkoutTemplateOptionsProps) {
+  const standaloneId = `${idPrefix}-standalone`
+
+  return (
+    <div className="space-y-2 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-[var(--ft-text-secondary)]">
+          기본 입력 템플릿
+        </span>
+        <label
+          htmlFor={standaloneId}
+          className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[var(--ft-text-secondary)]"
+        >
+          <input
+            id={standaloneId}
+            type="checkbox"
+            disabled={disabled}
+            checked={standalone}
+            onChange={(e) => onStandaloneChange(e.target.checked)}
+          />
+          <span>바로 기록 노출</span>
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-4">
+        {WORKOUT_TEMPLATE_FIELD_OPTIONS.map((opt) => {
+          const inputId = `${idPrefix}-tpl-${opt.key}`
+          return (
+            <label
+              key={opt.key}
+              htmlFor={inputId}
+              className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[var(--ft-text-secondary)]"
+            >
+              <input
+                id={inputId}
+                type="checkbox"
+                disabled={disabled}
+                checked={templateFields[opt.key]}
+                onChange={(e) =>
+                  onTemplateFieldsChange({ ...templateFields, [opt.key]: e.target.checked })
+                }
+              />
+              <span>{opt.label}</span>
+            </label>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 interface ActivityAccordionItemProps {
   activityType: ActivityTypeItem
+  isWorkout: boolean
   store: TrackerLiveStore
   bulkSaving: boolean
   makeUid: () => string
@@ -375,6 +483,7 @@ interface ActivityAccordionItemProps {
 
 function ActivityAccordionItem({
   activityType,
+  isWorkout,
   store,
   bulkSaving,
   makeUid,
@@ -387,6 +496,8 @@ function ActivityAccordionItem({
     activityType.name,
     activityType.supports_timer,
     Boolean(activityType.copy_previous_entry),
+    Boolean(activityType.standalone),
+    activityType.template_fields ?? null,
     activityType.color ?? null,
     activityType.subtype_colors ?? null,
     activityType.field_schema ?? null,
@@ -431,6 +542,7 @@ function ActivityAccordionItem({
       <ActivityAccordionForm
         key={formResetKey}
         activityType={activityType}
+        isWorkout={isWorkout}
         store={store}
         bulkSaving={bulkSaving}
         makeUid={makeUid}
@@ -442,6 +554,7 @@ function ActivityAccordionItem({
 
 function ActivityAccordionForm({
   activityType,
+  isWorkout,
   store,
   bulkSaving,
   makeUid,
@@ -467,6 +580,10 @@ function ActivityAccordionForm({
   const [copyPreviousEntry, setCopyPreviousEntry] = useState(
     Boolean(activityType.copy_previous_entry),
   )
+  const [standalone, setStandalone] = useState(Boolean(activityType.standalone))
+  const [templateFields, setTemplateFields] = useState<WorkoutTemplateFields>(() =>
+    resolveInitialTemplateFields(activityType),
+  )
   const [repColor, setRepColor] = useState<ActivityColorKey | null>(initialSelectedRepColor)
   const [subtypeColors, setSubtypeColors] = useState<Record<string, ActivityColorKey | null>>(() => {
     const initial: Record<string, ActivityColorKey | null> = {}
@@ -484,6 +601,7 @@ function ActivityAccordionForm({
 
   const coreFields = isBuiltIn ? getBuiltInCoreFields(activityType.code) : []
   const coreKeySet = new Set(coreFields.map((f) => f.key))
+  const customReservedKeys = getWorkoutTemplateReservedKeys(isWorkout, isBuiltIn, templateFields)
   const subtypeOptions = isBuiltIn ? getSubtypeColorOptions(activityType.code) : []
   const isBusy = bulkSaving || saving
 
@@ -498,6 +616,10 @@ function ActivityAccordionForm({
         copy_previous_entry: copyPreviousEntry,
         color: repColor,
         field_schema: toFieldSchemaPayload(fields),
+      }
+      if (isWorkout && !isBuiltIn) {
+        payload.standalone = standalone
+        payload.template_fields = templateFields
       }
       if (isBuiltIn && subtypeOptions.length > 0) {
         const cleanedSubtypes: Record<string, string | null> = {}
@@ -547,6 +669,17 @@ function ActivityAccordionForm({
         onSupportsTimerChange={setSupportsTimer}
         onCopyPreviousEntryChange={setCopyPreviousEntry}
       />
+
+      {isWorkout && !isBuiltIn && (
+        <WorkoutTemplateOptions
+          idPrefix={itemPrefix}
+          templateFields={templateFields}
+          standalone={standalone}
+          disabled={isBusy}
+          onTemplateFieldsChange={setTemplateFields}
+          onStandaloneChange={setStandalone}
+        />
+      )}
 
       <ColorSwatchPicker
         legend="대표 색상"
@@ -601,7 +734,7 @@ function ActivityAccordionForm({
           heading={isBuiltIn ? '추가 커스텀 필드' : '입력 필드'}
           fields={fields}
           disabled={isBusy}
-          reservedKeys={isBuiltIn ? coreKeySet : undefined}
+          reservedKeys={isBuiltIn ? coreKeySet : customReservedKeys}
           makeUid={makeUid}
           onChange={setFields}
         />
@@ -644,11 +777,19 @@ export function ActivityManagementSection({
   const createFormRef = useRef<HTMLFormElement>(null)
   useAccessibleFormValidation(createFormRef)
 
-  const { allActivityTypes } = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  const { allActivityTypes, activeTracker } = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+  )
+  const isWorkout = activeTracker?.category === 'workout'
   const [createOpen, setCreateOpen] = useState(false)
   const [newName, setNewName] = useState('')
   const [newSupportsTimer, setNewSupportsTimer] = useState(false)
-  const [newCopyPrevious, setNewCopyPrevious] = useState(false)
+  const [newCopyPrevious, setNewCopyPrevious] = useState(isWorkout)
+  const [newStandalone, setNewStandalone] = useState(false)
+  const [newTemplateFields, setNewTemplateFields] = useState<WorkoutTemplateFields>({
+    ...DEFAULT_WORKOUT_TEMPLATE_FIELDS,
+  })
   const [newColor, setNewColor] = useState<ActivityColorKey | null>(null)
   const [newFields, setNewFields] = useState<DraftField[]>([])
   const [creating, setCreating] = useState(false)
@@ -659,7 +800,9 @@ export function ActivityManagementSection({
   const resetCreateForm = () => {
     setNewName('')
     setNewSupportsTimer(false)
-    setNewCopyPrevious(false)
+    setNewCopyPrevious(isWorkout)
+    setNewStandalone(false)
+    setNewTemplateFields({ ...DEFAULT_WORKOUT_TEMPLATE_FIELDS })
     setNewColor(null)
     setNewFields([])
     setCreateOpen(false)
@@ -674,6 +817,12 @@ export function ActivityManagementSection({
         name: newName.trim(),
         supports_timer: newSupportsTimer,
         copy_previous_entry: newCopyPrevious,
+        ...(isWorkout
+          ? {
+              standalone: newStandalone,
+              template_fields: newTemplateFields,
+            }
+          : {}),
         color: newColor,
         field_schema: toFieldSchemaPayload(newFields),
       })
@@ -776,7 +925,7 @@ export function ActivityManagementSection({
           <ActivityBasicFields
             idPrefix={`${idPrefix}-new`}
             nameLabel="활동 유형 이름"
-            namePlaceholder="예: 체온 측정, 터미타임"
+            namePlaceholder={isWorkout ? '예: 푸시업, 스쿼트' : '예: 체온 측정, 터미타임'}
             name={newName}
             supportsTimer={newSupportsTimer}
             copyPreviousEntry={newCopyPrevious}
@@ -785,6 +934,17 @@ export function ActivityManagementSection({
             onSupportsTimerChange={setNewSupportsTimer}
             onCopyPreviousEntryChange={setNewCopyPrevious}
           />
+
+          {isWorkout && (
+            <WorkoutTemplateOptions
+              idPrefix={`${idPrefix}-new`}
+              templateFields={newTemplateFields}
+              standalone={newStandalone}
+              disabled={creating}
+              onTemplateFieldsChange={setNewTemplateFields}
+              onStandaloneChange={setNewStandalone}
+            />
+          )}
 
           <ColorSwatchPicker
             legend="대표 색상"
@@ -796,9 +956,10 @@ export function ActivityManagementSection({
 
           <CustomFieldSchemaEditor
             idPrefix={`${idPrefix}-create-fields`}
-            heading="입력 필드"
+            heading={isWorkout ? '추가 커스텀 필드' : '입력 필드'}
             fields={newFields}
             disabled={creating}
+            reservedKeys={getWorkoutTemplateReservedKeys(isWorkout, false, newTemplateFields)}
             makeUid={makeUid}
             onChange={setNewFields}
           />
@@ -828,6 +989,7 @@ export function ActivityManagementSection({
           <ActivityAccordionItem
             key={activityType.id}
             activityType={activityType}
+            isWorkout={isWorkout}
             store={store}
             bulkSaving={bulkSaving}
             makeUid={makeUid}

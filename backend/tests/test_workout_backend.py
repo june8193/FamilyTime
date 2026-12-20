@@ -461,3 +461,191 @@ def test_benchmark_entry_validation_presets_and_category_isolation(
         assert cat_detail.status_code == 200
         codes = [at["code"] for at in cat_detail.json()["activity_types"]]
         assert "benchmark" not in codes
+
+
+def test_custom_workout_activity_template_fields_standalone_and_prefill(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, _ = _create_workout_tracker(client, db_session)
+
+    # Create custom workout activity with template_fields (sets + reps ON, memo OFF), standalone=True, and custom fields
+    create_res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={
+            "name": "푸시업",
+            "supports_timer": False,
+            "standalone": True,
+            "template_fields": {"sets": True, "reps": True, "memo": False},
+            "color": "indigo",
+            "field_schema": [
+                {"key": "grip", "label": "그립", "type": "select", "required": False, "options": ["기본", "와이드"]},
+                {"key": "rpe", "label": "강도", "type": "number", "required": False, "unit": "RPE"},
+                {"key": "note", "label": "자세 메모", "type": "text", "required": False},
+                {"key": "weighted", "label": "중량 조끼", "type": "boolean", "required": False},
+            ],
+        },
+    )
+    assert create_res.status_code == 201
+    created = create_res.json()
+    assert created["name"] == "푸시업"
+    assert created["standalone"] is True
+    assert created["template_fields"] == {"sets": True, "reps": True, "memo": False}
+    assert created["copy_previous_entry"] is True
+    assert len(created["field_schema"]) == 4
+
+    at_id = created["id"]
+
+    # Reject custom field key colliding with active template_fields (sets / reps)
+    collide_res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={
+            "name": "충돌 테스트",
+            "template_fields": {"sets": True, "reps": False, "memo": True},
+            "field_schema": [{"key": "sets", "label": "세트", "type": "number"}],
+        },
+    )
+    assert collide_res.status_code == 422
+
+    # Reject template_fields on non-workout tracker
+    baby_res = client.post("/api/trackers", json={"category": "babycare", "name": "아기"})
+    assert baby_res.status_code == 201
+    non_workout_res = client.post(
+        f"/api/trackers/{baby_res.json()['id']}/activity-types",
+        json={
+            "name": "잘못된 템플릿",
+            "template_fields": {"sets": True, "reps": False, "memo": True},
+        },
+    )
+    assert non_workout_res.status_code == 422
+
+    # Log valid entry with sets, reps, and custom fields
+    entry_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": at_id,
+            "started_at": "2026-12-19T10:00:00+00:00",
+            "details": {
+                "sets": [{"weight_kg": 10, "reps": 15}, {"reps": 12}],
+                "reps": 27,
+                "grip": "와이드",
+                "rpe": 8.5,
+                "note": "  가슴 집중  ",
+                "weighted": True,
+            },
+        },
+    )
+    assert entry_res.status_code == 201
+    assert entry_res.json()["details"] == {
+        "sets": [{"weight_kg": 10, "reps": 15}, {"reps": 12}],
+        "reps": 27,
+        "grip": "와이드",
+        "rpe": 8.5,
+        "note": "가슴 집중",
+        "weighted": True,
+    }
+
+    # Invalid sets / reps -> 422
+    for bad_details in (
+        {"sets": []},
+        {"sets": [{"reps": 0}]},
+        {"sets": [{"reps": True}]},
+        {"reps": 0},
+        {"reps": 10.5},
+        {"reps": True},
+    ):
+        bad_entry = client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": at_id,
+                "started_at": "2026-12-19T11:00:00+00:00",
+                "details": bad_details,
+            },
+        )
+        assert bad_entry.status_code == 422, f"Expected 422 for {bad_details}"
+
+    # Prefill endpoint returns latest_by_activity with sets, reps, and custom fields
+    prefill_res = client.get(f"/api/trackers/{tracker_id}/entries/prefill")
+    assert prefill_res.status_code == 200
+    latest = prefill_res.json()["latest_by_activity"][str(at_id)]
+    assert latest["details"] == {
+        "sets": [{"weight_kg": 10, "reps": 15}, {"reps": 12}],
+        "reps": 27,
+        "grip": "와이드",
+        "rpe": 8.5,
+        "note": "가슴 집중",
+        "weighted": True,
+    }
+
+    # Update template_fields (turn sets OFF, memo ON) and standalone=False
+    patch_at = client.patch(
+        f"/api/trackers/{tracker_id}/activity-types/{at_id}",
+        json={
+            "standalone": False,
+            "template_fields": {"sets": False, "reps": True, "memo": True},
+        },
+    )
+    assert patch_at.status_code == 200
+    assert patch_at.json()["standalone"] is False
+    assert patch_at.json()["template_fields"] == {"sets": False, "reps": True, "memo": True}
+
+    # Now prefill filters out removed `sets` field
+    prefill_after = client.get(f"/api/trackers/{tracker_id}/entries/prefill")
+    assert prefill_after.status_code == 200
+    assert "sets" not in prefill_after.json()["latest_by_activity"][str(at_id)]["details"]
+
+
+def test_builtin_workout_types_hide_toggle_preserves_entries_and_stats(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, by_code = _create_workout_tracker(client, db_session)
+    strength_id = by_code["strength"]["id"]
+
+    # Create a strength entry before hiding
+    entry_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": strength_id,
+            "started_at": "2026-12-19T10:00:00+00:00",
+            "ended_at": "2026-12-19T10:30:00+00:00",
+            "details": {"exercise_name": "스쿼트", "sets": [{"weight_kg": 100, "reps": 5}]},
+        },
+    )
+    assert entry_res.status_code == 201
+    entry_id = entry_res.json()["id"]
+
+    # Hide built-in strength activity type
+    hide_res = client.patch(
+        f"/api/trackers/{tracker_id}/activity-types/{strength_id}",
+        json={"is_active": False},
+    )
+    assert hide_res.status_code == 200
+    assert hide_res.json()["is_active"] is False
+
+    # Active list excludes hidden built-in, include_inactive=true includes it
+    active_list = client.get(f"/api/trackers/{tracker_id}/activity-types?include_inactive=false")
+    assert active_list.status_code == 200
+    assert all(at["id"] != strength_id for at in active_list.json())
+
+    all_list = client.get(f"/api/trackers/{tracker_id}/activity-types?include_inactive=true")
+    assert all_list.status_code == 200
+    assert any(at["id"] == strength_id and at["is_active"] is False for at in all_list.json())
+
+    # Existing entry retrieval & stats remain intact
+    entries_res = client.get(f"/api/trackers/{tracker_id}/entries")
+    assert entries_res.status_code == 200
+    assert any(e["id"] == entry_id for e in entries_res.json()["items"])
+
+    stats_res = client.get(
+        f"/api/trackers/{tracker_id}/stats?start_date=2026-12-19&end_date=2026-12-19&tz=UTC"
+    )
+    assert stats_res.status_code == 200
+    assert stats_res.json()["workout"]["kpi"]["total_sets"] == 1
+    assert stats_res.json()["workout"]["kpi"]["total_volume_kg"] == 500
+
+    # Re-enable built-in strength
+    show_res = client.patch(
+        f"/api/trackers/{tracker_id}/activity-types/{strength_id}",
+        json={"is_active": True},
+    )
+    assert show_res.status_code == 200
+    assert show_res.json()["is_active"] is True

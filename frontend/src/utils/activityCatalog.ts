@@ -8,6 +8,7 @@ import type {
   MealType,
   SleepType,
   WorkoutSet,
+  WorkoutTemplateFields,
 } from '../types/tracker'
 import type { ActivityColorKey } from './activityColor'
 import { fromLocalDateTimeInputValue, toLocalDateTimeInputValue } from './babycare'
@@ -15,8 +16,10 @@ import type { PresetApplyMode } from './presets'
 
 export type ActivityTypeDescriptor = Pick<ActivityTypeItem, 'code' | 'field_schema'> & {
   id?: number
+  category?: string
   supports_timer?: boolean
   copy_previous_entry?: boolean
+  template_fields?: WorkoutTemplateFields | null
 }
 
 export interface WorkoutSetDraft {
@@ -110,6 +113,7 @@ export interface ResolvedActivityCatalog {
   defaultColor: ActivityColorKey | null
   recommendedColorPreset?: ActivityColorUpdatePayload
   memoLabel: string
+  showMemo?: boolean
   staticSummary?: string
   usesMemoAsSummary?: boolean
   requiresQuickEntryModal?: boolean
@@ -859,6 +863,7 @@ export function getBuiltInCoreFields(code: string): readonly CatalogFieldDescrip
 function createDefaultCatalog(
   code: string,
   fields: readonly CatalogFieldDescriptor[],
+  showMemo = true,
 ): ResolvedActivityCatalog {
   return {
     code,
@@ -866,7 +871,39 @@ function createDefaultCatalog(
     overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
     defaultColor: null,
     memoLabel: '메모 (선택)',
+    showMemo,
   }
+}
+
+function buildWorkoutTemplateCatalogFields(
+  templateFields: WorkoutTemplateFields | null | undefined,
+): CatalogFieldDescriptor[] {
+  if (!templateFields) return []
+  const fields: CatalogFieldDescriptor[] = []
+  if (templateFields.sets) {
+    fields.push({
+      key: 'sets',
+      label: '세트',
+      type: 'workout_sets',
+      required: false,
+      supportsPreset: false,
+    })
+  }
+  if (templateFields.reps) {
+    fields.push(
+      toNumberField({
+        key: 'reps',
+        label: '횟수',
+        required: false,
+        unit: '회',
+        min: 1,
+        step: '1',
+        inputMode: 'numeric',
+        errorMessage: '1 이상의 정수를 입력하세요.',
+      }),
+    )
+  }
+  return fields
 }
 
 /** Resolves the unified declarative catalog descriptor for any built-in or custom Activity Type. */
@@ -890,14 +927,17 @@ export function resolveActivityCatalog(
     return builtIn
   }
 
-  if (Array.isArray(activityType.field_schema)) {
-    return createDefaultCatalog(
-      activityType.code,
-      activityType.field_schema.map(normalizeCustomField),
-    )
-  }
+  const templateCatalogFields = buildWorkoutTemplateCatalogFields(activityType.template_fields)
+  const customFields = Array.isArray(activityType.field_schema)
+    ? activityType.field_schema.map(normalizeCustomField)
+    : []
+  const showMemo = activityType.template_fields ? activityType.template_fields.memo : true
 
-  return createDefaultCatalog(activityType.code, [])
+  return createDefaultCatalog(
+    activityType.code,
+    [...templateCatalogFields, ...customFields],
+    showMemo,
+  )
 }
 
 function sanitizeWorkoutSets(rawVal: unknown): WorkoutSet[] | undefined {
@@ -1215,7 +1255,13 @@ function formatCatalogFieldsSummary(
   for (const field of fields) {
     const val = details[field.key]
     if (val === undefined || val === null || val === '') continue
-    if (field.type === 'number' && typeof val === 'number') {
+    if (field.type === 'workout_sets') {
+      const summary = summarizeWorkoutStrength({ sets: val })
+      if (summary.setCount > 0) {
+        const vol = formatWorkoutVolumeLabel(summary)
+        parts.push(vol ? `${summary.setCount}세트 · ${vol}` : `${summary.setCount}세트`)
+      }
+    } else if (field.type === 'number' && typeof val === 'number') {
       parts.push(`${val}${field.unit ?? ''}`)
     } else if (field.type === 'boolean' && typeof val === 'boolean') {
       parts.push(`${field.label} ${val ? '예' : '아니오'}`)
@@ -1393,8 +1439,17 @@ export function getOverdueThresholdMs(activityTypeCode: string): number {
 }
 
 /** Returns true when tapping the activity in QuickActionBar should open a quick-entry modal. */
-export function requiresQuickEntryModal(code: string): boolean {
-  return Boolean(BUILT_IN_CATALOG[code]?.requiresQuickEntryModal)
+export function requiresQuickEntryModal(
+  activityType: string | Pick<ActivityTypeDescriptor, 'code' | 'category' | 'template_fields'>,
+): boolean {
+  if (typeof activityType === 'string') {
+    return Boolean(BUILT_IN_CATALOG[activityType]?.requiresQuickEntryModal)
+  }
+  return Boolean(
+    BUILT_IN_CATALOG[activityType.code]?.requiresQuickEntryModal ||
+      activityType.category === 'workout' ||
+      activityType.template_fields,
+  )
 }
 
 /** Returns true when an Active Timer has exceeded its Activity Type overdue threshold. */

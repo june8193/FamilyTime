@@ -3,9 +3,10 @@ import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidatio
 import { useEntryDraft } from '../hooks/useEntryDraft'
 import type { TimerStopPayload, TimerUpdatePayload } from '../transport/trackerTransport'
 import type { FieldPresetsController } from '../utils/presets'
-import type { CustomFieldDefinition, EntryItem } from '../types/tracker'
+import type { EntryItem } from '../types/tracker'
 import {
   serializeEntryDraftDetails,
+  type ActivityTypeDescriptor,
   type NightSleepWindow,
 } from '../utils/activityCatalog'
 import { fromLocalDateTimeInputValue } from '../utils/babycare'
@@ -16,7 +17,7 @@ import { BottomSheetDialog } from './NativeDialog'
 interface ActiveTimerSheetProps {
   timer: EntryItem
   canEdit: boolean
-  fieldSchema?: CustomFieldDefinition[] | null
+  activityType?: ActivityTypeDescriptor | null
   fieldPresets?: FieldPresetsController
   nightSleepWindow?: NightSleepWindow
   onClose: () => void
@@ -28,7 +29,7 @@ interface ActiveTimerSheetProps {
 export function ActiveTimerSheet({
   timer,
   canEdit,
-  fieldSchema,
+  activityType: activityTypeProp,
   fieldPresets,
   nightSleepWindow,
   onClose,
@@ -39,7 +40,10 @@ export function ActiveTimerSheet({
   const titleId = useId()
   const formRef = useRef<HTMLFormElement>(null)
   useAccessibleFormValidation(formRef)
-  const activityType = { code: timer.activity_type_code, field_schema: fieldSchema ?? null }
+  const activityType: ActivityTypeDescriptor = activityTypeProp ?? {
+    code: timer.activity_type_code,
+    field_schema: null,
+  }
   const { draft, patchDraft, handleStartedAtChange } = useEntryDraft({
     activityType,
     entry: timer,
