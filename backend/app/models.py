@@ -93,6 +93,7 @@ class TrackerCategory(StrEnum):
 
     BABYCARE = "babycare"
     WORKOUT = "workout"
+    DIET = "diet"
     GENERAL = "general"
 
 

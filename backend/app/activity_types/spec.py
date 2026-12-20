@@ -396,9 +396,97 @@ BUILTIN_WORKOUT_SPECS: dict[str, ActivityTypeSpec] = {
     ),
 }
 
+BUILTIN_DIET_SPECS: dict[str, ActivityTypeSpec] = {
+    "meal": ActivityTypeSpec(
+        fields=(
+            FieldSpec(
+                key="meal_type",
+                label="meal_type",
+                field_type="select",
+                required=True,
+                options=("아침", "점심", "저녁", "야식"),
+            ),
+            FieldSpec(
+                key="menu",
+                label="menu",
+                field_type="text",
+                required=False,
+                max_length=120,
+            ),
+            FieldSpec(
+                key="calories_kcal",
+                label="calories_kcal",
+                field_type="number",
+                required=False,
+                integer_only=True,
+                min_value=0,
+            ),
+        )
+    ),
+    "snack": ActivityTypeSpec(
+        fields=(
+            FieldSpec(
+                key="menu",
+                label="menu",
+                field_type="text",
+                required=False,
+                max_length=120,
+            ),
+            FieldSpec(
+                key="calories_kcal",
+                label="calories_kcal",
+                field_type="number",
+                required=False,
+                integer_only=True,
+                min_value=0,
+            ),
+        )
+    ),
+    "water": ActivityTypeSpec(
+        fields=(
+            FieldSpec(
+                key="amount_ml",
+                label="amount_ml",
+                field_type="number",
+                required=False,
+                integer_only=True,
+                min_value=1,
+                max_value=5000,
+            ),
+        )
+    ),
+    "alcohol": ActivityTypeSpec(
+        fields=(
+            FieldSpec(
+                key="drink_type",
+                label="drink_type",
+                field_type="select",
+                required=False,
+                options=("맥주", "소주", "와인", "위스키", "기타"),
+            ),
+            FieldSpec(
+                key="amount",
+                label="amount",
+                field_type="text",
+                required=False,
+                max_length=120,
+            ),
+            FieldSpec(
+                key="calories_kcal",
+                label="calories_kcal",
+                field_type="number",
+                required=False,
+                integer_only=True,
+                min_value=0,
+            ),
+        )
+    ),
+}
+
 BUILTIN_SPECS: dict[str, ActivityTypeSpec] = {
     **BUILTIN_BABYCARE_SPECS,
     **BUILTIN_WORKOUT_SPECS,
+    **BUILTIN_DIET_SPECS,
 }
 
 

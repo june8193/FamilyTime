@@ -233,7 +233,7 @@ def test_invalid_category_and_non_babycare_birth_date_rejected_with_422(
 
     invalid_cat = client.post(
         "/api/trackers",
-        json={"category": "diet", "name": "식단 트래커"},
+        json={"category": "unknown_category", "name": "알 수 없는 트래커"},
     )
     assert invalid_cat.status_code == 422
 

@@ -216,6 +216,7 @@ def test_entries_rbac_and_crud_http_contracts(
     assert prefill_res.json() == {
         "breastfeeding_last_side": "좌",
         "formula_last_amount_ml": 160,
+        "water_last_amount_ml": None,
         "latest_by_activity": {
             str(activity_map["breastfeeding"]): {"details": {"side": "좌"}, "memo": None},
             str(activity_map["formula"]): {"details": {"amount_ml": 160}, "memo": None},

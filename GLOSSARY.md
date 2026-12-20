@@ -13,7 +13,7 @@ _Avoid_: User, Account, 사용자
 _Avoid_: Superuser, Root, 전체 관리자
 
 **Category (카테고리)**:
-트래커의 성격을 규정하는 도메인 분류(`babycare`(육아) · `workout`(운동) · `general`(일반))로, 기본 제공 활동 유형과 템플릿·설정·통계 노출의 기준.
+트래커의 성격을 규정하는 도메인 분류(`babycare`(육아) · `workout`(운동) · `diet`(식단) · `general`(일반))로, 기본 제공 활동 유형과 템플릿·설정·통계 노출의 기준.
 _Avoid_: Domain, Module, Tab
 
 **Tracker (트래커)**:

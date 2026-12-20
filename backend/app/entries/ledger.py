@@ -97,6 +97,7 @@ class ActiveTimerConflict(EntryLedgerError):
 
 _BREASTFEEDING_CODE = "breastfeeding"
 _FORMULA_CODE = "formula"
+_WATER_CODE = "water"
 _SIDE_FIELD_KEY = "side"
 _AMOUNT_ML_FIELD_KEY = "amount_ml"
 _BREASTFEEDING_SIDES = next(
@@ -663,20 +664,26 @@ class EntryLedger:
             )
         return latest
 
+    def _latest_int_detail(
+        self, tracker_id: int, activity_code: str, field_key: str
+    ) -> int | None:
+        for details in self._recent_details(tracker_id, activity_code, limit=20):
+            candidate = details.get(field_key)
+            if isinstance(candidate, int) and not isinstance(candidate, bool):
+                return candidate
+        return None
+
     def get_prefill(self, tracker_id: int) -> EntryPrefillResponse:
         """Compute prefill hints and per-activity latest Entry templates."""
         bf_rows = self._recent_details(tracker_id, _BREASTFEEDING_CODE, limit=1)
-        formula_rows = self._recent_details(tracker_id, _FORMULA_CODE, limit=20)
-
         last_side = bf_rows[0].get(_SIDE_FIELD_KEY) if bf_rows else None
-        last_ml: int | None = None
-        for details in formula_rows:
-            candidate = details.get(_AMOUNT_ML_FIELD_KEY)
-            if isinstance(candidate, int) and not isinstance(candidate, bool):
-                last_ml = candidate
-                break
         return EntryPrefillResponse(
             breastfeeding_last_side=last_side if last_side in _BREASTFEEDING_SIDES else None,
-            formula_last_amount_ml=last_ml,
+            formula_last_amount_ml=self._latest_int_detail(
+                tracker_id, _FORMULA_CODE, _AMOUNT_ML_FIELD_KEY
+            ),
+            water_last_amount_ml=self._latest_int_detail(
+                tracker_id, _WATER_CODE, _AMOUNT_ML_FIELD_KEY
+            ),
             latest_by_activity=self._latest_entries_by_activity(tracker_id),
         )

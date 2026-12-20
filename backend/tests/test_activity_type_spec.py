@@ -221,9 +221,9 @@ def test_tracker_scoped_activity_type_lookup_and_isolation(db_session: Session):
     )
     builtin_other_cat = ActivityType(
         tracker_id=None,
-        category="diet",
-        code="meal",
-        name="식사",
+        category="hobby",
+        code="reading",
+        name="독서",
         source_type="built-in",
         is_active=True,
         display_order=1,
