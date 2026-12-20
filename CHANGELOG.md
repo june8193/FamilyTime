@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [2.3.0] - 2026-12-20
+
+### Added
+- **식단(`diet`) 트래커 카테고리 및 전용 기록·통계·AI 복사 추가** ([상세 스펙](.backlog/done/diet-tracker-category/spec.md))
+  - `babycare` · `workout` · `general`에 이은 4번째 공식 카테고리 `diet`(`식단`)을 도입하고, 단발성(`supports_timer = false`) 기본 활동 유형 4종(`meal` 식사, `snack` 간식, `water` 수분, `alcohol` 음주) 시드(`0020_seed_diet_builtin_activity_types` Alembic 마이그레이션) 및 `details` 스키마 검증·프리셋 지원 추가
+  - `식사` 기록 시 타임스탬프 기반 `meal_type`(`아침`/`점심`/`저녁`/`야식`) 자동 제안, `수분` 기록 시 직전 섭취량(`water_last_amount_ml`) 자동 채움, 선택적 `calories_kcal` 입력 제공
+  - `diet` 전용 경과 요약 배너 기본 항목(`__meal__`, `water`, `alcohol` → `마지막 식사` · `마지막 수분` · `마지막 음주`) 및 `오늘 요약` 카드(오늘 식사·간식 건수, 수분 `ml`, 이번 주 음주 일수 및 칼로리 조건부 보조 표시) 구현
+  - `요약·통계` 대시보드 및 `AI 식단 복사`에 음주 일수 기준 이번 주/이번 달·주별·최근 6개월 월별 음주 빈도 추이, 주종별·식사 구분별 분포, 일별 식사·간식·수분·칼로리 집계 추가
+
 ## [2.2.0] - 2026-12-20
 
 ### Added
