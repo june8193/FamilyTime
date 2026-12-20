@@ -216,6 +216,10 @@ def test_entries_rbac_and_crud_http_contracts(
     assert prefill_res.json() == {
         "breastfeeding_last_side": "좌",
         "formula_last_amount_ml": 160,
+        "latest_by_activity": {
+            str(activity_map["breastfeeding"]): {"details": {"side": "좌"}, "memo": None},
+            str(activity_map["formula"]): {"details": {"amount_ml": 160}, "memo": None},
+        },
     }
 
     # Viewer gets 403 and Outsider gets 404 on write endpoints

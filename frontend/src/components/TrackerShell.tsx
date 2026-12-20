@@ -139,6 +139,7 @@ export function TrackerShell({
     loadingMoreEntries,
     loadMoreEntriesError,
     activeTimers,
+    prefill,
     presets,
     routineRules,
     notices,
@@ -685,6 +686,7 @@ export function TrackerShell({
             {quickEntryActivityType && activeTracker && (
               <QuickEntryModal
                 activityType={quickEntryActivityType}
+                prefill={prefill}
                 fieldPresets={buildPresetsForActivity(quickEntryActivityType.id)}
                 nightSleepWindow={resolveNightSleepWindow(activeTracker)}
                 onClose={() => setQuickEntryActivityType(null)}

@@ -214,6 +214,24 @@ class ActivityTypeSpec:
 
         return normalized, _normalize_memo(memo)
 
+    def filter_entry_details(self, details: dict[str, Any]) -> dict[str, Any]:
+        """Filter and normalize historical details against this spec, dropping invalid or removed fields."""
+        if not isinstance(details, dict):
+            return {}
+
+        filtered: dict[str, Any] = {}
+        for field in self.fields:
+            raw = details.get(field.key)
+            if raw is None:
+                continue
+            try:
+                validated = field.validate_entry_value(raw)
+            except (ValueError, TypeError):
+                continue
+            if validated is not None:
+                filtered[field.key] = validated
+        return filtered
+
 
 BUILTIN_BABYCARE_SPECS: dict[str, ActivityTypeSpec] = {
     "sleep": ActivityTypeSpec(

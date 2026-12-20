@@ -4,7 +4,7 @@ import json
 from datetime import datetime
 from typing import Any, NoReturn
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -21,6 +21,7 @@ from app.entries.schemas import (
     EntryPrefillResponse,
     EntryResponse,
     EntryUpdateRequest,
+    LatestEntryTemplate,
     TimerStartRequest,
     TimerStopRequest,
     TimerUpdateRequest,
@@ -603,8 +604,47 @@ class EntryLedger:
         ).all()
         return [row for row in rows if isinstance(row, dict)]
 
+    def _latest_entries_by_activity(
+        self, tracker_id: int
+    ) -> dict[int, LatestEntryTemplate]:
+        ranked = (
+            select(
+                Entry.id.label("entry_id"),
+                func.row_number()
+                .over(
+                    partition_by=Entry.activity_type_id,
+                    order_by=(Entry.started_at.desc(), Entry.id.desc()),
+                )
+                .label("rn"),
+            )
+            .where(
+                Entry.tracker_id == tracker_id,
+                Entry.deleted_at.is_(None),
+            )
+            .subquery()
+        )
+        rows = self._db.execute(
+            select(Entry, ActivityType)
+            .join(ranked, Entry.id == ranked.c.entry_id)
+            .join(ActivityType, ActivityType.id == Entry.activity_type_id)
+            .where(ranked.c.rn == 1)
+        ).all()
+        resolved_rows = resolve_entry_activity_types(
+            self._db, tracker_id, [(entry, at) for entry, at in rows]
+        )
+        latest: dict[int, LatestEntryTemplate] = {}
+        for entry, resolved_at in resolved_rows:
+            spec = resolve_activity_type_spec(resolved_at)
+            filtered_details = spec.filter_entry_details(entry.details)
+            memo = entry.memo.strip() if isinstance(entry.memo, str) else None
+            latest[entry.activity_type_id] = LatestEntryTemplate(
+                details=filtered_details,
+                memo=None if memo == "" else memo,
+            )
+        return latest
+
     def get_prefill(self, tracker_id: int) -> EntryPrefillResponse:
-        """Compute prefill hints from recent breastfeeding and formula Entries."""
+        """Compute prefill hints and per-activity latest Entry templates."""
         bf_rows = self._recent_details(tracker_id, _BREASTFEEDING_CODE, limit=1)
         formula_rows = self._recent_details(tracker_id, _FORMULA_CODE, limit=20)
 
@@ -618,4 +658,5 @@ class EntryLedger:
         return EntryPrefillResponse(
             breastfeeding_last_side=last_side if last_side in _BREASTFEEDING_SIDES else None,
             formula_last_amount_ml=last_ml,
+            latest_by_activity=self._latest_entries_by_activity(tracker_id),
         )

@@ -13,7 +13,9 @@ import { fromLocalDateTimeInputValue, toLocalDateTimeInputValue } from './babyca
 import type { PresetApplyMode } from './presets'
 
 export type ActivityTypeDescriptor = Pick<ActivityTypeItem, 'code' | 'field_schema'> & {
+  id?: number
   supports_timer?: boolean
+  copy_previous_entry?: boolean
 }
 
 export interface WorkoutSetDraft {
@@ -689,23 +691,61 @@ export function resolveActivityCatalog(
   return createDefaultCatalog(activityType.code, [])
 }
 
-function hydrateWorkoutSets(rawVal: unknown): WorkoutSetDraft[] {
-  if (!Array.isArray(rawVal) || rawVal.length === 0) {
-    return [createEmptyWorkoutSet()]
-  }
-  const hydrated: WorkoutSetDraft[] = []
+function sanitizeWorkoutSets(rawVal: unknown): WorkoutSet[] | undefined {
+  if (!Array.isArray(rawVal) || rawVal.length === 0) return undefined
+  const validSets: WorkoutSet[] = []
   for (const item of rawVal) {
     if (typeof item !== 'object' || item === null) continue
     const rec = item as Record<string, unknown>
-    const weightKg =
-      typeof rec.weight_kg === 'number' && Number.isFinite(rec.weight_kg)
-        ? String(rec.weight_kg)
-        : ''
-    const reps =
-      typeof rec.reps === 'number' && Number.isFinite(rec.reps) ? String(rec.reps) : ''
-    hydrated.push({ weightKg, reps })
+    if (typeof rec.reps !== 'number' || !Number.isInteger(rec.reps) || rec.reps < 1) {
+      continue
+    }
+    const setObj: WorkoutSet = { reps: rec.reps }
+    if (
+      typeof rec.weight_kg === 'number' &&
+      Number.isFinite(rec.weight_kg) &&
+      rec.weight_kg >= 0
+    ) {
+      setObj.weight_kg = rec.weight_kg
+    }
+    validSets.push(setObj)
   }
-  return hydrated.length > 0 ? hydrated : [createEmptyWorkoutSet()]
+  return validSets.length > 0 ? validSets : undefined
+}
+
+function sanitizeFieldValue(field: CatalogFieldDescriptor, rawVal: unknown): unknown | undefined {
+  if (rawVal === undefined || rawVal === null) return undefined
+  if (field.type === 'text') {
+    if (typeof rawVal !== 'string') return undefined
+    const trimmed = rawVal.trim()
+    return trimmed === '' ? undefined : trimmed
+  }
+  if (field.type === 'number') {
+    return typeof rawVal === 'number' && Number.isFinite(rawVal) ? rawVal : undefined
+  }
+  if (field.type === 'boolean') {
+    return typeof rawVal === 'boolean' ? rawVal : undefined
+  }
+  if (field.type === 'select') {
+    return typeof rawVal === 'string' &&
+      rawVal !== '' &&
+      (!field.options || field.options.includes(rawVal))
+      ? rawVal
+      : undefined
+  }
+  if (field.type === 'workout_sets') {
+    return sanitizeWorkoutSets(rawVal)
+  }
+  return undefined
+}
+
+function hydrateWorkoutSets(rawVal: unknown): WorkoutSetDraft[] {
+  const valid = sanitizeWorkoutSets(rawVal)
+  if (!valid) return [createEmptyWorkoutSet()]
+  return valid.map((item) => ({
+    weightKg: item.weight_kg !== undefined ? String(item.weight_kg) : '',
+    reps: String(item.reps),
+  }))
 }
 
 function hydrateFieldValue(
@@ -716,19 +756,31 @@ function hydrateFieldValue(
   if (field.type === 'workout_sets') {
     return hydrateWorkoutSets(rawVal)
   }
+  const sanitized = sanitizeFieldValue(field, rawVal)
   if (field.type === 'boolean') {
-    if (typeof rawVal === 'boolean') return rawVal
+    if (typeof sanitized === 'boolean') return sanitized
     return typeof defaultVal === 'boolean' ? defaultVal : undefined
   }
   if (field.type === 'select') {
-    if (typeof rawVal === 'string' && rawVal !== '') return rawVal
+    if (typeof sanitized === 'string') return sanitized
     if (field.required && typeof defaultVal === 'string') return defaultVal
     return ''
   }
-  if (typeof rawVal === 'number' || typeof rawVal === 'string') {
-    return String(rawVal)
+  if (typeof sanitized === 'number' || typeof sanitized === 'string') {
+    return String(sanitized)
   }
   return ''
+}
+
+/** Returns the previous entry template when `copy_previous_entry` is enabled for the Activity Type. */
+export function getCopiedEntryTemplate(
+  activityType: ActivityTypeDescriptor,
+  prefill?: EntryPrefillHints,
+) {
+  if (!activityType.copy_previous_entry || activityType.id === undefined) {
+    return undefined
+  }
+  return prefill?.latest_by_activity?.[String(activityType.id)]
 }
 
 /** Hydrates a uniform `EntryDraft` from an existing Entry, Active Timer, or prefill defaults. */
@@ -770,12 +822,22 @@ export function hydrateEntryDraft(options: HydrateEntryDraftOptions): EntryDraft
     }
   }
 
+  const copied = getCopiedEntryTemplate(activityType, prefill)
+  const filteredCopied = copied ? filterValidFieldDetails(activityType, copied.details) : null
+
   for (const field of catalog.fields) {
     const defaultVal = catalog.resolveDefaultFieldValue?.(field.key, {
       now,
       prefill,
       nightSleepWindow,
     })
+    if (filteredCopied && Object.hasOwn(filteredCopied, field.key)) {
+      const hydrated = hydrateFieldValue(field, filteredCopied[field.key], defaultVal)
+      if (hydrated !== undefined) {
+        details[field.key] = hydrated
+        continue
+      }
+    }
     if (defaultVal !== undefined) {
       details[field.key] = defaultVal
     } else if (field.type === 'workout_sets') {
@@ -788,7 +850,7 @@ export function hydrateEntryDraft(options: HydrateEntryDraftOptions): EntryDraft
   return {
     startedAt: toLocalDateTimeInputValue(now),
     endedAt: '',
-    memo: '',
+    memo: copied?.memo ?? '',
     details,
   }
 }
@@ -867,6 +929,27 @@ export function serializeEntryDraftPayload(
   return payload
 }
 
+/** Filters historical `details` to values compatible with the Activity Type's current field schema. */
+export function filterValidFieldDetails(
+  activityType: ActivityTypeDescriptor,
+  rawDetails: unknown,
+): Record<string, unknown> {
+  if (typeof rawDetails !== 'object' || rawDetails === null || Array.isArray(rawDetails)) {
+    return {}
+  }
+  const source = rawDetails as Record<string, unknown>
+  const catalog = resolveActivityCatalog(activityType)
+  const filtered: Record<string, unknown> = {}
+
+  for (const field of catalog.fields) {
+    const sanitized = sanitizeFieldValue(field, source[field.key])
+    if (sanitized !== undefined) {
+      filtered[field.key] = sanitized
+    }
+  }
+  return filtered
+}
+
 /** Builds default `details` for 1-tap quick Entry creation or direct timer start. */
 export function buildDirectEntryDetails(
   activityType: ActivityTypeDescriptor,
@@ -888,6 +971,31 @@ export function buildDirectEntryDetails(
     }
   }
   return out
+}
+
+/** Builds `details` and `memo` for direct Entry creation or timer start, honoring `copy_previous_entry`. */
+export function buildDirectEntryPayload(
+  activityType: ActivityTypeDescriptor,
+  prefill?: EntryPrefillHints,
+  now: Date = new Date(),
+  nightSleepWindow?: NightSleepWindow,
+  isTimer: boolean = false,
+): { details: Record<string, unknown>; memo: string | null } {
+  const defaults = buildDirectEntryDetails(
+    activityType,
+    isTimer ? prefill : undefined,
+    now,
+    nightSleepWindow,
+  )
+  const copied = getCopiedEntryTemplate(activityType, prefill)
+  if (!copied) {
+    return { details: defaults, memo: null }
+  }
+  const filtered = filterValidFieldDetails(activityType, copied.details)
+  return {
+    details: { ...defaults, ...filtered },
+    memo: copied.memo ?? null,
+  }
 }
 
 function formatCatalogFieldsSummary(

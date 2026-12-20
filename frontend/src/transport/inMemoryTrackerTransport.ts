@@ -16,6 +16,7 @@ import {
   type TrackerEventPayload,
   type TrackerTransport,
 } from './trackerTransport'
+import { filterValidFieldDetails } from '../utils/activityCatalog'
 
 export interface InMemoryTrackerSeed {
   clientId?: string
@@ -424,8 +425,24 @@ export function createInMemoryTrackerTransport(
       const hints: EntryPrefillHints = {
         breastfeeding_last_side: null,
         formula_last_amount_ml: null,
+        latest_by_activity: {},
       }
+      const tracker = trackers.get(trackerId)
+      const activityById = new Map<number, ActivityTypeItem>(
+        (tracker?.activity_types ?? []).map((at) => [at.id, at]),
+      )
       for (const entry of activeEntries) {
+        const key = String(entry.activity_type_id)
+        if (!hints.latest_by_activity![key]) {
+          const activityType = activityById.get(entry.activity_type_id)
+          const filteredDetails = activityType
+            ? filterValidFieldDetails(activityType, entry.details)
+            : { ...entry.details }
+          hints.latest_by_activity![key] = {
+            details: filteredDetails,
+            memo: entry.memo ?? null,
+          }
+        }
         if (
           hints.breastfeeding_last_side === null &&
           entry.activity_type_code === 'breastfeeding' &&

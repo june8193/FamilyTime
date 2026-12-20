@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import {
   applyStartedAtToEntryDraft,
+  getCopiedEntryTemplate,
   hydrateEntryDraft,
   type EntryDraft,
   type HydrateEntryDraftOptions,
@@ -11,9 +12,12 @@ import {
  * on `startedAt` changes until the user manually overrides `sleep_type`.
  */
 export function useEntryDraft(options: HydrateEntryDraftOptions) {
-  const { activityType, nightSleepWindow } = options
+  const { activityType, nightSleepWindow, prefill } = options
   const [draft, setDraft] = useState<EntryDraft>(() => hydrateEntryDraft(options))
-  const sleepTypeManuallyEditedRef = useRef(false)
+  const hasCopiedSleepType = Boolean(
+    !options.entry && getCopiedEntryTemplate(activityType, prefill)?.details?.sleep_type,
+  )
+  const sleepTypeManuallyEditedRef = useRef(hasCopiedSleepType)
 
   const patchDraft = (patch: Partial<EntryDraft>) => {
     if (

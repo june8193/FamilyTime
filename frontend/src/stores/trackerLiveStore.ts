@@ -30,7 +30,7 @@ import type {
   TrackerNoticeItem,
   TrackerSummary,
 } from '../types/tracker'
-import { buildDirectEntryDetails, resolveNightSleepWindow } from '../utils/activityCatalog'
+import { buildDirectEntryPayload, resolveNightSleepWindow } from '../utils/activityCatalog'
 
 export interface TrackerStoreSnapshot {
   trackers: TrackerSummary[]
@@ -183,23 +183,45 @@ function removeIdFromSet(set: ReadonlySet<number>, id: number): ReadonlySet<numb
   return next
 }
 
+function withLatestByActivity(
+  prev: EntryPrefillHints,
+  activityTypeId: number,
+  entry: Pick<EntryItem, 'details' | 'memo'> | null,
+): EntryPrefillHints {
+  const nextLatestMap = { ...(prev.latest_by_activity ?? {}) }
+  const key = String(activityTypeId)
+  if (entry) {
+    nextLatestMap[key] = {
+      details: entry.details,
+      memo: entry.memo ?? null,
+    }
+  } else {
+    delete nextLatestMap[key]
+  }
+  return { ...prev, latest_by_activity: nextLatestMap }
+}
+
 function applyPrefillFromEntry(
   prev: EntryPrefillHints,
-  entry: Pick<EntryItem, 'activity_type_code' | 'details'>,
+  entry: Pick<EntryItem, 'activity_type_id' | 'activity_type_code' | 'details' | 'memo' | 'deleted_at'>,
 ): EntryPrefillHints {
+  const next =
+    entry.deleted_at === null
+      ? withLatestByActivity(prev, entry.activity_type_id, entry)
+      : prev
   if (
     entry.activity_type_code === 'breastfeeding' &&
     (entry.details.side === '좌' || entry.details.side === '우')
   ) {
-    return { ...prev, breastfeeding_last_side: entry.details.side }
+    return { ...next, breastfeeding_last_side: entry.details.side }
   }
   if (
     entry.activity_type_code === 'formula' &&
     typeof entry.details.amount_ml === 'number'
   ) {
-    return { ...prev, formula_last_amount_ml: entry.details.amount_ml }
+    return { ...next, formula_last_amount_ml: entry.details.amount_ml }
   }
-  return prev
+  return next
 }
 
 function buildOptimisticEntry(
@@ -208,6 +230,7 @@ function buildOptimisticEntry(
   activityType: ActivityTypeItem,
   startedAt: string,
   details: Record<string, unknown>,
+  memo: string | null = null,
 ): EntryItem {
   return {
     id: tempId,
@@ -217,7 +240,7 @@ function buildOptimisticEntry(
     activity_type_name: activityType.name,
     started_at: startedAt,
     ended_at: null,
-    memo: null,
+    memo,
     details,
     created_by: null,
     created_by_name: null,
@@ -813,6 +836,7 @@ export function createTrackerLiveStore(
       trackerId: number,
       startedAt: string,
       details: Record<string, unknown>,
+      memo: string | null,
     ) => Promise<EntryItem>
   }) => {
     const trackerId = snapshot.selectedTrackerId
@@ -821,11 +845,12 @@ export function createTrackerLiveStore(
 
     const now = new Date()
     const startedAt = now.toISOString()
-    const details = buildDirectEntryDetails(
+    const { details, memo } = buildDirectEntryPayload(
       params.activityType,
-      params.isTimer ? snapshot.prefill : undefined,
+      snapshot.prefill,
       now,
       resolveNightSleepWindow(snapshot.activeTracker),
+      params.isTimer,
     )
     const tempId = nextTempEntryId--
     const optimisticItem = buildOptimisticEntry(
@@ -834,6 +859,7 @@ export function createTrackerLiveStore(
       params.activityType,
       startedAt,
       details,
+      memo,
     )
     const previousPrefill = snapshot.prefill
 
@@ -866,7 +892,7 @@ export function createTrackerLiveStore(
     })
 
     try {
-      const created = await params.commit(trackerId, startedAt, details)
+      const created = await params.commit(trackerId, startedAt, details, memo)
       if (snapshot.selectedTrackerId !== trackerId) return
       updateSnapshot({
         ...(params.isTimer
@@ -981,12 +1007,12 @@ export function createTrackerLiveStore(
         activityType,
         isTimer: false,
         fallbackError: '기록 추가에 실패했습니다.',
-        commit: (trackerId, startedAt, details) =>
+        commit: (trackerId, startedAt, details, memo) =>
           transport.createEntry(trackerId, {
             activity_type_id: activityType.id,
             started_at: startedAt,
             ended_at: null,
-            memo: null,
+            memo,
             details,
           }),
       })
@@ -997,11 +1023,11 @@ export function createTrackerLiveStore(
         activityType,
         isTimer: true,
         fallbackError: '타이머 시작에 실패했습니다.',
-        commit: (trackerId, startedAt, details) =>
+        commit: (trackerId, startedAt, details, memo) =>
           transport.startTimer(trackerId, {
             activity_type_id: activityType.id,
             started_at: startedAt,
-            memo: null,
+            memo,
             details,
           }),
       })
@@ -1133,6 +1159,18 @@ export function createTrackerLiveStore(
 
       try {
         await transport.deleteEntry(trackerId, entry.id)
+        if (snapshot.selectedTrackerId === trackerId) {
+          const remainingLatest = snapshot.entries.find(
+            (e) => e.activity_type_id === entry.activity_type_id && e.deleted_at === null,
+          )
+          updateSnapshot({
+            prefill: withLatestByActivity(
+              snapshot.prefill,
+              entry.activity_type_id,
+              remainingLatest ?? null,
+            ),
+          })
+        }
       } catch (error) {
         if (snapshot.selectedTrackerId !== trackerId) return
         deletedEntryCache.delete(entry.id)

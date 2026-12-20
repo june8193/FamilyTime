@@ -121,9 +121,15 @@ export type SleepType = '낮잠' | '밤잠'
 export type BreastfeedingSide = '좌' | '우'
 export type DiaperType = '소변' | '대변' | '혼합'
 
+export interface LatestEntryTemplate {
+  details: Record<string, unknown>
+  memo: string | null
+}
+
 export interface EntryPrefillHints {
   breastfeeding_last_side: BreastfeedingSide | null
   formula_last_amount_ml: number | null
+  latest_by_activity?: Record<string, LatestEntryTemplate>
 }
 
 export interface EntryFieldPresetItem {

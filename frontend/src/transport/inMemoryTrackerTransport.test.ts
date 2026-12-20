@@ -132,6 +132,10 @@ describe('InMemoryTrackerTransport', () => {
     expect(prefill).toEqual({
       breastfeeding_last_side: '우',
       formula_last_amount_ml: 140,
+      latest_by_activity: {
+        '10': { details: { amount_ml: 140 }, memo: '잘 먹음' },
+        '12': { details: { side: '우' }, memo: null },
+      },
     })
 
     const updated = await transport.updateEntry(1, formula.id, { memo: '완분' })

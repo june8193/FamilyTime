@@ -2,7 +2,7 @@ import { useId, useRef, useState, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import { useEntryDraft } from '../hooks/useEntryDraft'
 import type { EntryCreatePayload, TimerStartPayload } from '../transport/trackerTransport'
-import type { ActivityTypeItem } from '../types/tracker'
+import type { ActivityTypeItem, EntryPrefillHints } from '../types/tracker'
 import {
   serializeEntryDraftDetails,
   type NightSleepWindow,
@@ -15,6 +15,7 @@ import { BottomSheetDialog } from './NativeDialog'
 
 interface QuickEntryModalProps {
   activityType: ActivityTypeItem
+  prefill?: EntryPrefillHints
   fieldPresets?: FieldPresetsController
   nightSleepWindow?: NightSleepWindow
   onClose: () => void
@@ -24,6 +25,7 @@ interface QuickEntryModalProps {
 
 export function QuickEntryModal({
   activityType,
+  prefill,
   fieldPresets,
   nightSleepWindow,
   onClose,
@@ -35,6 +37,7 @@ export function QuickEntryModal({
   useAccessibleFormValidation(formRef)
   const { draft, patchDraft, handleStartedAtChange } = useEntryDraft({
     activityType,
+    prefill,
     nightSleepWindow,
   })
   const [error, setError] = useState<string | null>(null)
