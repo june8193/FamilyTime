@@ -255,25 +255,15 @@ describe('Category isolation for settings and category-specific elapsed banner',
     const babyBanner = await within(mainColumn).findByRole('region', { name: '경과 요약' })
     expect(within(babyBanner).getByText('마지막 식사')).toBeInTheDocument()
 
-    // Workout tracker: shows 마지막 운동 (not 마지막 식사) and computes elapsed across workout entries
+    // Workout tracker: ElapsedSummaryBanner is hidden on workout home
     const sidebar = screen.getByTestId('desktop-sidebar')
     await user.click(within(sidebar).getByRole('button', { name: /내 운동/ }))
 
     await waitFor(() => {
       expect(within(mainColumn).getByRole('heading', { name: '내 운동' })).toBeInTheDocument()
     })
-    const workoutBanner = await within(mainColumn).findByRole('region', { name: '경과 요약' })
-    expect(within(workoutBanner).getByText('마지막 운동')).toBeInTheDocument()
-    expect(within(workoutBanner).getByText('마지막 근력 운동')).toBeInTheDocument()
-    expect(within(workoutBanner).getByText('마지막 유산소')).toBeInTheDocument()
-    expect(within(workoutBanner).queryByText('마지막 식사')).not.toBeInTheDocument()
-    expect(within(workoutBanner).getAllByText('10분 전').length).toBeGreaterThanOrEqual(2)
-
-    await user.click(within(workoutBanner).getByRole('button', { name: '경과 요약 항목 설정' }))
-    const workoutDialog = await screen.findByRole('dialog', { name: '경과 요약 항목 설정' })
-    expect(within(workoutDialog).getByLabelText('마지막 운동')).toBeInTheDocument()
-    expect(within(workoutDialog).queryByLabelText('마지막 식사')).not.toBeInTheDocument()
-    await user.click(within(workoutDialog).getByRole('button', { name: '취소' }))
+    expect(within(mainColumn).queryByRole('region', { name: '경과 요약' })).not.toBeInTheDocument()
+    expect(within(mainColumn).getByTestId('workout-today-section')).toBeInTheDocument()
 
     // General tracker with 0 active activity types: banner is automatically hidden
     await user.click(within(sidebar).getByRole('button', { name: /빈 일반/ }))

@@ -9,7 +9,9 @@ import {
 } from '../utils/activityCatalog'
 import { fromLocalDateTimeInputValue } from '../utils/babycare'
 import type { FieldPresetsController } from '../utils/presets'
+import type { WorkoutBenchmarkModalContext } from '../utils/workoutToday'
 import { ActivityIcon } from './ActivityIcon'
+import { BenchmarkEntryFields } from './BenchmarkEntryFields'
 import { EntryFieldsSection } from './EntryFieldsSection'
 import { BottomSheetDialog } from './NativeDialog'
 
@@ -18,6 +20,7 @@ interface QuickEntryModalProps {
   prefill?: EntryPrefillHints
   fieldPresets?: FieldPresetsController
   nightSleepWindow?: NightSleepWindow
+  benchmarkContext?: WorkoutBenchmarkModalContext | null
   onClose: () => void
   onCreateEntry: (payload: EntryCreatePayload) => Promise<string | null>
   onStartTimer: (payload: TimerStartPayload) => Promise<string | null>
@@ -32,6 +35,7 @@ export function QuickEntryModal({
   prefill,
   fieldPresets,
   nightSleepWindow,
+  benchmarkContext = null,
   onClose,
   onCreateEntry,
   onStartTimer,
@@ -47,6 +51,10 @@ export function QuickEntryModal({
   })
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [benchmarkMetricValue, setBenchmarkMetricValue] = useState<string>(() => {
+    const initial = benchmarkContext?.todayValue ?? benchmarkContext?.previousPr
+    return initial !== null && initial !== undefined ? String(initial) : ''
+  })
 
   const submitModalAction = async (action: () => Promise<string | null>) => {
     setError(null)
@@ -63,12 +71,21 @@ export function QuickEntryModal({
     }
   }
 
-  const buildCommonFields = () => ({
-    activity_type_id: activityType.id,
-    started_at: fromLocalDateTimeInputValue(draft.startedAt),
-    memo: draft.memo.trim() || null,
-    details: serializeEntryDraftDetails(activityType, draft),
-  })
+  const buildCommonFields = () => {
+    const details = benchmarkContext
+      ? {
+          is_benchmark: true,
+          metric_value: Number(benchmarkMetricValue),
+          unit: benchmarkContext.unit,
+        }
+      : serializeEntryDraftDetails(activityType, draft)
+    return {
+      activity_type_id: activityType.id,
+      started_at: fromLocalDateTimeInputValue(draft.startedAt),
+      memo: draft.memo.trim() || null,
+      details,
+    }
+  }
 
   const confirmAndBuildCommonFields = async () => {
     const common = buildCommonFields()
@@ -122,15 +139,27 @@ export function QuickEntryModal({
       </div>
 
       <form ref={formRef} onSubmit={(e) => void handleCreateEntry(e)} className="mt-4 space-y-4">
-        <EntryFieldsSection
-          activityType={activityType}
-          supportsTimer={activityType.supports_timer}
-          draft={draft}
-          nightSleepWindow={nightSleepWindow}
-          presets={fieldPresets}
-          onChange={patchDraft}
-          onStartedAtChange={handleStartedAtChange}
-        />
+        {benchmarkContext ? (
+          <BenchmarkEntryFields
+            context={benchmarkContext}
+            metricValue={benchmarkMetricValue}
+            startedAt={draft.startedAt}
+            memo={draft.memo}
+            onMetricValueChange={setBenchmarkMetricValue}
+            onStartedAtChange={handleStartedAtChange}
+            onMemoChange={(val) => patchDraft({ memo: val })}
+          />
+        ) : (
+          <EntryFieldsSection
+            activityType={activityType}
+            supportsTimer={activityType.supports_timer}
+            draft={draft}
+            nightSleepWindow={nightSleepWindow}
+            presets={fieldPresets}
+            onChange={patchDraft}
+            onStartedAtChange={handleStartedAtChange}
+          />
+        )}
 
         {error && (
           <p className="rounded-xl border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs font-medium text-[var(--ft-danger-text)]">
@@ -146,7 +175,7 @@ export function QuickEntryModal({
           >
             취소
           </button>
-          {activityType.supports_timer && (
+          {!benchmarkContext && activityType.supports_timer && (
             <button
               type="button"
               disabled={submitting}

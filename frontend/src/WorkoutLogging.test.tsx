@@ -22,6 +22,7 @@ const WORKOUT_ACTIVITY_TYPES: ActivityTypeItem[] = [
     source_type: 'built-in',
     supports_timer: true,
     is_active: true,
+    standalone: true,
     display_order: 1,
     field_schema: null,
   },
@@ -34,6 +35,7 @@ const WORKOUT_ACTIVITY_TYPES: ActivityTypeItem[] = [
     source_type: 'built-in',
     supports_timer: true,
     is_active: true,
+    standalone: true,
     display_order: 2,
     field_schema: null,
   },
@@ -46,6 +48,7 @@ const WORKOUT_ACTIVITY_TYPES: ActivityTypeItem[] = [
     source_type: 'built-in',
     supports_timer: true,
     is_active: true,
+    standalone: true,
     display_order: 3,
     field_schema: null,
   },
@@ -58,6 +61,7 @@ const WORKOUT_ACTIVITY_TYPES: ActivityTypeItem[] = [
     source_type: 'built-in',
     supports_timer: false,
     is_active: true,
+    standalone: true,
     display_order: 4,
     field_schema: null,
   },
@@ -124,7 +128,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
       />,
     )
 
-    const quickBar = await screen.findByTestId('quick-action-bar')
+    const quickBar = await screen.findByTestId('workout-today-top-bar')
     await user.click(within(quickBar).getByRole('button', { name: '근력 운동' }))
 
     const dialog = await screen.findByRole('dialog')
@@ -199,7 +203,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
       />,
     )
 
-    const quickBar = await screen.findByTestId('quick-action-bar')
+    const quickBar = await screen.findByTestId('workout-today-top-bar')
     await user.click(within(quickBar).getByRole('button', { name: '근력 운동' }))
 
     const createDialog = await screen.findByRole('dialog')
@@ -248,7 +252,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
       />,
     )
 
-    const quickBar = await screen.findByTestId('quick-action-bar')
+    const quickBar = await screen.findByTestId('workout-today-top-bar')
     await user.click(within(quickBar).getByRole('button', { name: '유산소' }))
 
     const cardioDialog = await screen.findByRole('dialog')
@@ -300,7 +304,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
       />,
     )
 
-    const quickBar = await screen.findByTestId('quick-action-bar')
+    const quickBar = await screen.findByTestId('workout-today-top-bar')
     await user.click(within(quickBar).getByRole('button', { name: '기록 측정' }))
 
     const dialog = await screen.findByRole('dialog')
@@ -523,7 +527,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
       />,
     )
 
-    const quickBar = await screen.findByTestId('quick-action-bar')
+    const quickBar = await screen.findByTestId('workout-today-top-bar')
     await user.click(within(quickBar).getByRole('button', { name: '벤치프레스' }))
 
     const dialog = await screen.findByRole('dialog')

@@ -31,6 +31,8 @@ import {
   toLocalDateKey,
   type RestrictedRuleWarningItem,
 } from '../utils/routineRules'
+import type { WorkoutBenchmarkModalContext } from '../utils/workoutToday'
+import { projectWorkoutToday } from '../utils/workoutToday'
 import { fetchTrackerAiCopy } from '../utils/stats'
 import { ActiveTimerBanner } from './ActiveTimerBanner'
 import { ActiveTimerSheet } from './ActiveTimerSheet'
@@ -55,6 +57,7 @@ import { ToastRegion } from './ToastRegion'
 import { TrackerCategoryBadge } from './TrackerCategoryBadge'
 import { TrackerSettingsView, type TrackerSettingsSubTab } from './TrackerSettingsView'
 import { UpdateBanner } from './UpdateBanner'
+import { WorkoutTodaySection } from './WorkoutTodaySection'
 import { EDGE_DIVIDER_STACK_CLASS } from './layoutStyles'
 
 interface TrackerShellProps {
@@ -153,6 +156,7 @@ export function TrackerShell({
     prefill,
     presets,
     routineRules,
+    workoutRoutines,
     routineEvaluationEntries,
     notices,
     pendingEntryIds,
@@ -173,6 +177,8 @@ export function TrackerShell({
   const [selectedEntry, setSelectedEntry] = useState<EntryItem | null>(null)
   const [selectedActiveTimer, setSelectedActiveTimer] = useState<EntryItem | null>(null)
   const [quickEntryActivityType, setQuickEntryActivityType] = useState<ActivityTypeItem | null>(null)
+  const [quickEntryBenchmarkContext, setQuickEntryBenchmarkContext] =
+    useState<WorkoutBenchmarkModalContext | null>(null)
   const [reorderModalOpen, setReorderModalOpen] = useState(false)
   const [aiCopyModalState, setAiCopyModalState] = useState<{
     initialResult: AiCopyResponse | null
@@ -276,6 +282,17 @@ export function TrackerShell({
     })
   }, [activeTracker, quickOrderCodes])
 
+  const workoutTodayProjection = useMemo(
+    () =>
+      projectWorkoutToday({
+        routines: workoutRoutines,
+        activityTypes: orderedActivityTypes,
+        entries,
+        nowMs,
+      }),
+    [workoutRoutines, orderedActivityTypes, entries, nowMs],
+  )
+
   const toggleLargeText = () => {
     setLargeTextMode((prev) => {
       const next = !prev
@@ -328,6 +345,11 @@ export function TrackerShell({
 
   const handleOpenRoutineSettings = () => {
     setTrackerSettingsInitialSubTab('routine-rules')
+    setPrimaryView('settings')
+  }
+
+  const handleOpenWorkoutRoutineSettings = () => {
+    setTrackerSettingsInitialSubTab('workout-routines')
     setPrimaryView('settings')
   }
 
@@ -388,6 +410,7 @@ export function TrackerShell({
       }
     }
     if (requiresQuickEntryModal(activityType)) {
+      setQuickEntryBenchmarkContext(null)
       setQuickEntryActivityType(activityType)
       return
     }
@@ -420,6 +443,7 @@ export function TrackerShell({
   }
 
   const isBabycareTracker = activeTracker?.category === 'babycare'
+  const isWorkoutTracker = activeTracker?.category === 'workout'
   const hasSummaryTab = Boolean(activeTracker)
   const canAccessTrackerSettings =
     activeTracker?.my_role === 'Owner' || activeTracker?.my_role === 'Editor'
@@ -624,34 +648,38 @@ export function TrackerShell({
                     }
                   />
 
-                  <ElapsedSummaryBanner
-                    trackerId={selectedTrackerId}
-                    category={activeTracker.category}
-                    elapsedSummaryKeys={activeTracker.elapsed_summary_keys ?? null}
-                    canEdit={canAccessTrackerSettings}
-                    activityTypes={orderedActivityTypes}
-                    entries={entries}
-                    activeTimers={activeTimers}
-                    onSaveKeys={(keys) =>
-                      store.updateElapsedSummarySettings({ elapsed_summary_keys: keys })
-                    }
-                  />
+                  {!isWorkoutTracker && (
+                    <>
+                      <ElapsedSummaryBanner
+                        trackerId={selectedTrackerId}
+                        category={activeTracker.category}
+                        elapsedSummaryKeys={activeTracker.elapsed_summary_keys ?? null}
+                        canEdit={canAccessTrackerSettings}
+                        activityTypes={orderedActivityTypes}
+                        entries={entries}
+                        activeTimers={activeTimers}
+                        onSaveKeys={(keys) =>
+                          store.updateElapsedSummarySettings({ elapsed_summary_keys: keys })
+                        }
+                      />
 
-                  <RoutineGuideSection
-                    triggeredCards={routineGuideProjection.triggeredCards}
-                    upcomingRules={routineGuideProjection.upcomingRules}
-                    standbyDailyGoals={routineGuideProjection.standbyDailyGoals}
-                    deactivatableRuleIds={activeDailyGoalRuleIds}
-                    largeTextMode={largeTextMode}
-                    canEdit={canAccessTrackerSettings}
-                    onOpenSettings={handleOpenRoutineSettings}
-                    onActivateDailyGoal={(ruleId) =>
-                      store.updateRoutineRule(ruleId, { activated_date: toLocalDateKey(nowMs) })
-                    }
-                    onDeactivateDailyGoal={(ruleId) =>
-                      store.updateRoutineRule(ruleId, { activated_date: null })
-                    }
-                  />
+                      <RoutineGuideSection
+                        triggeredCards={routineGuideProjection.triggeredCards}
+                        upcomingRules={routineGuideProjection.upcomingRules}
+                        standbyDailyGoals={routineGuideProjection.standbyDailyGoals}
+                        deactivatableRuleIds={activeDailyGoalRuleIds}
+                        largeTextMode={largeTextMode}
+                        canEdit={canAccessTrackerSettings}
+                        onOpenSettings={handleOpenRoutineSettings}
+                        onActivateDailyGoal={(ruleId) =>
+                          store.updateRoutineRule(ruleId, { activated_date: toLocalDateKey(nowMs) })
+                        }
+                        onDeactivateDailyGoal={(ruleId) =>
+                          store.updateRoutineRule(ruleId, { activated_date: null })
+                        }
+                      />
+                    </>
+                  )}
 
                   <ActiveTimerBanner
                     timers={activeTimers}
@@ -667,15 +695,34 @@ export function TrackerShell({
                     }}
                   />
 
-                  <QuickActionBar
-                    activityTypes={orderedActivityTypes}
-                    myRole={activeTracker.my_role}
-                    largeTextMode={largeTextMode}
-                    pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
-                    ruleStatusByActivityTypeId={routineGuideProjection.quickActionStatusMap}
-                    onOpenReorder={() => setReorderModalOpen(true)}
-                    onSelectActivityType={(activityType) => void handleSelectActivityType(activityType)}
-                  />
+                  {isWorkoutTracker ? (
+                    <WorkoutTodaySection
+                      projection={workoutTodayProjection}
+                      myRole={activeTracker.my_role}
+                      largeTextMode={largeTextMode}
+                      pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
+                      onActivateRoutine={(routineId) =>
+                        store.activateWorkoutRoutine(routineId, workoutTodayProjection.todayKey)
+                      }
+                      onDeactivateRoutine={(routineId) => store.deactivateWorkoutRoutine(routineId)}
+                      onSelectActivityType={(activityType) => void handleSelectActivityType(activityType)}
+                      onSelectBenchmarkItem={(selection) => {
+                        setQuickEntryBenchmarkContext(selection.context)
+                        setQuickEntryActivityType(selection.activityType)
+                      }}
+                      onOpenSettings={handleOpenWorkoutRoutineSettings}
+                    />
+                  ) : (
+                    <QuickActionBar
+                      activityTypes={orderedActivityTypes}
+                      myRole={activeTracker.my_role}
+                      largeTextMode={largeTextMode}
+                      pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
+                      ruleStatusByActivityTypeId={routineGuideProjection.quickActionStatusMap}
+                      onOpenReorder={() => setReorderModalOpen(true)}
+                      onSelectActivityType={(activityType) => void handleSelectActivityType(activityType)}
+                    />
+                  )}
 
                   <EntryTimeline
                     entries={entries}
@@ -771,7 +818,11 @@ export function TrackerShell({
                 prefill={prefill}
                 fieldPresets={buildPresetsForActivity(quickEntryActivityType.id)}
                 nightSleepWindow={resolveNightSleepWindow(activeTracker)}
-                onClose={() => setQuickEntryActivityType(null)}
+                benchmarkContext={quickEntryBenchmarkContext}
+                onClose={() => {
+                  setQuickEntryActivityType(null)
+                  setQuickEntryBenchmarkContext(null)
+                }}
                 onCreateEntry={store.createEntry}
                 onStartTimer={store.startTimer}
                 confirmRestrictedAction={(activityTypeId, details) => {

@@ -191,6 +191,7 @@ describe('Copy previous entry on add', () => {
         source_type: 'built-in',
         supports_timer: true,
         is_active: true,
+        standalone: true,
         copy_previous_entry: true,
         display_order: 1,
         color: 'orange',
@@ -206,6 +207,7 @@ describe('Copy previous entry on add', () => {
         source_type: 'built-in',
         supports_timer: true,
         is_active: true,
+        standalone: true,
         copy_previous_entry: false,
         display_order: 2,
         color: 'emerald',
@@ -269,7 +271,7 @@ describe('Copy previous entry on add', () => {
       />,
     )
 
-    const quickBar = await screen.findByTestId('quick-action-bar')
+    const quickBar = await screen.findByTestId('workout-today-top-bar')
 
     // 1. Open QuickEntryModal for strength (copy_previous_entry=true)
     await user.click(within(quickBar).getByRole('button', { name: '근력 운동' }))
@@ -309,6 +311,7 @@ describe('Copy previous entry on add', () => {
         source_type: 'custom',
         supports_timer: false,
         is_active: true,
+        standalone: true,
         copy_previous_entry: true,
         display_order: 1,
         color: 'rose',

@@ -298,6 +298,7 @@ describe('Restricted rule confirmation modal across all entry points', () => {
       name: '근력 운동',
       source_type: 'built-in',
       supports_timer: false,
+      standalone: true,
       display_order: 1,
       field_schema: null,
     }
@@ -349,7 +350,7 @@ describe('Restricted rule confirmation modal across all entry points', () => {
     })
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
 
-    const quickBar = await screen.findByTestId('quick-action-bar')
+    const quickBar = await screen.findByTestId('workout-today-top-bar')
     await user.click(within(quickBar).getByRole('button', { name: /근력 운동/ }))
 
     const quickModal = await screen.findByRole('dialog', { name: /근력 운동 기록/i })

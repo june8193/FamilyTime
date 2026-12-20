@@ -335,6 +335,7 @@ describe('활동 관리 tab — unified Option A accordion & built-in overrides'
         source_type: 'built-in',
         supports_timer: true,
         is_active: true,
+        standalone: true,
         copy_previous_entry: false,
         display_order: 1,
         color: 'emerald',
@@ -433,7 +434,7 @@ describe('활동 관리 tab — unified Option A accordion & built-in overrides'
     // 2. Switch to workout tracker: QuickEntryModal for cardio shows extra field '평균 심박수' and saves it -> EntryDetailModal updates it
     const sidebar = await screen.findByTestId('desktop-sidebar')
     await user.click(within(sidebar).getByRole('button', { name: /내 운동/ }))
-    const quickBar = await screen.findByTestId('quick-action-bar')
+    const quickBar = await screen.findByTestId('workout-today-top-bar')
     await user.click(within(quickBar).getByRole('button', { name: /유산소/ }))
     const quickDialog = await screen.findByRole('dialog', { name: /유산소 기록/ })
     await user.type(within(quickDialog).getByLabelText(/종목명/), '러닝')

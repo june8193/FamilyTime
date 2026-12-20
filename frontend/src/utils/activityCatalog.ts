@@ -1307,6 +1307,20 @@ export function formatEntrySummary(
     return baseSummary || extraSummary
   }
 
+  if (
+    entry.details.is_benchmark === true &&
+    typeof entry.details.metric_value === 'number' &&
+    typeof entry.details.unit === 'string' &&
+    entry.activity_type_code !== 'benchmark'
+  ) {
+    const benchmarkSummary = `기록 측정 ${entry.details.metric_value}${entry.details.unit}`
+    if (catalog.fields.length > 0) {
+      const fieldSummary = formatCatalogFieldsSummary(entry.details, catalog.fields)
+      if (fieldSummary) return `${benchmarkSummary} · ${fieldSummary}`
+    }
+    return benchmarkSummary
+  }
+
   if (catalog.fields.length > 0) {
     const summary = formatCatalogFieldsSummary(entry.details, catalog.fields)
     if (summary) return summary
