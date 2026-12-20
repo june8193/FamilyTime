@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [2.4.0] - 2026-12-20
+
+### Added
+- **FamilyTime 원격 Streamable HTTP MCP 서버(`/mcp`) 및 Member별 API Key 인증 지원** ([상세 스펙](.backlog/done/mcp-support/spec.md))
+  - `member_api_keys` 테이블(`0023_member_api_keys` Alembic 마이그레이션)과 본인/관리자 API Key 관리 엔드포인트(`/api/api-keys`, `/api/admin/api-keys`)를 추가하고, 생성 시 1회만 원문(`ft_...`)을 반환하며 기존 REST `/api/...` 경로와는 격리된 `/mcp` 전용 Bearer 인증 및 IP rate-limit을 적용
+  - 기존 FastAPI 단일 포트 앱에 Streamable HTTP `/mcp` 엔드포인트를 마운트(SPA fallback 제외)하고, Read-Only MCP 툴 9종(4개 카테고리 공통 트래커·활동·공지·루틴·기록·타이머·통계·AI Copy 조회 6종 및 `System Admin` 전용 구조화 로그·미확인 에러 요약·PM2 로그 tail 조회 3종) 제공
+  - 앱 설정 `화면 · 계정` 탭에 본인 API Key 발급(`mcp_config.json` 복사용 스니펫 포함)·`last_used_at` 조회·폐기 섹션을 추가하고, `System Admin` 전용 `가족 계정` 탭에 전체 구성원 API Key 조회 및 강제 폐기 기능 구현
+- **운동 트래커 `기록 측정(benchmark)` 활동 유형, PR 통계 및 `일일 목표(daily_goal)` 루틴 가이드 추가** ([상세 스펙](.backlog/done/workout-routine-guide-tracker/spec.md))
+  - `workout` 카테고리에 단발성 기본 활동 유형 `기록 측정`(`benchmark`, `0021_seed_workout_benchmark_activity_type` 마이그레이션)과 프리셋 입력 흐름을 추가하고, 조회 기간과 무관하게 전체 누적 기준 종목·단위별 최고 기록(PR)·최근 측정값·직전 대비 변화량을 집계하는 `종목별 기록 측정(PR)` 카드 및 AI 복사 포맷 구현
+  - `일과 규칙`에 텍스트 세부 필드 필터(`exercise_name` 등)와 `daily_goal` 유형(`0022_routine_rule_daily_goal` 마이그레이션, `sets`/`entries` 목표 단위)을 추가하고, 홈 `일과 가이드`에서 `Owner`/`Editor`의 원탭 오늘 활성화/해제(SSE 동기화 및 로컬 자정 자동 해제)와 진행률·`완료` 배지 전환 지원
+  - 활성 트래커 및 화면(설정·법적 고지 등)에 맞춰 브라우저 탭 제목(`document.title`)을 `FamilyTime - {Tracker Name}` 형식으로 동기화
+
 ## [2.3.0] - 2026-12-20
 
 ### Added
