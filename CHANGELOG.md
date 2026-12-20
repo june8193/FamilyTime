@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [3.0.0] - 2026-12-21
+
+### Changed
+- **운동(`workout`) 커스텀 활동 중심 통계 · 오늘 요약 · AI 복사 개편** ([상세 스펙](.backlog/done/remove-default-workout-categories/spec.md))
+  - `workout` 통계 집계의 `strength` 분기를 제거하고 비-`benchmark` 커스텀 운동 `Entry`의 `details.sets`에서 `total_sets`·`total_volume_kg`를 범용 집계하도록 변경
+  - `오늘 운동 요약` 카드를 커스텀 활동 중심 3타일(`오늘 기록` 건수, `활동 유형` 종수, `오늘 세트` 또는 소요 시간)로 재구성하고, `AI 운동 복사` 요약을 `운동 일수(주간 빈도) · 총 기록 · 활동별 요약(횟수·세트·볼륨·시간) · 기록 측정` 중심으로 개편
+  - `workout` 경과 요약 배너 기본 키에서 `strength`·`cardio`를 제거해 `['__workout__']`로 정리
+- **식단(`diet`) 경과 요약 및 통계 · 오늘 요약에서 `수분` 제거**
+  - `diet` 경과 요약 배너 기본 키를 `['__meal__', 'snack', 'alcohol']`로 조정하고, 오늘 요약 바·통계 대시보드·`AI 식단 복사`를 식사·간식·음주·칼로리 중심으로 정리
+
+### Removed
+- **운동(`workout`) 기본 활동 유형 3종(`strength`, `cardio`, `mobility`) 및 전용 통계 필드 제거** ([상세 스펙](.backlog/done/remove-default-workout-categories/spec.md))
+  - `0027_remove_workout_builtin_types` Alembic 마이그레이션으로 3종 기본 `Activity Type` 및 참조 레코드(`entries`, `entry_field_presets`, `workout_routine_items`, `tracker_activity_overrides`, `tracker_activity_color_overrides`, `routine_rules`)를 하드 삭제하고, `기록 측정(benchmark)` 및 `입력 프리셋` 기능은 유지
+  - `workout` 통계 응답 스키마에서 3종 전용 필드(`total_cardio_*`, `total_mobility_*`, 일별 `cardio_*`/`mobility_minutes`, `cardio_summary`, `body_parts`) 제거
+- **식단(`diet`) 기본 활동 유형 `수분(water)` 및 관련 레코드·지표 제거**
+  - `0026_remove_diet_water_builtin_activity_type` Alembic 마이그레이션으로 `water` 기본 `Activity Type` 및 관련 레코드(`entries`, `entry_field_presets`, `tracker_activity_color_overrides`, `tracker_activity_overrides`, `routine_rules`, `trackers.elapsed_summary_keys` 내 `water` 키)를 하드 삭제하고, `diet` 통계 응답의 수분 지표(`total_water_ml` 등) 제거
+
 ## [2.5.0] - 2026-12-20
 
 ### Added
