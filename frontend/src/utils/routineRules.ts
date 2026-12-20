@@ -8,10 +8,11 @@ import type {
   RoutineRuleIntent,
   RoutineRuleItem,
   RoutineRuleStatus,
+  RoutineRuleTargetUnit,
   RoutineRuleType,
   SourceActivityFilters,
 } from '../types/tracker'
-import { getActivitySelectFilterFields } from './activityCatalog'
+import { getActivitySelectFilterFields, getActivityTextFilterFields } from './activityCatalog'
 import { formatMinutesAsDuration } from './stats'
 
 export interface RoutineEvaluationContext {
@@ -154,7 +155,11 @@ function matchesDetailFilters(
   for (const [fieldKey, allowedValues] of entries) {
     if (!Array.isArray(allowedValues) || allowedValues.length === 0) return false
     const rawValue = details[fieldKey]
-    if (typeof rawValue !== 'string' || !allowedValues.includes(rawValue)) {
+    if (typeof rawValue !== 'string') {
+      return false
+    }
+    const normalizedRaw = rawValue.trim().toLowerCase()
+    if (!allowedValues.some((val) => val.trim().toLowerCase() === normalizedRaw)) {
       return false
     }
   }
@@ -580,6 +585,10 @@ export function evaluateRoutineRule(
     if (!isWithinDailyWindow(rule.active_window_start, rule.active_window_end, context.nowMs)) {
       return inactiveResult(rule, targetIds)
     }
+  }
+
+  if (rule.rule_type === 'daily_goal') {
+    return inactiveResult(rule, targetIds)
   }
 
   if (rule.rule_type === 'consecutive_days') {
@@ -1026,7 +1035,35 @@ export function toggleActivityFilterOption(
   }
 }
 
-/** Sanitizes persisted detail filters against active Activity Types and current select options. */
+function setActivityTextFilterValues(
+  filters: ActivityDetailFilters,
+  activityTypeId: number,
+  fieldKey: string,
+  rawValues: readonly string[],
+): ActivityDetailFilters {
+  const aidKey = String(activityTypeId)
+  const existingActivityFilters = filters[aidKey] ?? {}
+  const cleaned = Array.from(new Set(rawValues.map((v) => v.trim()).filter(Boolean)))
+  if (cleaned.length === 0) {
+    const nextActivityFilters: Record<string, string[]> = {}
+    for (const [k, v] of Object.entries(existingActivityFilters)) {
+      if (k !== fieldKey) nextActivityFilters[k] = v
+    }
+    if (Object.keys(nextActivityFilters).length === 0) {
+      return removeActivityFromFilters(filters, activityTypeId)
+    }
+    return { ...filters, [aidKey]: nextActivityFilters }
+  }
+  return {
+    ...filters,
+    [aidKey]: {
+      ...existingActivityFilters,
+      [fieldKey]: cleaned,
+    },
+  }
+}
+
+/** Sanitizes persisted detail filters against active Activity Types, select options, and text fields. */
 export function sanitizeActivityFilters(
   rawFilters: ActivityDetailFilters | undefined,
   selectedIds: readonly number[],
@@ -1045,23 +1082,56 @@ export function sanitizeActivityFilters(
     const activityType = activeActivityById.get(aidNum)
     if (!activityType) continue
 
-    const fieldsByKey = new Map(getActivitySelectFilterFields(activityType).map((f) => [f.key, f]))
+    const selectFieldsByKey = new Map(
+      getActivitySelectFilterFields(activityType).map((f) => [f.key, f]),
+    )
+    const textFieldsByKey = new Map(
+      getActivityTextFilterFields(activityType).map((f) => [f.key, f]),
+    )
     const cleanedFields: Record<string, string[]> = {}
 
     for (const [fieldKey, values] of Object.entries(fieldMap ?? {})) {
-      const field = fieldsByKey.get(fieldKey)
-      if (!field) {
-        hadInvalidFilters = true
+      const selectField = selectFieldsByKey.get(fieldKey)
+      if (selectField) {
+        const allowedSet = new Set(selectField.options)
+        if (!Array.isArray(values) || values.some((val) => !allowedSet.has(val))) {
+          hadInvalidFilters = true
+        }
+        const validValues = Array.isArray(values)
+          ? selectField.options.filter((opt) => values.includes(opt))
+          : []
+        if (validValues.length > 0 && validValues.length < selectField.options.length) {
+          cleanedFields[fieldKey] = validValues
+        }
         continue
       }
-      const allowedSet = new Set(field.options)
-      if (!Array.isArray(values) || values.some((val) => !allowedSet.has(val))) {
-        hadInvalidFilters = true
+
+      const textField = textFieldsByKey.get(fieldKey)
+      if (textField) {
+        if (!Array.isArray(values)) {
+          hadInvalidFilters = true
+          continue
+        }
+        const validValues: string[] = []
+        const seen = new Set<string>()
+        for (const val of values) {
+          const trimmed = typeof val === 'string' ? val.trim() : ''
+          if (!trimmed || (textField.maxLength !== null && trimmed.length > textField.maxLength)) {
+            hadInvalidFilters = true
+            continue
+          }
+          if (!seen.has(trimmed)) {
+            seen.add(trimmed)
+            validValues.push(trimmed)
+          }
+        }
+        if (validValues.length > 0) {
+          cleanedFields[fieldKey] = validValues
+        }
+        continue
       }
-      const validValues = Array.isArray(values) ? field.options.filter((opt) => values.includes(opt)) : []
-      if (validValues.length > 0 && validValues.length < field.options.length) {
-        cleanedFields[fieldKey] = validValues
-      }
+
+      hadInvalidFilters = true
     }
 
     if (Object.keys(cleanedFields).length > 0) {
@@ -1108,6 +1178,27 @@ function formatFilteredActivityList(
     .filter((label): label is string => Boolean(label))
 }
 
+function formatDailyGoalUnit(unit: RoutineRuleTargetUnit | null | undefined): string {
+  return unit === 'entries' ? '건' : '세트'
+}
+
+function formatDailyGoalLabel(
+  count: number | null | undefined,
+  unit: RoutineRuleTargetUnit | null | undefined,
+): string {
+  if (count === null || count === undefined) return '일일 목표'
+  return `하루 ${count}${formatDailyGoalUnit(unit)} 목표`
+}
+
+function resolveIntentForRuleType(
+  ruleType: RoutineRuleType,
+  fallbackIntent: RoutineRuleIntent,
+): RoutineRuleIntent {
+  if (ruleType === 'consecutive_days') return 'restricted'
+  if (ruleType === 'daily_goal') return 'recommended'
+  return fallbackIntent
+}
+
 /** Formats a single-line human-readable summary for a routine rule in settings lists. */
 export function formatRoutineRuleSummary(
   rule: RoutineRuleItem,
@@ -1126,6 +1217,17 @@ export function formatRoutineRuleSummary(
     rule.active_window_start && rule.active_window_end
       ? ` · ${rule.active_window_start}~${rule.active_window_end}`
       : ''
+
+  if (rule.rule_type === 'daily_goal') {
+    const sources = formatFilteredActivityList(
+      rule.source_activity_type_ids,
+      activeActivityNameById,
+      rule.source_activity_filters,
+    )
+    const goalText = formatDailyGoalLabel(rule.target_count, rule.target_unit)
+    const sourcePrefix = sources.length > 0 ? `${sources.join(', ')} · ` : ''
+    return `${sourcePrefix}${goalText}`
+  }
 
   if (rule.rule_type === 'consecutive_days') {
     const sources = formatFilteredActivityList(
@@ -1210,6 +1312,8 @@ export interface RoutineRuleDraft {
   targetIds: number[]
   targetFilters: ActivityDetailFilters
   targetCount: string
+  targetUnit: RoutineRuleTargetUnit
+  activatedDate: string | null
   anchor: RoutineRuleAnchor
   minHours: string
   minMinutes: string
@@ -1249,6 +1353,19 @@ export type RoutineRuleDraftAction =
       allOptions: readonly string[]
     }
   | { type: 'set_target_count'; value: string }
+  | { type: 'set_target_unit'; unit: RoutineRuleTargetUnit }
+  | {
+      type: 'set_source_text_filter'
+      activityTypeId: number
+      fieldKey: string
+      values: string[]
+    }
+  | {
+      type: 'set_target_text_filter'
+      activityTypeId: number
+      fieldKey: string
+      values: string[]
+    }
   | { type: 'set_anchor'; anchor: RoutineRuleAnchor }
   | { type: 'set_min_hours'; value: string }
   | { type: 'set_min_minutes'; value: string }
@@ -1309,8 +1426,7 @@ export function createRoutineRuleDraft(
   const initialMax = splitMinutes(initialRule?.max_minutes, null)
 
   const ruleType = initialRule?.rule_type ?? 'elapsed_interval'
-  const intent: RoutineRuleIntent =
-    ruleType === 'consecutive_days' ? 'restricted' : (initialRule?.intent ?? 'recommended')
+  const intent = resolveIntentForRuleType(ruleType, initialRule?.intent ?? 'recommended')
 
   return {
     editingRuleId: initialRule?.id ?? null,
@@ -1327,6 +1443,8 @@ export function createRoutineRuleDraft(
       initialRule?.target_count !== null && initialRule?.target_count !== undefined
         ? String(initialRule.target_count)
         : '3',
+    targetUnit: initialRule?.target_unit ?? 'sets',
+    activatedDate: initialRule?.activated_date ?? null,
     anchor: initialRule?.anchor ?? 'start',
     minHours: initialMin.hours,
     minMinutes: initialMin.minutes,
@@ -1358,13 +1476,13 @@ export function routineRuleDraftReducer(
     case 'set_intent':
       return {
         ...draft,
-        intent: draft.ruleType === 'consecutive_days' ? 'restricted' : action.intent,
+        intent: resolveIntentForRuleType(draft.ruleType, action.intent),
       }
     case 'set_rule_type':
       return {
         ...draft,
         ruleType: action.ruleType,
-        intent: action.ruleType === 'consecutive_days' ? 'restricted' : draft.intent,
+        intent: resolveIntentForRuleType(action.ruleType, draft.intent),
       }
     case 'toggle_source_id': {
       const wasSelected = draft.sourceIds.includes(action.activityTypeId)
@@ -1412,6 +1530,28 @@ export function routineRuleDraftReducer(
       }
     case 'set_target_count':
       return { ...draft, targetCount: action.value }
+    case 'set_target_unit':
+      return { ...draft, targetUnit: action.unit }
+    case 'set_source_text_filter':
+      return {
+        ...draft,
+        sourceFilters: setActivityTextFilterValues(
+          draft.sourceFilters,
+          action.activityTypeId,
+          action.fieldKey,
+          action.values,
+        ),
+      }
+    case 'set_target_text_filter':
+      return {
+        ...draft,
+        targetFilters: setActivityTextFilterValues(
+          draft.targetFilters,
+          action.activityTypeId,
+          action.fieldKey,
+          action.values,
+        ),
+      }
     case 'set_anchor':
       return { ...draft, anchor: action.anchor }
     case 'set_min_hours':
@@ -1595,6 +1735,8 @@ export function compileRoutineRuleDraft(
         daily_end: draft.dailyEnd,
         max_consecutive_days: null,
         rest_days: null,
+        target_unit: null,
+        activated_date: null,
         message: trimmedMessage,
         is_enabled: draft.isEnabled,
       },
@@ -1609,6 +1751,45 @@ export function compileRoutineRuleDraft(
   const sanitizedFilters = activeTypeById
     ? sanitizeActivityFilters(draft.sourceFilters, activeSourceIds, activeTypeById).filters
     : draft.sourceFilters
+
+  if (draft.ruleType === 'daily_goal') {
+    const parsedCount = parseBoundedInteger(
+      draft.targetCount,
+      1,
+      99,
+      '목표 수량은 1~99 사이의 정수로 입력해 주세요.',
+    )
+    if (!parsedCount.ok) {
+      return parsedCount
+    }
+
+    return {
+      ok: true,
+      payload: {
+        name: trimmedName,
+        intent: 'recommended',
+        rule_type: 'daily_goal',
+        source_activity_type_ids: activeSourceIds,
+        source_activity_filters: sanitizedFilters,
+        target_activity_type_ids: [],
+        target_activity_filters: {},
+        target_count: parsedCount.value,
+        target_unit: draft.targetUnit,
+        activated_date: draft.activatedDate,
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        active_window_start: null,
+        active_window_end: null,
+        daily_start: null,
+        daily_end: null,
+        max_consecutive_days: null,
+        rest_days: null,
+        message: trimmedMessage,
+        is_enabled: draft.isEnabled,
+      },
+    }
+  }
 
   if (draft.ruleType === 'consecutive_days') {
     const daysRangeError = (label: string) =>
@@ -1652,6 +1833,8 @@ export function compileRoutineRuleDraft(
         daily_end: null,
         max_consecutive_days: parsedMaxDays.value,
         rest_days: parsedRestDays.value,
+        target_unit: null,
+        activated_date: null,
         message: trimmedMessage,
         is_enabled: draft.isEnabled,
       },
@@ -1708,6 +1891,8 @@ export function compileRoutineRuleDraft(
         daily_end: null,
         max_consecutive_days: null,
         rest_days: null,
+        target_unit: null,
+        activated_date: null,
         message: trimmedMessage,
         is_enabled: draft.isEnabled,
       },
@@ -1749,6 +1934,8 @@ export function compileRoutineRuleDraft(
       daily_end: null,
       max_consecutive_days: null,
       rest_days: null,
+      target_unit: null,
+      activated_date: null,
       message: trimmedMessage,
       is_enabled: draft.isEnabled,
     },
@@ -1763,6 +1950,28 @@ export function projectRoutineRulePreview(
   const activeTypeById = buildActiveActivityMap(activityTypes)
   const badgeStatus: QuickActionRuleBadgeStatus =
     draft.intent === 'restricted' ? 'restricted' : 'active'
+
+  if (draft.ruleType === 'daily_goal') {
+    const parsedCount = parseBoundedInteger(draft.targetCount, 1, 99, '')
+    const unitLabel = formatDailyGoalUnit(draft.targetUnit)
+    const timing = parsedCount.ok ? `0 / ${parsedCount.value}${unitLabel}` : '일일 목표'
+    const activeNameById = buildActiveNameMap(activeTypeById)
+    const sources = formatFilteredActivityList(draft.sourceIds, activeNameById, draft.sourceFilters)
+    const goalLabel = formatDailyGoalLabel(parsedCount.ok ? parsedCount.value : null, draft.targetUnit)
+
+    return {
+      ruleId: null,
+      badgeStatus: 'active',
+      name: draft.name.trim() || '규칙 이름 미리보기',
+      timing,
+      referenceSubtitle:
+        sources.length > 0
+          ? `기준: ${sources.join(', ')} · ${goalLabel}`
+          : '기준 활동을 선택하면 요약이 표시됩니다',
+      referenceMuted: sources.length === 0,
+      message: draft.message.trim() || null,
+    }
+  }
 
   if (draft.ruleType === 'consecutive_days') {
     const parsedMaxDays = parseBoundedInteger(

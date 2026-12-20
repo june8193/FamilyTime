@@ -17,7 +17,7 @@ export function TrackerRoutineRulesSection({
   activityTypes,
   onError,
 }: TrackerRoutineRulesSectionProps) {
-  const { routineRules: rules, loadingTrackerData: loading } = useSyncExternalStore(
+  const { routineRules: rules, presets, loadingTrackerData: loading } = useSyncExternalStore(
     store.subscribe,
     store.getSnapshot,
   )
@@ -202,6 +202,7 @@ export function TrackerRoutineRulesSection({
           open={modalOpen}
           initialRule={editingRule}
           activityTypes={activityTypes}
+          presets={presets}
           onClose={() => {
             setModalOpen(false)
             setEditingRule(null)

@@ -159,7 +159,9 @@ export type RoutineRuleType =
   | 'daily_window'
   | 'count_interval'
   | 'consecutive_days'
+  | 'daily_goal'
 export type RoutineRuleAnchor = 'start' | 'end_or_start'
+export type RoutineRuleTargetUnit = 'sets' | 'entries'
 export type RoutineRuleStatus = 'inactive' | 'upcoming' | 'active' | 'overdue' | 'restricted'
 export type QuickActionRuleBadgeStatus = 'restricted' | 'overdue' | 'active'
 export type ActivityDetailFilters = Record<string, Record<string, string[]>>
@@ -185,6 +187,8 @@ export interface RoutineRuleItem {
   daily_end: string | null
   max_consecutive_days?: number | null
   rest_days?: number | null
+  target_unit?: RoutineRuleTargetUnit | null
+  activated_date?: string | null
   message: string | null
   is_enabled: boolean
   display_order: number

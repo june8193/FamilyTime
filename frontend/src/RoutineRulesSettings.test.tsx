@@ -6,6 +6,7 @@ import { createInMemoryTrackerTransport } from './transport/inMemoryTrackerTrans
 import { TransportError } from './transport/trackerTransport'
 import type {
   ActivityTypeItem,
+  EntryFieldPresetItem,
   MemberProfile,
   RoutineRuleItem,
   TrackerDetail,
@@ -76,6 +77,7 @@ interface MockOptions {
   initialRules?: RoutineRuleItem[]
   role?: 'Owner' | 'Editor'
   activityTypes?: ActivityTypeItem[]
+  presets?: EntryFieldPresetItem[]
   onReorder?: (ruleIds: number[]) => Promise<RoutineRuleItem[]>
 }
 
@@ -83,6 +85,7 @@ function setupMockFetch({
   initialRules = [],
   role = 'Editor',
   activityTypes = ACTIVITY_TYPES,
+  presets = [],
   onReorder,
 }: MockOptions = {}) {
   const trackers: TrackerDetail[] = [
@@ -101,6 +104,7 @@ function setupMockFetch({
     trackers,
     entries: [],
     routineRules: initialRules,
+    presets,
   })
 
   const postBodies: unknown[] = []
@@ -752,5 +756,120 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     expect(within(ruleList).getByText('제한')).toBeInTheDocument()
     expect(within(ruleList).getByText('스테로이드 연고 휴약')).toBeInTheDocument()
     expect(within(ruleList).getByText('연고(스테로이드) · 최대 5일 연속 → 2일 휴약')).toBeInTheDocument()
+  })
+
+  it('creates, edits, and deletes a daily_goal rule with text filter and preset suggestions via modal', async () => {
+    const strengthActivity: ActivityTypeItem = {
+      id: 301,
+      tracker_id: null,
+      category: 'workout',
+      code: 'strength',
+      name: '근력 운동',
+      source_type: 'built-in',
+      supports_timer: false,
+      is_active: true,
+      display_order: 1,
+      field_schema: null,
+    }
+    const presets: EntryFieldPresetItem[] = [
+      {
+        id: 1,
+        tracker_id: 100,
+        activity_type_id: 301,
+        field_key: 'exercise_name',
+        value: '푸시업',
+        display_order: 0,
+        created_by: 2,
+        created_at: '2026-12-20T00:00:00Z',
+        updated_at: '2026-12-20T00:00:00Z',
+      },
+      {
+        id: 2,
+        tracker_id: 100,
+        activity_type_id: 301,
+        field_key: 'exercise_name',
+        value: '풀업',
+        display_order: 1,
+        created_by: 2,
+        created_at: '2026-12-20T00:00:00Z',
+        updated_at: '2026-12-20T00:00:00Z',
+      },
+    ]
+    const { postBodies, patchCalls, deleteIds } = setupMockFetch({
+      initialRules: [],
+      role: 'Editor',
+      activityTypes: [strengthActivity],
+      presets,
+    })
+    const user = userEvent.setup()
+    renderTracker()
+
+    const settingsView = await openRoutineRulesTab(user)
+    await user.click(within(settingsView).getByRole('button', { name: '규칙 추가' }))
+
+    const dialog = await screen.findByRole('dialog', { name: '일과 규칙 추가' })
+    await user.type(within(dialog).getByLabelText('규칙 이름'), '푸시업 GTG')
+    await user.click(within(dialog).getByRole('radio', { name: '일일 목표' }))
+    expect(within(dialog).getByRole('radio', { name: '제한' })).toBeDisabled()
+
+    const sourceGroup = within(dialog).getByRole('group', { name: '기준 활동' })
+    await user.click(within(sourceGroup).getByRole('checkbox', { name: '근력 운동' }))
+
+    const textFilterGroup = within(dialog).getByRole('group', { name: '근력 운동 · 종목명 세부 필터' })
+    await user.click(within(textFilterGroup).getByRole('button', { name: '푸시업' }))
+
+    const countInput = within(dialog).getByLabelText('목표 수량')
+    await user.clear(countInput)
+    await user.type(countInput, '6')
+    await user.click(within(dialog).getByRole('radio', { name: '세트 수' }))
+
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+
+    await waitFor(() => {
+      expect(postBodies).toHaveLength(1)
+    })
+    expect(postBodies[0]).toEqual(
+      expect.objectContaining({
+        name: '푸시업 GTG',
+        intent: 'recommended',
+        rule_type: 'daily_goal',
+        source_activity_type_ids: [301],
+        source_activity_filters: { '301': { exercise_name: ['푸시업'] } },
+        target_count: 6,
+        target_unit: 'sets',
+        activated_date: null,
+      }),
+    )
+
+    const ruleList = await within(settingsView).findByTestId('routine-rules-list')
+    expect(within(ruleList).getByText('푸시업 GTG')).toBeInTheDocument()
+    expect(within(ruleList).getByText('근력 운동(푸시업) · 하루 6세트 목표')).toBeInTheDocument()
+
+    // Edit to entries + 2 + text input
+    await user.click(within(ruleList).getByRole('button', { name: '푸시업 GTG 편집' }))
+    const editDialog = await screen.findByRole('dialog', { name: '일과 규칙 편집' })
+    const editCountInput = within(editDialog).getByLabelText('목표 수량')
+    await user.clear(editCountInput)
+    await user.type(editCountInput, '2')
+    await user.click(within(editDialog).getByRole('radio', { name: '기록 건수' }))
+    await user.click(within(editDialog).getByRole('button', { name: '규칙 저장' }))
+
+    await waitFor(() => {
+      expect(patchCalls).toHaveLength(1)
+    })
+    expect(patchCalls[0].body).toEqual(
+      expect.objectContaining({
+        rule_type: 'daily_goal',
+        target_count: 2,
+        target_unit: 'entries',
+      }),
+    )
+    expect(within(ruleList).getByText('근력 운동(푸시업) · 하루 2건 목표')).toBeInTheDocument()
+
+    // Delete
+    await user.click(within(ruleList).getByRole('button', { name: '푸시업 GTG 삭제' }))
+    await waitFor(() => {
+      expect(deleteIds).toHaveLength(1)
+    })
   })
 })

@@ -9,6 +9,7 @@ import type {
   RoutineRuleAnchor,
   RoutineRuleIntent,
   RoutineRuleItem,
+  RoutineRuleTargetUnit,
   RoutineRuleType,
   TrackerDetail,
   TrackerNoticeItem,
@@ -116,6 +117,8 @@ export interface RoutineRulePayload {
   daily_end: string | null
   max_consecutive_days?: number | null
   rest_days?: number | null
+  target_unit?: RoutineRuleTargetUnit | null
+  activated_date?: string | null
   message: string | null
   is_enabled: boolean
 }

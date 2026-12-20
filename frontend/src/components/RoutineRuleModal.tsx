@@ -4,10 +4,17 @@ import type { RoutineRulePayload } from '../transport/trackerTransport'
 import type {
   ActivityDetailFilters,
   ActivityTypeItem,
+  EntryFieldPresetItem,
   RoutineRuleAnchor,
   RoutineRuleItem,
+  RoutineRuleTargetUnit,
 } from '../types/tracker'
-import { getActivitySelectFilterFields } from '../utils/activityCatalog'
+import {
+  getActivitySelectFilterFields,
+  getActivityTextFilterFields,
+  type SelectFilterField,
+  type TextFilterField,
+} from '../utils/activityCatalog'
 import {
   CONSECUTIVE_DAYS_MAX,
   CONSECUTIVE_DAYS_MIN,
@@ -23,6 +30,7 @@ interface RoutineRuleModalProps {
   open: boolean
   initialRule: RoutineRuleItem | null
   activityTypes: readonly ActivityTypeItem[]
+  presets?: readonly EntryFieldPresetItem[]
   onClose: () => void
   onSave: (payload: RoutineRulePayload, editingRuleId: number | null) => Promise<string | null>
 }
@@ -97,7 +105,8 @@ function FilterChipButton({
 
 interface FilterGroupItem {
   activityType: ActivityTypeItem
-  fields: ReturnType<typeof getActivitySelectFilterFields>
+  selectFields: SelectFilterField[]
+  textFields: TextFilterField[]
 }
 
 function buildFilterGroups(
@@ -108,16 +117,92 @@ function buildFilterGroups(
     .map((id) => {
       const activityType = activeById.get(id)
       if (!activityType) return null
-      const fields = getActivitySelectFilterFields(activityType)
-      return fields.length > 0 ? { activityType, fields } : null
+      const selectFields = getActivitySelectFilterFields(activityType)
+      const textFields = getActivityTextFilterFields(activityType)
+      return selectFields.length > 0 || textFields.length > 0
+        ? { activityType, selectFields, textFields }
+        : null
     })
     .filter((item): item is FilterGroupItem => item !== null)
+}
+
+interface TextFilterControlProps {
+  activityType: ActivityTypeItem
+  field: TextFilterField
+  selectedValues: readonly string[]
+  presetSuggestions: readonly string[]
+  groupLabel: string
+  onChangeValues: (values: string[]) => void
+}
+
+function TextFilterControl({
+  activityType,
+  field,
+  selectedValues,
+  presetSuggestions,
+  groupLabel,
+  onChangeValues,
+}: TextFilterControlProps) {
+  const inputId = useId()
+  const [inputText, setInputText] = useState(() => selectedValues.join(', '))
+  const normalizedSelected = useMemo(
+    () => new Set(selectedValues.map((v) => v.trim().toLowerCase())),
+    [selectedValues],
+  )
+
+  const handleInputChange = (raw: string) => {
+    setInputText(raw)
+    onChangeValues(raw.split(','))
+  }
+
+  const handleTogglePreset = (presetValue: string) => {
+    const normalizedPreset = presetValue.trim().toLowerCase()
+    const exists = normalizedSelected.has(normalizedPreset)
+    const nextValues = exists
+      ? selectedValues.filter((v) => v.trim().toLowerCase() !== normalizedPreset)
+      : [...selectedValues, presetValue]
+    setInputText(nextValues.join(', '))
+    onChangeValues(nextValues)
+  }
+
+  return (
+    <div role="group" aria-label={groupLabel} className="space-y-1.5">
+      <label htmlFor={inputId} className="block ft-text-xs font-medium text-[var(--ft-text-muted)]">
+        {activityType.name} · {field.label}
+      </label>
+      <input
+        id={inputId}
+        type="text"
+        maxLength={field.maxLength ?? undefined}
+        value={inputText}
+        onChange={(e) => handleInputChange(e.target.value)}
+        placeholder={field.placeholder ? `${field.placeholder} (쉼표로 여러 개 구분)` : '예: 푸시업 (쉼표로 여러 개 구분)'}
+        className="w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ft-text-primary)]"
+      />
+      {presetSuggestions.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {presetSuggestions.map((presetValue) => {
+            const active = normalizedSelected.has(presetValue.trim().toLowerCase())
+            return (
+              <FilterChipButton
+                key={presetValue}
+                label={presetValue}
+                active={active}
+                onClick={() => handleTogglePreset(presetValue)}
+              />
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
 }
 
 interface DetailFilterGroupsProps {
   title: string
   groups: readonly FilterGroupItem[]
   filters: ActivityDetailFilters
+  presetsByActivityAndField: ReadonlyMap<string, readonly string[]>
   groupLabelPrefix?: string
   onToggleFilter: (
     activityTypeId: number,
@@ -125,47 +210,68 @@ interface DetailFilterGroupsProps {
     option: string | null,
     allOptions: readonly string[],
   ) => void
+  onChangeTextFilter: (activityTypeId: number, fieldKey: string, values: string[]) => void
 }
 
 function DetailFilterGroups({
   title,
   groups,
   filters,
+  presetsByActivityAndField,
   groupLabelPrefix = '',
   onToggleFilter,
+  onChangeTextFilter,
 }: DetailFilterGroupsProps) {
   if (groups.length === 0) return null
   return (
     <div className="space-y-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
       <p className="text-xs font-semibold text-[var(--ft-text-secondary)]">{title}</p>
-      {groups.map(({ activityType: at, fields }) =>
-        fields.map((field) => {
-          const selectedValues = filters[String(at.id)]?.[field.key] ?? []
-          const isAll = selectedValues.length === 0
-          const baseName = at.source_type === 'built-in' ? at.name : `${at.name} · ${field.label}`
-          const groupLabel = `${groupLabelPrefix}${baseName} 세부 필터`
-          return (
-            <div key={`${at.id}-${field.key}`} role="group" aria-label={groupLabel} className="space-y-1">
-              <span className="block ft-text-xs font-medium text-[var(--ft-text-muted)]">{baseName}</span>
-              <div className="flex flex-wrap gap-1.5">
-                <FilterChipButton
-                  label="전체"
-                  active={isAll}
-                  onClick={() => onToggleFilter(at.id, field.key, null, field.options)}
-                />
-                {field.options.map((opt) => (
+      {groups.map(({ activityType: at, selectFields, textFields }) => (
+        <div key={at.id} className="space-y-2">
+          {selectFields.map((field) => {
+            const selectedValues = filters[String(at.id)]?.[field.key] ?? []
+            const isAll = selectedValues.length === 0
+            const baseName = at.source_type === 'built-in' ? at.name : `${at.name} · ${field.label}`
+            const groupLabel = `${groupLabelPrefix}${baseName} 세부 필터`
+            return (
+              <div key={`${at.id}-${field.key}`} role="group" aria-label={groupLabel} className="space-y-1">
+                <span className="block ft-text-xs font-medium text-[var(--ft-text-muted)]">{baseName}</span>
+                <div className="flex flex-wrap gap-1.5">
                   <FilterChipButton
-                    key={opt}
-                    label={opt}
-                    active={selectedValues.includes(opt)}
-                    onClick={() => onToggleFilter(at.id, field.key, opt, field.options)}
+                    label="전체"
+                    active={isAll}
+                    onClick={() => onToggleFilter(at.id, field.key, null, field.options)}
                   />
-                ))}
+                  {field.options.map((opt) => (
+                    <FilterChipButton
+                      key={opt}
+                      label={opt}
+                      active={selectedValues.includes(opt)}
+                      onClick={() => onToggleFilter(at.id, field.key, opt, field.options)}
+                    />
+                  ))}
+                </div>
               </div>
-            </div>
-          )
-        }),
-      )}
+            )
+          })}
+          {textFields.map((field) => {
+            const selectedValues = filters[String(at.id)]?.[field.key] ?? []
+            const groupLabel = `${groupLabelPrefix}${at.name} · ${field.label} 세부 필터`
+            const presetSuggestions = presetsByActivityAndField.get(`${at.id}:${field.key}`) ?? []
+            return (
+              <TextFilterControl
+                key={`${at.id}-${field.key}`}
+                activityType={at}
+                field={field}
+                selectedValues={selectedValues}
+                presetSuggestions={presetSuggestions}
+                groupLabel={groupLabel}
+                onChangeValues={(values) => onChangeTextFilter(at.id, field.key, values)}
+              />
+            )
+          })}
+        </div>
+      ))}
     </div>
   )
 }
@@ -297,6 +403,7 @@ export function RoutineRuleModal({
   open,
   initialRule,
   activityTypes,
+  presets = [],
   onClose,
   onSave,
 }: RoutineRuleModalProps) {
@@ -328,6 +435,19 @@ export function RoutineRuleModal({
     () => buildFilterGroups(draft.targetIds, activeById),
     [activeById, draft.targetIds],
   )
+  const presetsByActivityAndField = useMemo(() => {
+    const map = new Map<string, string[]>()
+    for (const preset of presets) {
+      const key = `${preset.activity_type_id}:${preset.field_key}`
+      const list = map.get(key)
+      if (list) {
+        if (!list.includes(preset.value)) list.push(preset.value)
+      } else {
+        map.set(key, [preset.value])
+      }
+    }
+    return map
+  }, [presets])
 
   const previewCard = useMemo(
     () => projectRoutineRulePreview(draft, activityTypes),
@@ -425,11 +545,18 @@ export function RoutineRuleModal({
                   />
                   <span>권장</span>
                 </label>
-                <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs">
+                <label
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs ${
+                    draft.ruleType === 'daily_goal'
+                      ? 'cursor-not-allowed text-[var(--ft-text-muted)] opacity-60'
+                      : 'cursor-pointer'
+                  }`}
+                >
                   <input
                     type="radio"
                     name={`${titleId}-intent`}
                     checked={draft.intent === 'restricted'}
+                    disabled={draft.ruleType === 'daily_goal'}
                     onChange={() => dispatch({ type: 'set_intent', intent: 'restricted' })}
                   />
                   <span>제한</span>
@@ -438,6 +565,11 @@ export function RoutineRuleModal({
               {draft.ruleType === 'consecutive_days' && (
                 <p className="mt-1.5 ft-text-xs text-[var(--ft-text-muted)]">
                   연속 사용일 규칙은 제한 성격으로만 설정할 수 있습니다.
+                </p>
+              )}
+              {draft.ruleType === 'daily_goal' && (
+                <p className="mt-1.5 ft-text-xs text-[var(--ft-text-muted)]">
+                  일일 목표 규칙은 권장 성격으로만 설정할 수 있습니다.
                 </p>
               )}
             </fieldset>
@@ -481,6 +613,15 @@ export function RoutineRuleModal({
                   />
                   <span>연속 사용일</span>
                 </label>
+                <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs">
+                  <input
+                    type="radio"
+                    name={`${titleId}-type`}
+                    checked={draft.ruleType === 'daily_goal'}
+                    onChange={() => dispatch({ type: 'set_rule_type', ruleType: 'daily_goal' })}
+                  />
+                  <span>일일 목표</span>
+                </label>
               </div>
             </fieldset>
           </div>
@@ -502,6 +643,7 @@ export function RoutineRuleModal({
                 }
                 groups={sourceFilterGroups}
                 filters={draft.sourceFilters}
+                presetsByActivityAndField={presetsByActivityAndField}
                 onToggleFilter={(activityTypeId, fieldKey, option, allOptions) =>
                   dispatch({
                     type: 'toggle_source_filter',
@@ -509,6 +651,14 @@ export function RoutineRuleModal({
                     fieldKey,
                     option,
                     allOptions,
+                  })
+                }
+                onChangeTextFilter={(activityTypeId, fieldKey, values) =>
+                  dispatch({
+                    type: 'set_source_text_filter',
+                    activityTypeId,
+                    fieldKey,
+                    values,
                   })
                 }
               />
@@ -551,6 +701,58 @@ export function RoutineRuleModal({
                     />
                   </div>
                 </>
+              ) : draft.ruleType === 'daily_goal' ? (
+                <div className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5 sm:grid-cols-2">
+                  <div className="min-w-0">
+                    <label
+                      htmlFor={`${titleId}-daily-goal-count`}
+                      className="block text-xs font-semibold text-[var(--ft-text-secondary)]"
+                    >
+                      목표 수량
+                    </label>
+                    <div className="mt-1.5 flex items-center gap-1.5">
+                      <input
+                        id={`${titleId}-daily-goal-count`}
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={99}
+                        step={1}
+                        value={draft.targetCount}
+                        onChange={(e) => dispatch({ type: 'set_target_count', value: e.target.value })}
+                        className="w-20 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--ft-text-primary)]"
+                      />
+                      <span className="text-xs text-[var(--ft-text-secondary)]">(1~99)</span>
+                    </div>
+                  </div>
+
+                  <fieldset className="min-w-0">
+                    <legend className="text-xs font-semibold text-[var(--ft-text-secondary)]">
+                      집계 단위
+                    </legend>
+                    <div className="mt-2 flex flex-wrap gap-3">
+                      {(
+                        [
+                          { value: 'sets', label: '세트 수' },
+                          { value: 'entries', label: '기록 건수' },
+                        ] as const satisfies readonly { value: RoutineRuleTargetUnit; label: string }[]
+                      ).map((opt) => (
+                        <label
+                          key={opt.value}
+                          className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs"
+                        >
+                          <input
+                            type="radio"
+                            name={`${titleId}-target-unit`}
+                            checked={draft.targetUnit === opt.value}
+                            onChange={() => dispatch({ type: 'set_target_unit', unit: opt.value })}
+                          />
+                          <span>{opt.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                </div>
               ) : draft.ruleType === 'consecutive_days' ? (
                 <div className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5 sm:grid-cols-2">
                   {[
@@ -629,6 +831,7 @@ export function RoutineRuleModal({
                     title="대상/리셋 활동 세부 필터 (선택)"
                     groups={targetFilterGroups}
                     filters={draft.targetFilters}
+                    presetsByActivityAndField={presetsByActivityAndField}
                     groupLabelPrefix="대상 "
                     onToggleFilter={(activityTypeId, fieldKey, option, allOptions) =>
                       dispatch({
@@ -639,11 +842,19 @@ export function RoutineRuleModal({
                         allOptions,
                       })
                     }
+                    onChangeTextFilter={(activityTypeId, fieldKey, values) =>
+                      dispatch({
+                        type: 'set_target_text_filter',
+                        activityTypeId,
+                        fieldKey,
+                        values,
+                      })
+                    }
                   />
                 </>
               )}
 
-              {draft.ruleType !== 'consecutive_days' && (
+              {draft.ruleType !== 'consecutive_days' && draft.ruleType !== 'daily_goal' && (
                 <ActiveWindowSection
                   titleId={titleId}
                   enabled={draft.useActiveWindow}
@@ -686,7 +897,7 @@ export function RoutineRuleModal({
             </div>
           )}
 
-          {draft.ruleType !== 'count_interval' && (
+          {draft.ruleType !== 'count_interval' && draft.ruleType !== 'daily_goal' && (
             <div className="space-y-2">
               <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--ft-text-secondary)]">
                 <input

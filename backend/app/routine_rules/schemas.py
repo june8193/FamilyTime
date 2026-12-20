@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -9,10 +9,18 @@ from app.models import ActivityFilters
 
 MAX_ROUTINE_RULES_PER_TRACKER = 30
 HHMM_PATTERN = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+DATE_KEY_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 RoutineRuleIntent = Literal["recommended", "restricted"]
-RoutineRuleType = Literal["elapsed_interval", "daily_window", "count_interval", "consecutive_days"]
+RoutineRuleType = Literal[
+    "elapsed_interval",
+    "daily_window",
+    "count_interval",
+    "consecutive_days",
+    "daily_goal",
+]
 RoutineRuleAnchor = Literal["start", "end_or_start"]
+RoutineRuleTargetUnit = Literal["sets", "entries"]
 
 
 def _validate_hhmm(value: str) -> str:
@@ -21,7 +29,18 @@ def _validate_hhmm(value: str) -> str:
     return value
 
 
+def _validate_date_key(value: str) -> str:
+    if not DATE_KEY_PATTERN.fullmatch(value):
+        raise ValueError("activated_date must be in YYYY-MM-DD format")
+    try:
+        date.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError("activated_date must be a valid calendar date") from exc
+    return value
+
+
 TimeOfDay = Annotated[str, AfterValidator(_validate_hhmm)]
+ActivatedDate = Annotated[str, AfterValidator(_validate_date_key)]
 
 
 def _validate_time_window(
@@ -57,7 +76,7 @@ def _validate_filter_side(
         if aid_key not in allowed_keys:
             raise ValueError(f"{field_name} keys must belong to {ids_name}")
         for field_key, values in field_map.items():
-            if not values:
+            if not values or any(not val.strip() for val in values):
                 raise ValueError(f"{field_name}[{aid_key}][{field_key}] must not be empty")
 
 
@@ -96,11 +115,51 @@ class RoutineRuleState:
     daily_end: str | None
     max_consecutive_days: int | None
     rest_days: int | None
+    target_unit: RoutineRuleTargetUnit | None = None
+    activated_date: str | None = None
 
     def validate(self) -> None:
         """Enforce cross-field invariants across all RoutineRule types."""
         if not self.name.strip():
             raise ValueError("name must not be blank")
+
+        if self.rule_type == "daily_goal":
+            if self.intent != "recommended":
+                raise ValueError("daily_goal requires intent='recommended'")
+            _validate_filter_side(
+                self.source_activity_type_ids,
+                self.source_activity_filters,
+                rule_type=self.rule_type,
+                field_name="source_activity_filters",
+                ids_name="source_activity_type_ids",
+            )
+            if self.target_activity_filters:
+                raise ValueError("daily_goal requires empty target_activity_filters")
+            if self.target_count is None or self.target_count < 1 or self.target_count > 99:
+                raise ValueError("daily_goal requires target_count between 1 and 99")
+            if self.target_unit not in ("sets", "entries"):
+                raise ValueError("daily_goal requires target_unit 'sets' or 'entries'")
+            if self.activated_date is not None:
+                _validate_date_key(self.activated_date)
+            if (
+                self.anchor is not None
+                or self.min_minutes is not None
+                or self.max_minutes is not None
+                or self.active_window_start is not None
+                or self.active_window_end is not None
+                or self.daily_start is not None
+                or self.daily_end is not None
+                or self.max_consecutive_days is not None
+                or self.rest_days is not None
+            ):
+                raise ValueError(
+                    "daily_goal must not set anchor, min_minutes, max_minutes, active_window, "
+                    "daily_window, max_consecutive_days, or rest_days fields"
+                )
+            return
+
+        if self.target_unit is not None or self.activated_date is not None:
+            raise ValueError(f"{self.rule_type} must not set target_unit or activated_date")
 
         if self.rule_type == "consecutive_days":
             if self.intent != "restricted":
@@ -277,7 +336,7 @@ class _RoutineRuleValidatorsMixin(BaseModel):
             if not field_map:
                 continue
             normalized[aid_key] = {
-                field_key: list(dict.fromkeys(values))
+                field_key: list(dict.fromkeys(val.strip() for val in values))
                 for field_key, values in field_map.items()
             }
         return normalized
@@ -303,6 +362,8 @@ class RoutineRuleCreateRequest(_RoutineRuleValidatorsMixin):
     daily_end: TimeOfDay | None = None
     max_consecutive_days: int | None = None
     rest_days: int | None = None
+    target_unit: RoutineRuleTargetUnit | None = None
+    activated_date: ActivatedDate | None = None
     message: str | None = Field(default=None, max_length=160)
     is_enabled: bool = True
 
@@ -326,6 +387,8 @@ class RoutineRuleCreateRequest(_RoutineRuleValidatorsMixin):
             daily_end=self.daily_end,
             max_consecutive_days=self.max_consecutive_days,
             rest_days=self.rest_days,
+            target_unit=self.target_unit,
+            activated_date=self.activated_date,
         ).validate()
         return self
 
@@ -350,6 +413,8 @@ class RoutineRuleUpdateRequest(_RoutineRuleValidatorsMixin):
     daily_end: TimeOfDay | None = None
     max_consecutive_days: int | None = None
     rest_days: int | None = None
+    target_unit: RoutineRuleTargetUnit | None = None
+    activated_date: ActivatedDate | None = None
     message: str | None = Field(default=None, max_length=160)
     is_enabled: bool | None = None
 
@@ -384,6 +449,8 @@ class RoutineRuleResponse(BaseModel):
     daily_end: str | None
     max_consecutive_days: int | None
     rest_days: int | None
+    target_unit: RoutineRuleTargetUnit | None
+    activated_date: str | None
     message: str | None
     is_enabled: bool
     display_order: int

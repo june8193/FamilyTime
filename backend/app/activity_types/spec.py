@@ -183,6 +183,14 @@ class ActivityTypeSpec:
                 allowed[field.key] = frozenset(field.options)
         return allowed
 
+    def allowed_text_filters(self) -> dict[str, int | None]:
+        """Return allowed text filter keys and optional max_length derived from this spec."""
+        return {
+            field.key: field.max_length
+            for field in self.fields
+            if field.field_type == "text"
+        }
+
     def allowed_subtype_color_keys(self) -> frozenset[str]:
         """Return allowed subtype color keys (all select options) derived from this spec."""
         filters = self.allowed_select_filters()

@@ -2257,6 +2257,8 @@ describe('compileRoutineRuleDraft & projectRoutineRulePreview', () => {
         daily_end: null,
         max_consecutive_days: null,
         rest_days: null,
+        target_unit: null,
+        activated_date: null,
         message: null,
         is_enabled: true,
       },
@@ -2304,6 +2306,8 @@ describe('compileRoutineRuleDraft & projectRoutineRulePreview', () => {
         daily_end: '22:00',
         max_consecutive_days: null,
         rest_days: null,
+        target_unit: null,
+        activated_date: null,
         message: '야간 수유 제한',
         is_enabled: true,
       },
@@ -2475,6 +2479,8 @@ describe('compileRoutineRuleDraft & projectRoutineRulePreview', () => {
         daily_end: null,
         max_consecutive_days: null,
         rest_days: null,
+        target_unit: null,
+        activated_date: null,
         message: null,
         is_enabled: true,
       },
@@ -2694,6 +2700,8 @@ describe('compileRoutineRuleDraft & projectRoutineRulePreview', () => {
         daily_end: null,
         max_consecutive_days: 7,
         rest_days: 3,
+        target_unit: null,
+        activated_date: null,
         message: '3일간 쉬어주세요',
         is_enabled: true,
       },
@@ -2878,3 +2886,167 @@ describe('findMatchingRestrictedRules', () => {
     ).toEqual([11])
   })
 })
+
+describe('daily_goal draft, compile, preview, summary, and text filter matching', () => {
+  const workoutTypes: ActivityTypeItem[] = [
+    {
+      id: 301,
+      tracker_id: 1,
+      category: 'workout',
+      code: 'strength',
+      name: '근력 운동',
+      source_type: 'built-in',
+      supports_timer: false,
+      is_active: true,
+      display_order: 0,
+      color: null,
+      copy_previous_entry: false,
+      field_schema: null,
+    },
+    {
+      id: 302,
+      tracker_id: 1,
+      category: 'workout',
+      code: 'cardio',
+      name: '유산소',
+      source_type: 'built-in',
+      supports_timer: true,
+      is_active: true,
+      display_order: 1,
+      color: null,
+      copy_previous_entry: false,
+      field_schema: null,
+    },
+  ]
+
+  it('compiles daily_goal with text filter, validates bounds, and projects preview & list summary', () => {
+    let draft = createRoutineRuleDraft(null, workoutTypes)
+    draft = routineRuleDraftReducer(draft, { type: 'set_rule_type', ruleType: 'daily_goal' })
+    expect(draft.intent).toBe('recommended')
+    expect(draft.targetUnit).toBe('sets')
+
+    draft = routineRuleDraftReducer(draft, { type: 'set_name', name: '푸시업 GTG' })
+    draft = routineRuleDraftReducer(draft, { type: 'toggle_source_id', activityTypeId: 301 })
+    draft = routineRuleDraftReducer(draft, {
+      type: 'set_source_text_filter',
+      activityTypeId: 301,
+      fieldKey: 'exercise_name',
+      values: ['  푸시업  '],
+    })
+    draft = routineRuleDraftReducer(draft, { type: 'set_target_count', value: '6' })
+    draft = routineRuleDraftReducer(draft, { type: 'set_target_unit', unit: 'sets' })
+    draft = routineRuleDraftReducer(draft, { type: 'set_message', message: '15회씩 가볍게' })
+
+    expect(
+      compileRoutineRuleDraft({ ...draft, targetCount: '0' }, workoutTypes),
+    ).toEqual({
+      ok: false,
+      error: '목표 수량은 1~99 사이의 정수로 입력해 주세요.',
+    })
+
+    expect(projectRoutineRulePreview(draft, workoutTypes)).toEqual({
+      ruleId: null,
+      badgeStatus: 'active',
+      name: '푸시업 GTG',
+      timing: '0 / 6세트',
+      referenceSubtitle: '기준: 근력 운동(푸시업) · 하루 6세트 목표',
+      referenceMuted: false,
+      message: '15회씩 가볍게',
+    })
+
+    const compiled = compileRoutineRuleDraft(draft, workoutTypes)
+    expect(compiled).toEqual({
+      ok: true,
+      payload: {
+        name: '푸시업 GTG',
+        intent: 'recommended',
+        rule_type: 'daily_goal',
+        source_activity_type_ids: [301],
+        source_activity_filters: { '301': { exercise_name: ['푸시업'] } },
+        target_activity_type_ids: [],
+        target_activity_filters: {},
+        target_count: 6,
+        target_unit: 'sets',
+        activated_date: null,
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        active_window_start: null,
+        active_window_end: null,
+        daily_start: null,
+        daily_end: null,
+        max_consecutive_days: null,
+        rest_days: null,
+        message: '15회씩 가볍게',
+        is_enabled: true,
+      },
+    })
+
+    if (!compiled.ok) throw new Error('expected ok')
+    const [summaryItem] = projectRoutineRuleListItems(
+      [
+        {
+          id: 99,
+          tracker_id: 1,
+          ...compiled.payload,
+          display_order: 0,
+          created_by: 1,
+          updated_by: null,
+          created_at: '2026-12-20T00:00:00Z',
+          updated_at: '2026-12-20T00:00:00Z',
+        },
+      ],
+      workoutTypes,
+    )
+    expect(summaryItem.summary).toBe('근력 운동(푸시업) · 하루 6세트 목표')
+  })
+
+  it('matches text filters with trimmed case-insensitive equality in elapsed_interval', () => {
+    const nowMs = new Date(2026, 11, 20, 14, 0, 0).getTime()
+    const rule = makeRule({
+      id: 77,
+      name: '푸시업 휴식',
+      intent: 'recommended',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [301],
+      source_activity_filters: { '301': { exercise_name: ['Push Up'] } },
+      min_minutes: 60,
+    })
+    const entries: EntryItem[] = [
+      makeEntry({
+        id: 1,
+        activity_type_id: 301,
+        activity_type_name: '근력 운동',
+        started_at: new Date(nowMs - 30 * 60_000).toISOString(),
+        ended_at: new Date(nowMs - 30 * 60_000).toISOString(),
+        details: { exercise_name: '  push up  ', sets: [{ reps: 15 }] },
+      }),
+    ]
+    const [evaluated] = evaluateRoutineRules([rule], { entries, activeTimers: [], nowMs })
+    expect(evaluated.referenceTimeMs).not.toBeNull()
+    expect(evaluated.elapsedMinutes).toBe(30)
+  })
+
+  it('clears target_unit and activated_date when switching a daily_goal rule to another rule_type', () => {
+    const existingDailyGoal = makeRule({
+      id: 88,
+      name: '푸시업 GTG',
+      intent: 'recommended',
+      rule_type: 'daily_goal',
+      source_activity_type_ids: [301],
+      target_count: 6,
+      target_unit: 'sets',
+      activated_date: '2026-12-20',
+      min_minutes: null,
+    })
+    let draft = createRoutineRuleDraft(existingDailyGoal, workoutTypes)
+    draft = routineRuleDraftReducer(draft, { type: 'set_rule_type', ruleType: 'elapsed_interval' })
+    const compiled = compileRoutineRuleDraft(draft, workoutTypes)
+    expect(compiled.ok).toBe(true)
+    if (!compiled.ok) return
+    expect(compiled.payload.rule_type).toBe('elapsed_interval')
+    expect(compiled.payload.target_unit).toBeNull()
+    expect(compiled.payload.activated_date).toBeNull()
+  })
+})
+

@@ -1302,6 +1302,13 @@ export interface SelectFilterField {
   options: string[]
 }
 
+export interface TextFilterField {
+  key: string
+  label: string
+  maxLength: number | null
+  placeholder?: string
+}
+
 /** Derives selectable routine-rule filter fields for any built-in or custom Activity Type. */
 export function getActivitySelectFilterFields(
   activityType: ActivityTypeDescriptor,
@@ -1316,6 +1323,21 @@ export function getActivitySelectFilterFields(
       key: field.key,
       label: field.filterLabel ?? (field.label || field.key),
       options: [...(field.filterOptions ?? field.options)],
+    }))
+}
+
+/** Derives text routine-rule filter fields for any built-in or custom Activity Type. */
+export function getActivityTextFilterFields(
+  activityType: ActivityTypeDescriptor,
+): TextFilterField[] {
+  const catalog = resolveActivityCatalog(activityType)
+  return catalog.fields
+    .filter((field) => field.type === 'text')
+    .map((field) => ({
+      key: field.key,
+      label: field.filterLabel ?? (field.label || field.key),
+      maxLength: field.maxLength ?? null,
+      placeholder: field.placeholder,
     }))
 }
 
