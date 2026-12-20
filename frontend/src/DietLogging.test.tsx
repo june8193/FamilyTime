@@ -41,19 +41,6 @@ const DIET_ACTIVITY_TYPES: ActivityTypeItem[] = [
     field_schema: null,
   },
   {
-    id: 303,
-    tracker_id: null,
-    category: 'diet',
-    code: 'water',
-    name: '수분',
-    source_type: 'built-in',
-    supports_timer: false,
-    is_active: true,
-    display_order: 3,
-    color: 'cyan',
-    field_schema: null,
-  },
-  {
     id: 304,
     tracker_id: null,
     category: 'diet',
@@ -62,7 +49,7 @@ const DIET_ACTIVITY_TYPES: ActivityTypeItem[] = [
     source_type: 'built-in',
     supports_timer: false,
     is_active: true,
-    display_order: 4,
+    display_order: 3,
     color: 'violet',
     subtype_colors: { 맥주: 'amber', 소주: 'emerald', 와인: 'rose', 위스키: 'brown', 기타: 'violet' },
     field_schema: null,
@@ -138,7 +125,7 @@ const INITIAL_PRESETS: EntryFieldPresetItem[] = [
   },
 ]
 
-describe('Diet tracker entries, meal auto-suggestion, water prefill, presets, and elapsed banner', () => {
+describe('Diet tracker entries, meal auto-suggestion, presets, and elapsed banner', () => {
   beforeEach(() => {
     localStorage.clear()
   })
@@ -215,33 +202,11 @@ describe('Diet tracker entries, meal auto-suggestion, water prefill, presets, an
     expect(within(timeline).getByText('저녁 · 샐러드, 닭가슴살 · 520kcal')).toBeInTheDocument()
   })
 
-  it('prefills water_last_amount_ml, updates it after saving, and creates snack and alcohol entries with subtype color', async () => {
+  it('creates snack and alcohol entries with subtype color', async () => {
     const user = userEvent.setup()
     const transport = createInMemoryTrackerTransport({
       trackers: [DIET_TRACKER],
       presets: INITIAL_PRESETS,
-      entries: [
-        {
-          id: 901,
-          tracker_id: 30,
-          activity_type_id: 303,
-          activity_type_code: 'water',
-          activity_type_name: '수분',
-          started_at: '2026-12-20T09:00:00Z',
-          ended_at: '2026-12-20T09:00:00Z',
-          memo: null,
-          details: { amount_ml: 250 },
-          created_by: 1,
-          created_by_name: '장준',
-          updated_by: 1,
-          updated_by_name: '장준',
-          deleted_at: null,
-          deleted_by: null,
-          deleted_by_name: null,
-          created_at: '2026-12-20T09:00:00Z',
-          updated_at: '2026-12-20T09:00:00Z',
-        },
-      ],
     })
 
     render(
@@ -254,26 +219,7 @@ describe('Diet tracker entries, meal auto-suggestion, water prefill, presets, an
     )
 
     const quickBar = await screen.findByTestId('quick-action-bar')
-
-    // Water: prefilled with 250, replaced with 500 via preset chip
-    await user.click(within(quickBar).getByRole('button', { name: '수분' }))
-    const waterDialog = await screen.findByRole('dialog', { name: '수분 기록' })
-    expect(within(waterDialog).getByLabelText('섭취량 (ml, 선택)')).toHaveValue(250)
-    await user.click(within(waterDialog).getByRole('button', { name: '500' }))
-    expect(within(waterDialog).getByLabelText('섭취량 (ml, 선택)')).toHaveValue(500)
-    await user.click(within(waterDialog).getByRole('button', { name: '기록 저장' }))
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    })
-
-    // Re-opening water uses updated 500 prefill
-    await user.click(within(quickBar).getByRole('button', { name: '수분' }))
-    const waterDialog2 = await screen.findByRole('dialog', { name: '수분 기록' })
-    expect(within(waterDialog2).getByLabelText('섭취량 (ml, 선택)')).toHaveValue(500)
-    await user.click(within(waterDialog2).getByRole('button', { name: '닫기' }))
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    })
+    expect(within(quickBar).queryByRole('button', { name: '수분' })).not.toBeInTheDocument()
 
     // Snack entry
     await user.click(within(quickBar).getByRole('button', { name: '간식' }))
@@ -296,7 +242,6 @@ describe('Diet tracker entries, meal auto-suggestion, water prefill, presets, an
     })
 
     const timeline = screen.getByTestId('entries-timeline')
-    expect(within(timeline).getByText('500ml')).toBeInTheDocument()
     expect(within(timeline).getByText('그릭요거트 · 150kcal')).toBeInTheDocument()
     const alcoholEntry = within(timeline).getByRole('button', { name: /음주.*와인 · 2잔/ })
     expect(alcoholEntry).toHaveAttribute('data-activity-color', 'rose')
@@ -319,7 +264,6 @@ describe('Diet home summary bar and babycare cleanup', () => {
     const user = userEvent.setup()
     const mondayAlcoholIso = new Date(2026, 11, 21, 20, 0, 0).toISOString()
     const prevSundayAlcoholIso = new Date(2026, 11, 20, 21, 0, 0).toISOString()
-    const todayWaterIso = new Date(2026, 11, 23, 9, 0, 0).toISOString()
 
     const transport = createInMemoryTrackerTransport({
       trackers: [DIET_TRACKER],
@@ -390,26 +334,6 @@ describe('Diet home summary bar and babycare cleanup', () => {
           created_at: mondayAlcoholIso,
           updated_at: mondayAlcoholIso,
         },
-        {
-          id: 1003,
-          tracker_id: 30,
-          activity_type_id: 303,
-          activity_type_code: 'water',
-          activity_type_name: '수분',
-          started_at: todayWaterIso,
-          ended_at: todayWaterIso,
-          memo: null,
-          details: { amount_ml: 350 },
-          created_by: 1,
-          created_by_name: '장준',
-          updated_by: null,
-          updated_by_name: null,
-          deleted_at: null,
-          deleted_by: null,
-          deleted_by_name: null,
-          created_at: todayWaterIso,
-          updated_at: todayWaterIso,
-        },
       ],
     })
 
@@ -429,11 +353,10 @@ describe('Diet home summary bar and babycare cleanup', () => {
     expect(within(mainColumn).queryByRole('region', { name: '경과 요약' })).not.toBeInTheDocument()
     expect(within(mainColumn).queryByRole('region', { name: '일과 가이드' })).not.toBeInTheDocument()
 
-    // Initial summary values: 0 meal/snack, 350ml water, 1 alcohol day this week, no calories
+    // Initial summary values: 0 meal/snack, 1 alcohol day this week, no calories, no water tile
     expect(within(summaryBar).getByText('오늘 식사·간식')).toBeInTheDocument()
     expect(within(summaryBar).getByText('0건')).toBeInTheDocument()
-    expect(within(summaryBar).getByText('오늘 수분')).toBeInTheDocument()
-    expect(within(summaryBar).getByText('350ml')).toBeInTheDocument()
+    expect(within(summaryBar).queryByText('오늘 수분')).not.toBeInTheDocument()
     expect(within(summaryBar).getByText('이번 주 음주')).toBeInTheDocument()
     expect(within(summaryBar).getByText('1일')).toBeInTheDocument()
     expect(within(summaryBar).queryByText(/기록된 칼로리/)).not.toBeInTheDocument()

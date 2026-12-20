@@ -768,30 +768,6 @@ const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
     memoLabel: '메모 (선택)',
     requiresQuickEntryModal: true,
   },
-  water: {
-    code: 'water',
-    fields: [
-      toNumberField({
-        key: 'amount_ml',
-        label: '섭취량',
-        required: false,
-        unit: 'ml',
-        min: 1,
-        max: 5000,
-        step: '1',
-        inputMode: 'numeric',
-        errorMessage: '섭취량을 입력하세요 (1~5000ml).',
-      }),
-    ],
-    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
-    defaultColor: 'cyan',
-    memoLabel: '메모 (선택)',
-    requiresQuickEntryModal: true,
-    resolveDefaultFieldValue: (key, ctx) =>
-      key === 'amount_ml' && ctx.prefill?.water_last_amount_ml != null
-        ? String(ctx.prefill.water_last_amount_ml)
-        : undefined,
-  },
   alcohol: {
     code: 'alcohol',
     fields: [

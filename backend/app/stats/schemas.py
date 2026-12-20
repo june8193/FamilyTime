@@ -251,8 +251,6 @@ class DietKpiSummary(BaseModel):
     active_days: int
     total_meals: int
     total_snacks: int
-    total_water_ml: int
-    avg_daily_water_ml: int
     total_calories_kcal: int
     calorie_recorded_days: int
     avg_recorded_day_calories_kcal: int | None
@@ -299,7 +297,6 @@ class DietDailyItem(BaseModel):
     label: str
     meal_count: int
     snack_count: int
-    water_ml: int
     calories_kcal: int
     has_calories: bool
     alcohol_count: int

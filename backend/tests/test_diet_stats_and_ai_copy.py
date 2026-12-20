@@ -116,7 +116,7 @@ def test_diet_stats_aggregates_alcohol_days_6_months_and_daily_metrics(
     )
 
     # Within 7d range (2026-12-14 Mon ~ 2026-12-20 Sun)
-    # 12-15: meal (아침, 450kcal) + water (300ml) + alcohol (맥주, 200kcal)
+    # 12-15: meal (아침, 450kcal) + alcohol (맥주, 200kcal)
     _post_entry(
         client,
         tracker_id,
@@ -127,19 +127,12 @@ def test_diet_stats_aggregates_alcohol_days_6_months_and_daily_metrics(
     _post_entry(
         client,
         tracker_id,
-        activity_map["water"],
-        "2026-12-15T10:00:00+09:00",
-        {"amount_ml": 300},
-    )
-    _post_entry(
-        client,
-        tracker_id,
         activity_map["alcohol"],
         "2026-12-15T19:30:00+09:00",
         {"drink_type": "맥주", "amount": "1캔", "calories_kcal": 200},
     )
 
-    # 12-18: meal (점심, no calories) + snack (no calories) + water (400ml)
+    # 12-18: meal (점심, no calories) + snack (no calories)
     #        + 2 alcohol entries on the SAME day -> 1 drinking day, 2 entries!
     _post_entry(
         client,
@@ -154,13 +147,6 @@ def test_diet_stats_aggregates_alcohol_days_6_months_and_daily_metrics(
         activity_map["snack"],
         "2026-12-18T15:30:00+09:00",
         {"menu": "아몬드"},
-    )
-    _post_entry(
-        client,
-        tracker_id,
-        activity_map["water"],
-        "2026-12-18T16:00:00+09:00",
-        {"amount_ml": 400},
     )
     _post_entry(
         client,
@@ -209,8 +195,6 @@ def test_diet_stats_aggregates_alcohol_days_6_months_and_daily_metrics(
     assert kpi["active_days"] == 3
     assert kpi["total_meals"] == 3
     assert kpi["total_snacks"] == 2
-    assert kpi["total_water_ml"] == 700
-    assert kpi["avg_daily_water_ml"] == 100
     assert kpi["total_calories_kcal"] == 1450
     assert kpi["calorie_recorded_days"] == 2
     assert kpi["avg_recorded_day_calories_kcal"] == 725
@@ -249,7 +233,6 @@ def test_diet_stats_aggregates_alcohol_days_6_months_and_daily_metrics(
     # Daily in range
     daily_by_date = {d["date"]: d for d in diet["daily"]}
     assert daily_by_date["2026-12-15"]["meal_count"] == 1
-    assert daily_by_date["2026-12-15"]["water_ml"] == 300
     assert daily_by_date["2026-12-15"]["calories_kcal"] == 650
     assert daily_by_date["2026-12-15"]["has_calories"] is True
     assert daily_by_date["2026-12-15"]["alcohol_day"] is True
@@ -314,7 +297,7 @@ def test_diet_ai_copy_formats_summary_alcohol_days_optional_calories_and_timelin
         {"drink_type": "소주", "amount": "1병"},
     )
 
-    # Today (2026-12-20): meal (no calories), water, snack (no calories)
+    # Today (2026-12-20): meal (no calories), snack (no calories)
     _post_entry(
         client,
         tracker_id,
@@ -322,13 +305,6 @@ def test_diet_ai_copy_formats_summary_alcohol_days_optional_calories_and_timelin
         "2026-12-20T08:30:00+09:00",
         {"meal_type": "아침", "menu": "토스트"},
         memo="가볍게",
-    )
-    _post_entry(
-        client,
-        tracker_id,
-        activity_map["water"],
-        "2026-12-20T10:00:00+09:00",
-        {"amount_ml": 350},
     )
     _post_entry(
         client,
@@ -351,11 +327,10 @@ def test_diet_ai_copy_formats_summary_alcohol_days_optional_calories_and_timelin
     md_no_cal = res_no_cal.json()["markdown"]
     assert "# 내 식단 식단 일지" in md_no_cal
     assert "- 식사·간식: 총 2건 (식사 1건 · 간식 1건)" in md_no_cal
-    assert "- 수분: 총 350ml" in md_no_cal
+    assert "수분" not in md_no_cal
     assert "칼로리" not in md_no_cal
     assert "- 음주: 기간 내 0일 (0건) | 이번 주 1일 · 이번 달 2일" in md_no_cal
     assert "- 08:30 식사 (아침, 토스트) — 가볍게" in md_no_cal
-    assert "- 10:00 수분 (350ml)" in md_no_cal
     assert "- 15:00 간식 (바나나)" in md_no_cal
 
     # 2) Add calories + alcohol on 12-20 and check last_7d
@@ -419,7 +394,7 @@ def test_diet_stats_calendar_returns_daily_entries_for_week_and_month(
         {"meal_type": "점심", "menu": "김치찌개"},
         memo="외식",
     )
-    # 2026-12-15 (inside week): meal + water + alcohol
+    # 2026-12-15 (inside week): meal + alcohol
     _post_entry(
         client,
         tracker_id,
@@ -427,13 +402,6 @@ def test_diet_stats_calendar_returns_daily_entries_for_week_and_month(
         "2026-12-15T08:30:00+09:00",
         {"meal_type": "아침", "menu": "오트밀", "calories_kcal": 450},
         memo="단백질 추가",
-    )
-    _post_entry(
-        client,
-        tracker_id,
-        activity_map["water"],
-        "2026-12-15T10:00:00+09:00",
-        {"amount_ml": 300},
     )
     _post_entry(
         client,
@@ -463,16 +431,14 @@ def test_diet_stats_calendar_returns_daily_entries_for_week_and_month(
 
     day_15 = by_date["2026-12-15"]
     assert day_15["meal_count"] == 1
-    assert day_15["water_ml"] == 300
     assert day_15["alcohol_count"] == 1
     assert day_15["alcohol_day"] is True
-    assert [e["code"] for e in day_15["entries"]] == ["meal", "water", "alcohol"]
+    assert [e["code"] for e in day_15["entries"]] == ["meal", "alcohol"]
     assert day_15["entries"][0]["name"] == "식사"
     assert day_15["entries"][0]["details"]["menu"] == "오트밀"
     assert day_15["entries"][0]["memo"] == "단백질 추가"
-    assert day_15["entries"][1]["details"]["amount_ml"] == 300
-    assert day_15["entries"][2]["details"]["drink_type"] == "맥주"
-    assert day_15["entries"][2]["memo"] is None
+    assert day_15["entries"][1]["details"]["drink_type"] == "맥주"
+    assert day_15["entries"][1]["memo"] is None
 
     # Monthly range (2026-12-01 ~ 2026-12-31)
     month_res = client.get(
@@ -489,4 +455,4 @@ def test_diet_stats_calendar_returns_daily_entries_for_week_and_month(
     assert len(month_daily) == 31
     assert len(month_daily["2026-12-05"]["entries"]) == 1
     assert month_daily["2026-12-05"]["entries"][0]["memo"] == "외식"
-    assert len(month_daily["2026-12-15"]["entries"]) == 3
+    assert len(month_daily["2026-12-15"]["entries"]) == 2

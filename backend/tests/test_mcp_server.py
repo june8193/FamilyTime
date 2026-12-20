@@ -471,7 +471,7 @@ def test_mcp_list_entries_filters_paginates_and_enforces_access(
 ) -> None:
     mom, _, trackers, general_at = _seed_mcp_four_category_context(db_session)
     meal_at = _builtin_activity(db_session, "diet", "meal")
-    water_at = _builtin_activity(db_session, "diet", "water")
+    snack_at = _builtin_activity(db_session, "diet", "snack")
     strength_at = _builtin_activity(db_session, "workout", "strength")
     formula_at = _builtin_activity(db_session, "babycare", "formula")
 
@@ -490,10 +490,10 @@ def test_mcp_list_entries_filters_paginates_and_enforces_access(
             ),
             Entry(
                 tracker_id=trackers["diet"].id,
-                activity_type_id=water_at.id,
+                activity_type_id=snack_at.id,
                 started_at=datetime(2026, 12, 2, 1, 0, tzinfo=UTC),  # 10:00 KST
                 ended_at=datetime(2026, 12, 2, 1, 0, tzinfo=UTC),
-                details={"amount_ml": 300},
+                details={"menu": "아몬드"},
                 created_by=mom.id,
                 updated_by=mom.id,
             ),
@@ -595,14 +595,14 @@ def test_mcp_list_entries_filters_paginates_and_enforces_access(
                 "tracker_id": trackers["diet"].id,
                 "start_date": "2026-12-02",
                 "end_date": "2026-12-02",
-                "activity_type_code": "water",
+                "activity_type_code": "snack",
                 "time_zone": "Asia/Seoul",
             },
             request_id=32,
         )
         assert filtered_res["isError"] is False
         filtered = json.loads(filtered_res["content"][0]["text"])
-        assert [item["activity_type_code"] for item in filtered["items"]] == ["water"]
+        assert [item["activity_type_code"] for item in filtered["items"]] == ["snack"]
 
         # Works for workout, babycare, general trackers as well
         for key in ("workout", "babycare", "general"):
@@ -724,7 +724,7 @@ def test_mcp_get_tracker_stats_supports_all_categories_and_validates_inputs(
 ) -> None:
     mom, _, trackers, general_at = _seed_mcp_four_category_context(db_session)
     meal_at = _builtin_activity(db_session, "diet", "meal")
-    water_at = _builtin_activity(db_session, "diet", "water")
+    snack_at = _builtin_activity(db_session, "diet", "snack")
     strength_at = _builtin_activity(db_session, "workout", "strength")
     formula_at = _builtin_activity(db_session, "babycare", "formula")
 
@@ -741,10 +741,10 @@ def test_mcp_get_tracker_stats_supports_all_categories_and_validates_inputs(
             ),
             Entry(
                 tracker_id=trackers["diet"].id,
-                activity_type_id=water_at.id,
+                activity_type_id=snack_at.id,
                 started_at=datetime(2026, 12, 2, 4, 0, tzinfo=UTC),
                 ended_at=datetime(2026, 12, 2, 4, 0, tzinfo=UTC),
-                details={"amount_ml": 500},
+                details={"menu": "견과류"},
                 created_by=mom.id,
                 updated_by=mom.id,
             ),
@@ -804,7 +804,7 @@ def test_mcp_get_tracker_stats_supports_all_categories_and_validates_inputs(
         diet_stats = json.loads(diet_res["content"][0]["text"])
         assert diet_stats["category"] == "diet"
         assert diet_stats["diet"]["kpi"]["total_meals"] == 1
-        assert diet_stats["diet"]["kpi"]["total_water_ml"] == 500
+        assert diet_stats["diet"]["kpi"]["total_snacks"] == 1
         assert diet_stats["diet"]["kpi"]["total_calories_kcal"] == 650
 
         workout_res = _call_mcp_tool(

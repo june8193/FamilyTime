@@ -9,7 +9,6 @@ interface DietTodaySummaryBarProps {
 export function DietTodaySummaryBar({ summary, largeTextMode }: DietTodaySummaryBarProps) {
   const tiles = [
     { label: '오늘 식사·간식', value: `${summary.mealSnackCount}건` },
-    { label: '오늘 수분', value: `${summary.waterMl.toLocaleString('ko-KR')}ml` },
     { label: '이번 주 음주', value: `${summary.thisWeekAlcoholDays}일` },
   ]
 
@@ -42,7 +41,7 @@ export function DietTodaySummaryBar({ summary, largeTextMode }: DietTodaySummary
         )}
       </div>
 
-      <div className="mt-2.5 grid grid-cols-2 gap-2 min-[360px]:grid-cols-3">
+      <div className="mt-2.5 grid grid-cols-2 gap-2">
         {tiles.map((tile) => (
           <div
             key={tile.label}

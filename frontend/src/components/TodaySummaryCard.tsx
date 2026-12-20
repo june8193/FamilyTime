@@ -84,10 +84,9 @@ export function TodaySummaryCard({
         </p>
       ) : isDietStats && dietDay && activeStats?.diet ? (
         <div className="mt-3 space-y-2">
-          <div className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2">
             {[
               { label: '오늘 식사·간식', value: `${dietDay.meal_count + dietDay.snack_count}건` },
-              { label: '오늘 수분', value: `${dietDay.water_ml.toLocaleString('ko-KR')}ml` },
               { label: '이번 주 음주', value: `${activeStats.diet.kpi.this_week_alcohol_days}일` },
             ].map((tile) => (
               <div

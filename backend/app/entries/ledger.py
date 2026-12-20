@@ -97,7 +97,6 @@ class ActiveTimerConflict(EntryLedgerError):
 
 _BREASTFEEDING_CODE = "breastfeeding"
 _FORMULA_CODE = "formula"
-_WATER_CODE = "water"
 _SIDE_FIELD_KEY = "side"
 _AMOUNT_ML_FIELD_KEY = "amount_ml"
 _BREASTFEEDING_SIDES = next(
@@ -700,9 +699,6 @@ class EntryLedger:
             breastfeeding_last_side=last_side if last_side in _BREASTFEEDING_SIDES else None,
             formula_last_amount_ml=self._latest_int_detail(
                 tracker_id, _FORMULA_CODE, _AMOUNT_ML_FIELD_KEY
-            ),
-            water_last_amount_ml=self._latest_int_detail(
-                tracker_id, _WATER_CODE, _AMOUNT_ML_FIELD_KEY
             ),
             latest_by_activity=self._latest_entries_by_activity(tracker_id),
         )

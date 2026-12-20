@@ -7,7 +7,6 @@ export interface DietTodaySummary {
   mealCount: number
   snackCount: number
   mealSnackCount: number
-  waterMl: number
   thisWeekAlcoholDays: number
   hasCalories: boolean
   caloriesKcal: number
@@ -38,7 +37,6 @@ export function projectDietTodaySummary({
 
   let mealCount = 0
   let snackCount = 0
-  let waterMl = 0
   let hasCalories = false
   let caloriesKcal = 0
   const alcoholDays = new Set<string>()
@@ -56,8 +54,6 @@ export function projectDietTodaySummary({
         mealCount += 1
       } else if (code === 'snack') {
         snackCount += 1
-      } else if (code === 'water') {
-        waterMl += toOptionalNonNegativeInt(entry.details.amount_ml) ?? 0
       }
 
       const calories = toOptionalNonNegativeInt(entry.details.calories_kcal)
@@ -77,7 +73,6 @@ export function projectDietTodaySummary({
     mealCount,
     snackCount,
     mealSnackCount: mealCount + snackCount,
-    waterMl,
     thisWeekAlcoholDays: alcoholDays.size,
     hasCalories,
     caloriesKcal,

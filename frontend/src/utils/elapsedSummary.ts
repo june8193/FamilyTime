@@ -38,7 +38,7 @@ const COMPOSITE_BY_CATEGORY: Readonly<Record<TrackerCategory, CompositeSpec>> = 
   diet: {
     key: '__meal__',
     label: '마지막 식사',
-    defaultKeys: ['__meal__', 'water', 'alcohol'],
+    defaultKeys: ['__meal__', 'snack', 'alcohol'],
     matches: (code) => code === 'meal',
   },
   general: {

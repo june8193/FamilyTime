@@ -410,15 +410,6 @@ def _format_diet_snack_bullet(entry: WindowEntry) -> str:
     return _format_bullet_with_meta(entry, meta)
 
 
-def _format_diet_water_bullet(entry: WindowEntry) -> str:
-    meta: list[str] = []
-    amount_ml = to_non_negative_int(entry.details.get("amount_ml"))
-    if amount_ml > 0:
-        meta.append(f"{amount_ml}ml")
-    meta.extend(_extract_extra_detail_values(entry.code, entry.details))
-    return _format_bullet_with_meta(entry, meta)
-
-
 def _format_diet_alcohol_bullet(entry: WindowEntry) -> str:
     meta: list[str] = []
     if entry.details.get("drink_type"):
@@ -432,7 +423,6 @@ def _format_diet_alcohol_bullet(entry: WindowEntry) -> str:
 _DIET_BULLET_FORMATTERS: dict[str, Callable[[WindowEntry], str]] = {
     "meal": _format_diet_meal_bullet,
     "snack": _format_diet_snack_bullet,
-    "water": _format_diet_water_bullet,
     "alcohol": _format_diet_alcohol_bullet,
 }
 
@@ -561,13 +551,8 @@ def _build_diet_ai_copy_markdown(
     payload = summarize_diet_window(agg, resolved_alcohol)
     kpi = payload.kpi
 
-    water_line = f"- 수분: 총 {kpi.total_water_ml:,}ml"
-    if (agg.end_date - agg.start_date).days > 0:
-        water_line += f" · 일평균 {kpi.avg_daily_water_ml:,}ml"
-
     summary_lines = [
         f"- 식사·간식: 총 {kpi.total_meals + kpi.total_snacks}건 (식사 {kpi.total_meals}건 · 간식 {kpi.total_snacks}건)",
-        water_line,
     ]
     if kpi.calorie_recorded_days > 0 and kpi.avg_recorded_day_calories_kcal is not None:
         summary_lines.append(

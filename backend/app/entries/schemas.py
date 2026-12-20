@@ -84,7 +84,6 @@ class EntryPrefillResponse(BaseModel):
 
     breastfeeding_last_side: Literal["좌", "우"] | None = None
     formula_last_amount_ml: int | None = None
-    water_last_amount_ml: int | None = None
     latest_by_activity: dict[int, LatestEntryTemplate] = Field(default_factory=dict)
 
 

@@ -10,7 +10,7 @@ const KPI_TILE_CLASS =
   'min-w-0 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3.5 lg:bg-[var(--ft-bg-surface)] lg:shadow-sm'
 
 interface DietIndicator {
-  key: 'meal' | 'water' | 'alcohol'
+  key: 'meal' | 'alcohol'
   label: string
   colorClass: string
 }
@@ -21,9 +21,6 @@ function getDietDayIndicators(day: DietDailyItem): DietIndicator[] {
   if (mealAndSnack > 0) {
     indicators.push({ key: 'meal', label: `식사·간식 ${mealAndSnack}건`, colorClass: 'bg-emerald-500' })
   }
-  if (day.water_ml > 0) {
-    indicators.push({ key: 'water', label: `수분 ${day.water_ml}ml`, colorClass: 'bg-sky-500' })
-  }
   if (day.alcohol_count > 0) {
     indicators.push({ key: 'alcohol', label: `음주 ${day.alcohol_count}건`, colorClass: 'bg-rose-500' })
   }
@@ -31,7 +28,7 @@ function getDietDayIndicators(day: DietDailyItem): DietIndicator[] {
 }
 
 function hasDietEntries(day: DietDailyItem): boolean {
-  return day.meal_count + day.snack_count > 0 || day.water_ml > 0 || day.alcohol_count > 0
+  return day.meal_count + day.snack_count > 0 || day.alcohol_count > 0
 }
 
 function buildDayAriaLabel(day: DietDailyItem): string {
@@ -57,10 +54,6 @@ function formatDietEntryDetail(entry: DietDayEntryItem): string | null {
     }
     if (typeof details.menu === 'string' && details.menu.trim()) {
       parts.push(details.menu.trim())
-    }
-  } else if (entry.code === 'water') {
-    if (typeof details.amount_ml === 'number' && details.amount_ml > 0) {
-      parts.push(`${details.amount_ml.toLocaleString('ko-KR')}ml`)
     }
   } else if (entry.code === 'alcohol') {
     if (typeof details.drink_type === 'string' && details.drink_type.trim()) {
@@ -123,15 +116,12 @@ export function DietStatsSection({
     () => Math.max(1, ...diet.monthly_alcohol.map((m) => m.alcohol_days)),
     [diet.monthly_alcohol],
   )
-  const maxDailyWater = useMemo(
-    () => Math.max(1, ...diet.daily.map((d) => d.water_ml)),
-    [diet.daily],
-  )
   const maxDailyIntakeCount = useMemo(
     () => Math.max(1, ...diet.daily.map((d) => d.meal_count + d.snack_count)),
     [diet.daily],
   )
-  const hasAnyWater = diet.kpi.total_water_ml > 0
+  const hasCaloriesSummary =
+    diet.kpi.calorie_recorded_days > 0 && diet.kpi.avg_recorded_day_calories_kcal !== null
 
   return (
     <>
@@ -142,10 +132,6 @@ export function DietStatsSection({
             <span className="inline-flex items-center gap-1">
               <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-500" />
               식사
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-sky-500" />
-              수분
             </span>
             <span className="inline-flex items-center gap-1">
               <span aria-hidden="true" className="h-2 w-2 rounded-full bg-rose-500" />
@@ -182,7 +168,11 @@ export function DietStatsSection({
 
       {/* 1. 식단 · 음주 핵심 KPI 카드 */}
       <div className={EDGE_STRIP_SECTION_CLASS}>
-        <div className="grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 min-[360px]:gap-3 sm:grid-cols-4">
+        <div
+          className={`grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 min-[360px]:gap-3 ${
+            hasCaloriesSummary ? 'sm:grid-cols-4' : 'sm:grid-cols-3'
+          }`}
+        >
           <div className={KPI_TILE_CLASS}>
             <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">이번 주 음주</p>
             <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
@@ -202,15 +192,15 @@ export function DietStatsSection({
             </p>
           </div>
           <div className={KPI_TILE_CLASS}>
-            <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">일평균 수분</p>
+            <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">식사 · 간식</p>
             <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
-              {diet.kpi.avg_daily_water_ml.toLocaleString('ko-KR')}ml
+              {diet.kpi.total_meals + diet.kpi.total_snacks}건
             </p>
             <p className="mt-0.5 ft-text-xs text-[var(--ft-text-muted)] tabular-nums">
-              총 {diet.kpi.total_water_ml.toLocaleString('ko-KR')}ml
+              기록 {diet.kpi.active_days}일
             </p>
           </div>
-          {diet.kpi.calorie_recorded_days > 0 && diet.kpi.avg_recorded_day_calories_kcal !== null ? (
+          {hasCaloriesSummary && diet.kpi.avg_recorded_day_calories_kcal !== null && (
             <div className={KPI_TILE_CLASS}>
               <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">일평균 칼로리</p>
               <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
@@ -218,16 +208,6 @@ export function DietStatsSection({
               </p>
               <p className="mt-0.5 ft-text-xs text-[var(--ft-text-muted)] tabular-nums">
                 총 {diet.kpi.total_calories_kcal.toLocaleString('ko-KR')}kcal
-              </p>
-            </div>
-          ) : (
-            <div className={KPI_TILE_CLASS}>
-              <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">식사 · 간식</p>
-              <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
-                {diet.kpi.total_meals + diet.kpi.total_snacks}건
-              </p>
-              <p className="mt-0.5 ft-text-xs text-[var(--ft-text-muted)] tabular-nums">
-                기록 {diet.kpi.active_days}일
               </p>
             </div>
           )}
@@ -306,20 +286,16 @@ export function DietStatsSection({
         )}
       </div>
 
-      {/* 5. 일별 수분 · 식사 · 칼로리 추이 */}
+      {/* 5. 일별 식사 · 간식 · 칼로리 추이 */}
       <div className={STATS_SECTION_CLASS}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">일별 수분 · 식사 · 칼로리 추이</h3>
-          <span className="ft-text-xs text-[var(--ft-text-muted)]">
-            {hasAnyWater ? '수분(ml) 기준' : '식사·간식 건수'}
-          </span>
+          <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">일별 식사 · 간식 · 칼로리 추이</h3>
+          <span className="ft-text-xs text-[var(--ft-text-muted)]">식사·간식 건수</span>
         </div>
         <ul className="space-y-2">
           {diet.daily.map((day) => {
-            const pct = hasAnyWater
-              ? (day.water_ml / maxDailyWater) * 100
-              : ((day.meal_count + day.snack_count) / maxDailyIntakeCount) * 100
-            const baseSummary = `${day.water_ml.toLocaleString('ko-KR')}ml · 식사 ${day.meal_count} · 간식 ${day.snack_count}`
+            const pct = ((day.meal_count + day.snack_count) / maxDailyIntakeCount) * 100
+            const baseSummary = `식사 ${day.meal_count} · 간식 ${day.snack_count}`
             const summaryLabel = day.has_calories
               ? `${baseSummary} · ${day.calories_kcal.toLocaleString('ko-KR')}kcal`
               : baseSummary
@@ -330,7 +306,7 @@ export function DietStatsSection({
                 summaryLabel={summaryLabel}
                 summaryWidthClass="sm:w-56"
               >
-                <div className="bg-sky-500" style={{ width: `${pct}%` }} />
+                <div className="bg-emerald-500" style={{ width: `${pct}%` }} />
               </DietBarRow>
             )
           })}

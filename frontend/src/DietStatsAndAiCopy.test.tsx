@@ -45,17 +45,6 @@ const DIET_TRACKER: TrackerDetail = {
       field_schema: null,
     },
     {
-      id: 42,
-      tracker_id: null,
-      category: 'diet',
-      code: 'water',
-      name: '수분',
-      source_type: 'built-in',
-      supports_timer: false,
-      display_order: 3,
-      field_schema: null,
-    },
-    {
       id: 43,
       tracker_id: null,
       category: 'diet',
@@ -63,7 +52,7 @@ const DIET_TRACKER: TrackerDetail = {
       name: '음주',
       source_type: 'built-in',
       supports_timer: false,
-      display_order: 4,
+      display_order: 3,
       field_schema: null,
     },
   ],
@@ -85,8 +74,6 @@ function makeDietStatsResponse(hasCalories: boolean): TrackerStatsResponse & {
         active_days: 4,
         total_meals: 6,
         total_snacks: 3,
-        total_water_ml: 5600,
-        avg_daily_water_ml: 800,
         total_calories_kcal: hasCalories ? 1850 : 0,
         calorie_recorded_days: hasCalories ? 2 : 0,
         avg_recorded_day_calories_kcal: hasCalories ? 925 : null,
@@ -119,7 +106,6 @@ function makeDietStatsResponse(hasCalories: boolean): TrackerStatsResponse & {
           label: '12/20',
           meal_count: 2,
           snack_count: 1,
-          water_ml: 1200,
           calories_kcal: hasCalories ? 620 : 0,
           has_calories: hasCalories,
           alcohol_count: 1,
@@ -183,8 +169,7 @@ describe('Diet TodaySummaryCard, StatsDashboard, and AI copy', () => {
       expect(within(summaryCard).getByText('오늘 식사·간식')).toBeInTheDocument()
     })
     expect(within(summaryCard).getByText('3건')).toBeInTheDocument()
-    expect(within(summaryCard).getByText('오늘 수분')).toBeInTheDocument()
-    expect(within(summaryCard).getByText('1,200ml')).toBeInTheDocument()
+    expect(within(summaryCard).queryByText('오늘 수분')).not.toBeInTheDocument()
     expect(within(summaryCard).getByText('이번 주 음주')).toBeInTheDocument()
     expect(within(summaryCard).getByText('2일')).toBeInTheDocument()
     expect(within(summaryCard).queryByText(/kcal/i)).not.toBeInTheDocument()
@@ -241,8 +226,9 @@ describe('Diet TodaySummaryCard, StatsDashboard, and AI copy', () => {
 
     expect(within(dashboard).getByText('이번 주 음주')).toBeInTheDocument()
     expect(within(dashboard).getByText('이번 달 음주')).toBeInTheDocument()
-    expect(within(dashboard).getByText('일평균 수분')).toBeInTheDocument()
-    expect(within(dashboard).getByText('800ml')).toBeInTheDocument()
+    expect(within(dashboard).getByText('식사 · 간식')).toBeInTheDocument()
+    expect(within(dashboard).getByText('9건')).toBeInTheDocument()
+    expect(within(dashboard).queryByText('일평균 수분')).not.toBeInTheDocument()
     expect(within(dashboard).getByText('925kcal')).toBeInTheDocument()
 
     expect(within(dashboard).getByText('주별 음주 빈도')).toBeInTheDocument()
@@ -253,15 +239,15 @@ describe('Diet TodaySummaryCard, StatsDashboard, and AI copy', () => {
     expect(within(dashboard).getByText('맥주')).toBeInTheDocument()
     expect(within(dashboard).getByText('2건 · 2일 (66.7%)')).toBeInTheDocument()
 
-    expect(within(dashboard).getByText('일별 수분 · 식사 · 칼로리 추이')).toBeInTheDocument()
-    expect(within(dashboard).getByText('1,200ml · 식사 2 · 간식 1 · 620kcal')).toBeInTheDocument()
+    expect(within(dashboard).getByText('일별 식사 · 간식 · 칼로리 추이')).toBeInTheDocument()
+    expect(within(dashboard).getByText('식사 2 · 간식 1 · 620kcal')).toBeInTheDocument()
 
     expect(within(dashboard).getByText('식사 구분별 분포')).toBeInTheDocument()
     expect(within(dashboard).getByText('아침')).toBeInTheDocument()
     expect(within(dashboard).getByText('3건 (50%)')).toBeInTheDocument()
   })
 
-  it('renders weekly/monthly diet calendar with meal/water/alcohol indicators, period shift, and selected-day entries', async () => {
+  it('renders weekly/monthly diet calendar with meal/alcohol indicators, period shift, and selected-day entries', async () => {
     const user = userEvent.setup()
     const requestedUrls: string[] = []
 
@@ -273,7 +259,6 @@ describe('Diet TodaySummaryCard, StatsDashboard, and AI copy', () => {
             label: '12/15',
             meal_count: 1,
             snack_count: 0,
-            water_ml: 300,
             calories_kcal: 450,
             has_calories: true,
             alcohol_count: 1,
@@ -288,16 +273,6 @@ describe('Diet TodaySummaryCard, StatsDashboard, and AI copy', () => {
                 ended_at: '2026-12-15T08:30:00+09:00',
                 details: { meal_type: '아침', menu: '오트밀', calories_kcal: 450 },
                 memo: '단백질 추가',
-              },
-              {
-                id: 102,
-                activity_type_id: 42,
-                code: 'water',
-                name: '수분',
-                started_at: '2026-12-15T10:00:00+09:00',
-                ended_at: '2026-12-15T10:00:00+09:00',
-                details: { amount_ml: 300 },
-                memo: null,
               },
               {
                 id: 103,
@@ -317,7 +292,6 @@ describe('Diet TodaySummaryCard, StatsDashboard, and AI copy', () => {
           label: d.slice(5).replace('-', '/'),
           meal_count: 0,
           snack_count: 0,
-          water_ml: 0,
           calories_kcal: 0,
           has_calories: false,
           alcohol_count: 0,
@@ -402,20 +376,19 @@ describe('Diet TodaySummaryCard, StatsDashboard, and AI copy', () => {
     const dayButtons = within(calendarGrid).getAllByRole('button')
     expect(dayButtons).toHaveLength(7)
 
-    // 2026-12-15 shows meal, water, alcohol indicators
+    // 2026-12-15 shows meal and alcohol indicators (no water)
     const dec15Button = within(calendarGrid).getByRole('button', { name: /2026-12-15/ })
     expect(dec15Button.querySelector('[data-diet-indicator="meal"]')).toBeInTheDocument()
-    expect(dec15Button.querySelector('[data-diet-indicator="water"]')).toBeInTheDocument()
+    expect(dec15Button.querySelector('[data-diet-indicator="water"]')).not.toBeInTheDocument()
     expect(dec15Button.querySelector('[data-diet-indicator="alcohol"]')).toBeInTheDocument()
 
     // Click 2026-12-15 -> shows selected day's diet entries
     await user.click(dec15Button)
     const selectedCard = within(dashboard).getByTestId('diet-selected-day-entries')
     expect(within(selectedCard).getByText('2026-12-15 식단 내역')).toBeInTheDocument()
-    expect(within(selectedCard).getByText('3건')).toBeInTheDocument()
+    expect(within(selectedCard).getByText('2건')).toBeInTheDocument()
     expect(within(selectedCard).getByText('아침 · 오트밀 · 450kcal')).toBeInTheDocument()
     expect(within(selectedCard).getByText('단백질 추가')).toBeInTheDocument()
-    expect(within(selectedCard).getByText('300ml')).toBeInTheDocument()
     expect(within(selectedCard).getByText('맥주 · 500ml')).toBeInTheDocument()
 
     // Click empty day 2026-12-14 -> shows empty state
@@ -425,7 +398,7 @@ describe('Diet TodaySummaryCard, StatsDashboard, and AI copy', () => {
 
     // Existing summary metrics remain below
     expect(within(dashboard).getByText('이번 주 음주')).toBeInTheDocument()
-    expect(within(dashboard).getByText('일별 수분 · 식사 · 칼로리 추이')).toBeInTheDocument()
+    expect(within(dashboard).getByText('일별 식사 · 간식 · 칼로리 추이')).toBeInTheDocument()
     expect(within(dashboard).getByText('식사 구분별 분포')).toBeInTheDocument()
 
     // Switch to 월간 mode and shift period with '<'

@@ -75,17 +75,17 @@ def _create_diet_tracker(
     return tracker_id, by_code
 
 
-def test_diet_tracker_exposes_four_builtin_activity_types_and_isolates_categories(
+def test_diet_tracker_exposes_three_builtin_activity_types_and_isolates_categories(
     client: TestClient, db_session: Session
 ) -> None:
     diet_tracker_id, by_code = _create_diet_tracker(client, db_session)
 
-    assert list(by_code.keys()) == ["meal", "snack", "water", "alcohol"]
+    assert list(by_code.keys()) == ["meal", "snack", "alcohol"]
     assert by_code["meal"]["name"] == "식사"
     assert by_code["snack"]["name"] == "간식"
-    assert by_code["water"]["name"] == "수분"
     assert by_code["alcohol"]["name"] == "음주"
-    for code in ("meal", "snack", "water", "alcohol"):
+    assert by_code["alcohol"]["display_order"] == 3
+    for code in ("meal", "snack", "alcohol"):
         assert by_code[code]["source_type"] == "built-in"
         assert by_code[code]["supports_timer"] is False
         assert by_code[code]["is_active"] is True
@@ -207,41 +207,12 @@ def test_meal_and_snack_validation_and_normalization(
         assert bad.status_code == 422
 
 
-def test_water_alcohol_validation_and_timer_rejection(
+def test_alcohol_validation_and_timer_rejection(
     client: TestClient, db_session: Session
 ) -> None:
     tracker_id, by_code = _create_diet_tracker(client, db_session)
-    water_id = by_code["water"]["id"]
     alcohol_id = by_code["alcohol"]["id"]
     started_at = "2026-12-20T12:00:00+00:00"
-
-    # Water: empty allowed, 1..5000 allowed
-    w_empty = client.post(
-        f"/api/trackers/{tracker_id}/entries",
-        json={"activity_type_id": water_id, "started_at": started_at, "details": {}},
-    )
-    assert w_empty.status_code == 201
-    assert w_empty.json()["details"] == {}
-
-    w_ok = client.post(
-        f"/api/trackers/{tracker_id}/entries",
-        json={"activity_type_id": water_id, "started_at": started_at, "details": {"amount_ml": 350}},
-    )
-    assert w_ok.status_code == 201
-    assert w_ok.json()["details"] == {"amount_ml": 350}
-
-    for bad_water in (
-        {"amount_ml": 0},
-        {"amount_ml": 5001},
-        {"amount_ml": 250.5},
-        {"amount_ml": True},
-        {"extra": 1},
-    ):
-        bad = client.post(
-            f"/api/trackers/{tracker_id}/entries",
-            json={"activity_type_id": water_id, "started_at": started_at, "details": bad_water},
-        )
-        assert bad.status_code == 422
 
     # Alcohol: empty allowed, valid drink_type, trimmed amount, calories_kcal
     a_empty = client.post(
@@ -276,7 +247,7 @@ def test_water_alcohol_validation_and_timer_rejection(
         assert bad.status_code == 422
 
     # Built-in diet types do not support timers
-    for code in ("meal", "snack", "water", "alcohol"):
+    for code in ("meal", "snack", "alcohol"):
         timer_res = client.post(
             f"/api/trackers/{tracker_id}/timers/start",
             json={"activity_type_id": by_code[code]["id"], "started_at": started_at},
@@ -290,17 +261,15 @@ def test_diet_presets_subtype_colors_and_routine_rule_filters(
     tracker_id, by_code = _create_diet_tracker(client, db_session)
     meal_id = by_code["meal"]["id"]
     snack_id = by_code["snack"]["id"]
-    water_id = by_code["water"]["id"]
     alcohol_id = by_code["alcohol"]["id"]
 
-    # Presets: menu, calories_kcal, amount_ml, amount, memo
+    # Presets: menu, calories_kcal, amount, memo
     valid_presets = [
         (meal_id, "menu", "  닭가슴살 샐러드  ", "닭가슴살 샐러드"),
         (meal_id, "calories_kcal", "550", "550"),
         (meal_id, "memo", "저염식", "저염식"),
         (snack_id, "menu", "그릭요거트", "그릭요거트"),
         (snack_id, "calories_kcal", "180", "180"),
-        (water_id, "amount_ml", "500", "500"),
         (alcohol_id, "amount", "2잔", "2잔"),
         (alcohol_id, "calories_kcal", "240", "240"),
     ]
@@ -316,8 +285,6 @@ def test_diet_presets_subtype_colors_and_routine_rule_filters(
     for at_id, field_key, bad_val in (
         (meal_id, "meal_type", "아침"),
         (alcohol_id, "drink_type", "맥주"),
-        (water_id, "amount_ml", "0"),
-        (water_id, "amount_ml", "5001"),
         (meal_id, "calories_kcal", "-10"),
     ):
         bad = client.post(
@@ -351,12 +318,12 @@ def test_diet_presets_subtype_colors_and_routine_rule_filters(
     rule_res = client.post(
         f"/api/trackers/{tracker_id}/routine-rules",
         json={
-            "name": "아침 식사 후 수분",
+            "name": "아침 식사 후 간식",
             "intent": "recommended",
             "rule_type": "elapsed_interval",
             "source_activity_type_ids": [meal_id],
             "source_activity_filters": {str(meal_id): {"meal_type": ["아침"]}},
-            "target_activity_type_ids": [water_id],
+            "target_activity_type_ids": [snack_id],
             "anchor": "start",
             "min_minutes": 60,
         },
@@ -366,12 +333,12 @@ def test_diet_presets_subtype_colors_and_routine_rule_filters(
     alc_rule_res = client.post(
         f"/api/trackers/{tracker_id}/routine-rules",
         json={
-            "name": "맥주 후 수분",
+            "name": "맥주 후 간식",
             "intent": "recommended",
             "rule_type": "elapsed_interval",
             "source_activity_type_ids": [alcohol_id],
             "source_activity_filters": {str(alcohol_id): {"drink_type": ["맥주"]}},
-            "target_activity_type_ids": [water_id],
+            "target_activity_type_ids": [snack_id],
             "anchor": "start",
             "min_minutes": 30,
         },
@@ -379,58 +346,15 @@ def test_diet_presets_subtype_colors_and_routine_rule_filters(
     assert alc_rule_res.status_code == 201, alc_rule_res.text
 
 
-def test_water_last_amount_ml_prefill_and_rbac(
+def test_diet_entries_rbac_and_prefill(
     client: TestClient, db_session: Session
 ) -> None:
     tracker_id, by_code = _create_diet_tracker(client, db_session, email="owner@family.org")
-    water_id = by_code["water"]["id"]
     meal_id = by_code["meal"]["id"]
 
-    # Initially null
     p0 = client.get(f"/api/trackers/{tracker_id}/entries/prefill")
     assert p0.status_code == 200
-    assert p0.json()["water_last_amount_ml"] is None
-
-    # Log water with 300ml, then a newer water entry without amount_ml -> still 300
-    w1 = client.post(
-        f"/api/trackers/{tracker_id}/entries",
-        json={
-            "activity_type_id": water_id,
-            "started_at": "2026-12-20T09:00:00+00:00",
-            "details": {"amount_ml": 300},
-        },
-    )
-    assert w1.status_code == 201
-
-    w2 = client.post(
-        f"/api/trackers/{tracker_id}/entries",
-        json={
-            "activity_type_id": water_id,
-            "started_at": "2026-12-20T10:00:00+00:00",
-            "details": {},
-        },
-    )
-    assert w2.status_code == 201
-
-    p1 = client.get(f"/api/trackers/{tracker_id}/entries/prefill")
-    assert p1.status_code == 200
-    assert p1.json()["water_last_amount_ml"] == 300
-
-    # Log newer water with 450ml, then soft-delete it -> falls back to 300
-    w3 = client.post(
-        f"/api/trackers/{tracker_id}/entries",
-        json={
-            "activity_type_id": water_id,
-            "started_at": "2026-12-20T11:00:00+00:00",
-            "details": {"amount_ml": 450},
-        },
-    )
-    assert w3.status_code == 201
-    assert client.get(f"/api/trackers/{tracker_id}/entries/prefill").json()["water_last_amount_ml"] == 450
-
-    del_res = client.delete(f"/api/trackers/{tracker_id}/entries/{w3.json()['id']}")
-    assert del_res.status_code == 200
-    assert client.get(f"/api/trackers/{tracker_id}/entries/prefill").json()["water_last_amount_ml"] == 300
+    assert "water_last_amount_ml" not in p0.json()
 
     # RBAC: Viewer can read prefill, cannot create entry; Editor can create entry; outsider denied
     viewer = _make_member(db_session, "viewer@family.org", "뷰어")
@@ -472,3 +396,169 @@ def test_water_last_amount_ml_prefill_and_rbac(
 
     _login_as(client, db_session, outsider)
     assert client.get(f"/api/trackers/{tracker_id}/entries/prefill").status_code in (403, 404)
+
+
+def test_migration_0026_removes_diet_water_and_related_records() -> None:
+    import json
+    from pathlib import Path
+    from alembic import command
+    from alembic.config import Config
+    import sqlalchemy as sa
+    from app.db import create_db_engine
+
+    backend_dir = Path(__file__).resolve().parent.parent
+    engine = create_db_engine("sqlite:///:memory:")
+    try:
+        with engine.begin() as conn:
+            alembic_cfg = Config(str(backend_dir / "alembic.ini"))
+            alembic_cfg.set_main_option("script_location", str(backend_dir / "alembic"))
+            alembic_cfg.attributes["connection"] = conn
+            command.upgrade(alembic_cfg, "0025_workout_routines")
+
+            water_id = conn.execute(
+                sa.text(
+                    "SELECT id FROM activity_types "
+                    "WHERE tracker_id IS NULL AND category = 'diet' AND code = 'water'"
+                )
+            ).scalar_one()
+            meal_id = conn.execute(
+                sa.text(
+                    "SELECT id FROM activity_types "
+                    "WHERE tracker_id IS NULL AND category = 'diet' AND code = 'meal'"
+                )
+            ).scalar_one()
+
+            conn.execute(
+                sa.text(
+                    "INSERT INTO trackers (category, name, elapsed_summary_keys, created_at, updated_at) "
+                    "VALUES ('diet', '식단', :keys, '2026-12-20T00:00:00+00:00', '2026-12-20T00:00:00+00:00')"
+                ),
+                {"keys": json.dumps(["__meal__", "water", "alcohol"])},
+            )
+            tracker_id = conn.execute(sa.text("SELECT last_insert_rowid()")).scalar_one()
+
+            conn.execute(
+                sa.text(
+                    "INSERT INTO entries (tracker_id, activity_type_id, started_at, ended_at, details, created_at, updated_at) "
+                    "VALUES (:tid, :aid, '2026-12-20T09:00:00+00:00', '2026-12-20T09:00:00+00:00', '{\"amount_ml\": 300}', '2026-12-20T09:00:00+00:00', '2026-12-20T09:00:00+00:00')"
+                ),
+                {"tid": tracker_id, "aid": water_id},
+            )
+            conn.execute(
+                sa.text(
+                    "INSERT INTO entries (tracker_id, activity_type_id, started_at, ended_at, details, created_at, updated_at) "
+                    "VALUES (:tid, :aid, '2026-12-20T12:00:00+00:00', '2026-12-20T12:00:00+00:00', '{\"meal_type\": \"점심\"}', '2026-12-20T12:00:00+00:00', '2026-12-20T12:00:00+00:00')"
+                ),
+                {"tid": tracker_id, "aid": meal_id},
+            )
+            conn.execute(
+                sa.text(
+                    "INSERT INTO entry_field_presets (tracker_id, activity_type_id, field_key, value, display_order, created_at, updated_at) "
+                    "VALUES (:tid, :aid, 'amount_ml', '500', 0, '2026-12-20T00:00:00+00:00', '2026-12-20T00:00:00+00:00')"
+                ),
+                {"tid": tracker_id, "aid": water_id},
+            )
+            conn.execute(
+                sa.text(
+                    "INSERT INTO tracker_activity_color_overrides (tracker_id, activity_type_id, subtype_key, color, created_at, updated_at) "
+                    "VALUES (:tid, :aid, '', 'sky', '2026-12-20T00:00:00+00:00', '2026-12-20T00:00:00+00:00')"
+                ),
+                {"tid": tracker_id, "aid": water_id},
+            )
+            conn.execute(
+                sa.text(
+                    "INSERT INTO tracker_activity_overrides (tracker_id, activity_type_id, name, created_at, updated_at) "
+                    "VALUES (:tid, :aid, '물', '2026-12-20T00:00:00+00:00', '2026-12-20T00:00:00+00:00')"
+                ),
+                {"tid": tracker_id, "aid": water_id},
+            )
+            conn.execute(
+                sa.text(
+                    "INSERT INTO routine_rules (tracker_id, name, intent, rule_type, source_activity_type_ids, source_activity_filters, target_activity_type_ids, target_activity_filters, created_at, updated_at) "
+                    "VALUES (:tid, '식후 수분', 'recommended', 'elapsed_interval', :src, '{}', :tgt, :tfilt, '2026-12-20T00:00:00+00:00', '2026-12-20T00:00:00+00:00')"
+                ),
+                {
+                    "tid": tracker_id,
+                    "src": json.dumps([meal_id]),
+                    "tgt": json.dumps([water_id]),
+                    "tfilt": json.dumps({str(water_id): {}}),
+                },
+            )
+            conn.execute(
+                sa.text(
+                    "INSERT INTO routine_rules (tracker_id, name, intent, rule_type, source_activity_type_ids, source_activity_filters, target_activity_type_ids, target_activity_filters, created_at, updated_at) "
+                    "VALUES (:tid, '물 또는 식사', 'recommended', 'elapsed_interval', :src, :sfilt, :tgt, '{}', '2026-12-20T00:00:00+00:00', '2026-12-20T00:00:00+00:00')"
+                ),
+                {
+                    "tid": tracker_id,
+                    "src": json.dumps([water_id, meal_id]),
+                    "sfilt": json.dumps({str(water_id): {}, str(meal_id): {"meal_type": ["아침"]}}),
+                    "tgt": json.dumps([meal_id]),
+                },
+            )
+
+            command.upgrade(alembic_cfg, "0026_remove_diet_water_builtin_activity_type")
+
+            assert (
+                conn.execute(
+                    sa.text(
+                        "SELECT id FROM activity_types "
+                        "WHERE tracker_id IS NULL AND category = 'diet' AND code = 'water'"
+                    )
+                ).scalar()
+                is None
+            )
+            assert (
+                conn.execute(
+                    sa.text(
+                        "SELECT display_order FROM activity_types "
+                        "WHERE tracker_id IS NULL AND category = 'diet' AND code = 'alcohol'"
+                    )
+                ).scalar()
+                == 3
+            )
+            remaining_entries = conn.execute(
+                sa.text("SELECT activity_type_id FROM entries WHERE tracker_id = :tid"),
+                {"tid": tracker_id},
+            ).scalars().all()
+            assert remaining_entries == [meal_id]
+            assert (
+                conn.execute(
+                    sa.text("SELECT COUNT(*) FROM entry_field_presets WHERE activity_type_id = :aid"),
+                    {"aid": water_id},
+                ).scalar()
+                == 0
+            )
+            assert (
+                conn.execute(
+                    sa.text("SELECT COUNT(*) FROM tracker_activity_color_overrides WHERE activity_type_id = :aid"),
+                    {"aid": water_id},
+                ).scalar()
+                == 0
+            )
+            assert (
+                conn.execute(
+                    sa.text("SELECT COUNT(*) FROM tracker_activity_overrides WHERE activity_type_id = :aid"),
+                    {"aid": water_id},
+                ).scalar()
+                == 0
+            )
+            rules = conn.execute(
+                sa.text(
+                    "SELECT name, source_activity_type_ids, source_activity_filters "
+                    "FROM routine_rules WHERE tracker_id = :tid"
+                ),
+                {"tid": tracker_id},
+            ).mappings().all()
+            assert len(rules) == 1
+            assert rules[0]["name"] == "물 또는 식사"
+            assert json.loads(rules[0]["source_activity_type_ids"]) == [meal_id]
+            assert json.loads(rules[0]["source_activity_filters"]) == {str(meal_id): {"meal_type": ["아침"]}}
+
+            raw_keys = conn.execute(
+                sa.text("SELECT elapsed_summary_keys FROM trackers WHERE id = :tid"),
+                {"tid": tracker_id},
+            ).scalar_one()
+            assert json.loads(raw_keys) == ["__meal__", "alcohol"]
+    finally:
+        engine.dispose()

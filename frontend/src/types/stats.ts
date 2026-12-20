@@ -205,8 +205,6 @@ export interface DietKpiSummary {
   active_days: number
   total_meals: number
   total_snacks: number
-  total_water_ml: number
-  avg_daily_water_ml: number
   total_calories_kcal: number
   calorie_recorded_days: number
   avg_recorded_day_calories_kcal: number | null
@@ -239,7 +237,6 @@ export interface DietDailyItem {
   label: string
   meal_count: number
   snack_count: number
-  water_ml: number
   calories_kcal: number
   has_calories: boolean
   alcohol_count: number

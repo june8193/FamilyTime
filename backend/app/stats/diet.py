@@ -135,7 +135,6 @@ class _DietDayAcc:
     entry_count: int = 0
     meal_count: int = 0
     snack_count: int = 0
-    water_ml: int = 0
     calories_kcal: int = 0
     has_calories: bool = False
     alcohol_count: int = 0
@@ -168,8 +167,6 @@ def _accumulate_diet_entry(
         meal_type_counts[meal_type] = meal_type_counts.get(meal_type, 0) + 1
     elif code == "snack":
         acc.snack_count += 1
-    elif code == "water":
-        acc.water_ml += to_non_negative_int(details.get("amount_ml"))
     elif code == "alcohol":
         acc.alcohol_count += 1
         drink_type = _normalize_label(details.get("drink_type"))
@@ -210,7 +207,6 @@ def summarize_diet_window(
     active_days = 0
     total_meals = 0
     total_snacks = 0
-    total_water_ml = 0
     total_calories_kcal = 0
     calorie_recorded_days = 0
     alcohol_days = 0
@@ -227,7 +223,6 @@ def summarize_diet_window(
             active_days += 1
         total_meals += acc.meal_count
         total_snacks += acc.snack_count
-        total_water_ml += acc.water_ml
         if acc.has_calories:
             calorie_recorded_days += 1
             total_calories_kcal += acc.calories_kcal
@@ -242,7 +237,6 @@ def summarize_diet_window(
                 label=acc.day.strftime("%m/%d"),
                 meal_count=acc.meal_count,
                 snack_count=acc.snack_count,
-                water_ml=acc.water_ml,
                 calories_kcal=acc.calories_kcal,
                 has_calories=acc.has_calories,
                 alcohol_count=acc.alcohol_count,
@@ -260,8 +254,6 @@ def summarize_diet_window(
             w_acc.alcohol_days += 1
         w_acc.alcohol_count += acc.alcohol_count
 
-    num_days = max(1, (agg.end_date - agg.start_date).days + 1)
-    avg_daily_water_ml = round(total_water_ml / num_days)
     avg_recorded_day_calories_kcal = (
         round(total_calories_kcal / calorie_recorded_days)
         if calorie_recorded_days > 0
@@ -312,8 +304,6 @@ def summarize_diet_window(
             active_days=active_days,
             total_meals=total_meals,
             total_snacks=total_snacks,
-            total_water_ml=total_water_ml,
-            avg_daily_water_ml=avg_daily_water_ml,
             total_calories_kcal=total_calories_kcal,
             calorie_recorded_days=calorie_recorded_days,
             avg_recorded_day_calories_kcal=avg_recorded_day_calories_kcal,

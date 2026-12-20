@@ -543,19 +543,6 @@ BUILTIN_DIET_SPECS: dict[str, ActivityTypeSpec] = {
             ),
         )
     ),
-    "water": ActivityTypeSpec(
-        fields=(
-            FieldSpec(
-                key="amount_ml",
-                label="amount_ml",
-                field_type="number",
-                required=False,
-                integer_only=True,
-                min_value=1,
-                max_value=5000,
-            ),
-        )
-    ),
     "alcohol": ActivityTypeSpec(
         fields=(
             FieldSpec(

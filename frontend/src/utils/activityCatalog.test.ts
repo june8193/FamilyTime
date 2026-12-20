@@ -895,19 +895,11 @@ describe('activityCatalog', () => {
     })
   })
 
-  describe('diet built-in catalog (meal, snack, water, alcohol)', () => {
-    it('hydrates and serializes meal, snack, water (with prefill), and alcohol drafts', () => {
+  describe('diet built-in catalog (meal, snack, alcohol)', () => {
+    it('hydrates and serializes meal, snack, and alcohol drafts', () => {
       const mealType = { ...makeBuiltIn('meal', '식사'), category: 'diet', supports_timer: false }
       const snackType = { ...makeBuiltIn('snack', '간식'), category: 'diet', supports_timer: false }
-      const waterType = { ...makeBuiltIn('water', '수분'), category: 'diet', supports_timer: false }
       const alcoholType = { ...makeBuiltIn('alcohol', '음주'), category: 'diet', supports_timer: false }
-
-      const waterDraft = hydrateEntryDraft({
-        activityType: waterType,
-        prefill: { breastfeeding_last_side: null, formula_last_amount_ml: null, water_last_amount_ml: 250 },
-      })
-      expect(waterDraft.details.amount_ml).toBe('250')
-      expect(serializeEntryDraftDetails(waterType, waterDraft)).toEqual({ amount_ml: 250 })
 
       const mealDraft = hydrateEntryDraft({
         activityType: mealType,
@@ -940,9 +932,6 @@ describe('activityCatalog', () => {
       expect(snackCatalog.fields.find((f) => f.key === 'menu')?.presetMode).toBe('append')
       expect(snackCatalog.fields.find((f) => f.key === 'calories_kcal')?.presetMode).toBe('replace')
 
-      const waterCatalog = resolveActivityCatalog(makeBuiltIn('water'))
-      expect(waterCatalog.fields.find((f) => f.key === 'amount_ml')?.presetMode).toBe('replace')
-
       const alcoholCatalog = resolveActivityCatalog(makeBuiltIn('alcohol'))
       expect(alcoholCatalog.fields.find((f) => f.key === 'amount')?.presetMode).toBe('replace')
       expect(alcoholCatalog.fields.find((f) => f.key === 'calories_kcal')?.presetMode).toBe('replace')
@@ -957,7 +946,7 @@ describe('activityCatalog', () => {
       ])
     })
 
-    it('formats readable timeline summaries for meal, snack, water, and alcohol', () => {
+    it('formats readable timeline summaries for meal, snack, and alcohol', () => {
       expect(
         formatEntrySummary({
           activity_type_id: 1,
@@ -975,15 +964,6 @@ describe('activityCatalog', () => {
           memo: null,
         }),
       ).toBe('요거트')
-
-      expect(
-        formatEntrySummary({
-          activity_type_id: 3,
-          activity_type_code: 'water',
-          details: { amount_ml: 300 },
-          memo: null,
-        }),
-      ).toBe('300ml')
 
       expect(
         formatEntrySummary({

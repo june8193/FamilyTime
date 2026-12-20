@@ -65,14 +65,12 @@ describe('elapsedSummary domain utilities', () => {
       const dietTypes: ActivityTypeItem[] = [
         makeActivityType({ id: 30, category: 'diet', code: 'meal', name: '식사', display_order: 1 }),
         makeActivityType({ id: 31, category: 'diet', code: 'snack', name: '간식', display_order: 2 }),
-        makeActivityType({ id: 32, category: 'diet', code: 'water', name: '수분', display_order: 3 }),
-        makeActivityType({ id: 33, category: 'diet', code: 'alcohol', name: '음주', display_order: 4 }),
+        makeActivityType({ id: 33, category: 'diet', code: 'alcohol', name: '음주', display_order: 3 }),
       ]
       expect(getElapsedSummaryOptions('diet', dietTypes)).toEqual([
         { key: '__meal__', label: '마지막 식사' },
         { key: 'meal', label: '마지막 식사' },
         { key: 'snack', label: '마지막 간식' },
-        { key: 'water', label: '마지막 수분' },
         { key: 'alcohol', label: '마지막 음주' },
       ])
     })
@@ -82,7 +80,7 @@ describe('elapsedSummary domain utilities', () => {
     it('returns fixed defaults for babycare, workout, and diet', () => {
       expect(getDefaultElapsedSummaryKeys('babycare', [])).toEqual(['__meal__', 'sleep', 'diaper'])
       expect(getDefaultElapsedSummaryKeys('workout', [])).toEqual(['__workout__', 'strength', 'cardio'])
-      expect(getDefaultElapsedSummaryKeys('diet', [])).toEqual(['__meal__', 'water', 'alcohol'])
+      expect(getDefaultElapsedSummaryKeys('diet', [])).toEqual(['__meal__', 'snack', 'alcohol'])
     })
 
     it('returns __any__ plus up to 2 active activity types ordered by display_order for general', () => {
@@ -149,7 +147,7 @@ describe('elapsedSummary domain utilities', () => {
 
       expect(matchesElapsedSummaryKey('diet', '__meal__', 'meal')).toBe(true)
       expect(matchesElapsedSummaryKey('diet', '__meal__', 'snack')).toBe(false)
-      expect(matchesElapsedSummaryKey('diet', 'water', 'water')).toBe(true)
+      expect(matchesElapsedSummaryKey('diet', 'snack', 'snack')).toBe(true)
       expect(matchesElapsedSummaryKey('diet', 'alcohol', 'alcohol')).toBe(true)
     })
   })

@@ -489,7 +489,6 @@ export function createInMemoryTrackerTransport(
       const hints: EntryPrefillHints = {
         breastfeeding_last_side: null,
         formula_last_amount_ml: null,
-        water_last_amount_ml: null,
         latest_by_activity: {},
       }
       const tracker = trackers.get(trackerId)
@@ -521,13 +520,6 @@ export function createInMemoryTrackerTransport(
           typeof entry.details.amount_ml === 'number'
         ) {
           hints.formula_last_amount_ml = entry.details.amount_ml
-        }
-        if (
-          hints.water_last_amount_ml === null &&
-          entry.activity_type_code === 'water' &&
-          typeof entry.details.amount_ml === 'number'
-        ) {
-          hints.water_last_amount_ml = entry.details.amount_ml
         }
       }
       return hints
