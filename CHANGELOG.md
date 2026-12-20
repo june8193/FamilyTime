@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [2.2.0] - 2026-12-20
+
+### Added
+- **트래커별 기본 활동 설정 확장, 이전 기록 복사 및 타이머·타임라인 표시 개선** ([상세 스펙](.backlog/done/activity-settings-and-timer-display/spec.md))
+  - 트래커별 기본 활동 오버라이드(`tracker_activity_overrides`, Alembic `0018` 마이그레이션)를 도입해 전역 기본 활동을 변경하지 않고도 트래커 단위로 이름·타이머 지원·활성화(숨김/표시)·대표/세부 색상·추가 커스텀 필드를 수정할 수 있도록 구현(핵심 기본 필드는 삭제 불가 보호)하고, AI 복사 마크다운에도 변경된 활동명과 추가 필드 값이 반영되도록 보완
+  - 활동별 `추가 시 이전 기록 복사(copy_previous_entry)` 옵션을 추가해 새 `Entry` 생성, `Active Timer` 시작 또는 입력 모달 열기 시 해당 트래커의 가장 최근 비삭제 `Entry` 상세(`details`)와 메모(`memo`)를 자동 복사
+  - 진행 중 `Active Timer` 경과 시간을 1시간 미만/이상 구분 없이 한국어 단위(`0분 45초`, `18분 17초`, `1시간 05분 12초`)로 통일하고, 타임라인에 `HH:mm ~ 진행 중` 텍스트와 강조된 `진행 중` 배지 추가
+- **연속 사용일 제한 일과 규칙(`consecutive_days`) 및 제한 규칙 공통 확인 경고** ([상세 스펙](.backlog/done/consecutive-day-limit-rules/spec.md))
+  - 최대 연속 사용 일수(`max_consecutive_days`)와 필요 휴약 일수(`rest_days`)를 설정할 수 있는 `consecutive_days` 규칙(Alembic `0019` 마이그레이션, `intent="restricted"` 전용)과 장기 이력 조회 API(`GET /api/trackers/{tracker_id}/routine-rules/history`)를 추가해 타임라인 페이지네이션 밖 과거 기록까지 반영한 연속 사용·휴약 상태(`일과 가이드` 및 `제한` 배지) 평가 지원
+  - 모든 `restricted` 상태 일과 규칙(`elapsed_interval`, `daily_window`, `count_interval`, `consecutive_days`)에 공통으로 동작하는 제한 규칙 확인 경고 모달(`RestrictedRuleConfirmModal`)을 도입해 제한 대상 기록·타이머 시작 시 명시적 확인 후 저장 가능
+
+### Changed
+- **트래커 설정 `활동 관리` UI 단일 통합 목록 개편** ([상세 스펙](.backlog/done/activity-settings-and-timer-display/spec.md))
+  - 분리되어 있던 기본 활동 색상 설정과 커스텀 활동 유형 관리를 단일 통합 아코디언 목록(`ActivityManagementSection`)으로 통합하고, 상단 `+ 새 활동 추가` 접이식 폼 및 색상 추천·초기화 제공
+
 ## [2.1.0] - 2026-12-20
 
 ### Added
