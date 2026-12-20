@@ -248,6 +248,8 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     expect(babyFoodBtn).toBeEnabled()
 
     await user.click(babyFoodBtn)
+    const confirmDialog = await screen.findByRole('dialog', { name: /이유식 제한 규칙 확인/i })
+    await user.click(within(confirmDialog).getByRole('button', { name: '그래도 기록하기' }))
     await waitFor(() => {
       expect(createEntrySpy).toHaveBeenCalledTimes(1)
     })

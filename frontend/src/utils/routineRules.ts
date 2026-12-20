@@ -917,6 +917,53 @@ export function projectRoutineGuide(input: RoutineGuideProjectionInput): Routine
   }
 }
 
+export interface RestrictedRuleWarningItem {
+  ruleId: number
+  name: string
+  timing: string | null
+  referenceSubtitle: string | null
+  message: string | null
+}
+
+/**
+ * Finds all currently `restricted` routine rules matching a target Activity Type and its candidate `details`.
+ * Uses `target_activity_filters` when explicit targets are configured, or falls back to `source_activity_filters`.
+ */
+export function findMatchingRestrictedRules(
+  evaluatedRules: readonly EvaluatedRoutineRule[],
+  activityTypeId: number,
+  details: Record<string, unknown> | null | undefined,
+  nowMs: number,
+): RestrictedRuleWarningItem[] {
+  const activityKey = String(activityTypeId)
+  const matched: RestrictedRuleWarningItem[] = []
+
+  for (const item of evaluatedRules) {
+    if (item.status !== 'restricted') continue
+    if (!item.targetActivityTypeIds.includes(activityTypeId)) continue
+
+    const hasExplicitTargets = item.rule.target_activity_type_ids.length > 0
+    const fieldFilters = hasExplicitTargets
+      ? item.rule.target_activity_filters?.[activityKey]
+      : (item.rule.target_activity_filters?.[activityKey] ??
+        item.rule.source_activity_filters?.[activityKey])
+
+    if (fieldFilters && !matchesDetailFilters(details, fieldFilters)) {
+      continue
+    }
+
+    matched.push({
+      ruleId: item.rule.id,
+      name: item.rule.name,
+      timing: formatRuleTiming(item, nowMs),
+      referenceSubtitle: formatReferenceSubtitle(item, nowMs),
+      message: item.rule.message,
+    })
+  }
+
+  return matched
+}
+
 /** Returns a new `ActivityDetailFilters` with the given Activity Type key removed. */
 export function removeActivityFromFilters(
   filters: ActivityDetailFilters,

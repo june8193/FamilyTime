@@ -5,6 +5,7 @@ import {
   compileRoutineRuleDraft,
   createRoutineRuleDraft,
   evaluateRoutineRules,
+  findMatchingRestrictedRules,
   hasInactiveActivityReference,
   projectRoutineGuide,
   projectRoutineRuleListItems,
@@ -2704,5 +2705,176 @@ describe('compileRoutineRuleDraft & projectRoutineRulePreview', () => {
     expect(restored.intent).toBe('restricted')
     expect(restored.maxConsecutiveDays).toBe('5')
     expect(restored.restDays).toBe('2')
+  })
+})
+
+describe('findMatchingRestrictedRules', () => {
+  it('matches all restricted rule types (elapsed_interval, daily_window, count_interval, consecutive_days) and ignores non-restricted statuses', () => {
+    const nowMs = new Date('2026-12-18T14:00:00').getTime()
+    const rules: RoutineRuleItem[] = [
+      makeRule({
+        id: 1,
+        name: '간격 제한',
+        intent: 'restricted',
+        rule_type: 'elapsed_interval',
+        source_activity_type_ids: [3],
+        target_activity_type_ids: [],
+        anchor: 'start',
+        min_minutes: 30,
+        max_minutes: 120,
+        message: '최소 2시간 이후에 기록하세요',
+      }),
+      makeRule({
+        id: 2,
+        name: '낮잠 제한 시간',
+        intent: 'restricted',
+        rule_type: 'daily_window',
+        source_activity_type_ids: [],
+        target_activity_type_ids: [3],
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        daily_start: '13:00',
+        daily_end: '15:00',
+        message: '지금은 제한 시간대입니다',
+      }),
+      makeRule({
+        id: 3,
+        name: '일일 횟수 제한',
+        intent: 'restricted',
+        rule_type: 'count_interval',
+        source_activity_type_ids: [7],
+        target_activity_type_ids: [3],
+        target_count: 1,
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        message: '이미 1회 사용했습니다',
+      }),
+      makeRule({
+        id: 4,
+        name: '연고 휴약',
+        intent: 'restricted',
+        rule_type: 'consecutive_days',
+        source_activity_type_ids: [3],
+        target_activity_type_ids: [],
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        max_consecutive_days: 2,
+        rest_days: 2,
+        message: '2일간 휴약하세요',
+      }),
+      makeRule({
+        id: 5,
+        name: '권장 규칙(무시)',
+        intent: 'recommended',
+        rule_type: 'daily_window',
+        source_activity_type_ids: [],
+        target_activity_type_ids: [3],
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        daily_start: '13:00',
+        daily_end: '15:00',
+        message: '권장 시간입니다',
+      }),
+    ]
+    const entries: EntryItem[] = [
+      makeEntry({ id: 10, activity_type_id: 3, started_at: '2026-12-16T10:00:00' }),
+      makeEntry({ id: 11, activity_type_id: 3, started_at: '2026-12-17T10:00:00' }),
+      makeEntry({ id: 12, activity_type_id: 3, started_at: '2026-12-18T13:00:00' }),
+      makeEntry({ id: 13, activity_type_id: 7, activity_type_name: '간식', started_at: '2026-12-18T13:30:00' }),
+    ]
+
+    const evaluated = evaluateRoutineRules(rules, {
+      entries,
+      activeTimers: [],
+      nowMs,
+    })
+
+    const matched = findMatchingRestrictedRules(evaluated, 3, null, nowMs)
+    expect(matched.map((item) => item.ruleId)).toEqual([1, 2, 3, 4])
+    expect(matched[0]).toEqual({
+      ruleId: 1,
+      name: '간격 제한',
+      timing: '13:30 ~ 15:00',
+      referenceSubtitle: '기준: 분유 (13:00) · 30분~2시간 후',
+      message: '최소 2시간 이후에 기록하세요',
+    })
+    expect(matched[1]?.timing).toBe('13:00 ~ 15:00')
+    expect(matched[2]?.timing).toBe('1/1회')
+    expect(matched[3]?.timing).toBe('연속 3일 사용 · 2일 휴약 필요')
+    expect(findMatchingRestrictedRules(evaluated, 99, null, nowMs)).toEqual([])
+  })
+
+  it('respects implicit source_activity_filters and explicit target_activity_filters on select details', () => {
+    const nowMs = new Date('2026-12-18T10:00:00').getTime()
+    const implicitRule = makeRule({
+      id: 10,
+      name: '스테로이드 연고 휴약',
+      intent: 'restricted',
+      rule_type: 'consecutive_days',
+      source_activity_type_ids: [201],
+      source_activity_filters: { '201': { kind: ['스테로이드'] } },
+      target_activity_type_ids: [],
+      target_activity_filters: {},
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      max_consecutive_days: 2,
+      rest_days: 2,
+      message: '휴약 필요',
+    })
+    const explicitRule = makeRule({
+      id: 11,
+      name: '외용 투약 제한',
+      intent: 'restricted',
+      rule_type: 'daily_window',
+      source_activity_type_ids: [],
+      source_activity_filters: {},
+      target_activity_type_ids: [201],
+      target_activity_filters: { '201': { kind: ['항생제'] } },
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      daily_start: '09:00',
+      daily_end: '12:00',
+      message: '오전 외용 제한',
+    })
+    const entries: EntryItem[] = [
+      makeEntry({
+        id: 21,
+        activity_type_id: 201,
+        activity_type_name: '연고',
+        started_at: '2026-12-16T09:00:00',
+        details: { kind: '스테로이드' },
+      }),
+      makeEntry({
+        id: 22,
+        activity_type_id: 201,
+        activity_type_name: '연고',
+        started_at: '2026-12-17T09:00:00',
+        details: { kind: '스테로이드' },
+      }),
+    ]
+    const evaluated = evaluateRoutineRules([implicitRule, explicitRule], {
+      entries,
+      activeTimers: [],
+      nowMs,
+    })
+
+    // Non-matching option (보습제) -> empty
+    expect(findMatchingRestrictedRules(evaluated, 201, { kind: '보습제' }, nowMs)).toEqual([])
+    // Missing details -> empty
+    expect(findMatchingRestrictedRules(evaluated, 201, null, nowMs)).toEqual([])
+    // Matching implicit source filter (스테로이드)
+    expect(
+      findMatchingRestrictedRules(evaluated, 201, { kind: '스테로이드' }, nowMs).map((r) => r.ruleId),
+    ).toEqual([10])
+    // Matching explicit target filter (항생제)
+    expect(
+      findMatchingRestrictedRules(evaluated, 201, { kind: '항생제' }, nowMs).map((r) => r.ruleId),
+    ).toEqual([11])
   })
 })
