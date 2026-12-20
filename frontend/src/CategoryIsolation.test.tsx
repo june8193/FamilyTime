@@ -291,16 +291,13 @@ describe('Category isolation for settings and category-specific elapsed banner',
     expect(within(generalDialog).queryByLabelText('마지막 식사')).not.toBeInTheDocument()
     await user.click(within(generalDialog).getByRole('button', { name: '취소' }))
 
-    // Diet tracker: shows 마지막 식사, 마지막 수분, 마지막 음주 by default
+    // Diet tracker: ElapsedSummaryBanner is hidden on diet home, DietTodaySummaryBar is shown
     await user.click(within(sidebar).getByRole('button', { name: /내 식단/ }))
     await waitFor(() => {
       expect(within(mainColumn).getByRole('heading', { name: '내 식단' })).toBeInTheDocument()
     })
-    const dietBanner = await within(mainColumn).findByRole('region', { name: '경과 요약' })
-    expect(within(dietBanner).getByText('마지막 식사')).toBeInTheDocument()
-    expect(within(dietBanner).getByText('마지막 수분')).toBeInTheDocument()
-    expect(within(dietBanner).getByText('마지막 음주')).toBeInTheDocument()
-    expect(within(dietBanner).queryByText('마지막 간식')).not.toBeInTheDocument()
+    expect(within(mainColumn).queryByRole('region', { name: '경과 요약' })).not.toBeInTheDocument()
+    expect(within(mainColumn).getByTestId('diet-today-summary-bar')).toBeInTheDocument()
   })
 
   it('isolates birth_date and night sleep settings to babycare trackers and saves via PATCH /api/trackers/{id}', async () => {
@@ -425,5 +422,92 @@ describe('Category isolation for settings and category-specific elapsed banner',
     expect(screen.queryByLabelText('생년월일 (선택)')).not.toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: '활동 관리' }))
     expect(screen.queryByText('밤잠 기준 시간대')).not.toBeInTheDocument()
+  })
+
+  it('hides elapsed summary settings and routine-rules sub-tab for diet while keeping them for babycare and general', async () => {
+    const transport = createInMemoryTrackerTransport({
+      trackers: [
+        {
+          id: 100,
+          category: 'babycare',
+          name: '장현 육아',
+          birth_date: '2026-06-15',
+          my_role: 'Owner',
+          created_at: '2026-12-18T00:00:00Z',
+          updated_at: '2026-12-18T00:00:00Z',
+          activity_types: [
+            {
+              id: 1,
+              tracker_id: null,
+              category: 'babycare',
+              code: 'formula',
+              name: '분유',
+              source_type: 'built-in',
+              supports_timer: false,
+              is_active: true,
+              display_order: 1,
+              field_schema: null,
+            },
+          ],
+        },
+        {
+          id: 300,
+          category: 'general',
+          name: '일상 기록',
+          birth_date: null,
+          my_role: 'Owner',
+          created_at: '2026-12-18T00:00:00Z',
+          updated_at: '2026-12-18T00:00:00Z',
+          activity_types: [
+            {
+              id: 2,
+              tracker_id: 300,
+              category: 'general',
+              code: 'reading',
+              name: '독서',
+              source_type: 'custom',
+              supports_timer: true,
+              is_active: true,
+              display_order: 1,
+              field_schema: null,
+            },
+          ],
+        },
+        DIET_TRACKER,
+      ],
+    })
+    const user = userEvent.setup()
+
+    render(
+      <TrackerShell
+        member={{ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false }}
+        isAdminRoute={false}
+        onLogout={vi.fn().mockResolvedValue(undefined)}
+        transport={transport}
+      />,
+    )
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+
+    // Babycare: 일과 규칙 sub-tab and 경과 요약 배너 settings visible
+    expect(await screen.findByRole('tab', { name: '일과 규칙' })).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: '활동 관리' }))
+    expect(await screen.findByText('경과 요약 배너')).toBeInTheDocument()
+
+    // General: 일과 규칙 sub-tab and 경과 요약 배너 settings visible
+    await user.click(within(sidebar).getByRole('button', { name: /일상 기록/ }))
+    expect(await screen.findByRole('tab', { name: '일과 규칙' })).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: '활동 관리' }))
+    expect(await screen.findByText('경과 요약 배너')).toBeInTheDocument()
+
+    // Diet: 일과 규칙 sub-tab and 경과 요약 배너 settings hidden
+    await user.click(within(sidebar).getByRole('button', { name: /내 식단/ }))
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: '활동 관리' })).toBeInTheDocument()
+    })
+    expect(screen.queryByRole('tab', { name: '일과 규칙' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: '활동 관리' }))
+    expect(screen.queryByText('경과 요약 배너')).not.toBeInTheDocument()
   })
 })

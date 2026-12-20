@@ -25,6 +25,8 @@ import {
   resolveNightSleepWindow,
   requiresQuickEntryModal,
 } from '../utils/activityCatalog'
+import { supportsElapsedAndRoutineGuide } from '../utils/elapsedSummary'
+import { projectDietTodaySummary } from '../utils/dietTodaySummary'
 import {
   findMatchingRestrictedRules,
   projectRoutineGuide,
@@ -39,6 +41,7 @@ import { ActiveTimerSheet } from './ActiveTimerSheet'
 import { AppSettingsView, type AppSettingsSubTab } from './AppSettingsView'
 import { AiCopyModal, type AiCopyFeedback } from './AiCopyModal'
 import { CreateTrackerModal } from './CreateTrackerModal'
+import { DietTodaySummaryBar } from './DietTodaySummaryBar'
 import { ElapsedSummaryBanner } from './ElapsedSummaryBanner'
 import { EntryDetailModal } from './EntryDetailModal'
 import { EntryTimeline } from './EntryTimeline'
@@ -292,6 +295,15 @@ export function TrackerShell({
       }),
     [workoutRoutines, orderedActivityTypes, entries, nowMs],
   )
+  const dietTodaySummary = useMemo(
+    () =>
+      projectDietTodaySummary({
+        entries,
+        activityTypes: orderedActivityTypes,
+        nowMs,
+      }),
+    [entries, orderedActivityTypes, nowMs],
+  )
 
   const toggleLargeText = () => {
     setLargeTextMode((prev) => {
@@ -444,6 +456,8 @@ export function TrackerShell({
 
   const isBabycareTracker = activeTracker?.category === 'babycare'
   const isWorkoutTracker = activeTracker?.category === 'workout'
+  const isDietTracker = activeTracker?.category === 'diet'
+  const supportsRoutineAndElapsed = supportsElapsedAndRoutineGuide(activeTracker?.category)
   const hasSummaryTab = Boolean(activeTracker)
   const canAccessTrackerSettings =
     activeTracker?.my_role === 'Owner' || activeTracker?.my_role === 'Editor'
@@ -650,7 +664,7 @@ export function TrackerShell({
                     }
                   />
 
-                  {!isWorkoutTracker && (
+                  {supportsRoutineAndElapsed && (
                     <>
                       <ElapsedSummaryBanner
                         trackerId={selectedTrackerId}
@@ -681,6 +695,13 @@ export function TrackerShell({
                         }
                       />
                     </>
+                  )}
+
+                  {isDietTracker && (
+                    <DietTodaySummaryBar
+                      summary={dietTodaySummary}
+                      largeTextMode={largeTextMode}
+                    />
                   )}
 
                   <ActiveTimerBanner
@@ -720,7 +741,9 @@ export function TrackerShell({
                       myRole={activeTracker.my_role}
                       largeTextMode={largeTextMode}
                       pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
-                      ruleStatusByActivityTypeId={routineGuideProjection.quickActionStatusMap}
+                      ruleStatusByActivityTypeId={
+                        isDietTracker ? undefined : routineGuideProjection.quickActionStatusMap
+                      }
                       onOpenReorder={() => setReorderModalOpen(true)}
                       onSelectActivityType={(activityType) => void handleSelectActivityType(activityType)}
                     />

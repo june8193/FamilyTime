@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TrackerShell } from './components/TrackerShell'
 import { createInMemoryTrackerTransport } from './transport/inMemoryTrackerTransport'
 import type { ActivityTypeItem, EntryFieldPresetItem, MemberProfile, TrackerDetail } from './types/tracker'
@@ -300,5 +300,182 @@ describe('Diet tracker entries, meal auto-suggestion, water prefill, presets, an
     expect(within(timeline).getByText('그릭요거트 · 150kcal')).toBeInTheDocument()
     const alcoholEntry = within(timeline).getByRole('button', { name: /음주.*와인 · 2잔/ })
     expect(alcoholEntry).toHaveAttribute('data-activity-color', 'rose')
+  })
+})
+
+describe('Diet home summary bar and babycare cleanup', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    // Wednesday 2026-12-23 12:00 local time (Monday is 2026-12-21, prev Sunday is 2026-12-20)
+    vi.setSystemTime(new Date(2026, 11, 23, 12, 0, 0))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('hides babycare elapsed banner and routine guide, renders today diet summary bar, and updates on add/edit/delete', async () => {
+    const user = userEvent.setup()
+    const mondayAlcoholIso = new Date(2026, 11, 21, 20, 0, 0).toISOString()
+    const prevSundayAlcoholIso = new Date(2026, 11, 20, 21, 0, 0).toISOString()
+    const todayWaterIso = new Date(2026, 11, 23, 9, 0, 0).toISOString()
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [DIET_TRACKER],
+      presets: INITIAL_PRESETS,
+      routineRules: [
+        {
+          id: 77,
+          tracker_id: 30,
+          name: '식사 간격 가이드',
+          intent: 'recommended',
+          rule_type: 'elapsed_interval',
+          source_activity_type_ids: [301],
+          target_activity_type_ids: [],
+          anchor: 'start',
+          min_minutes: 180,
+          max_minutes: 240,
+          active_window_start: null,
+          active_window_end: null,
+          daily_start: null,
+          daily_end: null,
+          message: '식사할 시간이에요',
+          is_enabled: true,
+          display_order: 1,
+          created_by: 1,
+          updated_by: 1,
+          created_at: mondayAlcoholIso,
+          updated_at: mondayAlcoholIso,
+        },
+      ],
+      entries: [
+        {
+          id: 1001,
+          tracker_id: 30,
+          activity_type_id: 304,
+          activity_type_code: 'alcohol',
+          activity_type_name: '음주',
+          started_at: prevSundayAlcoholIso,
+          ended_at: prevSundayAlcoholIso,
+          memo: null,
+          details: { drink_type: '맥주', amount: '1캔' },
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: null,
+          updated_by_name: null,
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: prevSundayAlcoholIso,
+          updated_at: prevSundayAlcoholIso,
+        },
+        {
+          id: 1002,
+          tracker_id: 30,
+          activity_type_id: 304,
+          activity_type_code: 'alcohol',
+          activity_type_name: '음주',
+          started_at: mondayAlcoholIso,
+          ended_at: mondayAlcoholIso,
+          memo: null,
+          details: { drink_type: '와인', amount: '1잔' },
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: null,
+          updated_by_name: null,
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: mondayAlcoholIso,
+          updated_at: mondayAlcoholIso,
+        },
+        {
+          id: 1003,
+          tracker_id: 30,
+          activity_type_id: 303,
+          activity_type_code: 'water',
+          activity_type_name: '수분',
+          started_at: todayWaterIso,
+          ended_at: todayWaterIso,
+          memo: null,
+          details: { amount_ml: 350 },
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: null,
+          updated_by_name: null,
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: todayWaterIso,
+          updated_at: todayWaterIso,
+        },
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const mainColumn = await screen.findByTestId('main-column')
+    const summaryBar = await within(mainColumn).findByTestId('diet-today-summary-bar')
+
+    // Babycare sections must not be rendered on diet home
+    expect(within(mainColumn).queryByRole('region', { name: '경과 요약' })).not.toBeInTheDocument()
+    expect(within(mainColumn).queryByRole('region', { name: '일과 가이드' })).not.toBeInTheDocument()
+
+    // Initial summary values: 0 meal/snack, 350ml water, 1 alcohol day this week, no calories
+    expect(within(summaryBar).getByText('오늘 식사·간식')).toBeInTheDocument()
+    expect(within(summaryBar).getByText('0건')).toBeInTheDocument()
+    expect(within(summaryBar).getByText('오늘 수분')).toBeInTheDocument()
+    expect(within(summaryBar).getByText('350ml')).toBeInTheDocument()
+    expect(within(summaryBar).getByText('이번 주 음주')).toBeInTheDocument()
+    expect(within(summaryBar).getByText('1일')).toBeInTheDocument()
+    expect(within(summaryBar).queryByText(/기록된 칼로리/)).not.toBeInTheDocument()
+
+    // 1. Add a meal entry with calories -> immediately updates count & calories
+    const quickBar = screen.getByTestId('quick-action-bar')
+    await user.click(within(quickBar).getByRole('button', { name: '식사' }))
+    const mealDialog = await screen.findByRole('dialog', { name: '식사 기록' })
+    await user.type(within(mealDialog).getByLabelText('메뉴 (선택)'), '닭가슴살 샐러드')
+    await user.type(within(mealDialog).getByLabelText('칼로리 (kcal, 선택)'), '450')
+    await user.click(within(mealDialog).getByRole('button', { name: '기록 저장' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    expect(within(summaryBar).getByText('1건')).toBeInTheDocument()
+    expect(within(summaryBar).getByText(/450kcal/)).toBeInTheDocument()
+
+    // 2. Edit the meal entry calories -> immediately updates calories
+    const timeline = screen.getByTestId('entries-timeline')
+    await user.click(within(timeline).getByRole('button', { name: /식사.*닭가슴살 샐러드/ }))
+    const detailDialog = await screen.findByRole('dialog', { name: '식사 상세' })
+    const detailCalories = within(detailDialog).getByLabelText('칼로리 (kcal, 선택)')
+    await user.clear(detailCalories)
+    await user.type(detailCalories, '600')
+    await user.click(within(detailDialog).getByRole('button', { name: '저장' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    expect(within(summaryBar).getByText(/600kcal/)).toBeInTheDocument()
+
+    // 3. Delete the meal entry -> immediately reverts count & hides calories
+    await user.click(within(timeline).getByRole('button', { name: /식사.*닭가슴살 샐러드/ }))
+    const deleteDialog = await screen.findByRole('dialog', { name: '식사 상세' })
+    await user.click(within(deleteDialog).getByRole('button', { name: '삭제' }))
+    await user.click(within(deleteDialog).getByRole('button', { name: '삭제 확인' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    expect(within(summaryBar).getByText('0건')).toBeInTheDocument()
+    expect(within(summaryBar).queryByText(/기록된 칼로리/)).not.toBeInTheDocument()
   })
 })

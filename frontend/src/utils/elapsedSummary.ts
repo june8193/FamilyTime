@@ -140,6 +140,13 @@ export function shouldShowElapsedSummaryBanner(
   return true
 }
 
+/** Returns whether a Tracker Category uses elapsed summary banners and routine guides. */
+export function supportsElapsedAndRoutineGuide(
+  category: TrackerCategory | null | undefined,
+): boolean {
+  return category === 'babycare' || category === 'general'
+}
+
 export interface BuildElapsedSummaryCardsParams {
   category: TrackerCategory
   selectedKeys: readonly string[]
