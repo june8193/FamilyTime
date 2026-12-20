@@ -1,12 +1,16 @@
 import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
+from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import inspect, select
+from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from alembic import command
 from app.auth.sessions import create_db_session
 from app.models import ActivityType, Member, RoutineRule
 
@@ -1096,6 +1100,454 @@ def test_count_interval_patch_reorder_delete_rbac_and_sse(
         "rules_reordered",
         "rule_deleted",
     ]
+
+
+def test_alembic_migration_0018_consecutive_days_upgrade_and_downgrade(tmp_path: Path) -> None:
+    db_file = tmp_path / "migration_0018.db"
+    backend_dir = Path(__file__).resolve().parents[1]
+    cfg = Config(str(backend_dir / "alembic.ini"))
+    cfg.set_main_option("script_location", str(backend_dir / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db_file}")
+
+    command.upgrade(cfg, "0017_tracker_elapsed_summary_keys")
+
+    engine = create_engine(f"sqlite:///{db_file}")
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO trackers (category, name, created_at, updated_at) "
+                    "VALUES ('babycare', '아기', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+                )
+            )
+            tracker_id = conn.execute(text("SELECT id FROM trackers")).scalar_one()
+            conn.execute(
+                text(
+                    "INSERT INTO routine_rules ("
+                    "tracker_id, name, intent, rule_type, source_activity_type_ids, "
+                    "source_activity_filters, target_activity_type_ids, target_activity_filters, "
+                    "is_enabled, display_order, created_at, updated_at"
+                    ") VALUES ("
+                    ":tid, '기존 규칙', 'recommended', 'elapsed_interval', '[1]', "
+                    "'{}', '[1]', '{}', 1, 0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'"
+                    ")"
+                ),
+                {"tid": tracker_id},
+            )
+
+        command.upgrade(cfg, "0018_routine_rule_consecutive_days")
+
+        inspector = inspect(engine)
+        columns = {col["name"]: col for col in inspector.get_columns("routine_rules")}
+        assert "max_consecutive_days" in columns
+        assert columns["max_consecutive_days"]["nullable"] is True
+        assert "rest_days" in columns
+        assert columns["rest_days"]["nullable"] is True
+
+        with engine.connect() as conn:
+            row = conn.execute(
+                text("SELECT name, max_consecutive_days, rest_days FROM routine_rules")
+            ).one()
+            assert row == ("기존 규칙", None, None)
+
+        command.downgrade(cfg, "0017_tracker_elapsed_summary_keys")
+        inspector = inspect(engine)
+        columns_after = {col["name"] for col in inspector.get_columns("routine_rules")}
+        assert "max_consecutive_days" not in columns_after
+        assert "rest_days" not in columns_after
+    finally:
+        engine.dispose()
+
+
+def _create_ointment_activity_type(client: TestClient, tracker_id: int) -> int:
+    res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={
+            "name": "연고",
+            "supports_timer": False,
+            "field_schema": [
+                {
+                    "key": "ointment_type",
+                    "label": "종류",
+                    "type": "select",
+                    "options": ["스테로이드", "보습제"],
+                    "required": True,
+                    "display_mode": "chip",
+                }
+            ],
+        },
+    )
+    assert res.status_code == 201, res.text
+    return res.json()["id"]
+
+
+def test_consecutive_days_create_and_validation(client: TestClient, db_session: Session) -> None:
+    tracker_id, activity_map, owner, editor, _, _ = _setup_tracker(client, db_session)
+    _login_as(client, db_session, owner)
+
+    ointment_id = _create_ointment_activity_type(client, tracker_id)
+    bath_id = activity_map["bath"]
+
+    inactive_res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={"name": "비활성 연고", "supports_timer": False, "field_schema": []},
+    )
+    assert inactive_res.status_code == 201
+    inactive_id = inactive_res.json()["id"]
+    db_inactive = db_session.get(ActivityType, inactive_id)
+    assert db_inactive is not None
+    db_inactive.is_active = False
+    db_session.commit()
+
+    other_tracker_res = client.post(
+        "/api/trackers",
+        json={"category": "babycare", "name": "다른 트래커", "birth_date": "2026-07-01"},
+    )
+    assert other_tracker_res.status_code == 201
+    other_custom_res = client.post(
+        f"/api/trackers/{other_tracker_res.json()['id']}/activity-types",
+        json={"name": "다른 트래커 연고", "supports_timer": False},
+    )
+    assert other_custom_res.status_code == 201
+    other_bath_id = other_custom_res.json()["id"]
+
+    _login_as(client, db_session, editor)
+
+    res1 = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "스테로이드 연고 제한",
+            "intent": "restricted",
+            "rule_type": "consecutive_days",
+            "source_activity_type_ids": [ointment_id],
+            "source_activity_filters": {str(ointment_id): {"ointment_type": ["스테로이드"]}},
+            "max_consecutive_days": 5,
+            "rest_days": 2,
+            "message": "5일 연속 사용 후 2일 휴약",
+        },
+    )
+    assert res1.status_code == 201, res1.text
+    r1 = res1.json()
+    assert r1["rule_type"] == "consecutive_days"
+    assert r1["intent"] == "restricted"
+    assert r1["source_activity_type_ids"] == [ointment_id]
+    assert r1["source_activity_filters"] == {str(ointment_id): {"ointment_type": ["스테로이드"]}}
+    assert r1["target_activity_type_ids"] == []
+    assert r1["target_activity_filters"] == {}
+    assert r1["max_consecutive_days"] == 5
+    assert r1["rest_days"] == 2
+
+    res2 = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "장기 제한",
+            "intent": "restricted",
+            "rule_type": "consecutive_days",
+            "source_activity_type_ids": [ointment_id],
+            "target_activity_type_ids": [ointment_id, bath_id],
+            "max_consecutive_days": 90,
+            "rest_days": 1,
+        },
+    )
+    assert res2.status_code == 201, res2.text
+    assert res2.json()["target_activity_type_ids"] == [ointment_id, bath_id]
+    assert res2.json()["max_consecutive_days"] == 90
+    assert res2.json()["rest_days"] == 1
+
+    base_valid = {
+        "name": "잘못된 규칙",
+        "intent": "restricted",
+        "rule_type": "consecutive_days",
+        "source_activity_type_ids": [ointment_id],
+        "max_consecutive_days": 5,
+        "rest_days": 2,
+    }
+    invalid_payloads = [
+        {**base_valid, "intent": "recommended"},
+        {**base_valid, "source_activity_type_ids": []},
+        {**base_valid, "max_consecutive_days": None},
+        {**base_valid, "max_consecutive_days": 0},
+        {**base_valid, "max_consecutive_days": 91},
+        {**base_valid, "rest_days": None},
+        {**base_valid, "rest_days": 0},
+        {**base_valid, "rest_days": 91},
+        {**base_valid, "target_activity_filters": {str(ointment_id): {"ointment_type": ["보습제"]}}},
+        {**base_valid, "target_count": 2},
+        {**base_valid, "anchor": "start"},
+        {**base_valid, "min_minutes": 60},
+        {**base_valid, "max_minutes": 120},
+        {**base_valid, "active_window_start": "08:00", "active_window_end": "20:00"},
+        {**base_valid, "daily_start": "08:00", "daily_end": "20:00"},
+        {**base_valid, "source_activity_type_ids": [inactive_id]},
+        {**base_valid, "source_activity_type_ids": [other_bath_id]},
+        {**base_valid, "target_activity_type_ids": [inactive_id]},
+        {**base_valid, "source_activity_filters": {str(ointment_id): {"unknown_field": ["x"]}}},
+        {**base_valid, "source_activity_filters": {str(ointment_id): {"ointment_type": ["없는옵션"]}}},
+        {
+            "name": "간격 규칙",
+            "intent": "restricted",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [bath_id],
+            "anchor": "start",
+            "min_minutes": 60,
+            "max_consecutive_days": 3,
+        },
+        {
+            "name": "시간대 규칙",
+            "intent": "restricted",
+            "rule_type": "daily_window",
+            "source_activity_type_ids": [],
+            "daily_start": "21:00",
+            "daily_end": "06:00",
+            "rest_days": 2,
+        },
+        {
+            "name": "횟수 규칙",
+            "intent": "recommended",
+            "rule_type": "count_interval",
+            "source_activity_type_ids": [bath_id],
+            "source_activity_filters": {str(bath_id): {"bath_type": ["물목욕"]}},
+            "target_activity_type_ids": [bath_id],
+            "target_activity_filters": {str(bath_id): {"bath_type": ["거품목욕"]}},
+            "target_count": 3,
+            "max_consecutive_days": 5,
+            "rest_days": 2,
+        },
+    ]
+    for payload in invalid_payloads:
+        res = client.post(f"/api/trackers/{tracker_id}/routine-rules", json=payload)
+        assert res.status_code == 422, f"Expected 422 for {payload}, got {res.status_code}: {res.text}"
+
+
+def test_consecutive_days_patch_rbac_and_sse(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, _, owner, editor, viewer, outsider = _setup_tracker(client, db_session)
+    _login_as(client, db_session, owner)
+    ointment_id = _create_ointment_activity_type(client, tracker_id)
+
+    payload = {
+        "name": "스테로이드 연고 제한",
+        "intent": "restricted",
+        "rule_type": "consecutive_days",
+        "source_activity_type_ids": [ointment_id],
+        "source_activity_filters": {str(ointment_id): {"ointment_type": ["스테로이드"]}},
+        "max_consecutive_days": 5,
+        "rest_days": 2,
+    }
+
+    _login_as(client, db_session, viewer)
+    assert client.post(f"/api/trackers/{tracker_id}/routine-rules", json=payload).status_code == 403
+    _login_as(client, db_session, outsider)
+    assert client.post(f"/api/trackers/{tracker_id}/routine-rules", json=payload).status_code == 404
+
+    viewer_client = TestClient(client.app)
+    _login_as(viewer_client, db_session, viewer)
+    connected_event = threading.Event()
+    received_lines: list[str] = []
+
+    def _consume_sse() -> None:
+        with viewer_client.stream("GET", f"/api/trackers/{tracker_id}/events") as response:
+            assert response.status_code == 200
+            for line in response.iter_lines():
+                received_lines.append(line)
+                if line.startswith("event: connected"):
+                    connected_event.set()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(_consume_sse)
+        try:
+            assert connected_event.wait(timeout=3.0), "SSE stream did not emit connected event"
+
+            _login_as(client, db_session, editor)
+            created = client.post(f"/api/trackers/{tracker_id}/routine-rules", json=payload)
+            assert created.status_code == 201, created.text
+            rule_id = created.json()["id"]
+
+            patched = client.patch(
+                f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+                json={
+                    "max_consecutive_days": 7,
+                    "rest_days": 3,
+                    "target_activity_type_ids": [ointment_id],
+                    "is_enabled": False,
+                },
+            )
+            assert patched.status_code == 200, patched.text
+            assert patched.json()["max_consecutive_days"] == 7
+            assert patched.json()["rest_days"] == 3
+            assert patched.json()["target_activity_type_ids"] == [ointment_id]
+            assert patched.json()["is_enabled"] is False
+
+            for bad_patch in (
+                {"intent": "recommended"},
+                {"max_consecutive_days": 0},
+                {"rest_days": 91},
+                {"target_activity_filters": {str(ointment_id): {"ointment_type": ["보습제"]}}},
+                {"anchor": "start"},
+                {"rule_type": "elapsed_interval", "anchor": "start", "min_minutes": 60},
+            ):
+                bad_res = client.patch(
+                    f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+                    json=bad_patch,
+                )
+                assert bad_res.status_code == 422, f"Expected 422 for {bad_patch}, got {bad_res.status_code}"
+
+            switched = client.patch(
+                f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+                json={
+                    "rule_type": "elapsed_interval",
+                    "max_consecutive_days": None,
+                    "rest_days": None,
+                    "anchor": "start",
+                    "min_minutes": 60,
+                },
+            )
+            assert switched.status_code == 200, switched.text
+            assert switched.json()["rule_type"] == "elapsed_interval"
+            assert switched.json()["max_consecutive_days"] is None
+            assert switched.json()["rest_days"] is None
+
+            assert (
+                client.put(
+                    f"/api/trackers/{tracker_id}/routine-rules/reorder",
+                    json={"rule_ids": [rule_id]},
+                ).status_code
+                == 200
+            )
+            assert client.delete(f"/api/trackers/{tracker_id}/routine-rules/{rule_id}").status_code == 204
+        finally:
+            _login_as(client, db_session, owner)
+            client.patch(f"/api/admin/members/{viewer.id}", json={"is_active": False})
+            future.result(timeout=3.0)
+
+    event_lines = [line for line in received_lines if line == "event: routine_rules_updated"]
+    assert len(event_lines) == 5
+    data_lines = [line[len("data: ") :] for line in received_lines if line.startswith("data: ")]
+    reasons = [json.loads(dl).get("reason") for dl in data_lines if dl.strip()]
+    assert [r for r in reasons if r is not None] == [
+        "rule_created",
+        "rule_updated",
+        "rule_updated",
+        "rules_reordered",
+        "rule_deleted",
+    ]
+
+
+def test_routine_rules_history_endpoint(client: TestClient, db_session: Session) -> None:
+    tracker_id, activity_map, owner, editor, viewer, outsider = _setup_tracker(client, db_session)
+    _login_as(client, db_session, owner)
+    ointment_id = _create_ointment_activity_type(client, tracker_id)
+    bath_id = activity_map["bath"]
+
+    # Create an elapsed_interval rule and entries -> history still returns []
+    _login_as(client, db_session, editor)
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/routine-rules",
+            json={
+                "name": "목욕 간격",
+                "intent": "recommended",
+                "rule_type": "elapsed_interval",
+                "source_activity_type_ids": [bath_id],
+                "anchor": "start",
+                "min_minutes": 120,
+            },
+        ).status_code
+        == 201
+    )
+
+    now = datetime.now(UTC)
+    e_recent = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": ointment_id,
+            "started_at": (now - timedelta(days=3)).isoformat(),
+            "details": {"ointment_type": "스테로이드"},
+        },
+    )
+    assert e_recent.status_code == 201
+    e_deleted = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": ointment_id,
+            "started_at": (now - timedelta(days=2)).isoformat(),
+            "details": {"ointment_type": "스테로이드"},
+        },
+    )
+    assert e_deleted.status_code == 201
+    assert (
+        client.delete(
+            f"/api/trackers/{tracker_id}/entries/{e_deleted.json()['id']}"
+        ).status_code
+        == 200
+    )
+    e_other = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": bath_id,
+            "started_at": (now - timedelta(days=1)).isoformat(),
+            "details": {"bath_type": "물목욕"},
+        },
+    )
+    assert e_other.status_code == 201
+    e_too_old = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": ointment_id,
+            "started_at": (now - timedelta(days=185)).isoformat(),
+            "details": {"ointment_type": "스테로이드"},
+        },
+    )
+    assert e_too_old.status_code == 201
+
+    # No consecutive_days rules -> empty list for members, 404 for outsider
+    for member in (owner, editor, viewer):
+        _login_as(client, db_session, member)
+        res = client.get(f"/api/trackers/{tracker_id}/routine-rules/history")
+        assert res.status_code == 200
+        assert res.json() == []
+    _login_as(client, db_session, outsider)
+    assert client.get(f"/api/trackers/{tracker_id}/routine-rules/history").status_code == 404
+
+    # Disabled consecutive_days rule -> still empty list
+    _login_as(client, db_session, editor)
+    rule_res = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "스테로이드 연고 제한",
+            "intent": "restricted",
+            "rule_type": "consecutive_days",
+            "source_activity_type_ids": [ointment_id],
+            "source_activity_filters": {str(ointment_id): {"ointment_type": ["스테로이드"]}},
+            "max_consecutive_days": 5,
+            "rest_days": 2,
+            "is_enabled": False,
+        },
+    )
+    assert rule_res.status_code == 201
+    rule_id = rule_res.json()["id"]
+    assert client.get(f"/api/trackers/{tracker_id}/routine-rules/history").json() == []
+
+    # Enable consecutive_days rule -> returns matching non-deleted entries within lookback window
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+            json={"is_enabled": True},
+        ).status_code
+        == 200
+    )
+
+    for member in (owner, editor, viewer):
+        _login_as(client, db_session, member)
+        res = client.get(f"/api/trackers/{tracker_id}/routine-rules/history")
+        assert res.status_code == 200
+        items = res.json()
+        assert [item["id"] for item in items] == [e_recent.json()["id"]]
+        assert items[0]["activity_type_id"] == ointment_id
+        assert items[0]["details"] == {"ointment_type": "스테로이드"}
+
+
 
 
 
