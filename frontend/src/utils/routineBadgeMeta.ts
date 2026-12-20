@@ -36,4 +36,12 @@ export const ROUTINE_BADGE_META: Record<
     cardContainerClass: 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)]',
     cardTextClass: 'text-[var(--ft-accent-text)]',
   },
+  completed: {
+    label: '완료',
+    badgeClass: 'bg-[var(--ft-timer-btn)] text-white',
+    buttonClass:
+      'border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] ring-2 ring-[var(--ft-timer-border)]',
+    cardContainerClass: 'border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)]',
+    cardTextClass: 'text-[var(--ft-timer-text)]',
+  },
 }

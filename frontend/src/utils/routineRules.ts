@@ -50,9 +50,10 @@ export interface EvaluatedRoutineRule {
 }
 
 const BADGE_PRIORITY: Record<QuickActionRuleBadgeStatus, number> = {
-  restricted: 3,
-  overdue: 2,
-  active: 1,
+  restricted: 4,
+  overdue: 3,
+  active: 2,
+  completed: 1,
 }
 
 function parseHhmmToMinutes(hhmm: string): number | null {
@@ -325,7 +326,7 @@ function evaluateCountIntervalRule(
   }
 }
 
-function toLocalDateKey(ms: number): string {
+export function toLocalDateKey(ms: number): string {
   const d = new Date(ms)
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')
@@ -588,7 +589,7 @@ export function evaluateRoutineRule(
   }
 
   if (rule.rule_type === 'daily_goal') {
-    return inactiveResult(rule, targetIds)
+    return evaluateDailyGoalRule(rule, sourceIds, targetIds, hasOrphanedExplicitTargets, context.entries, context.nowMs)
   }
 
   if (rule.rule_type === 'consecutive_days') {
@@ -672,6 +673,62 @@ export function evaluateRoutineRule(
   }
 }
 
+function evaluateDailyGoalRule(
+  rule: RoutineRuleItem,
+  sourceIds: readonly number[],
+  targetIds: number[],
+  hasOrphanedExplicitTargets: boolean,
+  entries: readonly EntryItem[],
+  nowMs: number,
+): EvaluatedRoutineRule {
+  const targetCount = rule.target_count ?? null
+  const targetUnit = rule.target_unit ?? null
+  if (
+    hasOrphanedExplicitTargets ||
+    sourceIds.length === 0 ||
+    targetIds.length === 0 ||
+    targetCount === null ||
+    targetCount < 1 ||
+    (targetUnit !== 'sets' && targetUnit !== 'entries')
+  ) {
+    return inactiveResult(rule, targetIds)
+  }
+
+  const todayKey = toLocalDateKey(nowMs)
+  if (rule.activated_date !== todayKey) {
+    return inactiveResult(rule, targetIds)
+  }
+
+  const sourceSet = new Set(sourceIds)
+  let currentCount = 0
+  for (const entry of entries) {
+    if (!matchesActivityWithFilters(entry, sourceSet, rule.source_activity_filters)) continue
+    const ms = new Date(entry.started_at).getTime()
+    if (Number.isNaN(ms) || toLocalDateKey(ms) !== todayKey) continue
+    if (targetUnit === 'sets') {
+      const sets = entry.details?.sets
+      currentCount += Array.isArray(sets) && sets.length > 0 ? sets.length : 1
+    } else {
+      currentCount += 1
+    }
+  }
+
+  return {
+    rule,
+    status: currentCount >= targetCount ? 'completed' : 'active',
+    targetActivityTypeIds: targetIds,
+    elapsedMinutes: null,
+    referenceTimeMs: null,
+    nextAtMs: null,
+    maxAtMs: null,
+    referenceActivityName: null,
+    referenceAnchor: null,
+    currentCount,
+    targetCount,
+    consecutiveDays: null,
+  }
+}
+
 /** Evaluates all routine rules for a Tracker. */
 export function evaluateRoutineRules(
   rules: readonly RoutineRuleItem[],
@@ -682,7 +739,7 @@ export function evaluateRoutineRules(
 }
 
 function isBadgeStatus(status: RoutineRuleStatus): status is QuickActionRuleBadgeStatus {
-  return status === 'restricted' || status === 'overdue' || status === 'active'
+  return status === 'restricted' || status === 'overdue' || status === 'active' || status === 'completed'
 }
 
 /** Builds a lookup map of `activityTypeId -> highest-priority badge status` (`restricted > overdue > active`). */
@@ -731,6 +788,7 @@ export interface RoutineGuideProjection {
   evaluatedRules: EvaluatedRoutineRule[]
   triggeredCards: RoutineGuideCardModel[]
   upcomingRules: UpcomingRoutineRuleItem[]
+  standbyDailyGoals: RoutineRuleItem[]
   quickActionStatusMap: Record<number, QuickActionRuleBadgeStatus>
 }
 
@@ -826,6 +884,14 @@ function formatRuleTiming(item: EvaluatedRoutineRule, nowMs: number): string | n
   if (item.rule.rule_type === 'daily_window' && item.rule.daily_start && item.rule.daily_end) {
     return `${item.rule.daily_start} ~ ${item.rule.daily_end}`
   }
+  if (item.rule.rule_type === 'daily_goal' && item.currentCount !== null && item.targetCount !== null) {
+    const unitLabel = formatDailyGoalUnit(item.rule.target_unit)
+    if (item.currentCount >= item.targetCount) {
+      return `${item.currentCount} / ${item.targetCount}${unitLabel} 완료`
+    }
+    const remaining = item.targetCount - item.currentCount
+    return `${item.currentCount} / ${item.targetCount}${unitLabel} · ${remaining}${unitLabel} 남음`
+  }
   if (item.rule.rule_type === 'count_interval' && item.currentCount !== null && item.targetCount !== null) {
     const excess = item.currentCount - item.targetCount
     return excess > 0
@@ -883,9 +949,12 @@ function buildActiveNameMap(
   return map
 }
 
-/** Projects triggered guide cards, sorted upcoming rules, and quick-action badges from current tracker state. */
+/** Projects triggered guide cards, sorted upcoming rules, standby daily goals, and quick-action badges from current tracker state. */
 export function projectRoutineGuide(input: RoutineGuideProjectionInput): RoutineGuideProjection {
-  const activeActivityTypeIds = new Set(buildActiveActivityMap(input.activityTypes).keys())
+  const activeById = buildActiveActivityMap(input.activityTypes)
+  const activeActivityTypeIds = new Set(activeById.keys())
+  const activeNameById = buildActiveNameMap(activeById)
+  const todayKey = toLocalDateKey(input.nowMs)
   const evaluatedRules = evaluateRoutineRules(input.rules, {
     entries: input.entries,
     activeTimers: input.activeTimers,
@@ -898,15 +967,27 @@ export function projectRoutineGuide(input: RoutineGuideProjectionInput): Routine
       (item): item is EvaluatedRoutineRule & { status: QuickActionRuleBadgeStatus } =>
         isBadgeStatus(item.status),
     )
-    .map((item) => ({
-      ruleId: item.rule.id,
-      badgeStatus: item.status,
-      name: item.rule.name,
-      timing: formatRuleTiming(item, input.nowMs),
-      referenceSubtitle: formatReferenceSubtitle(item, input.nowMs),
-      referenceMuted: false,
-      message: item.rule.message,
-    }))
+    .map((item) => {
+      let referenceSubtitle = formatReferenceSubtitle(item, input.nowMs)
+      if (item.rule.rule_type === 'daily_goal') {
+        const sources = formatFilteredActivityList(
+          item.rule.source_activity_type_ids,
+          activeNameById,
+          item.rule.source_activity_filters,
+        )
+        const goalLabel = formatDailyGoalLabel(item.rule.target_count, item.rule.target_unit)
+        referenceSubtitle = sources.length > 0 ? `기준: ${sources.join(', ')} · ${goalLabel}` : goalLabel
+      }
+      return {
+        ruleId: item.rule.id,
+        badgeStatus: item.status,
+        name: item.rule.name,
+        timing: formatRuleTiming(item, input.nowMs),
+        referenceSubtitle,
+        referenceMuted: false,
+        message: item.rule.message,
+      }
+    })
 
   const upcomingRules: UpcomingRoutineRuleItem[] = evaluatedRules
     .filter((item) => item.status === 'upcoming')
@@ -918,10 +999,17 @@ export function projectRoutineGuide(input: RoutineGuideProjectionInput): Routine
       subtitle: formatUpcomingReferenceSubtitle(item, input.nowMs),
     }))
 
+  const standbyDailyGoals = input.rules.filter((rule) => {
+    if (!rule.is_enabled || rule.rule_type !== 'daily_goal') return false
+    if (rule.activated_date === todayKey) return false
+    return resolveRuleActivityIds(rule, activeActivityTypeIds).sourceIds.length > 0
+  })
+
   return {
     evaluatedRules,
     triggeredCards,
     upcomingRules,
+    standbyDailyGoals,
     quickActionStatusMap: buildQuickActionStatusMap(evaluatedRules),
   }
 }

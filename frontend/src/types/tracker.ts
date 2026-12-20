@@ -162,8 +162,14 @@ export type RoutineRuleType =
   | 'daily_goal'
 export type RoutineRuleAnchor = 'start' | 'end_or_start'
 export type RoutineRuleTargetUnit = 'sets' | 'entries'
-export type RoutineRuleStatus = 'inactive' | 'upcoming' | 'active' | 'overdue' | 'restricted'
-export type QuickActionRuleBadgeStatus = 'restricted' | 'overdue' | 'active'
+export type RoutineRuleStatus =
+  | 'inactive'
+  | 'upcoming'
+  | 'active'
+  | 'overdue'
+  | 'restricted'
+  | 'completed'
+export type QuickActionRuleBadgeStatus = 'restricted' | 'overdue' | 'active' | 'completed'
 export type ActivityDetailFilters = Record<string, Record<string, string[]>>
 export type SourceActivityFilters = ActivityDetailFilters
 

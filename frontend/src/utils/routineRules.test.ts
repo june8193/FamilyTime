@@ -3048,5 +3048,234 @@ describe('daily_goal draft, compile, preview, summary, and text filter matching'
     expect(compiled.payload.target_unit).toBeNull()
     expect(compiled.payload.activated_date).toBeNull()
   })
+
+  it('evaluates daily_goal only when activated_date matches local today, aggregates sets/entries with text filter, and transitions active -> completed -> standby after midnight', () => {
+    const nowMs = new Date(2026, 11, 20, 14, 0, 0).getTime()
+    const standbyRule = makeRule({
+      id: 90,
+      name: '푸시업 GTG',
+      intent: 'recommended',
+      rule_type: 'daily_goal',
+      source_activity_type_ids: [301],
+      source_activity_filters: { '301': { exercise_name: ['Push Up'] } },
+      target_count: 6,
+      target_unit: 'sets',
+      activated_date: null,
+      min_minutes: null,
+    })
+
+    const [standbyEval] = evaluateRoutineRules([standbyRule], {
+      entries: [],
+      activeTimers: [],
+      nowMs,
+    })
+    expect(standbyEval.status).toBe('inactive')
+
+    const activeRule: RoutineRuleItem = {
+      ...standbyRule,
+      activated_date: '2026-12-20',
+    }
+    const entries: EntryItem[] = [
+      // Yesterday's entry should be ignored
+      makeEntry({
+        id: 1,
+        activity_type_id: 301,
+        activity_type_name: '근력 운동',
+        started_at: new Date(2026, 11, 19, 23, 50, 0).toISOString(),
+        details: { exercise_name: 'push up', sets: [{ reps: 15 }, { reps: 15 }] },
+      }),
+      // Non-matching exercise_name should be ignored
+      makeEntry({
+        id: 2,
+        activity_type_id: 301,
+        activity_type_name: '근력 운동',
+        started_at: new Date(2026, 11, 20, 9, 0, 0).toISOString(),
+        details: { exercise_name: 'Pull Up', sets: [{ reps: 8 }] },
+      }),
+      // Deleted entry should be ignored
+      makeEntry({
+        id: 3,
+        activity_type_id: 301,
+        activity_type_name: '근력 운동',
+        started_at: new Date(2026, 11, 20, 9, 30, 0).toISOString(),
+        deleted_at: new Date(2026, 11, 20, 9, 35, 0).toISOString(),
+        details: { exercise_name: 'push up', sets: [{ reps: 15 }] },
+      }),
+      // Matching entry with 2 sets
+      makeEntry({
+        id: 4,
+        activity_type_id: 301,
+        activity_type_name: '근력 운동',
+        started_at: new Date(2026, 11, 20, 10, 0, 0).toISOString(),
+        details: { exercise_name: '  push up  ', sets: [{ reps: 15 }, { reps: 15 }] },
+      }),
+      // Matching entry without sets array falls back to 1
+      makeEntry({
+        id: 5,
+        activity_type_id: 301,
+        activity_type_name: '근력 운동',
+        started_at: new Date(2026, 11, 20, 11, 0, 0).toISOString(),
+        details: { exercise_name: 'PUSH UP' },
+      }),
+    ]
+
+    const activeProjection = projectRoutineGuide({
+      rules: [activeRule],
+      entries,
+      activeTimers: [],
+      activityTypes: workoutTypes,
+      nowMs,
+    })
+    expect(activeProjection.evaluatedRules[0].status).toBe('active')
+    expect(activeProjection.evaluatedRules[0].currentCount).toBe(3)
+    expect(activeProjection.evaluatedRules[0].targetCount).toBe(6)
+    expect(activeProjection.triggeredCards[0]).toMatchObject({
+      ruleId: 90,
+      badgeStatus: 'active',
+      timing: '3 / 6세트 · 3세트 남음',
+    })
+    expect(activeProjection.quickActionStatusMap[301]).toBe('active')
+    expect(activeProjection.standbyDailyGoals).toEqual([])
+
+    // Add 3 more sets to reach 6/6 -> completed
+    const completedEntries: EntryItem[] = [
+      ...entries,
+      makeEntry({
+        id: 6,
+        activity_type_id: 301,
+        activity_type_name: '근력 운동',
+        started_at: new Date(2026, 11, 20, 13, 0, 0).toISOString(),
+        details: { exercise_name: 'Push Up', sets: [{ reps: 15 }, { reps: 15 }, { reps: 15 }] },
+      }),
+    ]
+    const completedProjection = projectRoutineGuide({
+      rules: [activeRule],
+      entries: completedEntries,
+      activeTimers: [],
+      activityTypes: workoutTypes,
+      nowMs,
+    })
+    expect(completedProjection.evaluatedRules[0].status).toBe('completed')
+    expect(completedProjection.evaluatedRules[0].currentCount).toBe(6)
+    expect(completedProjection.triggeredCards[0]).toMatchObject({
+      ruleId: 90,
+      badgeStatus: 'completed',
+      timing: '6 / 6세트 완료',
+    })
+    expect(completedProjection.quickActionStatusMap[301]).toBe('completed')
+
+    // After local midnight -> automatically returns to inactive / standby
+    const nextDayMs = new Date(2026, 11, 21, 0, 1, 0).getTime()
+    const nextDayProjection = projectRoutineGuide({
+      rules: [activeRule],
+      entries: completedEntries,
+      activeTimers: [],
+      activityTypes: workoutTypes,
+      nowMs: nextDayMs,
+    })
+    expect(nextDayProjection.evaluatedRules[0].status).toBe('inactive')
+    expect(nextDayProjection.triggeredCards).toEqual([])
+    expect(nextDayProjection.standbyDailyGoals.map((r) => r.id)).toEqual([90])
+  })
+
+  it('evaluates daily_goal with entries unit and enforces quick-action badge priority restricted > overdue > active > completed', () => {
+    const nowMs = new Date(2026, 11, 20, 14, 0, 0).getTime()
+    const entriesGoalRule = makeRule({
+      id: 91,
+      name: '유산소 2회',
+      intent: 'recommended',
+      rule_type: 'daily_goal',
+      source_activity_type_ids: [301],
+      target_count: 2,
+      target_unit: 'entries',
+      activated_date: '2026-12-20',
+      min_minutes: null,
+    })
+    const twoEntries: EntryItem[] = [
+      makeEntry({
+        id: 11,
+        activity_type_id: 301,
+        started_at: new Date(2026, 11, 20, 8, 0, 0).toISOString(),
+        details: { sets: [{ reps: 10 }, { reps: 10 }, { reps: 10 }] },
+      }),
+      makeEntry({
+        id: 12,
+        activity_type_id: 301,
+        started_at: new Date(2026, 11, 20, 12, 0, 0).toISOString(),
+        details: { sets: [{ reps: 10 }] },
+      }),
+    ]
+    const completedProjection = projectRoutineGuide({
+      rules: [entriesGoalRule],
+      entries: twoEntries,
+      activeTimers: [],
+      activityTypes: workoutTypes,
+      nowMs,
+    })
+    expect(completedProjection.evaluatedRules[0].status).toBe('completed')
+    expect(completedProjection.triggeredCards[0].timing).toBe('2 / 2건 완료')
+    expect(completedProjection.quickActionStatusMap[301]).toBe('completed')
+
+    // Adding an active rule on the same activity overrides completed -> active
+    const activeWindowRule = makeRule({
+      id: 92,
+      name: '오후 운동',
+      intent: 'recommended',
+      rule_type: 'daily_window',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [301],
+      daily_start: '13:00',
+      daily_end: '15:00',
+      min_minutes: null,
+    })
+    const withActive = projectRoutineGuide({
+      rules: [entriesGoalRule, activeWindowRule],
+      entries: twoEntries,
+      activeTimers: [],
+      activityTypes: workoutTypes,
+      nowMs,
+    })
+    expect(withActive.quickActionStatusMap[301]).toBe('active')
+
+    // Adding an overdue rule overrides active -> overdue
+    const overdueRule = makeRule({
+      id: 93,
+      name: '근력 간격',
+      intent: 'recommended',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [301],
+      min_minutes: 30,
+      max_minutes: 60,
+    })
+    const withOverdue = projectRoutineGuide({
+      rules: [entriesGoalRule, activeWindowRule, overdueRule],
+      entries: twoEntries,
+      activeTimers: [],
+      activityTypes: workoutTypes,
+      nowMs,
+    })
+    expect(withOverdue.quickActionStatusMap[301]).toBe('overdue')
+
+    // Adding a restricted rule overrides overdue -> restricted
+    const restrictedRule = makeRule({
+      id: 94,
+      name: '야간 제한',
+      intent: 'restricted',
+      rule_type: 'daily_window',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [301],
+      daily_start: '13:00',
+      daily_end: '15:00',
+      min_minutes: null,
+    })
+    const withRestricted = projectRoutineGuide({
+      rules: [entriesGoalRule, activeWindowRule, overdueRule, restrictedRule],
+      entries: twoEntries,
+      activeTimers: [],
+      activityTypes: workoutTypes,
+      nowMs,
+    })
+    expect(withRestricted.quickActionStatusMap[301]).toBe('restricted')
+  })
 })
 

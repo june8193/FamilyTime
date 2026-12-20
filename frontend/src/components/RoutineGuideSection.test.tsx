@@ -86,4 +86,65 @@ describe('RoutineGuideSection', () => {
     await user.click(within(section).getByRole('button', { name: '규칙 설정' }))
     expect(onOpenSettings).toHaveBeenCalledTimes(1)
   })
+
+  it('renders standby daily_goal activation chips and card 오늘 해제 action only when canEdit is true', async () => {
+    const standbyRule = makeRule({
+      id: 30,
+      name: '푸시업 GTG',
+      rule_type: 'daily_goal',
+      source_activity_type_ids: [1],
+      target_activity_type_ids: [],
+      target_count: 6,
+      target_unit: 'sets',
+      activated_date: null,
+    })
+    const activeCard: RoutineGuideCardModel = {
+      ruleId: 31,
+      badgeStatus: 'active',
+      name: '풀업 훈련',
+      timing: '2 / 5세트 · 3세트 남음',
+      referenceSubtitle: '기준: 근력 운동 (풀업) · 하루 5세트 목표',
+      referenceMuted: false,
+      message: null,
+    }
+    const onActivateDailyGoal = vi.fn(async () => {})
+    const onDeactivateDailyGoal = vi.fn(async () => {})
+    const user = userEvent.setup()
+
+    const { rerender } = render(
+      <RoutineGuideSection
+        triggeredCards={[activeCard]}
+        upcomingRules={[]}
+        standbyDailyGoals={[standbyRule]}
+        deactivatableRuleIds={new Set([31])}
+        canEdit
+        onActivateDailyGoal={onActivateDailyGoal}
+        onDeactivateDailyGoal={onDeactivateDailyGoal}
+      />,
+    )
+
+    const activateChip = screen.getByRole('button', { name: '+ 푸시업 GTG' })
+    await user.click(activateChip)
+    expect(onActivateDailyGoal).toHaveBeenCalledWith(30)
+
+    const deactivateBtn = screen.getByRole('button', { name: '오늘 해제' })
+    await user.click(deactivateBtn)
+    expect(onDeactivateDailyGoal).toHaveBeenCalledWith(31)
+
+    // Viewer mode (canEdit=false) hides chips and 오늘 해제 button
+    rerender(
+      <RoutineGuideSection
+        triggeredCards={[activeCard]}
+        upcomingRules={[]}
+        standbyDailyGoals={[standbyRule]}
+        deactivatableRuleIds={new Set([31])}
+        canEdit={false}
+        onActivateDailyGoal={onActivateDailyGoal}
+        onDeactivateDailyGoal={onDeactivateDailyGoal}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: '+ 푸시업 GTG' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '오늘 해제' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('routine-guide-card-31')).toBeInTheDocument()
+  })
 })

@@ -28,6 +28,7 @@ import {
 import {
   findMatchingRestrictedRules,
   projectRoutineGuide,
+  toLocalDateKey,
   type RestrictedRuleWarningItem,
 } from '../utils/routineRules'
 import { fetchTrackerAiCopy } from '../utils/stats'
@@ -362,6 +363,20 @@ export function TrackerShell({
     })
   }
 
+  const activeDailyGoalRuleIds = useMemo(
+    () =>
+      new Set(
+        routineGuideProjection.evaluatedRules
+          .filter(
+            (item) =>
+              item.rule.rule_type === 'daily_goal' &&
+              (item.status === 'active' || item.status === 'completed'),
+          )
+          .map((item) => item.rule.id),
+      ),
+    [routineGuideProjection.evaluatedRules],
+  )
+
   const handleSelectActivityType = async (activityType: ActivityTypeItem) => {
     if (activityType.supports_timer) {
       const runningTimer = activeTimers.find((t) => t.activity_type_id === activityType.id)
@@ -625,9 +640,17 @@ export function TrackerShell({
                   <RoutineGuideSection
                     triggeredCards={routineGuideProjection.triggeredCards}
                     upcomingRules={routineGuideProjection.upcomingRules}
+                    standbyDailyGoals={routineGuideProjection.standbyDailyGoals}
+                    deactivatableRuleIds={activeDailyGoalRuleIds}
                     largeTextMode={largeTextMode}
                     canEdit={canAccessTrackerSettings}
                     onOpenSettings={handleOpenRoutineSettings}
+                    onActivateDailyGoal={(ruleId) =>
+                      store.updateRoutineRule(ruleId, { activated_date: toLocalDateKey(nowMs) })
+                    }
+                    onDeactivateDailyGoal={(ruleId) =>
+                      store.updateRoutineRule(ruleId, { activated_date: null })
+                    }
                   />
 
                   <ActiveTimerBanner

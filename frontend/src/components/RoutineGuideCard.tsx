@@ -5,6 +5,8 @@ interface RoutineGuideCardProps {
   card: RoutineGuideCardModel
   largeTextMode?: boolean
   testId?: string
+  onDeactivate?: () => void
+  deactivatePending?: boolean
 }
 
 /** Shared guide card view used by both the live RoutineGuideSection and modal preview. */
@@ -12,6 +14,8 @@ export function RoutineGuideCard({
   card,
   largeTextMode = false,
   testId,
+  onDeactivate,
+  deactivatePending = false,
 }: RoutineGuideCardProps) {
   const meta = ROUTINE_BADGE_META[card.badgeStatus]
   const resolvedTestId =
@@ -39,14 +43,30 @@ export function RoutineGuideCard({
             {card.name}
           </span>
         </div>
-        {card.timing && (
-          <span
-            className={`shrink-0 font-semibold tabular-nums ${
-              largeTextMode ? 'text-xs' : 'text-[11px]'
-            } ${meta.cardTextClass}`}
-          >
-            {card.timing}
-          </span>
+        {(card.timing || onDeactivate) && (
+          <div className="flex shrink-0 items-center gap-2">
+            {card.timing && (
+              <span
+                className={`font-semibold tabular-nums ${
+                  largeTextMode ? 'text-xs' : 'text-[11px]'
+                } ${meta.cardTextClass}`}
+              >
+                {card.timing}
+              </span>
+            )}
+            {onDeactivate && (
+              <button
+                type="button"
+                disabled={deactivatePending}
+                onClick={onDeactivate}
+                className={`rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2 py-0.5 font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] disabled:cursor-not-allowed disabled:opacity-60 ${
+                  largeTextMode ? 'text-xs' : 'text-[11px]'
+                }`}
+              >
+                오늘 해제
+              </button>
+            )}
+          </div>
         )}
       </div>
       {card.referenceSubtitle && (
