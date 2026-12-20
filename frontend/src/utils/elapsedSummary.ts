@@ -113,12 +113,19 @@ export function matchesElapsedSummaryKey(
   return activityTypeCode === key
 }
 
+/** Returns true when at least one Activity Type is active. */
+export function hasActiveActivityTypes(
+  activityTypes: readonly ActivityTypeItem[],
+): boolean {
+  return activityTypes.some((at) => at.is_active !== false)
+}
+
 /** Returns false when the Tracker has 0 active Activity Types or the banner is explicitly hidden ([]). */
 export function shouldShowElapsedSummaryBanner(
   elapsedSummaryKeys: readonly string[] | null,
   activityTypes: readonly ActivityTypeItem[],
 ): boolean {
-  if (activityTypes.every((at) => at.is_active === false)) {
+  if (!hasActiveActivityTypes(activityTypes)) {
     return false
   }
   if (elapsedSummaryKeys !== null && elapsedSummaryKeys.length === 0) {
