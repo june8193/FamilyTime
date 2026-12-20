@@ -54,7 +54,7 @@ def should_log_http_response(
         return "ERROR"
     if path == "/api/health":
         return None
-    is_app_route = path in ("/api", "/auth") or path.startswith(("/api/", "/auth/"))
+    is_app_route = path in ("/api", "/auth", "/mcp") or path.startswith(("/api/", "/auth/", "/mcp/"))
     if not is_app_route:
         return None
     if 400 <= status_code < 500:

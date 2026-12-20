@@ -33,6 +33,7 @@ from app.logging_config import (
     resolve_request_id,
     should_log_http_response,
 )
+from app.mcp import McpStreamableHttpEndpoint, create_mcp_server
 from app.migrations import run_startup_migrations_with_backup
 from app.models import Member
 from app.notices import notices_router
@@ -87,7 +88,7 @@ def _register_spa_routes(app: FastAPI, dist_dir: Path) -> None:
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def serve_spa(full_path: str) -> FileResponse:
-        if full_path in ("api", "auth") or full_path.startswith(("api/", "auth/")):
+        if full_path in ("api", "auth", "mcp") or full_path.startswith(("api/", "auth/", "mcp/")):
             raise HTTPException(status_code=404, detail="Not Found")
 
         if full_path:
@@ -118,6 +119,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     engine = create_db_engine(resolved_settings.database_url)
     session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    mcp_server = create_mcp_server()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -147,7 +149,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             message=f"Server started (env={resolved_settings.app_env})",
         )
         try:
-            yield
+            async with mcp_server.session_manager.run():
+                yield
         finally:
             if backup_task is not None:
                 backup_task.cancel()
@@ -164,11 +167,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="FamilyTime", lifespan=lifespan)
     init_sse_broker(app)
     app.state.settings = resolved_settings
+    app.state.db_session_factory = session_factory
     app.state.logging_manager = logging_manager
     app.state.oauth_state_secret = (
         resolved_settings.oauth_state_secret or secrets.token_urlsafe(32)
     )
     rate_limiter = IpRateLimiter(
+        max_requests=resolved_settings.auth_rate_limit_max_requests,
+        window_seconds=resolved_settings.auth_rate_limit_window_seconds,
+    )
+    mcp_auth_rate_limiter = IpRateLimiter(
         max_requests=resolved_settings.auth_rate_limit_max_requests,
         window_seconds=resolved_settings.auth_rate_limit_window_seconds,
     )
@@ -301,6 +309,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(stats_router)
     if resolved_settings.app_env == "development" and resolved_settings.dev_auth_bypass:
         app.include_router(dev_auth_router)
+
+    mcp_endpoint = McpStreamableHttpEndpoint(
+        mcp_server=mcp_server,
+        auth_rate_limiter=mcp_auth_rate_limiter,
+        rate_limit_window_seconds=resolved_settings.auth_rate_limit_window_seconds,
+    )
+    for mcp_path in ("/mcp", "/mcp/"):
+        app.add_route(
+            mcp_path,
+            mcp_endpoint,
+            methods=["GET", "POST", "DELETE"],
+            include_in_schema=False,
+        )
 
     _register_spa_routes(app, resolved_settings.frontend_dist_dir)
 

@@ -24,15 +24,26 @@ class IpRateLimiter:
         self._hits: dict[str, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
 
+    def _prune_and_check_locked(self, ip: str, current: float) -> tuple[deque[float], bool]:
+        cutoff = current - self._window_seconds
+        bucket = self._hits[ip]
+        while bucket and bucket[0] <= cutoff:
+            bucket.popleft()
+        return bucket, len(bucket) >= self._max_requests
+
+    def is_limited(self, ip: str) -> bool:
+        """Return True if ip has already reached the rate limit without recording a hit."""
+        current = time.monotonic()
+        with self._lock:
+            _, limited = self._prune_and_check_locked(ip, current)
+            return limited
+
     def allow(self, ip: str) -> bool:
         """Record a request for ip if under limit; return False when limit exceeded."""
         current = time.monotonic()
-        cutoff = current - self._window_seconds
         with self._lock:
-            bucket = self._hits[ip]
-            while bucket and bucket[0] <= cutoff:
-                bucket.popleft()
-            if len(bucket) >= self._max_requests:
+            bucket, limited = self._prune_and_check_locked(ip, current)
+            if limited:
                 return False
             bucket.append(current)
             return True
