@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [2.1.0] - 2026-12-20
+
+### Added
+- **전 카테고리 경과 요약 배너 확장 및 DB 설정 공유** ([상세 스펙](.backlog/done/general-tracker-elapsed-summary/spec.md))
+  - `babycare` 전용이던 경과 요약 배너를 `workout`·`general` 트래커까지 확장하고, 카테고리별 합성 항목(`__meal__` · `__workout__` · `__any__`) 및 기본 항목 정책(`general` 활성 활동 유형 0개 시 자동 숨김) 적용
+  - 배너 표시 항목 설정을 기기별 `localStorage`에서 서버 DB(`trackers.elapsed_summary_keys`, Alembic `0017` 마이그레이션)와 `PATCH /api/trackers/{tracker_id}/elapsed-summary-settings`로 이관해 가족 구성원 간 공유하고(`Owner`/`Editor` 편집, `Viewer` 읽기 전용), 홈 모달 및 `트래커 설정 > 활동 관리`에서 항목 편집·숨김(`[]`)·기본값 복원(`null`) 지원
+- **기록(`Entry`) 작성자·수정자 표시 및 상세 모달 기록 이력** ([상세 스펙](.backlog/done/entry-editor-and-history/spec.md))
+  - 타임라인에서 초기 작성자와 최종 수정자가 다른 모든 `Entry`에 두 구성원 뱃지를 나란히(`[작성자] [수정자]`) 표시하고 접근성 레이블 제공
+  - `EntryDetailModal` 상단 요약을 간결하게 유지하면서 편집 폼 하단에 `기록 이력` 섹션을 추가해 작성(이름·시각) 및 실제 수정 시 최종 수정(이름·시각) 표시(`Viewer` 읽기 전용 모드 포함)
+
+### Changed
+- **모바일 상단 헤더 UI 정비**
+  - 모바일 상단 헤더에 `safe-area-inset-top` 여백(`.ft-mobile-top-header`)과 반투명 블러 배경을 적용하고, 트래커 선택기·`+ 공지` 버튼을 필(pill) 형태로 정리
+  - 중복되던 모바일 헤더 내 멤버 팝오버 트리거를 제거하고 월령 표기를 트래커 선택기 외부로 분리해 상단 레이아웃 간소화
+
+### Fixed
+- **변경 없는 기록·타이머 저장(no-op `PATCH`) 시 수정자·수정시각 덮어쓰기 방지** ([상세 스펙](.backlog/done/entry-editor-and-history/spec.md))
+  - 백엔드 `Entry` 및 `Active Timer` 수정 경로에 no-op 가드를 도입해 실제 필드 변경이 없는 저장 요청에서는 `updated_by`와 `updated_at`을 유지
+- **일일 자동 백업 조기 기상(early wakeup) 시 중복 백업 생성 방지**
+  - `daily_backup_loop`가 목표 시각(`compute_next_backup_target`) 도달 전까지 남은 시간을 재대기하고 백업 완료 후 `max(target, now)` 기준으로 다음 목표 시각을 계산하도록 수정해 같은 날 중복 백업 파일이 생성되는 문제 해결
+
 ## [2.0.0] - 2026-12-19
 
 ### Added
