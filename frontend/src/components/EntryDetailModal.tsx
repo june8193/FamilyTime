@@ -8,6 +8,7 @@ import {
   serializeEntryDraftPayload,
   type NightSleepWindow,
 } from '../utils/activityCatalog'
+import { formatLocalDateTime } from '../utils/babycare'
 import { ActivityIcon } from './ActivityIcon'
 import { EntryFieldsSection } from './EntryFieldsSection'
 import { BottomSheetDialog, NativeDialog } from './NativeDialog'
@@ -24,6 +25,18 @@ interface EntryDetailModalProps {
   onDelete: (entry: EntryItem) => void
 }
 
+function isEntryModified(entry: EntryItem): boolean {
+  const createdMs = new Date(entry.created_at).getTime()
+  const updatedMs = new Date(entry.updated_at).getTime()
+  const hasLaterUpdate =
+    !Number.isNaN(createdMs) && !Number.isNaN(updatedMs)
+      ? updatedMs > createdMs
+      : entry.updated_at > entry.created_at
+  const hasDifferentEditor =
+    entry.updated_by != null && entry.updated_by !== entry.created_by
+  return hasLaterUpdate || hasDifferentEditor
+}
+
 export function EntryDetailModal({
   entry,
   canEdit,
@@ -37,6 +50,7 @@ export function EntryDetailModal({
 }: EntryDetailModalProps) {
   const titleId = useId()
   const confirmTitleId = useId()
+  const historyTitleId = useId()
   const formRef = useRef<HTMLFormElement>(null)
   useAccessibleFormValidation(formRef)
   const activityType = {
@@ -52,6 +66,9 @@ export function EntryDetailModal({
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+  const modified = isEntryModified(entry)
+  const createdByName = entry.created_by_name ?? '알 수 없음'
+  const updatedByName = entry.updated_by_name ?? '알 수 없음'
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault()
@@ -93,10 +110,13 @@ export function EntryDetailModal({
           </button>
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-2 rounded-xl bg-[var(--ft-bg-subtle)] px-3 py-2 text-xs text-[var(--ft-text-secondary)]">
-          <span>작성: {entry.created_by_name ?? '알 수 없음'}</span>
+        <div
+          data-testid="entry-top-summary"
+          className="mt-3 flex flex-wrap gap-2 rounded-xl bg-[var(--ft-bg-subtle)] px-3 py-2 text-xs text-[var(--ft-text-secondary)]"
+        >
+          <span>작성: {createdByName}</span>
           <span>·</span>
-          <span>수정: {entry.updated_by_name ?? '알 수 없음'}</span>
+          <span>수정: {updatedByName}</span>
         </div>
 
         <form ref={formRef} onSubmit={(e) => void handleSave(e)} className="mt-4 space-y-4">
@@ -151,6 +171,34 @@ export function EntryDetailModal({
             </div>
           </div>
         </form>
+
+      <section
+        aria-labelledby={historyTitleId}
+        className="mt-4 border-t border-[var(--ft-border)] pt-3"
+      >
+        <h3
+          id={historyTitleId}
+          className="text-xs font-semibold text-[var(--ft-text-muted)]"
+        >
+          기록 이력
+        </h3>
+        <dl className="mt-2 space-y-1.5 text-xs text-[var(--ft-text-secondary)]">
+          <div className="flex items-center justify-between gap-3">
+            <dt className="shrink-0 font-medium text-[var(--ft-text-muted)]">작성</dt>
+            <dd className="min-w-0 truncate text-right tabular-nums">
+              {createdByName} · {formatLocalDateTime(entry.created_at)}
+            </dd>
+          </div>
+          {modified && (
+            <div className="flex items-center justify-between gap-3">
+              <dt className="shrink-0 font-medium text-[var(--ft-text-muted)]">최종 수정</dt>
+              <dd className="min-w-0 truncate text-right tabular-nums">
+                {updatedByName} · {formatLocalDateTime(entry.updated_at)}
+              </dd>
+            </div>
+          )}
+        </dl>
+      </section>
 
       <NativeDialog
         open={confirmDeleteOpen}

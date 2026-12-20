@@ -207,3 +207,184 @@ describe('EntryDetailModal non-timer entries (supportsTimer=false)', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 })
+
+function expectedLocalDateTime(iso: string): string {
+  const d = new Date(iso)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+describe('EntryDetailModal history section and top summary', () => {
+  it('shows only creation history line and compact top summary for an unmodified entry', () => {
+    const createdAt = '2026-04-10T04:00:00.000Z'
+    render(
+      <EntryDetailModal
+        entry={makeEntry({
+          created_by: 1,
+          created_by_name: '엄마',
+          updated_by: null,
+          updated_by_name: null,
+          created_at: createdAt,
+          updated_at: createdAt,
+        })}
+        canEdit={true}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onSave={vi.fn(async () => null)}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    const summary = screen.getByTestId('entry-top-summary')
+    expect(summary).toHaveTextContent('작성: 엄마')
+    expect(summary).toHaveTextContent('수정: 알 수 없음')
+
+    const historyRegion = screen.getByRole('region', { name: '기록 이력' })
+    expect(within(historyRegion).getByText('작성')).toBeInTheDocument()
+    expect(within(historyRegion).getByText(`엄마 · ${expectedLocalDateTime(createdAt)}`)).toBeInTheDocument()
+    expect(within(historyRegion).queryByText('최종 수정')).not.toBeInTheDocument()
+  })
+
+  it('treats updated_by === created_by with equal timestamps as unmodified', () => {
+    const timestamp = '2026-04-10T04:00:00.000Z'
+    render(
+      <EntryDetailModal
+        entry={makeEntry({
+          created_by: 1,
+          created_by_name: '엄마',
+          updated_by: 1,
+          updated_by_name: '엄마',
+          created_at: timestamp,
+          updated_at: timestamp,
+        })}
+        canEdit={true}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onSave={vi.fn(async () => null)}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    const historyRegion = screen.getByRole('region', { name: '기록 이력' })
+    expect(within(historyRegion).getByText('작성')).toBeInTheDocument()
+    expect(within(historyRegion).queryByText('최종 수정')).not.toBeInTheDocument()
+  })
+
+  it('shows both creation and last-modified lines when edited by the same member later', () => {
+    const createdAt = '2026-04-10T04:00:00.000Z'
+    const updatedAt = '2026-04-10T05:15:00.000Z'
+    render(
+      <EntryDetailModal
+        entry={makeEntry({
+          created_by: 1,
+          created_by_name: '엄마',
+          updated_by: 1,
+          updated_by_name: '엄마',
+          created_at: createdAt,
+          updated_at: updatedAt,
+        })}
+        canEdit={true}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onSave={vi.fn(async () => null)}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    const summary = screen.getByTestId('entry-top-summary')
+    expect(summary).toHaveTextContent('작성: 엄마')
+    expect(summary).toHaveTextContent('수정: 엄마')
+
+    const historyRegion = screen.getByRole('region', { name: '기록 이력' })
+    expect(within(historyRegion).getByText('작성')).toBeInTheDocument()
+    expect(within(historyRegion).getByText(`엄마 · ${expectedLocalDateTime(createdAt)}`)).toBeInTheDocument()
+    expect(within(historyRegion).getByText('최종 수정')).toBeInTheDocument()
+    expect(within(historyRegion).getByText(`엄마 · ${expectedLocalDateTime(updatedAt)}`)).toBeInTheDocument()
+  })
+
+  it('shows both creation and last-modified lines when stopped or edited by another member', () => {
+    const createdAt = '2026-04-10T04:00:00.000Z'
+    const updatedAt = '2026-04-10T04:00:00.000Z'
+    render(
+      <EntryDetailModal
+        entry={makeEntry({
+          created_by: 1,
+          created_by_name: '엄마',
+          updated_by: 2,
+          updated_by_name: '아빠',
+          created_at: createdAt,
+          updated_at: updatedAt,
+        })}
+        canEdit={true}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onSave={vi.fn(async () => null)}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    const summary = screen.getByTestId('entry-top-summary')
+    expect(summary).toHaveTextContent('작성: 엄마')
+    expect(summary).toHaveTextContent('수정: 아빠')
+
+    const historyRegion = screen.getByRole('region', { name: '기록 이력' })
+    expect(within(historyRegion).getByText(`엄마 · ${expectedLocalDateTime(createdAt)}`)).toBeInTheDocument()
+    expect(within(historyRegion).getByText('최종 수정')).toBeInTheDocument()
+    expect(within(historyRegion).getByText(`아빠 · ${expectedLocalDateTime(updatedAt)}`)).toBeInTheDocument()
+  })
+
+  it('falls back to 알 수 없음 when created_by_name or updated_by_name is null', () => {
+    const createdAt = '2026-04-10T04:00:00.000Z'
+    const updatedAt = '2026-04-10T05:20:00.000Z'
+    render(
+      <EntryDetailModal
+        entry={makeEntry({
+          created_by: null,
+          created_by_name: null,
+          updated_by: 2,
+          updated_by_name: null,
+          created_at: createdAt,
+          updated_at: updatedAt,
+        })}
+        canEdit={true}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onSave={vi.fn(async () => null)}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    const historyRegion = screen.getByRole('region', { name: '기록 이력' })
+    expect(within(historyRegion).getByText(`알 수 없음 · ${expectedLocalDateTime(createdAt)}`)).toBeInTheDocument()
+    expect(within(historyRegion).getByText(`알 수 없음 · ${expectedLocalDateTime(updatedAt)}`)).toBeInTheDocument()
+  })
+
+  it('displays history section in read-only (Viewer) mode', () => {
+    const createdAt = '2026-04-10T04:00:00.000Z'
+    const updatedAt = '2026-04-10T06:00:00.000Z'
+    render(
+      <EntryDetailModal
+        entry={makeEntry({
+          created_by: 1,
+          created_by_name: '엄마',
+          updated_by: 2,
+          updated_by_name: '아빠',
+          created_at: createdAt,
+          updated_at: updatedAt,
+        })}
+        canEdit={false}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onSave={vi.fn(async () => null)}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByRole('button', { name: '저장' })).not.toBeInTheDocument()
+    const historyRegion = screen.getByRole('region', { name: '기록 이력' })
+    expect(within(historyRegion).getByText('작성')).toBeInTheDocument()
+    expect(within(historyRegion).getByText(`엄마 · ${expectedLocalDateTime(createdAt)}`)).toBeInTheDocument()
+    expect(within(historyRegion).getByText('최종 수정')).toBeInTheDocument()
+    expect(within(historyRegion).getByText(`아빠 · ${expectedLocalDateTime(updatedAt)}`)).toBeInTheDocument()
+  })
+})

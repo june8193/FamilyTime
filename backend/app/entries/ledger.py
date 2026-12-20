@@ -321,6 +321,16 @@ class EntryLedger:
             activity_type, next_details, next_memo
         )
 
+        prev_started = ensure_utc(entry.started_at)
+        prev_ended = ensure_utc(entry.ended_at) if entry.ended_at is not None else None
+        if (
+            prev_started == started_at
+            and prev_ended == ended_at
+            and entry.details == validated_details
+            and entry.memo == normalized_memo
+        ):
+            return
+
         entry.started_at = started_at
         entry.ended_at = ended_at
         entry.details = validated_details
@@ -369,19 +379,21 @@ class EntryLedger:
         names = self._load_member_names([entry for entry, _ in rows])
         return [self._to_response(entry, activity_type, names) for entry, activity_type in rows]
 
-    def create_entry(
-        self, tracker: Tracker, member_id: int, payload: EntryCreateRequest
+    def _create_and_finalize_entry(
+        self,
+        tracker: Tracker,
+        activity_type: ActivityType,
+        member_id: int,
+        *,
+        started_at: datetime,
+        ended_at: datetime | None,
+        details: dict[str, Any],
+        memo: str | None,
     ) -> EntryResponse:
-        """Create a new Entry (or Active Timer if ended_at is None on a timer-capable type)."""
-        activity_type = self._require_activity_type(tracker, payload.activity_type_id)
-        started_at, ended_at = _normalize_entry_timestamps(
-            activity_type, payload.started_at, payload.ended_at
-        )
-
         validated_details, normalized_memo = _validate_entry_payload(
-            activity_type, payload.details, payload.memo
+            activity_type, details, memo
         )
-
+        now = utcnow()
         entry = Entry(
             tracker_id=tracker.id,
             activity_type_id=activity_type.id,
@@ -391,9 +403,29 @@ class EntryLedger:
             details=validated_details,
             created_by=member_id,
             updated_by=member_id,
+            created_at=now,
+            updated_at=now,
         )
         self._db.add(entry)
         return self._finalize(entry, activity_type, check_timer_conflict=True)
+
+    def create_entry(
+        self, tracker: Tracker, member_id: int, payload: EntryCreateRequest
+    ) -> EntryResponse:
+        """Create a new Entry (or Active Timer if ended_at is None on a timer-capable type)."""
+        activity_type = self._require_activity_type(tracker, payload.activity_type_id)
+        started_at, ended_at = _normalize_entry_timestamps(
+            activity_type, payload.started_at, payload.ended_at
+        )
+        return self._create_and_finalize_entry(
+            tracker,
+            activity_type,
+            member_id,
+            started_at=started_at,
+            ended_at=ended_at,
+            details=payload.details,
+            memo=payload.memo,
+        )
 
     def list_entries(
         self,
@@ -490,22 +522,15 @@ class EntryLedger:
             raise TimerNotSupported("Activity Type does not support Active Timer")
 
         started_at = ensure_utc(payload.started_at) if payload.started_at is not None else utcnow()
-        validated_details, normalized_memo = _validate_entry_payload(
-            activity_type, payload.details, payload.memo
-        )
-
-        entry = Entry(
-            tracker_id=tracker.id,
-            activity_type_id=activity_type.id,
+        return self._create_and_finalize_entry(
+            tracker,
+            activity_type,
+            member_id,
             started_at=started_at,
             ended_at=None,
-            memo=normalized_memo,
-            details=validated_details,
-            created_by=member_id,
-            updated_by=member_id,
+            details=payload.details,
+            memo=payload.memo,
         )
-        self._db.add(entry)
-        return self._finalize(entry, activity_type, check_timer_conflict=True)
 
     def stop_timer(
         self,

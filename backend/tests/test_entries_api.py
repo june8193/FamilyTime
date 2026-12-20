@@ -712,4 +712,65 @@ def test_list_entries_cursor_stability_when_top_entries_added_or_deleted(
     assert page2["next_cursor"] is None
 
 
+def test_patch_entry_noop_preserves_updater_and_real_change_updates_it(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, editor, _viewer, _outsider = _setup_tracker_with_roles(
+        client, db_session
+    )
+    t0 = datetime(2026, 12, 17, 10, 0, tzinfo=UTC)
+
+    _login_as(client, db_session, owner)
+    create_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": activity_map["sleep"],
+            "started_at": t0.isoformat(),
+            "ended_at": (t0 + timedelta(hours=1)).isoformat(),
+            "memo": "낮잠 1",
+            "details": {"sleep_type": "낮잠"},
+        },
+    )
+    assert create_res.status_code == 201
+    created = create_res.json()
+    assert created["created_at"] == created["updated_at"]
+
+    # Another Member sends identical values (including whitespace-only difference in memo) -> no-op
+    _login_as(client, db_session, editor)
+    noop_res = client.patch(
+        f"/api/trackers/{tracker_id}/entries/{created['id']}",
+        json={
+            "started_at": t0.isoformat(),
+            "ended_at": (t0 + timedelta(hours=1)).isoformat(),
+            "memo": "  낮잠 1  ",
+            "details": {"sleep_type": "낮잠"},
+        },
+    )
+    assert noop_res.status_code == 200
+    noop_body = noop_res.json()
+    assert noop_body["updated_by"] == owner.id
+    assert noop_body["updated_by_name"] == owner.display_name
+    assert noop_body["updated_at"] == created["updated_at"]
+
+    # Empty PATCH body -> no-op
+    empty_res = client.patch(
+        f"/api/trackers/{tracker_id}/entries/{created['id']}",
+        json={},
+    )
+    assert empty_res.status_code == 200
+    empty_body = empty_res.json()
+    assert empty_body["updated_by"] == owner.id
+    assert empty_body["updated_at"] == created["updated_at"]
+
+    # Real change (details) -> updates updated_by, updated_by_name, updated_at
+    changed_res = client.patch(
+        f"/api/trackers/{tracker_id}/entries/{created['id']}",
+        json={"details": {"sleep_type": "밤잠"}},
+    )
+    assert changed_res.status_code == 200
+    changed_body = changed_res.json()
+    assert changed_body["details"] == {"sleep_type": "밤잠"}
+    assert changed_body["updated_by"] == editor.id
+    assert changed_body["updated_by_name"] == editor.display_name
+    assert changed_body["updated_at"] >= created["updated_at"]
 

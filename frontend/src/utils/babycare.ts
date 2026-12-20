@@ -42,6 +42,13 @@ export function formatTimeHHmm(iso: string): string {
   return `${p.hour}:${p.minute}`
 }
 
+export function formatLocalDateTime(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return '-'
+  const p = getDateParts(d)
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`
+}
+
 export function formatDurationBetween(
   startedAt: string,
   endedAt: string | null | undefined,
