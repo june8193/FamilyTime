@@ -39,19 +39,24 @@ def _create_workout_tracker(
     return tracker_id, by_code
 
 
-def test_workout_tracker_exposes_three_builtin_activity_types(
+def test_workout_tracker_exposes_four_builtin_activity_types(
     client: TestClient, db_session: Session
 ) -> None:
     _, by_code = _create_workout_tracker(client, db_session)
 
-    assert list(by_code.keys()) == ["strength", "cardio", "mobility"]
+    assert list(by_code.keys()) == ["strength", "cardio", "mobility", "benchmark"]
     assert by_code["strength"]["name"] == "근력 운동"
     assert by_code["cardio"]["name"] == "유산소"
     assert by_code["mobility"]["name"] == "스트레칭/회복"
+    assert by_code["benchmark"]["name"] == "기록 측정"
     for code in ("strength", "cardio", "mobility"):
         assert by_code[code]["source_type"] == "built-in"
         assert by_code[code]["supports_timer"] is True
         assert by_code[code]["is_active"] is True
+    assert by_code["benchmark"]["source_type"] == "built-in"
+    assert by_code["benchmark"]["supports_timer"] is False
+    assert by_code["benchmark"]["is_active"] is True
+    assert by_code["benchmark"]["display_order"] == 4
 
 
 def test_strength_entry_validation_normalization_and_bodyweight(
@@ -367,3 +372,92 @@ def test_workout_exercise_name_presets_create_list_and_reorder(
     )
     assert reordered.status_code == 200
     assert [item["value"] for item in reordered.json()] == ["스쿼트", "벤치프레스"]
+
+
+def test_benchmark_entry_validation_presets_and_category_isolation(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, by_code = _create_workout_tracker(client, db_session)
+    benchmark_id = by_code["benchmark"]["id"]
+    started_at = "2026-12-19T11:00:00+00:00"
+
+    # Valid instant benchmark entry (no ended_at, whitespace trimmed)
+    res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": benchmark_id,
+            "started_at": started_at,
+            "details": {"exercise_name": "  푸시업  ", "metric_value": 30, "unit": "회"},
+            "memo": "  최대 반복  ",
+        },
+    )
+    assert res.status_code == 201
+    created = res.json()
+    assert created["details"] == {"exercise_name": "푸시업", "metric_value": 30, "unit": "회"}
+    assert created["memo"] == "최대 반복"
+    assert created["ended_at"] == created["started_at"]
+
+    # Update & delete benchmark entry
+    patch_res = client.patch(
+        f"/api/trackers/{tracker_id}/entries/{created['id']}",
+        json={
+            "details": {"exercise_name": "플랭크", "metric_value": 95.5, "unit": "초"},
+            "memo": "수정됨",
+        },
+    )
+    assert patch_res.status_code == 200
+    assert patch_res.json()["details"] == {"exercise_name": "플랭크", "metric_value": 95.5, "unit": "초"}
+    assert patch_res.json()["memo"] == "수정됨"
+
+    # Timer start on non-timer benchmark is rejected
+    timer_res = client.post(
+        f"/api/trackers/{tracker_id}/timers/start",
+        json={"activity_type_id": benchmark_id, "started_at": started_at, "details": {}},
+    )
+    assert timer_res.status_code in (400, 422)
+
+    # Invalid inputs -> 422
+    invalid_details = [
+        {"metric_value": 30, "unit": "회"},  # missing exercise_name
+        {"exercise_name": "   ", "metric_value": 30, "unit": "회"},  # blank exercise_name
+        {"exercise_name": "a" * 121, "metric_value": 30, "unit": "회"},  # > 120 chars
+        {"exercise_name": "푸시업", "unit": "회"},  # missing metric_value
+        {"exercise_name": "푸시업", "metric_value": -1, "unit": "회"},  # < 0
+        {"exercise_name": "푸시업", "metric_value": True, "unit": "회"},  # bool
+        {"exercise_name": "푸시업", "metric_value": 30},  # missing unit
+        {"exercise_name": "푸시업", "metric_value": 30, "unit": "lb"},  # invalid unit
+        {"exercise_name": "푸시업", "metric_value": 30, "unit": "회", "extra": 1},  # unknown key
+    ]
+    for bad in invalid_details:
+        bad_res = client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={"activity_type_id": benchmark_id, "started_at": started_at, "details": bad},
+        )
+        assert bad_res.status_code == 422, f"Expected 422 for {bad}, got {bad_res.status_code}"
+
+    # Presets: exercise_name is supported, metric_value is supported, unit is rejected
+    preset_ok = client.post(
+        f"/api/trackers/{tracker_id}/presets",
+        json={"activity_type_id": benchmark_id, "field_key": "exercise_name", "value": "  턱걸이  "},
+    )
+    assert preset_ok.status_code == 201
+    assert preset_ok.json()["value"] == "턱걸이"
+
+    preset_unit_bad = client.post(
+        f"/api/trackers/{tracker_id}/presets",
+        json={"activity_type_id": benchmark_id, "field_key": "unit", "value": "회"},
+    )
+    assert preset_unit_bad.status_code == 422
+
+    # Delete entry
+    del_res = client.delete(f"/api/trackers/{tracker_id}/entries/{created['id']}")
+    assert del_res.status_code == 200
+
+    # Other categories do not expose benchmark
+    for cat in ("babycare", "diet", "general"):
+        cat_res = client.post("/api/trackers", json={"category": cat, "name": f"{cat} tracker"})
+        assert cat_res.status_code == 201
+        cat_detail = client.get(f"/api/trackers/{cat_res.json()['id']}")
+        assert cat_detail.status_code == 200
+        codes = [at["code"] for at in cat_detail.json()["activity_types"]]
+        assert "benchmark" not in codes

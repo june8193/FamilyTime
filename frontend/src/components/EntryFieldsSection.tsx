@@ -204,6 +204,7 @@ export function EntryFieldsSection({
             step={field.step}
             min={field.min}
             max={field.max}
+            maxLength={field.maxLength}
             required={field.required && !isCustomField}
             placeholder={field.placeholder}
             disabled={readOnly}

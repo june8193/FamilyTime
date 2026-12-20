@@ -394,6 +394,31 @@ BUILTIN_WORKOUT_SPECS: dict[str, ActivityTypeSpec] = {
             ),
         )
     ),
+    "benchmark": ActivityTypeSpec(
+        fields=(
+            FieldSpec(
+                key="exercise_name",
+                label="exercise_name",
+                field_type="text",
+                required=True,
+                max_length=120,
+            ),
+            FieldSpec(
+                key="metric_value",
+                label="metric_value",
+                field_type="number",
+                required=True,
+                min_value=0,
+            ),
+            FieldSpec(
+                key="unit",
+                label="unit",
+                field_type="select",
+                required=True,
+                options=("회", "kg", "초", "분", "km", "m"),
+            ),
+        )
+    ),
 }
 
 BUILTIN_DIET_SPECS: dict[str, ActivityTypeSpec] = {

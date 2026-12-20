@@ -87,6 +87,15 @@ const ICON_PATHS: Record<string, ReactNode> = {
       <path d="m12 16 3.5 4" />
     </>
   ),
+  benchmark: (
+    <>
+      <path d="M7 4.5h10v5a5 5 0 0 1-10 0v-5Z" />
+      <path d="M7 6.5H4.5a1.5 1.5 0 0 0-1.5 1.5v1a3 3 0 0 0 3 3h1" />
+      <path d="M17 6.5h2.5a1.5 1.5 0 0 1 1.5 1.5v1a3 3 0 0 1-3 3h-1" />
+      <path d="M12 14.5v5" />
+      <path d="M8.5 19.5h7" />
+    </>
+  ),
   meal: (
     <>
       <path d="M4 12.5h16a8 8 0 0 1-16 0Z" />
