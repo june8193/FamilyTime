@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `Tracker`별 기본 활동 오버라이드 테이블(`tracker_id`, `activity_type_id`, `name`, `supports_timer`, `is_active`, `copy_previous_entry`, `extra_field_schema`)과 커스텀 활동 `copy_previous_entry` 컬럼을 추가하는 Alembic 마이그레이션이 적용되며, 다른 `Tracker`의 기본 활동에 영향을 주지 않고 격리된다.
 - [ ] `PATCH /api/trackers/{tracker_id}/activity-types/{activity_type_id}`가 기본 활동(오버라이드 저장)과 커스텀 활동 모두에서 `name`, `supports_timer`, `is_active`, `copy_previous_entry`, `color`, `field_schema` 수정을 지원한다(`Owner`/`Editor` 허용, `Viewer` `403`).

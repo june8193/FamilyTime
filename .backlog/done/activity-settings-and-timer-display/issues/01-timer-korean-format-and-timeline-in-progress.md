@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 진행 중 타이머 경과 시간이 1시간 미만일 때 `M분 SS초`(예: `0분 45초`, `18분 17초`), 1시간 이상일 때 `H시간 MM분 SS초`(예: `1시간 05분 12초`)로 표시된다.
 - [ ] 타임라인에서 `ended_at === null`인 타이머 지원 `Entry` 행에 시작 시각과 함께 `HH:mm ~ 진행 중` 텍스트 및 강조된 `진행 중` 배지가 표시된다.

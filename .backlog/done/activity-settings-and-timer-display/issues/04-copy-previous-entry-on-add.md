@@ -6,7 +6,7 @@
 
 **Blocked by:** 02-tracker-activity-overrides-and-extra-fields-backend
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 백엔드가 `Tracker` 내 `Activity Type`별 가장 최근 비삭제 `Entry`의 `details`와 `memo`를 현재 유효한 필드 스키마에 맞게 필터링해 제공할 수 있다(현재 타임라인 페이지에 로드되지 않은 오래된 기록 포함).
 - [ ] `copy_previous_entry`가 `true`인 활동을 퀵 액션으로 바로 기록 생성하거나 타이머 시작할 때, 직전 기록의 `details`와 `memo`가 그대로 복사되고 시각은 현재 시각으로 설정된다.
