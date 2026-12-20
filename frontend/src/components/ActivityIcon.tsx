@@ -65,28 +65,6 @@ const ICON_PATHS: Record<string, ReactNode> = {
       <path d="m12.5 6.5 5 5" />
     </>
   ),
-  strength: (
-    <>
-      <path d="M6.5 7v10" />
-      <path d="M17.5 7v10" />
-      <path d="M4 9.5v5" />
-      <path d="M20 9.5v5" />
-      <path d="M6.5 12h11" />
-    </>
-  ),
-  cardio: (
-    <>
-      <path d="M3 12h4l2.5-6 4 12 2.5-6H21" />
-    </>
-  ),
-  mobility: (
-    <>
-      <circle cx="12" cy="5.5" r="2" />
-      <path d="M6 12.5 12 9.5l6 3" />
-      <path d="M12 9.5v6.5l-3.5 4" />
-      <path d="m12 16 3.5 4" />
-    </>
-  ),
   benchmark: (
     <>
       <path d="M7 4.5h10v5a5 5 0 0 1-10 0v-5Z" />

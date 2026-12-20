@@ -78,11 +78,6 @@ class WorkoutKpiSummary(BaseModel):
     total_workouts: int
     total_sets: int
     total_volume_kg: float
-    total_cardio_minutes: int
-    total_cardio_distance_km: float
-    total_cardio_calories_kcal: int
-    total_mobility_count: int
-    total_mobility_minutes: int
 
 
 class WorkoutWeeklyItem(BaseModel):
@@ -134,10 +129,6 @@ class WorkoutDailyItem(BaseModel):
     workout_count: int
     total_sets: int
     total_volume_kg: float
-    cardio_minutes: int
-    cardio_distance_km: float
-    cardio_calories_kcal: int
-    mobility_minutes: int
     activities: list[WorkoutDayActivityItem] = Field(default_factory=list)
     entries: list[WorkoutDayEntryItem] = Field(default_factory=list)
 
@@ -151,25 +142,6 @@ class WorkoutActivitySummaryItem(WorkoutActivityRef):
     total_volume_kg: float
     total_duration_minutes: int
     share_pct: float
-
-
-class WorkoutBodyPartItem(BaseModel):
-    """Strength set and volume distribution for a single body part."""
-
-    body_part: str
-    sets: int
-    volume_kg: float
-    set_share_pct: float
-    volume_share_pct: float
-
-
-class WorkoutCardioSummary(BaseModel):
-    """Aggregated cardio metrics across the selected date range."""
-
-    session_count: int
-    total_minutes: int
-    total_distance_km: float
-    total_calories_kcal: int
 
 
 class WorkoutBenchmarkItem(BaseModel):
@@ -192,8 +164,6 @@ class WorkoutStatsPayload(BaseModel):
     kpi: WorkoutKpiSummary
     weekly: list[WorkoutWeeklyItem]
     daily: list[WorkoutDailyItem]
-    body_parts: list[WorkoutBodyPartItem]
-    cardio_summary: WorkoutCardioSummary
     by_activity_type: list[WorkoutActivitySummaryItem] = Field(default_factory=list)
     benchmarks: list[WorkoutBenchmarkItem] = Field(default_factory=list)
 

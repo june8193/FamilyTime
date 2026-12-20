@@ -166,16 +166,18 @@ describe('Bottom sheets & EntryFieldsSection mobile responsive layout', () => {
     expect(rightGroup).toHaveClass('flex-wrap')
   })
 
-  it('keeps strength workout set rows min-w-0 and flex-wrapped with non-wrapping action buttons for mobile and largeTextMode', () => {
+  it('keeps custom workout set rows min-w-0 and flex-wrapped with non-wrapping action buttons for mobile and largeTextMode', () => {
     render(
       <EntryFieldsSection
-        activityType={{ code: 'strength', field_schema: null }}
+        activityType={{
+          code: 'squat',
+          template_fields: { sets: true, reps: false, memo: true },
+          field_schema: null,
+        }}
         supportsTimer
         draft={{
           ...baseDraft,
           details: {
-            exercise_name: '스쿼트',
-            body_part: '하체',
             sets: [{ weightKg: '80', reps: '5' }],
           },
         }}

@@ -60,10 +60,6 @@ function makeDailyItems(dates: string[]): NonNullable<TrackerStatsResponse['work
         workout_count: 2,
         total_sets: 3,
         total_volume_kg: 0,
-        cardio_minutes: 0,
-        cardio_distance_km: 0,
-        cardio_calories_kcal: 0,
-        mobility_minutes: 0,
         activities: [
           { activity_type_id: 201, code: 'custom_pushup', name: '푸시업', color: 'rose', count: 1 },
           { activity_type_id: 202, code: 'custom_swim', name: '수영', color: 'sky', count: 1 },
@@ -103,10 +99,6 @@ function makeDailyItems(dates: string[]): NonNullable<TrackerStatsResponse['work
         workout_count: 1,
         total_sets: 0,
         total_volume_kg: 0,
-        cardio_minutes: 0,
-        cardio_distance_km: 0,
-        cardio_calories_kcal: 0,
-        mobility_minutes: 0,
         activities: [
           { activity_type_id: 201, code: 'custom_pushup', name: '푸시업', color: 'rose', count: 1 },
         ],
@@ -132,10 +124,6 @@ function makeDailyItems(dates: string[]): NonNullable<TrackerStatsResponse['work
       workout_count: 0,
       total_sets: 0,
       total_volume_kg: 0,
-      cardio_minutes: 0,
-      cardio_distance_km: 0,
-      cardio_calories_kcal: 0,
-      mobility_minutes: 0,
       activities: [],
       entries: [],
     }
@@ -173,21 +161,9 @@ function makeWorkoutStatsResponse(
         total_workouts: 3,
         total_sets: 3,
         total_volume_kg: 0,
-        total_cardio_minutes: 0,
-        total_cardio_distance_km: 0,
-        total_cardio_calories_kcal: 0,
-        total_mobility_count: 0,
-        total_mobility_minutes: 0,
       },
       weekly: [],
       daily: makeDailyItems(dates),
-      body_parts: [],
-      cardio_summary: {
-        session_count: 0,
-        total_minutes: 0,
-        total_distance_km: 0,
-        total_calories_kcal: 0,
-      },
       by_activity_type: [
         {
           activity_type_id: 201,
@@ -251,6 +227,10 @@ describe('Workout tracker calendar summary, stats dashboard, and AI copy', () =>
       requestedUrls.push(url)
       if (url.includes('/api/trackers/200/stats?')) {
         const parsed = new URL(url, 'http://localhost')
+        const days = parsed.searchParams.get('days')
+        if (days === '1') {
+          return jsonResponse(makeWorkoutStatsResponse('2026-12-18', '2026-12-18', ['2026-12-18']))
+        }
         const startDate = parsed.searchParams.get('start_date') ?? '2026-12-14'
         const endDate = parsed.searchParams.get('end_date') ?? '2026-12-20'
         if (startDate === '2026-11-01') {
@@ -278,6 +258,19 @@ describe('Workout tracker calendar summary, stats dashboard, and AI copy', () =>
 
     const sidebar = await screen.findByTestId('desktop-sidebar')
     await user.click(within(sidebar).getByRole('button', { name: '요약·통계' }))
+
+    const todayCard = await screen.findByTestId('today-summary-card')
+    await waitFor(() => {
+      expect(within(todayCard).getByText('오늘 운동 요약')).toBeInTheDocument()
+    })
+    expect(within(todayCard).getByText('오늘 기록')).toBeInTheDocument()
+    expect(within(todayCard).getByText('1건')).toBeInTheDocument()
+    expect(within(todayCard).getByText('활동 유형')).toBeInTheDocument()
+    expect(within(todayCard).getByText('1종')).toBeInTheDocument()
+    expect(within(todayCard).getByText('오늘 세트')).toBeInTheDocument()
+    expect(within(todayCard).getByText('0세트')).toBeInTheDocument()
+    expect(within(todayCard).queryByText('오늘 볼륨')).not.toBeInTheDocument()
+    expect(within(todayCard).queryByText('유산소')).not.toBeInTheDocument()
 
     const dashboard = await screen.findByTestId('stats-dashboard')
     await waitFor(() => {
@@ -405,5 +398,90 @@ describe('Workout tracker calendar summary, stats dashboard, and AI copy', () =>
 
     await user.click(within(dialog).getByRole('button', { name: '클립보드 복사' }))
     expect(writeText).toHaveBeenCalledWith('# 내 운동 운동 일지\n## 요약\n- 운동 일수: 3일 (주 3.0회)')
+  })
+
+  it('renders custom-activity 3-tile today workout summary with sets or duration fallback', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-17T12:00:00+09:00'))
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [WORKOUT_TRACKER],
+    })
+    let todayScenario: 'sets' | 'duration_only' = 'sets'
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/trackers/200/stats?')) {
+        const parsed = new URL(url, 'http://localhost')
+        const days = parsed.searchParams.get('days')
+        if (days === '1' && todayScenario === 'duration_only') {
+          return jsonResponse({
+            ...makeWorkoutStatsResponse('2026-12-17', '2026-12-17', ['2026-12-17']),
+            workout: {
+              ...makeWorkoutStatsResponse('2026-12-17', '2026-12-17', ['2026-12-17']).workout!,
+              daily: [
+                {
+                  date: '2026-12-17',
+                  label: '12/17',
+                  workout_count: 1,
+                  total_sets: 0,
+                  total_volume_kg: 0,
+                  activities: [
+                    { activity_type_id: 202, code: 'custom_swim', name: '수영', color: 'sky', count: 1 },
+                  ],
+                  entries: [
+                    {
+                      id: 2,
+                      activity_type_id: 202,
+                      code: 'custom_swim',
+                      name: '수영',
+                      color: 'sky',
+                      started_at: '2026-12-17T19:00:00+09:00',
+                      ended_at: '2026-12-17T19:30:00+09:00',
+                      duration_minutes: 30,
+                      details: { laps: 20 },
+                      memo: null,
+                    },
+                  ],
+                },
+              ],
+            },
+          })
+        }
+        return jsonResponse(makeWorkoutStatsResponse('2026-12-17', '2026-12-17', ['2026-12-17']))
+      }
+      return jsonResponse({ detail: 'Not found' }, 404)
+    })
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(
+      <TrackerShell
+        member={{ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false }}
+        isAdminRoute={false}
+        onLogout={vi.fn().mockResolvedValue(undefined)}
+        transport={transport}
+      />,
+    )
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(within(sidebar).getByRole('button', { name: '요약·통계' }))
+
+    const todayCard = await screen.findByTestId('today-summary-card')
+    await waitFor(() => {
+      expect(within(todayCard).getByText('2건')).toBeInTheDocument()
+    })
+    expect(within(todayCard).getByText('2종')).toBeInTheDocument()
+    expect(within(todayCard).getByText('3세트')).toBeInTheDocument()
+
+    todayScenario = 'duration_only'
+    await user.click(within(sidebar).getByRole('button', { name: '트래커 설정' }))
+    await user.click(within(sidebar).getByRole('button', { name: '요약·통계' }))
+
+    const updatedTodayCard = await screen.findByTestId('today-summary-card')
+    await waitFor(() => {
+      expect(within(updatedTodayCard).getByText('소요 시간')).toBeInTheDocument()
+    })
+    expect(within(updatedTodayCard).getByText('30분')).toBeInTheDocument()
+    expect(within(updatedTodayCard).getByText('1건')).toBeInTheDocument()
+    expect(within(updatedTodayCard).getByText('1종')).toBeInTheDocument()
   })
 })

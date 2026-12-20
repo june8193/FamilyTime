@@ -466,13 +466,40 @@ def _builtin_activity(db_session: Session, category: str, code: str) -> Activity
     return at
 
 
+def _custom_workout_activity(
+    db_session: Session,
+    tracker_id: int,
+    code: str,
+    name: str,
+    *,
+    template_fields: dict[str, bool] | None = None,
+) -> ActivityType:
+    at = ActivityType(
+        tracker_id=tracker_id,
+        category=TrackerCategory.WORKOUT.value,
+        code=code,
+        name=name,
+        source_type="custom",
+        supports_timer=True,
+        is_active=True,
+        display_order=10,
+        template_fields=template_fields,
+    )
+    db_session.add(at)
+    db_session.commit()
+    db_session.refresh(at)
+    return at
+
+
 def test_mcp_list_entries_filters_paginates_and_enforces_access(
     db_session: Session, tmp_path: Path
 ) -> None:
     mom, _, trackers, general_at = _seed_mcp_four_category_context(db_session)
     meal_at = _builtin_activity(db_session, "diet", "meal")
     snack_at = _builtin_activity(db_session, "diet", "snack")
-    strength_at = _builtin_activity(db_session, "workout", "strength")
+    squat_at = _custom_workout_activity(
+        db_session, trackers["workout"].id, "strength", "스쿼트", template_fields={"sets": True}
+    )
     formula_at = _builtin_activity(db_session, "babycare", "formula")
 
     # Diet entries: 2026-12-01 (KST) and 2026-12-02 (KST), plus 1 soft-deleted
@@ -519,10 +546,10 @@ def test_mcp_list_entries_filters_paginates_and_enforces_access(
             ),
             Entry(
                 tracker_id=trackers["workout"].id,
-                activity_type_id=strength_at.id,
+                activity_type_id=squat_at.id,
                 started_at=datetime(2026, 12, 2, 5, 0, tzinfo=UTC),
                 ended_at=datetime(2026, 12, 2, 6, 0, tzinfo=UTC),
-                details={"body_part": "하체", "exercise_name": "스쿼트", "sets": [{"weight_kg": 80, "reps": 8}]},
+                details={"sets": [{"weight_kg": 80, "reps": 8}]},
                 created_by=mom.id,
                 updated_by=mom.id,
             ),
@@ -639,7 +666,7 @@ def test_mcp_list_active_timers_returns_running_timers_and_enforces_access(
 ) -> None:
     mom, _, trackers, _ = _seed_mcp_four_category_context(db_session)
     sleep_at = _builtin_activity(db_session, "babycare", "sleep")
-    cardio_at = _builtin_activity(db_session, "workout", "cardio")
+    run_at = _custom_workout_activity(db_session, trackers["workout"].id, "running", "러닝")
 
     db_session.add_all(
         [
@@ -656,22 +683,22 @@ def test_mcp_list_active_timers_returns_running_timers_and_enforces_access(
             # Completed entry (must not appear)
             Entry(
                 tracker_id=trackers["workout"].id,
-                activity_type_id=cardio_at.id,
+                activity_type_id=run_at.id,
                 started_at=datetime(2026, 12, 2, 10, 0, tzinfo=UTC),
                 ended_at=datetime(2026, 12, 2, 10, 30, tzinfo=UTC),
-                details={"exercise_name": "러닝"},
+                details={},
                 created_by=mom.id,
                 updated_by=mom.id,
             ),
             # Cancelled active timer (must not appear)
             Entry(
                 tracker_id=trackers["workout"].id,
-                activity_type_id=cardio_at.id,
+                activity_type_id=run_at.id,
                 started_at=datetime(2026, 12, 2, 11, 0, tzinfo=UTC),
                 ended_at=None,
                 deleted_at=datetime(2026, 12, 2, 11, 5, tzinfo=UTC),
                 deleted_by=mom.id,
-                details={"exercise_name": "사이클"},
+                details={},
                 created_by=mom.id,
                 updated_by=mom.id,
             ),
@@ -725,7 +752,9 @@ def test_mcp_get_tracker_stats_supports_all_categories_and_validates_inputs(
     mom, _, trackers, general_at = _seed_mcp_four_category_context(db_session)
     meal_at = _builtin_activity(db_session, "diet", "meal")
     snack_at = _builtin_activity(db_session, "diet", "snack")
-    strength_at = _builtin_activity(db_session, "workout", "strength")
+    squat_at = _custom_workout_activity(
+        db_session, trackers["workout"].id, "strength", "스쿼트", template_fields={"sets": True}
+    )
     formula_at = _builtin_activity(db_session, "babycare", "formula")
 
     db_session.add_all(
@@ -750,12 +779,10 @@ def test_mcp_get_tracker_stats_supports_all_categories_and_validates_inputs(
             ),
             Entry(
                 tracker_id=trackers["workout"].id,
-                activity_type_id=strength_at.id,
+                activity_type_id=squat_at.id,
                 started_at=datetime(2026, 12, 2, 5, 0, tzinfo=UTC),
                 ended_at=datetime(2026, 12, 2, 6, 0, tzinfo=UTC),
                 details={
-                    "body_part": "하체",
-                    "exercise_name": "스쿼트",
                     "sets": [{"weight_kg": 80, "reps": 10}],
                 },
                 created_by=mom.id,
@@ -879,7 +906,9 @@ def test_mcp_get_tracker_ai_copy_supports_presets_custom_and_validates_inputs(
 ) -> None:
     mom, _, trackers, general_at = _seed_mcp_four_category_context(db_session)
     meal_at = _builtin_activity(db_session, "diet", "meal")
-    strength_at = _builtin_activity(db_session, "workout", "strength")
+    lat_at = _custom_workout_activity(
+        db_session, trackers["workout"].id, "lat_pulldown", "렛풀다운", template_fields={"sets": True}
+    )
     formula_at = _builtin_activity(db_session, "babycare", "formula")
 
     db_session.add_all(
@@ -896,12 +925,10 @@ def test_mcp_get_tracker_ai_copy_supports_presets_custom_and_validates_inputs(
             ),
             Entry(
                 tracker_id=trackers["workout"].id,
-                activity_type_id=strength_at.id,
+                activity_type_id=lat_at.id,
                 started_at=datetime(2026, 12, 2, 5, 0, tzinfo=UTC),
                 ended_at=datetime(2026, 12, 2, 5, 40, tzinfo=UTC),
                 details={
-                    "body_part": "등",
-                    "exercise_name": "렛풀다운",
                     "sets": [{"weight_kg": 50, "reps": 12}],
                 },
                 created_by=mom.id,

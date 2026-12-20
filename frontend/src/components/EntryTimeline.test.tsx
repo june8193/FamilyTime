@@ -689,17 +689,68 @@ describe('EntryTimeline duration display', () => {
     }
   })
 
-  it('renders strength workout cards with exercise name, body_part badge, total sets, total volume, and set summary, plus cardio & mobility details', () => {
+  it('renders custom workout cards with sets, total volume, and custom fields', () => {
+    const workoutActivityTypes: ActivityTypeItem[] = [
+      {
+        id: 1,
+        tracker_id: 1,
+        category: 'workout',
+        code: 'bench_press',
+        name: '벤치프레스',
+        source_type: 'custom',
+        supports_timer: true,
+        is_active: true,
+        display_order: 1,
+        color: null,
+        copy_previous_entry: false,
+        template_fields: { sets: true, reps: false, memo: true },
+        field_schema: [
+          { key: 'body_part', label: '부위', type: 'select', required: false, options: ['가슴', '등'] },
+        ],
+      },
+      {
+        id: 2,
+        tracker_id: 1,
+        category: 'workout',
+        code: 'running',
+        name: '러닝',
+        source_type: 'custom',
+        supports_timer: true,
+        is_active: true,
+        display_order: 2,
+        color: null,
+        copy_previous_entry: false,
+        field_schema: [
+          { key: 'distance_km', label: '거리', type: 'number', required: false, unit: 'km' },
+          { key: 'calories_kcal', label: '칼로리', type: 'number', required: false, unit: 'kcal' },
+        ],
+      },
+      {
+        id: 3,
+        tracker_id: 1,
+        category: 'workout',
+        code: 'foam_roller',
+        name: '폼롤러',
+        source_type: 'custom',
+        supports_timer: true,
+        is_active: true,
+        display_order: 3,
+        color: null,
+        copy_previous_entry: false,
+        template_fields: { sets: false, reps: false, memo: true },
+        field_schema: null,
+      },
+    ]
+
     const entries: EntryItem[] = [
       makeEntry({
         id: 101,
         activity_type_id: 1,
-        activity_type_code: 'strength',
-        activity_type_name: '근력 운동',
+        activity_type_code: 'bench_press',
+        activity_type_name: '벤치프레스',
         started_at: '2026-12-19T08:00:00Z',
         ended_at: '2026-12-19T08:40:00Z',
         details: {
-          exercise_name: '벤치프레스',
           body_part: '가슴',
           sets: [
             { weight_kg: 60, reps: 10 },
@@ -710,45 +761,42 @@ describe('EntryTimeline duration display', () => {
       makeEntry({
         id: 102,
         activity_type_id: 2,
-        activity_type_code: 'cardio',
-        activity_type_name: '유산소',
+        activity_type_code: 'running',
+        activity_type_name: '러닝',
         started_at: '2026-12-19T09:00:00Z',
         ended_at: '2026-12-19T09:30:00Z',
-        details: { exercise_name: '러닝', distance_km: 5.2, calories_kcal: 320 },
+        details: { distance_km: 5.2, calories_kcal: 320 },
       }),
       makeEntry({
         id: 103,
         activity_type_id: 3,
-        activity_type_code: 'mobility',
-        activity_type_name: '스트레칭/회복',
+        activity_type_code: 'foam_roller',
+        activity_type_name: '폼롤러',
         started_at: '2026-12-19T09:40:00Z',
         ended_at: '2026-12-19T09:50:00Z',
-        details: { exercise_name: '폼롤러' },
+        memo: '하체 이완',
+        details: {},
       }),
     ]
 
     render(
       <EntryTimeline
         entries={entries}
-        activityTypes={[]}
+        activityTypes={workoutActivityTypes}
         largeTextMode={false}
         onSelectEntry={vi.fn()}
       />,
     )
 
-    const strengthRow = screen.getByTestId('entry-row-101')
-    expect(within(strengthRow).getByText('벤치프레스')).toBeInTheDocument()
-    expect(within(strengthRow).getByTestId('workout-body-part-badge')).toHaveTextContent('가슴')
-    expect(within(strengthRow).getByTestId('workout-volume-summary')).toHaveTextContent(
-      '2세트 · 총 1,240kg',
-    )
-    expect(within(strengthRow).getByText(/60kg×10 · 80kg×8/)).toBeInTheDocument()
+    const benchRow = screen.getByTestId('entry-row-101')
+    expect(within(benchRow).getByText('벤치프레스')).toBeInTheDocument()
+    expect(within(benchRow).getByText(/2세트 · 1,240kg · 가슴/)).toBeInTheDocument()
 
-    const cardioRow = screen.getByTestId('entry-row-102')
-    expect(within(cardioRow).getByText(/러닝 · 5\.2km · 320kcal/)).toBeInTheDocument()
+    const runningRow = screen.getByTestId('entry-row-102')
+    expect(within(runningRow).getByText(/5\.2km · 320kcal/)).toBeInTheDocument()
 
-    const mobilityRow = screen.getByTestId('entry-row-103')
-    expect(within(mobilityRow).getByText(/폼롤러/)).toBeInTheDocument()
+    const stretchRow = screen.getByTestId('entry-row-103')
+    expect(within(stretchRow).getByText(/하체 이완/)).toBeInTheDocument()
   })
 
   it('renders HH:mm ~ 진행 중 and highlighted 진행 중 badge only for ongoing timer-supporting entries', () => {

@@ -88,11 +88,25 @@ describe('EntryFieldsSection schema-driven renderer', () => {
     expect(screen.queryByTestId('entry-duration-display')).not.toBeInTheDocument()
   })
 
-  it('renders strength workout_sets field and supports add, duplicate, delete, and bodyweight editing', () => {
+  it('renders custom workout_sets field and supports add, duplicate, delete, and bodyweight editing', () => {
+    const customSquatType = {
+      code: 'squat',
+      template_fields: { sets: true, reps: false, memo: true },
+      field_schema: [
+        { key: 'exercise_name', label: '종목명', type: 'text' as const, required: true },
+        {
+          key: 'body_part',
+          label: '부위',
+          type: 'select' as const,
+          required: false,
+          options: ['가슴', '등', '하체'],
+        },
+      ],
+    }
     const onChange = vi.fn()
     const { rerender } = render(
       <EntryFieldsSection
-        activityType={{ code: 'strength', field_schema: null }}
+        activityType={customSquatType}
         supportsTimer
         draft={makeDraft({
           exercise_name: '스쿼트',
@@ -104,7 +118,7 @@ describe('EntryFieldsSection schema-driven renderer', () => {
       />,
     )
 
-    expect(screen.getByLabelText('종목명 (필수)')).toHaveValue('스쿼트')
+    expect(screen.getByLabelText('종목명 *')).toHaveValue('스쿼트')
     expect(screen.getByRole('radio', { name: '하체' })).toBeChecked()
     expect(screen.getByLabelText('1세트 중량 (kg)')).toHaveValue(80)
     expect(screen.getByLabelText('1세트 횟수')).toHaveValue(5)
@@ -128,7 +142,7 @@ describe('EntryFieldsSection schema-driven renderer', () => {
     // Rerender with 2 sets, then add a 3rd empty set, then delete 2nd set
     rerender(
       <EntryFieldsSection
-        activityType={{ code: 'strength', field_schema: null }}
+        activityType={customSquatType}
         supportsTimer
         draft={makeDraft({
           exercise_name: '스쿼트',
@@ -166,11 +180,18 @@ describe('EntryFieldsSection schema-driven renderer', () => {
     })
   })
 
-  it('renders cardio and mobility fields from workout catalog', () => {
+  it('renders custom number and text fields for workout activity types', () => {
     const onChange = vi.fn()
     const { rerender } = render(
       <EntryFieldsSection
-        activityType={{ code: 'cardio', field_schema: null }}
+        activityType={{
+          code: 'running',
+          field_schema: [
+            { key: 'exercise_name', label: '종목명', type: 'text', required: false },
+            { key: 'distance_km', label: '거리', type: 'number', required: false, unit: 'km' },
+            { key: 'calories_kcal', label: '칼로리', type: 'number', required: false, unit: 'kcal' },
+          ],
+        }}
         supportsTimer
         draft={makeDraft({ exercise_name: '러닝', distance_km: '5.2', calories_kcal: '320' })}
         onChange={onChange}
@@ -178,13 +199,18 @@ describe('EntryFieldsSection schema-driven renderer', () => {
       />,
     )
 
-    expect(screen.getByLabelText('종목명 (선택)')).toHaveValue('러닝')
-    expect(screen.getByLabelText('거리 (km, 선택)')).toHaveValue(5.2)
-    expect(screen.getByLabelText('칼로리 (kcal, 선택)')).toHaveValue(320)
+    expect(screen.getByLabelText('종목명')).toHaveValue('러닝')
+    expect(screen.getByLabelText('거리 (km)')).toHaveValue(5.2)
+    expect(screen.getByLabelText('칼로리 (kcal)')).toHaveValue(320)
 
     rerender(
       <EntryFieldsSection
-        activityType={{ code: 'mobility', field_schema: null }}
+        activityType={{
+          code: 'foam_roller',
+          field_schema: [
+            { key: 'exercise_name', label: '부위/종목명', type: 'text', required: false },
+          ],
+        }}
         supportsTimer
         draft={makeDraft({ exercise_name: '폼롤러' })}
         onChange={onChange}
@@ -192,6 +218,6 @@ describe('EntryFieldsSection schema-driven renderer', () => {
       />,
     )
 
-    expect(screen.getByLabelText('부위/종목명 (선택)')).toHaveValue('폼롤러')
+    expect(screen.getByLabelText('부위/종목명')).toHaveValue('폼롤러')
   })
 })

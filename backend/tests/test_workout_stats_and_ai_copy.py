@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.models import ActivityType
 from tests.test_stats_api import _login_as, _make_member
 
 
@@ -27,12 +28,74 @@ def _setup_workout_tracker(
         == 201
     )
 
+    custom_types = [
+        ActivityType(
+            tracker_id=tracker_id,
+            category="workout",
+            code="custom_bench",
+            name="벤치프레스",
+            source_type="custom",
+            supports_timer=True,
+            is_active=True,
+            display_order=1,
+            template_fields={"sets": True},
+        ),
+        ActivityType(
+            tracker_id=tracker_id,
+            category="workout",
+            code="custom_pullup",
+            name="풀업",
+            source_type="custom",
+            supports_timer=True,
+            is_active=True,
+            display_order=2,
+            template_fields={"sets": True},
+        ),
+        ActivityType(
+            tracker_id=tracker_id,
+            category="workout",
+            code="custom_squat",
+            name="스쿼트",
+            source_type="custom",
+            supports_timer=True,
+            is_active=True,
+            display_order=3,
+            template_fields={"sets": True},
+        ),
+        ActivityType(
+            tracker_id=tracker_id,
+            category="workout",
+            code="custom_running",
+            name="러닝",
+            source_type="custom",
+            supports_timer=True,
+            is_active=True,
+            display_order=4,
+            field_schema=[
+                {"key": "distance_km", "label": "거리", "type": "number", "required": False},
+                {"key": "calories_kcal", "label": "칼로리", "type": "number", "required": False},
+            ],
+        ),
+        ActivityType(
+            tracker_id=tracker_id,
+            category="workout",
+            code="custom_roller",
+            name="폼롤러",
+            source_type="custom",
+            supports_timer=True,
+            is_active=True,
+            display_order=5,
+        ),
+    ]
+    db_session.add_all(custom_types)
+    db_session.commit()
+
     detail = client.get(f"/api/trackers/{tracker_id}").json()
     activity_map = {at["code"]: at["id"] for at in detail["activity_types"]}
     return tracker_id, activity_map, owner, viewer, outsider
 
 
-def test_workout_stats_aggregates_frequency_sets_volume_body_parts_and_cardio(
+def test_workout_stats_aggregates_custom_sets_volume_and_omits_legacy_fields(
     client: TestClient, db_session: Session
 ) -> None:
     tracker_id, activity_map, owner, _viewer, _outsider = _setup_workout_tracker(
@@ -41,17 +104,15 @@ def test_workout_stats_aggregates_frequency_sets_volume_body_parts_and_cardio(
     _login_as(client, db_session, owner)
 
     # Week 1 (2026-12-07 Mon ~ 2026-12-13 Sun): 2 active days (12-08, 12-10)
-    # 12-08: strength (벤치프레스, 가슴): 60kg x 10, 70kg x 8 => 2 sets, 1160kg
+    # 12-08: 벤치프레스: 60kg x 10, 70kg x 8 => 2 sets, 1160kg
     assert (
         client.post(
             f"/api/trackers/{tracker_id}/entries",
             json={
-                "activity_type_id": activity_map["strength"],
+                "activity_type_id": activity_map["custom_bench"],
                 "started_at": "2026-12-08T07:00:00+09:00",
                 "ended_at": "2026-12-08T07:45:00+09:00",
                 "details": {
-                    "exercise_name": "벤치프레스",
-                    "body_part": "가슴",
                     "sets": [
                         {"weight_kg": 60, "reps": 10},
                         {"weight_kg": 70, "reps": 8},
@@ -62,17 +123,15 @@ def test_workout_stats_aggregates_frequency_sets_volume_body_parts_and_cardio(
         == 201
     )
 
-    # 12-10: strength (풀업, 등, bodyweight): null x 10, 0 x 8 => 2 sets, 0kg
+    # 12-10: 풀업 (bodyweight): null x 10, 0 x 8 => 2 sets, 0kg
     assert (
         client.post(
             f"/api/trackers/{tracker_id}/entries",
             json={
-                "activity_type_id": activity_map["strength"],
+                "activity_type_id": activity_map["custom_pullup"],
                 "started_at": "2026-12-10T18:00:00+09:00",
                 "ended_at": "2026-12-10T18:30:00+09:00",
                 "details": {
-                    "exercise_name": "풀업",
-                    "body_part": "등",
                     "sets": [
                         {"reps": 10},
                         {"weight_kg": 0, "reps": 8},
@@ -83,18 +142,16 @@ def test_workout_stats_aggregates_frequency_sets_volume_body_parts_and_cardio(
         == 201
     )
 
-    # Week 2 (2026-12-14 Mon ~ 2026-12-20 Sun): 1 active day (12-15) with strength + cardio + mobility
-    # 12-15: strength (스쿼트, 하체): 100kg x 5 => 1 set, 500kg
+    # Week 2 (2026-12-14 Mon ~ 2026-12-20 Sun): 1 active day (12-15) with 스쿼트 + 러닝 + 폼롤러
+    # 12-15: 스쿼트: 100kg x 5 => 1 set, 500kg
     assert (
         client.post(
             f"/api/trackers/{tracker_id}/entries",
             json={
-                "activity_type_id": activity_map["strength"],
+                "activity_type_id": activity_map["custom_squat"],
                 "started_at": "2026-12-15T19:00:00+09:00",
                 "ended_at": "2026-12-15T19:30:00+09:00",
                 "details": {
-                    "exercise_name": "스쿼트",
-                    "body_part": "하체",
                     "sets": [{"weight_kg": 100, "reps": 5}],
                 },
             },
@@ -102,16 +159,15 @@ def test_workout_stats_aggregates_frequency_sets_volume_body_parts_and_cardio(
         == 201
     )
 
-    # 12-15: cardio (러닝): 30 min, 5.2 km, 320 kcal
+    # 12-15: 러닝: 30 min, 5.2 km, 320 kcal (0 sets)
     assert (
         client.post(
             f"/api/trackers/{tracker_id}/entries",
             json={
-                "activity_type_id": activity_map["cardio"],
+                "activity_type_id": activity_map["custom_running"],
                 "started_at": "2026-12-15T19:35:00+09:00",
                 "ended_at": "2026-12-15T20:05:00+09:00",
                 "details": {
-                    "exercise_name": "러닝",
                     "distance_km": 5.2,
                     "calories_kcal": 320,
                 },
@@ -120,15 +176,15 @@ def test_workout_stats_aggregates_frequency_sets_volume_body_parts_and_cardio(
         == 201
     )
 
-    # 12-15: mobility (폼롤러): 15 min
+    # 12-15: 폼롤러: 15 min (0 sets)
     assert (
         client.post(
             f"/api/trackers/{tracker_id}/entries",
             json={
-                "activity_type_id": activity_map["mobility"],
+                "activity_type_id": activity_map["custom_roller"],
                 "started_at": "2026-12-15T20:10:00+09:00",
                 "ended_at": "2026-12-15T20:25:00+09:00",
-                "details": {"exercise_name": "폼롤러"},
+                "details": {},
             },
         ).status_code
         == 201
@@ -138,12 +194,10 @@ def test_workout_stats_aggregates_frequency_sets_volume_body_parts_and_cardio(
     del_res = client.post(
         f"/api/trackers/{tracker_id}/entries",
         json={
-            "activity_type_id": activity_map["strength"],
+            "activity_type_id": activity_map["custom_bench"],
             "started_at": "2026-12-15T21:00:00+09:00",
             "ended_at": "2026-12-15T21:10:00+09:00",
             "details": {
-                "exercise_name": "삭제된 운동",
-                "body_part": "가슴",
                 "sets": [{"weight_kg": 200, "reps": 10}],
             },
         },
@@ -159,9 +213,9 @@ def test_workout_stats_aggregates_frequency_sets_volume_body_parts_and_cardio(
         client.post(
             f"/api/trackers/{tracker_id}/timers/start",
             json={
-                "activity_type_id": activity_map["cardio"],
+                "activity_type_id": activity_map["custom_running"],
                 "started_at": "2026-12-15T22:00:00+09:00",
-                "details": {"exercise_name": "사이클", "distance_km": 10, "calories_kcal": 400},
+                "details": {"distance_km": 10, "calories_kcal": 400},
             },
         ).status_code
         == 201
@@ -179,17 +233,23 @@ def test_workout_stats_aggregates_frequency_sets_volume_body_parts_and_cardio(
     assert body["days"] == 14
 
     workout = body["workout"]
+    assert "body_parts" not in workout
+    assert "cardio_summary" not in workout
+
     kpi = workout["kpi"]
     assert kpi["active_days"] == 3
     assert kpi["weekly_frequency"] == 1.5
     assert kpi["total_workouts"] == 5
     assert kpi["total_sets"] == 5
     assert kpi["total_volume_kg"] == 1660.0
-    assert kpi["total_cardio_minutes"] == 30
-    assert kpi["total_cardio_distance_km"] == 5.2
-    assert kpi["total_cardio_calories_kcal"] == 320
-    assert kpi["total_mobility_count"] == 1
-    assert kpi["total_mobility_minutes"] == 15
+    for removed_kpi_key in (
+        "total_cardio_minutes",
+        "total_cardio_distance_km",
+        "total_cardio_calories_kcal",
+        "total_mobility_count",
+        "total_mobility_minutes",
+    ):
+        assert removed_kpi_key not in kpi
 
     # Weekly breakdown: 2026-12-07 week (2 active days), 2026-12-14 week (1 active day)
     assert len(workout["weekly"]) == 2
@@ -212,33 +272,19 @@ def test_workout_stats_aggregates_frequency_sets_volume_body_parts_and_cardio(
     assert daily_by_date["2026-12-15"]["workout_count"] == 3
     assert daily_by_date["2026-12-15"]["total_sets"] == 1
     assert daily_by_date["2026-12-15"]["total_volume_kg"] == 500.0
-    assert daily_by_date["2026-12-15"]["cardio_minutes"] == 30
-
-    # Body-part distribution: sorted by volume desc, then sets desc
-    bp_by_name = {bp["body_part"]: bp for bp in workout["body_parts"]}
-    assert bp_by_name["가슴"]["sets"] == 2
-    assert bp_by_name["가슴"]["volume_kg"] == 1160.0
-    assert bp_by_name["가슴"]["set_share_pct"] == 40.0
-    assert bp_by_name["가슴"]["volume_share_pct"] == 69.9
-    assert bp_by_name["하체"]["sets"] == 1
-    assert bp_by_name["하체"]["volume_kg"] == 500.0
-    assert bp_by_name["하체"]["set_share_pct"] == 20.0
-    assert bp_by_name["등"]["sets"] == 2
-    assert bp_by_name["등"]["volume_kg"] == 0.0
-
-    # Cardio summary
-    assert workout["cardio_summary"] == {
-        "session_count": 1,
-        "total_minutes": 30,
-        "total_distance_km": 5.2,
-        "total_calories_kcal": 320,
-    }
+    for removed_daily_key in (
+        "cardio_minutes",
+        "cardio_distance_km",
+        "cardio_calories_kcal",
+        "mobility_minutes",
+    ):
+        assert removed_daily_key not in daily_by_date["2026-12-15"]
 
 
-def test_workout_stats_rbac_empty_tracker_and_unspecified_body_part(
+def test_workout_stats_rbac_and_empty_tracker(
     client: TestClient, db_session: Session
 ) -> None:
-    tracker_id, activity_map, owner, viewer, outsider = _setup_workout_tracker(
+    tracker_id, _activity_map, _owner, viewer, outsider = _setup_workout_tracker(
         client, db_session
     )
 
@@ -255,46 +301,13 @@ def test_workout_stats_rbac_empty_tracker_and_unspecified_body_part(
     assert empty_body["workout"]["kpi"]["weekly_frequency"] == 0.0
     assert empty_body["workout"]["kpi"]["total_sets"] == 0
     assert empty_body["workout"]["kpi"]["total_volume_kg"] == 0.0
-    assert empty_body["workout"]["body_parts"] == []
+    assert "body_parts" not in empty_body["workout"]
+    assert "cardio_summary" not in empty_body["workout"]
     assert len(empty_body["workout"]["daily"]) == 7
 
     # Outsider gets 404
     _login_as(client, db_session, outsider)
     assert client.get(f"/api/trackers/{tracker_id}/stats").status_code == 404
-
-    # Strength without body_part groups under '미지정'
-    _login_as(client, db_session, owner)
-    assert (
-        client.post(
-            f"/api/trackers/{tracker_id}/entries",
-            json={
-                "activity_type_id": activity_map["strength"],
-                "started_at": "2026-12-20T09:00:00+09:00",
-                "ended_at": "2026-12-20T09:20:00+09:00",
-                "details": {
-                    "exercise_name": "케틀벨 스윙",
-                    "sets": [{"weight_kg": 16, "reps": 20}],
-                },
-            },
-        ).status_code
-        == 201
-    )
-
-    res = client.get(
-        f"/api/trackers/{tracker_id}/stats",
-        params={"days": 7, "end_date": "2026-12-20", "time_zone": "Asia/Seoul"},
-    )
-    assert res.status_code == 200
-    body_parts = res.json()["workout"]["body_parts"]
-    assert body_parts == [
-        {
-            "body_part": "미지정",
-            "sets": 1,
-            "volume_kg": 320.0,
-            "set_share_pct": 100.0,
-            "volume_share_pct": 100.0,
-        }
-    ]
 
 
 def test_workout_stats_aggregates_all_time_benchmarks_without_skewing_strength(
@@ -433,17 +446,15 @@ def test_workout_ai_copy_formats_summary_and_exercise_set_entries(
     assert empty_res.status_code == 200
     assert empty_res.json()["markdown"].endswith("- 기록된 운동이 없습니다.")
 
-    # Add strength (weighted), strength (bodyweight), cardio, mobility, plus active timer & soft-deleted
+    # Add weighted custom workout, bodyweight custom workout, timed cardio-like & mobility-like custom workouts, plus active timer & soft-deleted
     assert (
         client.post(
             f"/api/trackers/{tracker_id}/entries",
             json={
-                "activity_type_id": activity_map["strength"],
+                "activity_type_id": activity_map["custom_bench"],
                 "started_at": "2026-12-18T07:00:00+09:00",
                 "ended_at": "2026-12-18T07:45:00+09:00",
                 "details": {
-                    "exercise_name": "벤치프레스",
-                    "body_part": "가슴",
                     "sets": [
                         {"weight_kg": 60, "reps": 10},
                         {"weight_kg": 70, "reps": 8},
@@ -458,12 +469,10 @@ def test_workout_ai_copy_formats_summary_and_exercise_set_entries(
         client.post(
             f"/api/trackers/{tracker_id}/entries",
             json={
-                "activity_type_id": activity_map["strength"],
+                "activity_type_id": activity_map["custom_pullup"],
                 "started_at": "2026-12-19T18:00:00+09:00",
                 "ended_at": "2026-12-19T18:20:00+09:00",
                 "details": {
-                    "exercise_name": "풀업",
-                    "body_part": "등",
                     "sets": [{"reps": 12}],
                 },
             },
@@ -474,11 +483,10 @@ def test_workout_ai_copy_formats_summary_and_exercise_set_entries(
         client.post(
             f"/api/trackers/{tracker_id}/entries",
             json={
-                "activity_type_id": activity_map["cardio"],
+                "activity_type_id": activity_map["custom_running"],
                 "started_at": "2026-12-19T18:30:00+09:00",
                 "ended_at": "2026-12-19T19:00:00+09:00",
                 "details": {
-                    "exercise_name": "트레드밀",
                     "distance_km": 4.5,
                     "calories_kcal": 280,
                 },
@@ -490,10 +498,10 @@ def test_workout_ai_copy_formats_summary_and_exercise_set_entries(
         client.post(
             f"/api/trackers/{tracker_id}/entries",
             json={
-                "activity_type_id": activity_map["mobility"],
+                "activity_type_id": activity_map["custom_roller"],
                 "started_at": "2026-12-19T19:05:00+09:00",
                 "ended_at": "2026-12-19T19:20:00+09:00",
-                "details": {"exercise_name": "폼롤러"},
+                "details": {},
             },
         ).status_code
         == 201
@@ -503,12 +511,10 @@ def test_workout_ai_copy_formats_summary_and_exercise_set_entries(
     del_res = client.post(
         f"/api/trackers/{tracker_id}/entries",
         json={
-            "activity_type_id": activity_map["strength"],
+            "activity_type_id": activity_map["custom_squat"],
             "started_at": "2026-12-20T08:00:00+09:00",
             "ended_at": "2026-12-20T08:30:00+09:00",
             "details": {
-                "exercise_name": "삭제종목",
-                "body_part": "하체",
                 "sets": [{"weight_kg": 150, "reps": 5}],
             },
         },
@@ -522,9 +528,9 @@ def test_workout_ai_copy_formats_summary_and_exercise_set_entries(
         client.post(
             f"/api/trackers/{tracker_id}/timers/start",
             json={
-                "activity_type_id": activity_map["cardio"],
+                "activity_type_id": activity_map["custom_running"],
                 "started_at": "2026-12-20T20:30:00+09:00",
-                "details": {"exercise_name": "진행중사이클"},
+                "details": {"distance_km": 10},
             },
         ).status_code
         == 201
@@ -542,26 +548,21 @@ def test_workout_ai_copy_formats_summary_and_exercise_set_entries(
     md = res.json()["markdown"]
     assert "# 내 운동 운동 일지" in md
     assert "## 요약" in md
-    assert "운동 일수: 2일" in md
-    assert "총 3세트" in md
-    assert "1,160kg" in md or "1160kg" in md
-    assert "가슴 2세트" in md
-    assert "등 1세트" in md
-    assert "유산소: 1회" in md
-    assert "4.5km" in md
-    assert "280kcal" in md
-    assert "스트레칭/회복: 1회 (15분)" in md
+    assert "- 운동 일수: 2일 (주 2.0회)" in md
+    assert "- 총 기록: 4건" in md
+    assert "- 벤치프레스: 1회 · 2세트 · 총 1,160kg · 45분" in md
+    assert "- 풀업: 1회 · 1세트 · 20분" in md
+    assert "- 러닝: 1회 · 30분" in md
+    assert "- 폼롤러: 1회 · 15분" in md
+    for removed_heading in ("근력 운동:", "부위별:", "유산소:", "스트레칭/회복:"):
+        assert removed_heading not in md
     assert "## 2026-12-18" in md
-    assert "벤치프레스 [가슴]" in md
-    assert "60kg×10회, 70kg×8회" in md
-    assert "컨디션 좋음" in md
+    assert "07:00 ~ 07:45 벤치프레스 (45분, 2세트, 총 1,160kg): 60kg×10회, 70kg×8회 — 컨디션 좋음" in md
     assert "## 2026-12-19" in md
-    assert "풀업 [등]" in md
-    assert "맨몸×12회" in md
-    assert "트레드밀" in md
-    assert "폼롤러" in md
-    assert "삭제종목" not in md
-    assert "진행중사이클" not in md
+    assert "18:00 ~ 18:20 풀업 (20분, 1세트): 맨몸×12회" in md
+    assert "18:30 ~ 19:00 러닝 (30분, 4.5, 280)" in md
+    assert "19:05 ~ 19:20 폼롤러 (15분)" in md
+    assert "스쿼트" not in md
     assert "아빠" not in md
 
 

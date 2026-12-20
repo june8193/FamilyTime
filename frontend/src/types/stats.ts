@@ -61,11 +61,6 @@ export interface WorkoutKpiSummary {
   total_workouts: number
   total_sets: number
   total_volume_kg: number
-  total_cardio_minutes: number
-  total_cardio_distance_km: number
-  total_cardio_calories_kcal: number
-  total_mobility_count: number
-  total_mobility_minutes: number
 }
 
 export interface WorkoutWeeklyItem {
@@ -110,10 +105,6 @@ export interface WorkoutDailyItem {
   workout_count: number
   total_sets: number
   total_volume_kg: number
-  cardio_minutes: number
-  cardio_distance_km: number
-  cardio_calories_kcal: number
-  mobility_minutes: number
   activities?: WorkoutDayActivityItem[]
   entries?: WorkoutDayEntryItem[]
 }
@@ -125,21 +116,6 @@ export interface WorkoutActivitySummaryItem extends WorkoutActivityRef {
   total_volume_kg: number
   total_duration_minutes: number
   share_pct: number
-}
-
-export interface WorkoutBodyPartItem {
-  body_part: string
-  sets: number
-  volume_kg: number
-  set_share_pct: number
-  volume_share_pct: number
-}
-
-export interface WorkoutCardioSummary {
-  session_count: number
-  total_minutes: number
-  total_distance_km: number
-  total_calories_kcal: number
 }
 
 export interface WorkoutBenchmarkItem {
@@ -158,8 +134,6 @@ export interface WorkoutStatsPayload {
   kpi: WorkoutKpiSummary
   weekly: WorkoutWeeklyItem[]
   daily: WorkoutDailyItem[]
-  body_parts: WorkoutBodyPartItem[]
-  cardio_summary: WorkoutCardioSummary
   by_activity_type?: WorkoutActivitySummaryItem[]
   benchmarks?: WorkoutBenchmarkItem[]
 }

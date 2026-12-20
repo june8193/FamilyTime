@@ -110,26 +110,37 @@ export function TodaySummaryCard({
           )}
         </div>
       ) : isWorkoutStats && workoutDay ? (
-        <div className="mt-3 grid grid-cols-2 gap-2 min-[360px]:grid-cols-3">
-          <div className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
-            <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">오늘 세트</p>
-            <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
-              {workoutDay.total_sets}세트
-            </p>
-          </div>
-          <div className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
-            <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">오늘 볼륨</p>
-            <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
-              {Math.round(workoutDay.total_volume_kg).toLocaleString('ko-KR')}kg
-            </p>
-          </div>
-          <div className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
-            <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">유산소</p>
-            <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
-              {formatMinutesAsDuration(workoutDay.cardio_minutes)} · {workoutDay.cardio_distance_km}km
-            </p>
-          </div>
-        </div>
+        (() => {
+          const todayDurationMinutes = (workoutDay.entries ?? []).reduce(
+            (sum, entry) => sum + entry.duration_minutes,
+            0,
+          )
+          const thirdTile =
+            workoutDay.total_sets > 0
+              ? { label: '오늘 세트', value: `${workoutDay.total_sets}세트` }
+              : todayDurationMinutes > 0
+                ? { label: '소요 시간', value: formatMinutesAsDuration(todayDurationMinutes) }
+                : { label: '오늘 세트', value: '0세트' }
+          return (
+            <div className="mt-3 grid grid-cols-2 gap-2 min-[360px]:grid-cols-3">
+              {[
+                { label: '오늘 기록', value: `${workoutDay.workout_count}건` },
+                { label: '활동 유형', value: `${workoutDay.activities?.length ?? 0}종` },
+                thirdTile,
+              ].map((tile) => (
+                <div
+                  key={tile.label}
+                  className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5"
+                >
+                  <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">{tile.label}</p>
+                  <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
+                    {tile.value}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )
+        })()
       ) : isGeneralStats && generalDay && activeStats?.general ? (
         <div className="mt-3 grid grid-cols-2 gap-2 min-[360px]:grid-cols-3">
           {[

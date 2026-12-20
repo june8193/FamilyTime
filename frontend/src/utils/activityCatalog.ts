@@ -220,29 +220,19 @@ function toTextField(
   }
 }
 
-export interface WorkoutStrengthSummary {
-  exerciseName: string
-  bodyPart: string | null
+export interface WorkoutSetsSummary {
   setCount: number
   totalVolumeKg: number
   hasWeightedSets: boolean
-  setLabels: string[]
 }
 
-/** Extracts normalized set summary, total volume (kg), and labels from a strength Entry's details. */
-export function summarizeWorkoutStrength(details: Record<string, unknown>): WorkoutStrengthSummary {
-  const exerciseName =
-    typeof details.exercise_name === 'string' ? details.exercise_name.trim() : ''
-  const bodyPart =
-    typeof details.body_part === 'string' && details.body_part.trim()
-      ? details.body_part.trim()
-      : null
+/** Extracts normalized set count and total volume (kg) from a workout Entry's details. */
+export function summarizeWorkoutSets(details: Record<string, unknown>): WorkoutSetsSummary {
   const rawSets = Array.isArray(details.sets) ? details.sets : []
 
   let setCount = 0
   let totalVolumeKg = 0
   let hasWeightedSets = false
-  const setLabels: string[] = []
 
   for (const raw of rawSets) {
     if (typeof raw !== 'object' || raw === null) continue
@@ -257,40 +247,23 @@ export function summarizeWorkoutStrength(details: Record<string, unknown>): Work
     if (weight !== null && weight > 0) {
       hasWeightedSets = true
       totalVolumeKg += weight * reps
-      setLabels.push(`${weight}kg×${reps}`)
-    } else {
-      setLabels.push(`맨몸×${reps}`)
     }
   }
 
   return {
-    exerciseName,
-    bodyPart,
     setCount,
     totalVolumeKg: Math.round(totalVolumeKg * 100) / 100,
     hasWeightedSets,
-    setLabels,
   }
 }
 
 export function formatWorkoutVolumeLabel(
-  summary: Pick<WorkoutStrengthSummary, 'hasWeightedSets' | 'totalVolumeKg'>,
+  summary: Pick<WorkoutSetsSummary, 'hasWeightedSets' | 'totalVolumeKg'>,
   prefix = '',
 ): string {
   return summary.hasWeightedSets
     ? `${prefix}${summary.totalVolumeKg.toLocaleString('en-US')}kg`
     : '맨몸'
-}
-
-function formatStrengthSummaryText(details: Record<string, unknown>): string {
-  const summary = summarizeWorkoutStrength(details)
-  const titlePart = summary.bodyPart
-    ? `${summary.exerciseName} (${summary.bodyPart})`
-    : summary.exerciseName
-  if (summary.setCount === 0) return titlePart
-  return [titlePart, `${summary.setCount}세트`, formatWorkoutVolumeLabel(summary)]
-    .filter(Boolean)
-    .join(' · ')
 }
 
 const TEMPERATURE_FIELD = toNumberField({
@@ -565,98 +538,6 @@ const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
     defaultColor: 'slate',
     memoLabel: '메모 내용',
     usesMemoAsSummary: true,
-  },
-  strength: {
-    code: 'strength',
-    fields: [
-      toTextField({
-        key: 'exercise_name',
-        label: '종목명',
-        required: true,
-        placeholder: '예: 벤치프레스',
-        presetMode: 'replace',
-      }),
-      {
-        key: 'body_part',
-        label: '부위',
-        filterLabel: '부위',
-        type: 'select',
-        required: false,
-        options: ['가슴', '등', '하체', '어깨', '팔', '코어', '전신'],
-        display_mode: 'chip',
-        tone: 'blue',
-        layout: 'wrap',
-        supportsPreset: false,
-      },
-      {
-        key: 'sets',
-        label: '세트',
-        type: 'workout_sets',
-        required: true,
-        supportsPreset: false,
-      },
-    ],
-    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
-    defaultColor: 'orange',
-    memoLabel: '메모 (선택)',
-    requiresQuickEntryModal: true,
-    formatDetailsSummary: (entry) => formatStrengthSummaryText(entry.details),
-  },
-  cardio: {
-    code: 'cardio',
-    fields: [
-      toTextField({
-        key: 'exercise_name',
-        label: '종목명',
-        required: false,
-        placeholder: '예: 러닝, 사이클',
-        presetMode: 'replace',
-      }),
-      {
-        ...toNumberField({
-          key: 'distance_km',
-          label: '거리',
-          required: false,
-          unit: 'km',
-          min: 0,
-          step: 'any',
-          inputMode: 'decimal',
-        }),
-        rowGroup: 'cardio_metrics',
-      },
-      {
-        ...toNumberField({
-          key: 'calories_kcal',
-          label: '칼로리',
-          required: false,
-          unit: 'kcal',
-          min: 0,
-          step: '1',
-          inputMode: 'numeric',
-        }),
-        rowGroup: 'cardio_metrics',
-      },
-    ],
-    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
-    defaultColor: 'emerald',
-    memoLabel: '메모 (선택)',
-    requiresQuickEntryModal: true,
-  },
-  mobility: {
-    code: 'mobility',
-    fields: [
-      toTextField({
-        key: 'exercise_name',
-        label: '부위/종목명',
-        required: false,
-        placeholder: '예: 햄스트링, 폼롤러',
-        presetMode: 'replace',
-      }),
-    ],
-    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
-    defaultColor: 'sky',
-    memoLabel: '메모 (선택)',
-    requiresQuickEntryModal: true,
   },
   benchmark: {
     code: 'benchmark',
@@ -1232,7 +1113,7 @@ function formatCatalogFieldsSummary(
     const val = details[field.key]
     if (val === undefined || val === null || val === '') continue
     if (field.type === 'workout_sets') {
-      const summary = summarizeWorkoutStrength({ sets: val })
+      const summary = summarizeWorkoutSets({ sets: val })
       if (summary.setCount > 0) {
         const vol = formatWorkoutVolumeLabel(summary)
         parts.push(vol ? `${summary.setCount}세트 · ${vol}` : `${summary.setCount}세트`)

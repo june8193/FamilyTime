@@ -629,18 +629,35 @@ describe('activityCatalog', () => {
     })
   })
 
-  describe('workout built-in catalog (strength, cardio, mobility)', () => {
-    it('hydrates and serializes strength, cardio, and mobility drafts including bodyweight sets', () => {
-      const strength = makeBuiltIn('strength')
-      const strengthDraft = hydrateEntryDraft({
-        activityType: strength,
+  describe('workout custom & benchmark catalog', () => {
+    const customBenchPress: ActivityTypeItem = {
+      id: 101,
+      tracker_id: 1,
+      category: 'workout',
+      code: 'bench_press',
+      name: '벤치프레스',
+      source_type: 'custom',
+      supports_timer: true,
+      is_active: true,
+      display_order: 1,
+      color: null,
+      copy_previous_entry: false,
+      template_fields: { sets: true, reps: false, memo: true },
+      field_schema: [
+        { key: 'grip', label: '그립', type: 'select', required: false, options: ['기본', '와이드'] },
+        { key: 'note', label: '노트', type: 'text', required: false },
+      ],
+    }
+
+    it('hydrates and serializes custom workout drafts including bodyweight sets', () => {
+      const customDraft = hydrateEntryDraft({
+        activityType: customBenchPress,
         entry: {
           started_at: '2026-12-19T08:00:00.000Z',
           ended_at: '2026-12-19T08:40:00.000Z',
           memo: '폼 좋았음',
           details: {
-            exercise_name: '벤치프레스',
-            body_part: '가슴',
+            grip: '와이드',
             sets: [
               { weight_kg: 60, reps: 10 },
               { weight_kg: 80, reps: 8 },
@@ -649,9 +666,8 @@ describe('activityCatalog', () => {
           },
         },
       })
-      expect(serializeEntryDraftDetails(strength, strengthDraft)).toEqual({
-        exercise_name: '벤치프레스',
-        body_part: '가슴',
+      expect(serializeEntryDraftDetails(customBenchPress, customDraft)).toEqual({
+        grip: '와이드',
         sets: [
           { weight_kg: 60, reps: 10 },
           { weight_kg: 80, reps: 8 },
@@ -659,105 +675,50 @@ describe('activityCatalog', () => {
         ],
       })
 
-      const newStrengthDraft = hydrateEntryDraft({ activityType: strength })
-      expect(Array.isArray(newStrengthDraft.details.sets)).toBe(true)
-      expect((newStrengthDraft.details.sets as Array<unknown>).length).toBe(1)
-
-      const cardio = makeBuiltIn('cardio')
-      const cardioDraft = hydrateEntryDraft({
-        activityType: cardio,
-        entry: {
-          started_at: '2026-12-19T09:00:00.000Z',
-          ended_at: '2026-12-19T09:30:00.000Z',
-          memo: null,
-          details: { exercise_name: '러닝', distance_km: 5.2, calories_kcal: 320 },
-        },
-      })
-      expect(serializeEntryDraftDetails(cardio, cardioDraft)).toEqual({
-        exercise_name: '러닝',
-        distance_km: 5.2,
-        calories_kcal: 320,
-      })
-
-      const mobility = makeBuiltIn('mobility')
-      const mobilityDraft = hydrateEntryDraft({
-        activityType: mobility,
-        entry: {
-          started_at: '2026-12-19T09:40:00.000Z',
-          ended_at: '2026-12-19T09:50:00.000Z',
-          memo: null,
-          details: { exercise_name: '폼롤러' },
-        },
-      })
-      expect(serializeEntryDraftDetails(mobility, mobilityDraft)).toEqual({
-        exercise_name: '폼롤러',
-      })
+      const newCustomDraft = hydrateEntryDraft({ activityType: customBenchPress })
+      expect(Array.isArray(newCustomDraft.details.sets)).toBe(true)
+      expect((newCustomDraft.details.sets as Array<unknown>).length).toBe(1)
     })
 
-    it('exposes exercise_name as presettable on strength, cardio, and mobility', () => {
-      expect(getSupportedPresetFields(makeBuiltIn('strength')).map((f) => f.key)).toEqual([
-        'exercise_name',
-        'memo',
-      ])
-      expect(getSupportedPresetFields(makeBuiltIn('cardio')).map((f) => f.key)).toEqual([
-        'exercise_name',
-        'distance_km',
-        'calories_kcal',
-        'memo',
-      ])
-      expect(getSupportedPresetFields(makeBuiltIn('mobility')).map((f) => f.key)).toEqual([
-        'exercise_name',
+    it('exposes custom text fields and memo as presettable on custom workout types', () => {
+      expect(getSupportedPresetFields(customBenchPress).map((f) => f.key)).toEqual([
+        'note',
         'memo',
       ])
     })
 
-    it('formats workout summaries with set count, total volume, and cardio/mobility details', () => {
+    it('formats custom workout summaries with set count, total volume, and benchmark details', () => {
       expect(
-        formatEntrySummary({
-          activity_type_id: 1,
-          activity_type_code: 'strength',
-          details: {
-            exercise_name: '벤치프레스',
-            body_part: '가슴',
-            sets: [
-              { weight_kg: 60, reps: 10 },
-              { weight_kg: 80, reps: 8 },
-            ],
+        formatEntrySummary(
+          {
+            activity_type_id: 101,
+            activity_type_code: 'bench_press',
+            details: {
+              grip: '와이드',
+              sets: [
+                { weight_kg: 60, reps: 10 },
+                { weight_kg: 80, reps: 8 },
+              ],
+            },
+            memo: null,
           },
-          memo: null,
-        }),
-      ).toBe('벤치프레스 (가슴) · 2세트 · 1,240kg')
+          [customBenchPress],
+        ),
+      ).toBe('2세트 · 1,240kg · 와이드')
 
       expect(
-        formatEntrySummary({
-          activity_type_id: 1,
-          activity_type_code: 'strength',
-          details: {
-            exercise_name: '턱걸이',
-            body_part: '등',
-            sets: [{ reps: 10 }, { weight_kg: 0, reps: 8 }],
+        formatEntrySummary(
+          {
+            activity_type_id: 101,
+            activity_type_code: 'bench_press',
+            details: {
+              sets: [{ reps: 10 }, { weight_kg: 0, reps: 8 }],
+            },
+            memo: null,
           },
-          memo: null,
-        }),
-      ).toBe('턱걸이 (등) · 2세트 · 맨몸')
-
-      expect(
-        formatEntrySummary({
-          activity_type_id: 2,
-          activity_type_code: 'cardio',
-          details: { exercise_name: '러닝', distance_km: 5.2, calories_kcal: 320 },
-          memo: null,
-        }),
-      ).toBe('러닝 · 5.2km · 320kcal')
-
-      expect(
-        formatEntrySummary({
-          activity_type_id: 3,
-          activity_type_code: 'mobility',
-          details: { exercise_name: '폼롤러' },
-          memo: null,
-        }),
-      ).toBe('폼롤러')
+          [customBenchPress],
+        ),
+      ).toBe('2세트 · 맨몸')
 
       expect(
         formatEntrySummary({

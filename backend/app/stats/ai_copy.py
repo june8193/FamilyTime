@@ -276,54 +276,6 @@ def _append_benchmark_metric(meta: list[str], entry: WindowEntry) -> None:
         meta.append(f"{value_str}{reading.unit}")
 
 
-def _format_strength_bullet(entry: WindowEntry) -> str:
-    time_part, _ = _format_entry_time_part(entry)
-    details = entry.details
-    ex_name = str(details.get("exercise_name") or entry.name)
-    body_part = str(details.get("body_part") or "").strip()
-    bp_part = f" [{body_part}]" if body_part else ""
-    set_count, volume_kg, set_strs = _extract_formatted_sets(details)
-    vol_part = f", 총 {_format_number_clean(volume_kg)}kg" if volume_kg > 0 else ""
-    extras = _extract_extra_detail_values(entry.code, details)
-    extra_part = f", {', '.join(extras)}" if extras else ""
-    sets_detail = f": {', '.join(set_strs)}" if set_strs else ""
-    return (
-        f"{time_part} {entry.name} — {ex_name}{bp_part} "
-        f"({set_count}세트{vol_part}{extra_part}){sets_detail}"
-    )
-
-
-def _format_cardio_bullet(entry: WindowEntry) -> str:
-    time_part, duration_min = _format_entry_time_part(entry)
-    details = entry.details
-    ex_name = str(details.get("exercise_name") or "").strip()
-    title = f"{entry.name} — {ex_name}" if ex_name else entry.name
-    meta: list[str] = []
-    if duration_min > 0:
-        meta.append(format_duration_ko(duration_min))
-    dist = to_non_negative_float(details.get("distance_km"))
-    if dist > 0:
-        meta.append(f"{_format_number_clean(dist)}km")
-    kcal = to_non_negative_int(details.get("calories_kcal"))
-    if kcal > 0:
-        meta.append(f"{kcal}kcal")
-    meta.extend(_extract_extra_detail_values(entry.code, details))
-    suffix = f" ({', '.join(meta)})" if meta else ""
-    return f"{time_part} {title}{suffix}"
-
-
-def _format_mobility_bullet(entry: WindowEntry) -> str:
-    time_part, duration_min = _format_entry_time_part(entry)
-    ex_name = str(entry.details.get("exercise_name") or "").strip()
-    title = f"{entry.name} — {ex_name}" if ex_name else entry.name
-    meta: list[str] = []
-    if duration_min > 0:
-        meta.append(format_duration_ko(duration_min))
-    meta.extend(_extract_extra_detail_values(entry.code, entry.details))
-    suffix = f" ({', '.join(meta)})" if meta else ""
-    return f"{time_part} {title}{suffix}"
-
-
 def _format_benchmark_bullet(entry: WindowEntry) -> str:
     time_part, _ = _format_entry_time_part(entry)
     details = entry.details
@@ -373,9 +325,6 @@ def _format_custom_workout_bullet(entry: WindowEntry) -> str:
 
 
 _WORKOUT_BULLET_FORMATTERS: dict[str, Callable[[WindowEntry], str]] = {
-    "strength": _format_strength_bullet,
-    "cardio": _format_cardio_bullet,
-    "mobility": _format_mobility_bullet,
     "benchmark": _format_benchmark_bullet,
 }
 
@@ -492,27 +441,20 @@ def _build_workout_ai_copy_markdown(
 ) -> str:
     payload = summarize_workout_window(agg)
     kpi = payload.kpi
-    cardio = payload.cardio_summary
 
     summary_lines = [
         f"- 운동 일수: {kpi.active_days}일 (주 {kpi.weekly_frequency}회)",
-        f"- 근력 운동: 총 {kpi.total_sets}세트 · 총 볼륨 {_format_number_clean(kpi.total_volume_kg)}kg",
+        f"- 총 기록: {kpi.total_workouts}건",
     ]
-    if payload.body_parts:
-        bp_parts = [
-            f"{bp.body_part} {bp.sets}세트 ({_format_number_clean(bp.volume_kg)}kg)"
-            for bp in payload.body_parts
-        ]
-        summary_lines.append(f"- 부위별: {', '.join(bp_parts)}")
-    if cardio.session_count > 0:
-        summary_lines.append(
-            f"- 유산소: {cardio.session_count}회 · {format_duration_ko(cardio.total_minutes)} · "
-            f"{_format_number_clean(cardio.total_distance_km)}km · {cardio.total_calories_kcal}kcal"
-        )
-    if kpi.total_mobility_count > 0:
-        summary_lines.append(
-            f"- 스트레칭/회복: {kpi.total_mobility_count}회 ({format_duration_ko(kpi.total_mobility_minutes)})"
-        )
+    for item in payload.by_activity_type:
+        parts = [f"{item.count}회"]
+        if item.total_sets > 0:
+            parts.append(f"{item.total_sets}세트")
+        if item.total_volume_kg > 0:
+            parts.append(f"총 {_format_number_clean(item.total_volume_kg)}kg")
+        if item.total_duration_minutes > 0:
+            parts.append(format_duration_ko(item.total_duration_minutes))
+        summary_lines.append(f"- {item.name}: {' · '.join(parts)}")
     benchmark_count = sum(
         1
         for day in agg.daily
