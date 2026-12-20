@@ -87,6 +87,35 @@ const ICON_PATHS: Record<string, ReactNode> = {
       <path d="m12 16 3.5 4" />
     </>
   ),
+  meal: (
+    <>
+      <path d="M4 12.5h16a8 8 0 0 1-16 0Z" />
+      <path d="M8 20h8" />
+      <path d="M7 6.5v3" />
+      <path d="M12 5.5v4" />
+      <path d="M17 6.5v3" />
+    </>
+  ),
+  snack: (
+    <>
+      <path d="M12 3.5c-2.5 0-4.5 2-4.5 4.5v1.5h9V8c0-2.5-2-4.5-4.5-4.5Z" />
+      <path d="M6 9.5h12l-1.5 9.5h-9L6 9.5Z" />
+      <path d="M9.5 13.5h5" />
+    </>
+  ),
+  water: (
+    <>
+      <path d="M12 3.5s6 6.7 6 11a6 6 0 0 1-12 0c0-4.3 6-11 6-11Z" />
+      <path d="M9.5 15.5a2.5 2.5 0 0 0 2.5 2.5" />
+    </>
+  ),
+  alcohol: (
+    <>
+      <path d="M8 3.5h8l-1 6.5a3 3 0 0 1-6 0L8 3.5Z" />
+      <path d="M12 13v7" />
+      <path d="M8.5 20h7" />
+    </>
+  ),
 }
 
 const FALLBACK_ICON_PATH = (

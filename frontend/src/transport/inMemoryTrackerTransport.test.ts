@@ -132,6 +132,7 @@ describe('InMemoryTrackerTransport', () => {
     expect(prefill).toEqual({
       breastfeeding_last_side: '우',
       formula_last_amount_ml: 140,
+      water_last_amount_ml: null,
       latest_by_activity: {
         '10': { details: { amount_ml: 140 }, memo: '잘 먹음' },
         '12': { details: { side: '우' }, memo: null },

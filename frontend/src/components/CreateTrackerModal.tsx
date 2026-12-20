@@ -16,6 +16,7 @@ import { TrackerCategoryBadge } from './TrackerCategoryBadge'
 const CATEGORY_PLACEHOLDER: Record<TrackerCategory, string> = {
   babycare: '예: 장현 육아',
   workout: '예: 내 운동',
+  diet: '예: 내 식단',
   general: '예: 일상 기록',
 }
 
@@ -129,7 +130,7 @@ export function CreateTrackerModal({
             <span className="block text-xs font-medium text-[var(--ft-text-secondary)]">
               카테고리
             </span>
-            <div className="mt-1.5 grid grid-cols-3 gap-2">
+            <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {TRACKER_CATEGORIES.map((cat) => {
                 const selected = category === cat
                 return (

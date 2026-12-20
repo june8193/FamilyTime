@@ -35,6 +35,12 @@ const COMPOSITE_BY_CATEGORY: Readonly<Record<TrackerCategory, CompositeSpec>> = 
     defaultKeys: ['__workout__', 'strength', 'cardio'],
     matches: () => true,
   },
+  diet: {
+    key: '__meal__',
+    label: '마지막 식사',
+    defaultKeys: ['__meal__', 'water', 'alcohol'],
+    matches: (code) => code === 'meal',
+  },
   general: {
     key: '__any__',
     label: '마지막 기록',

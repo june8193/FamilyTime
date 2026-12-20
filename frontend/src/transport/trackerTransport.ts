@@ -34,6 +34,7 @@ export function createClientId(): string {
 export const EMPTY_PREFILL: EntryPrefillHints = {
   breastfeeding_last_side: null,
   formula_last_amount_ml: null,
+  water_last_amount_ml: null,
 }
 
 /**

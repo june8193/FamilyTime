@@ -72,6 +72,62 @@ const WORKOUT_TRACKER: TrackerDetail = {
   ],
 }
 
+const DIET_TRACKER: TrackerDetail = {
+  id: 400,
+  category: 'diet',
+  name: '내 식단',
+  birth_date: null,
+  my_role: 'Owner',
+  created_at: '2026-12-01T00:00:00Z',
+  updated_at: '2026-12-01T00:00:00Z',
+  activity_types: [
+    {
+      id: 40,
+      tracker_id: null,
+      category: 'diet',
+      code: 'meal',
+      name: '식사',
+      source_type: 'built-in',
+      supports_timer: false,
+      display_order: 1,
+      field_schema: null,
+    },
+    {
+      id: 41,
+      tracker_id: null,
+      category: 'diet',
+      code: 'snack',
+      name: '간식',
+      source_type: 'built-in',
+      supports_timer: false,
+      display_order: 2,
+      field_schema: null,
+    },
+    {
+      id: 42,
+      tracker_id: null,
+      category: 'diet',
+      code: 'water',
+      name: '수분',
+      source_type: 'built-in',
+      supports_timer: false,
+      display_order: 3,
+      field_schema: null,
+    },
+    {
+      id: 43,
+      tracker_id: null,
+      category: 'diet',
+      code: 'alcohol',
+      name: '음주',
+      source_type: 'built-in',
+      supports_timer: false,
+      display_order: 4,
+      field_schema: null,
+    },
+  ],
+}
+
 const GENERAL_EMPTY_TRACKER: TrackerDetail = {
   id: 300,
   category: 'general',
@@ -140,7 +196,7 @@ describe('Category isolation for settings and category-specific elapsed banner',
   it('renders category-specific ElapsedSummaryBanner for babycare, workout, and general (hidden when 0 active types)', async () => {
     const recentIso = new Date(Date.now() - 10 * 60_000).toISOString()
     const transport = createInMemoryTrackerTransport({
-      trackers: [BABY_TRACKER, WORKOUT_TRACKER, GENERAL_EMPTY_TRACKER, GENERAL_ACTIVE_TRACKER],
+      trackers: [BABY_TRACKER, WORKOUT_TRACKER, DIET_TRACKER, GENERAL_EMPTY_TRACKER, GENERAL_ACTIVE_TRACKER],
       entries: [
         {
           id: 2001,
@@ -243,6 +299,18 @@ describe('Category isolation for settings and category-specific elapsed banner',
     const generalDialog = await screen.findByRole('dialog', { name: '경과 요약 항목 설정' })
     expect(within(generalDialog).getByLabelText('마지막 기록')).toBeInTheDocument()
     expect(within(generalDialog).queryByLabelText('마지막 식사')).not.toBeInTheDocument()
+    await user.click(within(generalDialog).getByRole('button', { name: '취소' }))
+
+    // Diet tracker: shows 마지막 식사, 마지막 수분, 마지막 음주 by default
+    await user.click(within(sidebar).getByRole('button', { name: /내 식단/ }))
+    await waitFor(() => {
+      expect(within(mainColumn).getByRole('heading', { name: '내 식단' })).toBeInTheDocument()
+    })
+    const dietBanner = await within(mainColumn).findByRole('region', { name: '경과 요약' })
+    expect(within(dietBanner).getByText('마지막 식사')).toBeInTheDocument()
+    expect(within(dietBanner).getByText('마지막 수분')).toBeInTheDocument()
+    expect(within(dietBanner).getByText('마지막 음주')).toBeInTheDocument()
+    expect(within(dietBanner).queryByText('마지막 간식')).not.toBeInTheDocument()
   })
 
   it('isolates birth_date and night sleep settings to babycare trackers and saves via PATCH /api/trackers/{id}', async () => {
@@ -259,6 +327,13 @@ describe('Category isolation for settings and category-specific elapsed banner',
         id: 200,
         category: 'workout',
         name: '내 운동',
+        birth_date: null,
+        my_role: 'Owner',
+      },
+      {
+        id: 400,
+        category: 'diet',
+        name: '내 식단',
         birth_date: null,
         my_role: 'Owner',
       },
@@ -280,8 +355,12 @@ describe('Category isolation for settings and category-specific elapsed banner',
         const s = trackersState.find((t) => t.id === 200)!
         return jsonResponse({ ...WORKOUT_TRACKER, ...s })
       }
-      if ((url === '/api/trackers/100' || url === '/api/trackers/200') && method === 'PATCH') {
-        const id = url.endsWith('/100') ? 100 : 200
+      if (url === '/api/trackers/400' && method === 'GET') {
+        const s = trackersState.find((t) => t.id === 400)!
+        return jsonResponse({ ...DIET_TRACKER, ...s })
+      }
+      if ((url === '/api/trackers/100' || url === '/api/trackers/200' || url === '/api/trackers/400') && method === 'PATCH') {
+        const id = url.endsWith('/100') ? 100 : url.endsWith('/200') ? 200 : 400
         const body = JSON.parse(String(init?.body)) as { name?: string; birth_date?: string | null }
         patchPayloads.push({ url, body })
         trackersState = trackersState.map((t) =>
@@ -347,6 +426,13 @@ describe('Category isolation for settings and category-specific elapsed banner',
       })
     })
 
+    await user.click(screen.getByRole('tab', { name: '활동 관리' }))
+    expect(screen.queryByText('밤잠 기준 시간대')).not.toBeInTheDocument()
+
+    // Switch to diet tracker -> birth_date & night sleep settings hidden
+    await user.click(within(sidebar).getByRole('button', { name: /내 식단/ }))
+    await user.click(await screen.findByRole('tab', { name: '기본 · 권한' }))
+    expect(screen.queryByLabelText('생년월일 (선택)')).not.toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: '활동 관리' }))
     expect(screen.queryByText('밤잠 기준 시간대')).not.toBeInTheDocument()
   })

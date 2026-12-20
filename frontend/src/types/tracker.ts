@@ -15,13 +15,19 @@ export const TRACKER_ROLE_LABEL: Record<TrackerRole, string> = {
   Viewer: '읽기 전용',
 }
 
-export type TrackerCategory = 'babycare' | 'workout' | 'general'
+export type TrackerCategory = 'babycare' | 'workout' | 'diet' | 'general'
 
-export const TRACKER_CATEGORIES: readonly TrackerCategory[] = ['babycare', 'workout', 'general']
+export const TRACKER_CATEGORIES: readonly TrackerCategory[] = [
+  'babycare',
+  'workout',
+  'diet',
+  'general',
+]
 
 export const TRACKER_CATEGORY_LABEL: Record<TrackerCategory, string> = {
   babycare: '육아',
   workout: '운동',
+  diet: '식단',
   general: '일반',
 }
 
@@ -120,6 +126,8 @@ export interface EntryItem {
 export type SleepType = '낮잠' | '밤잠'
 export type BreastfeedingSide = '좌' | '우'
 export type DiaperType = '소변' | '대변' | '혼합'
+export type MealType = '아침' | '점심' | '저녁' | '야식'
+export type DrinkType = '맥주' | '소주' | '와인' | '위스키' | '기타'
 
 export interface LatestEntryTemplate {
   details: Record<string, unknown>
@@ -129,6 +137,7 @@ export interface LatestEntryTemplate {
 export interface EntryPrefillHints {
   breastfeeding_last_side: BreastfeedingSide | null
   formula_last_amount_ml: number | null
+  water_last_amount_ml?: number | null
   latest_by_activity?: Record<string, LatestEntryTemplate>
 }
 

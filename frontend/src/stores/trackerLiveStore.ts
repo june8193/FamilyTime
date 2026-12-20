@@ -225,6 +225,12 @@ function applyPrefillFromEntry(
   ) {
     return { ...next, formula_last_amount_ml: entry.details.amount_ml }
   }
+  if (
+    entry.activity_type_code === 'water' &&
+    typeof entry.details.amount_ml === 'number'
+  ) {
+    return { ...next, water_last_amount_ml: entry.details.amount_ml }
+  }
   return next
 }
 

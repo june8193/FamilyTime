@@ -4,6 +4,7 @@ import { TRACKER_CATEGORY_LABEL, type TrackerCategory } from '../types/tracker'
 const CATEGORY_BADGE_CLASS: Record<TrackerCategory, string> = {
   babycare: 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300',
   workout: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+  diet: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
   general: 'border-[var(--ft-border-strong)] bg-[var(--ft-bg-muted)] text-[var(--ft-text-secondary)]',
 }
 
@@ -25,6 +26,15 @@ const CATEGORY_ICON_PATH: Record<TrackerCategory, ReactNode> = {
       <path d="M6 12h12" />
     </>
   ),
+  diet: (
+    <>
+      <path d="M4 12h16a8 8 0 0 1-16 0Z" />
+      <path d="M8 20h8" />
+      <path d="M7 7v2" />
+      <path d="M12 6v3" />
+      <path d="M17 7v2" />
+    </>
+  ),
   general: (
     <>
       <rect x="4" y="5" width="16" height="14" rx="2" />
@@ -40,7 +50,7 @@ interface TrackerCategoryBadgeProps {
 }
 
 /**
- * Compact category icon + label badge for a Tracker (`육아`, `운동`, `일반`).
+ * Compact category icon + label badge for a Tracker (`육아`, `운동`, `식단`, `일반`).
  */
 export function TrackerCategoryBadge({ category, className = '' }: TrackerCategoryBadgeProps) {
   const safeCategory: TrackerCategory = category in TRACKER_CATEGORY_LABEL ? category : 'general'

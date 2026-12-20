@@ -5,6 +5,7 @@ import type {
   CustomFieldDefinition,
   EntryItem,
   EntryPrefillHints,
+  MealType,
   SleepType,
   WorkoutSet,
 } from '../types/tracker'
@@ -139,27 +140,40 @@ export function suggestSleepType(
   return currentMinutes >= startMinutes && currentMinutes < endMinutes ? '밤잠' : '낮잠'
 }
 
-/** Updates `startedAt` on an `EntryDraft`, auto-syncing `sleep_type` unless manually overridden. */
+/** Suggests `'아침' | '점심' | '저녁' | '야식'` from local time (`05-10`, `11-15`, `16-20`, `21-04`). */
+export function suggestMealType(date: Date): MealType {
+  const hour = date.getHours()
+  if (hour >= 5 && hour < 11) return '아침'
+  if (hour >= 11 && hour < 16) return '점심'
+  if (hour >= 16 && hour < 21) return '저녁'
+  return '야식'
+}
+
+/** Updates `startedAt` on an `EntryDraft`, auto-syncing `sleep_type` or `meal_type` unless manually overridden. */
 export function applyStartedAtToEntryDraft(
   prev: EntryDraft,
   startedAt: string,
   activityCode: string,
-  sleepTypeManuallyEdited: boolean,
+  subtypeManuallyEdited: boolean,
   nightSleepWindow?: NightSleepWindow,
 ): EntryDraft {
-  if (activityCode !== 'sleep' || sleepTypeManuallyEdited) {
+  if ((activityCode !== 'sleep' && activityCode !== 'meal') || subtypeManuallyEdited) {
     return { ...prev, startedAt }
   }
   const parsed = new Date(startedAt)
   if (Number.isNaN(parsed.getTime())) {
     return { ...prev, startedAt }
   }
+  const nextSubtypePatch: EntryDraftDetails =
+    activityCode === 'sleep'
+      ? { sleep_type: suggestSleepType(parsed, nightSleepWindow) }
+      : { meal_type: suggestMealType(parsed) }
   return {
     ...prev,
     startedAt,
     details: {
       ...prev.details,
-      sleep_type: suggestSleepType(parsed, nightSleepWindow),
+      ...nextSubtypePatch,
     },
   }
 }
@@ -280,6 +294,16 @@ const TEMPERATURE_FIELD = toNumberField({
   max: 45,
   step: '0.1',
   inputMode: 'decimal',
+})
+
+const CALORIES_KCAL_FIELD = toNumberField({
+  key: 'calories_kcal',
+  label: '칼로리',
+  required: false,
+  unit: 'kcal',
+  min: 0,
+  step: '1',
+  inputMode: 'numeric',
 })
 
 const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
@@ -623,6 +647,138 @@ const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
     ],
     overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
     defaultColor: 'sky',
+    memoLabel: '메모 (선택)',
+    requiresQuickEntryModal: true,
+  },
+  meal: {
+    code: 'meal',
+    fields: [
+      {
+        key: 'meal_type',
+        label: '식사 구분',
+        legend: '식사 구분 (시간대별 자동 제안)',
+        filterLabel: '식사 구분',
+        type: 'select',
+        required: true,
+        options: ['아침', '점심', '저녁', '야식'],
+        display_mode: 'chip',
+        tone: 'teal',
+        layout: 'grid-2',
+        supportsPreset: false,
+        subtypeColorKey: true,
+        subtypeResetLabels: {
+          아침: '대표색 따름',
+          점심: '대표색 따름',
+          저녁: '대표색 따름',
+          야식: '대표색 따름',
+        },
+        directDefault: true,
+      },
+      toTextField({
+        key: 'menu',
+        label: '메뉴',
+        required: false,
+        placeholder: '예: 현미밥, 된장찌개',
+        presetMode: 'append',
+      }),
+      CALORIES_KCAL_FIELD,
+    ],
+    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
+    defaultColor: 'amber',
+    recommendedColorPreset: {
+      color: 'amber',
+      subtype_colors: { 아침: 'yellow', 점심: 'amber', 저녁: 'orange', 야식: 'indigo' },
+    },
+    memoLabel: '메모 (선택)',
+    requiresQuickEntryModal: true,
+    resolveDefaultFieldValue: (key, ctx) =>
+      key === 'meal_type' ? suggestMealType(ctx.now) : undefined,
+  },
+  snack: {
+    code: 'snack',
+    fields: [
+      toTextField({
+        key: 'menu',
+        label: '메뉴',
+        required: false,
+        placeholder: '예: 아메리카노, 견과류',
+        presetMode: 'append',
+      }),
+      CALORIES_KCAL_FIELD,
+    ],
+    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
+    defaultColor: 'pink',
+    memoLabel: '메모 (선택)',
+    requiresQuickEntryModal: true,
+  },
+  water: {
+    code: 'water',
+    fields: [
+      toNumberField({
+        key: 'amount_ml',
+        label: '섭취량',
+        required: false,
+        unit: 'ml',
+        min: 1,
+        max: 5000,
+        step: '1',
+        inputMode: 'numeric',
+        errorMessage: '섭취량을 입력하세요 (1~5000ml).',
+      }),
+    ],
+    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
+    defaultColor: 'cyan',
+    memoLabel: '메모 (선택)',
+    requiresQuickEntryModal: true,
+    resolveDefaultFieldValue: (key, ctx) =>
+      key === 'amount_ml' && ctx.prefill?.water_last_amount_ml != null
+        ? String(ctx.prefill.water_last_amount_ml)
+        : undefined,
+  },
+  alcohol: {
+    code: 'alcohol',
+    fields: [
+      {
+        key: 'drink_type',
+        label: '주종',
+        filterLabel: '주종',
+        type: 'select',
+        required: false,
+        options: ['맥주', '소주', '와인', '위스키', '기타'],
+        display_mode: 'chip',
+        tone: 'teal',
+        layout: 'wrap',
+        supportsPreset: false,
+        subtypeColorKey: true,
+        subtypeResetLabels: {
+          맥주: '대표색 따름',
+          소주: '대표색 따름',
+          와인: '대표색 따름',
+          위스키: '대표색 따름',
+          기타: '대표색 따름',
+        },
+      },
+      toTextField({
+        key: 'amount',
+        label: '음주량',
+        required: false,
+        placeholder: '예: 2잔, 1병',
+        presetMode: 'replace',
+      }),
+      CALORIES_KCAL_FIELD,
+    ],
+    overdueThresholdMs: DEFAULT_OVERDUE_THRESHOLD_MS,
+    defaultColor: 'violet',
+    recommendedColorPreset: {
+      color: 'violet',
+      subtype_colors: {
+        맥주: 'amber',
+        소주: 'emerald',
+        와인: 'rose',
+        위스키: 'brown',
+        기타: 'violet',
+      },
+    },
     memoLabel: '메모 (선택)',
     requiresQuickEntryModal: true,
   },

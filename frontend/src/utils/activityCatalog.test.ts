@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ActivityTypeItem } from '../types/tracker'
 import {
+  applyStartedAtToEntryDraft,
   buildDirectEntryDetails,
   formatEntrySummary,
   getActivitySelectFilterFields,
@@ -18,6 +19,7 @@ import {
   resolveNightSleepWindow,
   serializeEntryDraftDetails,
   serializeEntryDraftPayload,
+  suggestMealType,
   suggestSleepType,
 } from './activityCatalog'
 
@@ -86,6 +88,31 @@ describe('activityCatalog', () => {
       ])
       expect(resolveActivityCatalog(makeBuiltIn('memo')).fields).toEqual([])
       expect(resolveActivityCatalog(makeBuiltIn('memo')).memoLabel).toBe('메모 내용')
+    })
+
+    it('suggests meal_type by time of day and syncs startedAt until manually edited', () => {
+      expect(suggestMealType(new Date('2026-12-20T05:00:00'))).toBe('아침')
+      expect(suggestMealType(new Date('2026-12-20T10:59:00'))).toBe('아침')
+      expect(suggestMealType(new Date('2026-12-20T11:00:00'))).toBe('점심')
+      expect(suggestMealType(new Date('2026-12-20T15:59:00'))).toBe('점심')
+      expect(suggestMealType(new Date('2026-12-20T16:00:00'))).toBe('저녁')
+      expect(suggestMealType(new Date('2026-12-20T20:59:00'))).toBe('저녁')
+      expect(suggestMealType(new Date('2026-12-20T21:00:00'))).toBe('야식')
+      expect(suggestMealType(new Date('2026-12-20T04:59:00'))).toBe('야식')
+
+      const mealType = { ...makeBuiltIn('meal', '식사'), category: 'diet', supports_timer: false }
+      const initial = hydrateEntryDraft({
+        activityType: mealType,
+        now: new Date('2026-12-20T08:00:00'),
+      })
+      expect(initial.details.meal_type).toBe('아침')
+
+      const synced = applyStartedAtToEntryDraft(initial, '2026-12-20T12:30', 'meal', false)
+      expect(synced.details.meal_type).toBe('점심')
+
+      const manuallyEdited = { ...synced, details: { ...synced.details, meal_type: '야식' } }
+      const preserved = applyStartedAtToEntryDraft(manuallyEdited, '2026-12-20T18:00', 'meal', true)
+      expect(preserved.details.meal_type).toBe('야식')
     })
 
     it('resolves custom field_schema into the same field descriptor shape', () => {
@@ -553,6 +580,14 @@ describe('activityCatalog', () => {
         breastfeeding: { color: 'orange', subtype_colors: { 좌: 'orange', 우: 'pink' } },
         diaper: { color: 'yellow', subtype_colors: { 소변: 'yellow', 대변: 'brown', 혼합: 'olive' } },
         bath: { color: 'cyan', subtype_colors: { 물목욕: 'cyan', 거품목욕: 'violet' } },
+        meal: {
+          color: 'amber',
+          subtype_colors: { 아침: 'yellow', 점심: 'amber', 저녁: 'orange', 야식: 'indigo' },
+        },
+        alcohol: {
+          color: 'violet',
+          subtype_colors: { 맥주: 'amber', 소주: 'emerald', 와인: 'rose', 위스키: 'brown', 기타: 'violet' },
+        },
       })
 
       expect(getBuiltInDefaultColor('sleep')).toBe('indigo')
@@ -799,6 +834,107 @@ describe('activityCatalog', () => {
           [memoWithExtra],
         ),
       ).toBe('낮에 잘 놀음 · 좋음')
+    })
+  })
+
+  describe('diet built-in catalog (meal, snack, water, alcohol)', () => {
+    it('hydrates and serializes meal, snack, water (with prefill), and alcohol drafts', () => {
+      const mealType = { ...makeBuiltIn('meal', '식사'), category: 'diet', supports_timer: false }
+      const snackType = { ...makeBuiltIn('snack', '간식'), category: 'diet', supports_timer: false }
+      const waterType = { ...makeBuiltIn('water', '수분'), category: 'diet', supports_timer: false }
+      const alcoholType = { ...makeBuiltIn('alcohol', '음주'), category: 'diet', supports_timer: false }
+
+      const waterDraft = hydrateEntryDraft({
+        activityType: waterType,
+        prefill: { breastfeeding_last_side: null, formula_last_amount_ml: null, water_last_amount_ml: 250 },
+      })
+      expect(waterDraft.details.amount_ml).toBe('250')
+      expect(serializeEntryDraftDetails(waterType, waterDraft)).toEqual({ amount_ml: 250 })
+
+      const mealDraft = hydrateEntryDraft({
+        activityType: mealType,
+        now: new Date('2026-12-20T12:15:00'),
+      })
+      expect(mealDraft.details.meal_type).toBe('점심')
+      const mealPayload = serializeEntryDraftDetails(mealType, {
+        ...mealDraft,
+        details: { meal_type: '점심', menu: '현미밥', calories_kcal: '550' },
+      })
+      expect(mealPayload).toEqual({ meal_type: '점심', menu: '현미밥', calories_kcal: 550 })
+
+      const snackPayload = serializeEntryDraftDetails(snackType, {
+        details: { menu: '아메리카노', calories_kcal: '10' },
+      })
+      expect(snackPayload).toEqual({ menu: '아메리카노', calories_kcal: 10 })
+
+      const alcoholPayload = serializeEntryDraftDetails(alcoholType, {
+        details: { drink_type: '맥주', amount: '2잔', calories_kcal: '300' },
+      })
+      expect(alcoholPayload).toEqual({ drink_type: '맥주', amount: '2잔', calories_kcal: 300 })
+    })
+
+    it('exposes diet preset fields with append for menu and replace for others', () => {
+      const mealCatalog = resolveActivityCatalog(makeBuiltIn('meal'))
+      expect(mealCatalog.fields.find((f) => f.key === 'menu')?.presetMode).toBe('append')
+      expect(mealCatalog.fields.find((f) => f.key === 'calories_kcal')?.presetMode).toBe('replace')
+
+      const snackCatalog = resolveActivityCatalog(makeBuiltIn('snack'))
+      expect(snackCatalog.fields.find((f) => f.key === 'menu')?.presetMode).toBe('append')
+      expect(snackCatalog.fields.find((f) => f.key === 'calories_kcal')?.presetMode).toBe('replace')
+
+      const waterCatalog = resolveActivityCatalog(makeBuiltIn('water'))
+      expect(waterCatalog.fields.find((f) => f.key === 'amount_ml')?.presetMode).toBe('replace')
+
+      const alcoholCatalog = resolveActivityCatalog(makeBuiltIn('alcohol'))
+      expect(alcoholCatalog.fields.find((f) => f.key === 'amount')?.presetMode).toBe('replace')
+      expect(alcoholCatalog.fields.find((f) => f.key === 'calories_kcal')?.presetMode).toBe('replace')
+      expect(getEntrySubtypeDetailKey('meal')).toBe('meal_type')
+      expect(getEntrySubtypeDetailKey('alcohol')).toBe('drink_type')
+      expect(getSubtypeColorOptions('alcohol').map((o) => o.key)).toEqual([
+        '맥주',
+        '소주',
+        '와인',
+        '위스키',
+        '기타',
+      ])
+    })
+
+    it('formats readable timeline summaries for meal, snack, water, and alcohol', () => {
+      expect(
+        formatEntrySummary({
+          activity_type_id: 1,
+          activity_type_code: 'meal',
+          details: { meal_type: '점심', menu: '김치찌개', calories_kcal: 620 },
+          memo: null,
+        }),
+      ).toBe('점심 · 김치찌개 · 620kcal')
+
+      expect(
+        formatEntrySummary({
+          activity_type_id: 2,
+          activity_type_code: 'snack',
+          details: { menu: '요거트' },
+          memo: null,
+        }),
+      ).toBe('요거트')
+
+      expect(
+        formatEntrySummary({
+          activity_type_id: 3,
+          activity_type_code: 'water',
+          details: { amount_ml: 300 },
+          memo: null,
+        }),
+      ).toBe('300ml')
+
+      expect(
+        formatEntrySummary({
+          activity_type_id: 4,
+          activity_type_code: 'alcohol',
+          details: { drink_type: '와인', amount: '2잔', calories_kcal: 250 },
+          memo: null,
+        }),
+      ).toBe('와인 · 2잔 · 250kcal')
     })
   })
 })
