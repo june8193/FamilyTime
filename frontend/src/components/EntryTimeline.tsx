@@ -1,10 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { ActivityTypeItem, EntryItem } from '../types/tracker'
-import {
-  formatEntrySummary,
-  formatWorkoutVolumeLabel,
-  summarizeWorkoutStrength,
-} from '../utils/activityCatalog'
+import { formatEntrySummary } from '../utils/activityCatalog'
 import {
   formatEntryTimeRange,
   formatTimeHHmm,
@@ -195,10 +191,6 @@ export function EntryTimeline({
                         activityType?.supports_timer === false ? null : entry.ended_at,
                       )
                   const isPending = pendingEntryIds?.has(entry.id) ?? false
-                  const strengthSummary =
-                    entry.activity_type_code === 'strength'
-                      ? summarizeWorkoutStrength(entry.details)
-                      : null
 
                   return (
                     <li key={entry.id}>
@@ -250,58 +242,17 @@ export function EntryTimeline({
                                 </span>
                               )}
                             </div>
-                            {strengthSummary ? (
-                              <div className="mt-0.5 space-y-0.5">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  {strengthSummary.exerciseName && (
-                                    <span
-                                      className={`font-semibold text-[var(--ft-text-primary)] ${largeTextMode ? 'text-sm' : 'text-xs'}`}
-                                    >
-                                      {strengthSummary.exerciseName}
-                                    </span>
-                                  )}
-                                  {strengthSummary.bodyPart && (
-                                    <span
-                                      data-testid="workout-body-part-badge"
-                                      className="rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2 py-0.5 ft-text-xs font-semibold text-[var(--ft-text-secondary)]"
-                                    >
-                                      {strengthSummary.bodyPart}
-                                    </span>
-                                  )}
-                                  {strengthSummary.setCount > 0 && (
-                                    <span
-                                      data-testid="workout-volume-summary"
-                                      className="ft-text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums"
-                                    >
-                                      {strengthSummary.setCount}세트 ·{' '}
-                                      {formatWorkoutVolumeLabel(strengthSummary, '총 ')}
-                                    </span>
-                                  )}
-                                </div>
-                                {(strengthSummary.setLabels.length > 0 || entry.memo) && (
-                                  <p
-                                    className={`truncate text-[var(--ft-text-muted)] tabular-nums ${largeTextMode ? 'text-sm' : 'text-xs'}`}
-                                  >
-                                    {strengthSummary.setLabels.join(' · ')}
-                                    {strengthSummary.setLabels.length > 0 && entry.memo
-                                      ? ` · ${entry.memo}`
-                                      : entry.memo ?? ''}
-                                  </p>
-                                )}
-                              </div>
-                            ) : (
-                              (summary || (entry.activity_type_code !== 'memo' && entry.memo)) && (
-                                <p
-                                  className={`truncate text-[var(--ft-text-secondary)] tabular-nums ${largeTextMode ? 'text-sm' : 'text-xs'}`}
-                                >
-                                  {summary}
-                                  {summary && entry.activity_type_code !== 'memo' && entry.memo
-                                    ? ` · ${entry.memo}`
-                                    : entry.activity_type_code !== 'memo'
-                                      ? entry.memo
-                                      : ''}
-                                </p>
-                              )
+                            {(summary || (entry.activity_type_code !== 'memo' && entry.memo)) && (
+                              <p
+                                className={`truncate text-[var(--ft-text-secondary)] tabular-nums ${largeTextMode ? 'text-sm' : 'text-xs'}`}
+                              >
+                                {summary}
+                                {summary && entry.activity_type_code !== 'memo' && entry.memo
+                                  ? ` · ${entry.memo}`
+                                  : entry.activity_type_code !== 'memo'
+                                    ? entry.memo
+                                    : ''}
+                              </p>
                             )}
                           </div>
                         </div>

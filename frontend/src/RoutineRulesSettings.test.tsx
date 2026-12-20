@@ -761,15 +761,17 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
   it('creates, edits, and deletes a daily_goal rule with text filter and preset suggestions via modal', async () => {
     const strengthActivity: ActivityTypeItem = {
       id: 301,
-      tracker_id: null,
+      tracker_id: 100,
       category: 'workout',
-      code: 'strength',
+      code: 'upper_body',
       name: '근력 운동',
-      source_type: 'built-in',
+      source_type: 'custom',
       supports_timer: false,
       is_active: true,
       display_order: 1,
-      field_schema: null,
+      field_schema: [
+        { key: 'exercise_name', label: '종목명', type: 'text', required: false },
+      ],
     }
     const presets: EntryFieldPresetItem[] = [
       {

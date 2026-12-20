@@ -39,44 +39,66 @@ def _create_workout_tracker(
     return tracker_id, by_code
 
 
-def test_workout_tracker_exposes_four_builtin_activity_types(
+def test_workout_tracker_exposes_only_benchmark_builtin_activity_type(
     client: TestClient, db_session: Session
 ) -> None:
+    from app.activity_types.spec import BUILTIN_WORKOUT_SPECS
+
     _, by_code = _create_workout_tracker(client, db_session)
 
-    assert list(by_code.keys()) == ["strength", "cardio", "mobility", "benchmark"]
-    assert by_code["strength"]["name"] == "근력 운동"
-    assert by_code["cardio"]["name"] == "유산소"
-    assert by_code["mobility"]["name"] == "스트레칭/회복"
+    assert list(by_code.keys()) == ["benchmark"]
     assert by_code["benchmark"]["name"] == "기록 측정"
-    for code in ("strength", "cardio", "mobility"):
-        assert by_code[code]["source_type"] == "built-in"
-        assert by_code[code]["supports_timer"] is True
-        assert by_code[code]["is_active"] is True
     assert by_code["benchmark"]["source_type"] == "built-in"
     assert by_code["benchmark"]["supports_timer"] is False
     assert by_code["benchmark"]["is_active"] is True
     assert by_code["benchmark"]["display_order"] == 4
+    assert list(BUILTIN_WORKOUT_SPECS.keys()) == ["benchmark"]
 
 
-def test_strength_entry_validation_normalization_and_bodyweight(
+def _create_custom_workout_activity(
+    client: TestClient,
+    tracker_id: int,
+    *,
+    name: str,
+    supports_timer: bool = True,
+    template_fields: dict[str, bool] | None = None,
+    custom_fields: list[dict] | None = None,
+) -> int:
+    payload: dict = {
+        "name": name,
+        "supports_timer": supports_timer,
+        "standalone": True,
+    }
+    if template_fields is not None:
+        payload["template_fields"] = template_fields
+    if custom_fields is not None:
+        payload["field_schema"] = custom_fields
+    res = client.post(f"/api/trackers/{tracker_id}/activity-types", json=payload)
+    assert res.status_code == 201, res.text
+    return res.json()["id"]
+
+
+def test_custom_workout_sets_validation_normalization_and_bodyweight(
     client: TestClient, db_session: Session
 ) -> None:
-    tracker_id, by_code = _create_workout_tracker(client, db_session)
-    strength_id = by_code["strength"]["id"]
+    tracker_id, _ = _create_workout_tracker(client, db_session)
+    bench_id = _create_custom_workout_activity(
+        client,
+        tracker_id,
+        name="벤치프레스",
+        template_fields={"sets": True},
+    )
     started_at = "2026-12-19T10:00:00+00:00"
     ended_at = "2026-12-19T10:20:00+00:00"
 
-    # Weighted strength entry with whitespace trimming & optional body_part
+    # Weighted custom sets entry
     res = client.post(
         f"/api/trackers/{tracker_id}/entries",
         json={
-            "activity_type_id": strength_id,
+            "activity_type_id": bench_id,
             "started_at": started_at,
             "ended_at": ended_at,
             "details": {
-                "exercise_name": "  벤치프레스  ",
-                "body_part": "가슴",
                 "sets": [
                     {"weight_kg": 60, "reps": 10},
                     {"weight_kg": 62.5, "reps": 8.0},
@@ -86,8 +108,6 @@ def test_strength_entry_validation_normalization_and_bodyweight(
     )
     assert res.status_code == 201
     assert res.json()["details"] == {
-        "exercise_name": "벤치프레스",
-        "body_part": "가슴",
         "sets": [
             {"weight_kg": 60, "reps": 10},
             {"weight_kg": 62.5, "reps": 8},
@@ -95,14 +115,19 @@ def test_strength_entry_validation_normalization_and_bodyweight(
     }
 
     # Bodyweight exercise: weight_kg omitted, 0, or null
+    pullup_id = _create_custom_workout_activity(
+        client,
+        tracker_id,
+        name="풀업",
+        template_fields={"sets": True},
+    )
     bw_res = client.post(
         f"/api/trackers/{tracker_id}/entries",
         json={
-            "activity_type_id": strength_id,
+            "activity_type_id": pullup_id,
             "started_at": "2026-12-19T10:30:00+00:00",
             "ended_at": "2026-12-19T10:45:00+00:00",
             "details": {
-                "exercise_name": "풀업",
                 "sets": [
                     {"reps": 15},
                     {"weight_kg": 0, "reps": 12},
@@ -113,7 +138,6 @@ def test_strength_entry_validation_normalization_and_bodyweight(
     )
     assert bw_res.status_code == 201
     assert bw_res.json()["details"] == {
-        "exercise_name": "풀업",
         "sets": [
             {"reps": 15},
             {"weight_kg": 0, "reps": 12},
@@ -123,24 +147,20 @@ def test_strength_entry_validation_normalization_and_bodyweight(
 
     # Invalid inputs -> 422
     invalid_details_list = [
-        {"sets": [{"weight_kg": 50, "reps": 10}]},  # missing exercise_name
-        {"exercise_name": "   ", "sets": [{"reps": 10}]},  # blank exercise_name
-        {"exercise_name": "스쿼트", "body_part": "손목", "sets": [{"reps": 10}]},  # bad body_part
-        {"exercise_name": "스쿼트"},  # missing sets
-        {"exercise_name": "스쿼트", "sets": []},  # empty sets
-        {"exercise_name": "스쿼트", "sets": [{"weight_kg": 50, "reps": 0}]},  # reps < 1
-        {"exercise_name": "스쿼트", "sets": [{"weight_kg": 50, "reps": 10.5}]},  # non-int reps
-        {"exercise_name": "스쿼트", "sets": [{"weight_kg": 50, "reps": True}]},  # bool reps
-        {"exercise_name": "스쿼트", "sets": [{"weight_kg": -1, "reps": 10}]},  # weight < 0
-        {"exercise_name": "스쿼트", "sets": [{"weight_kg": True, "reps": 10}]},  # bool weight
-        {"exercise_name": "스쿼트", "sets": [{"reps": 10, "extra": 1}]},  # unknown set key
-        {"exercise_name": "스쿼트", "sets": [{"reps": 10}], "extra": 1},  # unknown top-level key
+        {"sets": []},  # empty sets
+        {"sets": [{"weight_kg": 50, "reps": 0}]},  # reps < 1
+        {"sets": [{"weight_kg": 50, "reps": 10.5}]},  # non-int reps
+        {"sets": [{"weight_kg": 50, "reps": True}]},  # bool reps
+        {"sets": [{"weight_kg": -1, "reps": 10}]},  # weight < 0
+        {"sets": [{"weight_kg": True, "reps": 10}]},  # bool weight
+        {"sets": [{"reps": 10, "extra": 1}]},  # unknown set key
+        {"sets": [{"reps": 10}], "extra": 1},  # unknown top-level key
     ]
     for bad_details in invalid_details_list:
         bad_res = client.post(
             f"/api/trackers/{tracker_id}/entries",
             json={
-                "activity_type_id": strength_id,
+                "activity_type_id": bench_id,
                 "started_at": started_at,
                 "details": bad_details,
             },
@@ -148,82 +168,86 @@ def test_strength_entry_validation_normalization_and_bodyweight(
         assert bad_res.status_code == 422, f"Expected 422 for {bad_details}, got {bad_res.status_code}"
 
 
-def test_cardio_and_mobility_entries_and_update(
+def test_custom_workout_entries_and_update(
     client: TestClient, db_session: Session
 ) -> None:
-    tracker_id, by_code = _create_workout_tracker(client, db_session)
-    cardio_id = by_code["cardio"]["id"]
-    mobility_id = by_code["mobility"]["id"]
+    tracker_id, _ = _create_workout_tracker(client, db_session)
+    run_id = _create_custom_workout_activity(
+        client,
+        tracker_id,
+        name="러닝",
+        custom_fields=[
+            {"key": "distance_km", "label": "거리(km)", "type": "number", "required": False},
+            {"key": "calories_kcal", "label": "칼로리(kcal)", "type": "number", "required": False},
+        ],
+    )
+    stretch_id = _create_custom_workout_activity(
+        client,
+        tracker_id,
+        name="폼롤러",
+        template_fields={"memo": True},
+    )
 
-    # Cardio: optional fields + normalization + update
-    cardio_res = client.post(
+    # Custom cardio-like entry + update
+    run_res = client.post(
         f"/api/trackers/{tracker_id}/entries",
         json={
-            "activity_type_id": cardio_id,
+            "activity_type_id": run_id,
             "started_at": "2026-12-19T08:00:00+00:00",
             "ended_at": "2026-12-19T08:30:00+00:00",
-            "details": {"exercise_name": "  러닝  ", "distance_km": 5.2, "calories_kcal": 320},
+            "details": {"distance_km": 5.2, "calories_kcal": 320},
         },
     )
-    assert cardio_res.status_code == 201
-    assert cardio_res.json()["details"] == {
-        "exercise_name": "러닝",
-        "distance_km": 5.2,
-        "calories_kcal": 320,
-    }
+    assert run_res.status_code == 201
+    assert run_res.json()["details"] == {"distance_km": 5.2, "calories_kcal": 320}
 
-    # Empty cardio & mobility details are allowed
-    empty_cardio = client.post(
+    # Empty details are allowed
+    empty_run = client.post(
         f"/api/trackers/{tracker_id}/entries",
         json={
-            "activity_type_id": cardio_id,
+            "activity_type_id": run_id,
             "started_at": "2026-12-19T09:00:00+00:00",
             "ended_at": "2026-12-19T09:15:00+00:00",
             "details": {},
         },
     )
-    assert empty_cardio.status_code == 201
-    assert empty_cardio.json()["details"] == {}
+    assert empty_run.status_code == 201
+    assert empty_run.json()["details"] == {}
 
-    mobility_res = client.post(
+    stretch_res = client.post(
         f"/api/trackers/{tracker_id}/entries",
         json={
-            "activity_type_id": mobility_id,
+            "activity_type_id": stretch_id,
             "started_at": "2026-12-19T09:20:00+00:00",
             "ended_at": "2026-12-19T09:30:00+00:00",
-            "details": {"exercise_name": "  폼롤러  "},
+            "memo": "  하체 이완  ",
+            "details": {},
         },
     )
-    assert mobility_res.status_code == 201
-    assert mobility_res.json()["details"] == {"exercise_name": "폼롤러"}
+    assert stretch_res.status_code == 201
+    assert stretch_res.json()["memo"] == "하체 이완"
 
-    # Update cardio entry details
-    cardio_entry_id = cardio_res.json()["id"]
+    # Update entry details
+    run_entry_id = run_res.json()["id"]
     patch_res = client.patch(
-        f"/api/trackers/{tracker_id}/entries/{cardio_entry_id}",
-        json={"details": {"exercise_name": "트레드밀", "distance_km": 6.0, "calories_kcal": 380}},
+        f"/api/trackers/{tracker_id}/entries/{run_entry_id}",
+        json={"details": {"distance_km": 6.0, "calories_kcal": 380}},
     )
     assert patch_res.status_code == 200
-    assert patch_res.json()["details"] == {
-        "exercise_name": "트레드밀",
-        "distance_km": 6.0,
-        "calories_kcal": 380,
-    }
+    assert patch_res.json()["details"] == {"distance_km": 6.0, "calories_kcal": 380}
 
-    # Invalid cardio bounds -> 422
-    for bad_cardio in (
-        {"distance_km": -0.1},
-        {"calories_kcal": -1},
-        {"calories_kcal": 120.5},
+    # Invalid types -> 422
+    for bad_details in (
+        {"distance_km": "abc"},
         {"calories_kcal": True},
     ):
         bad_res = client.post(
             f"/api/trackers/{tracker_id}/entries",
             json={
-                "activity_type_id": cardio_id,
+                "activity_type_id": run_id,
                 "started_at": "2026-12-19T09:40:00+00:00",
                 "ended_at": "2026-12-19T09:50:00+00:00",
-                "details": bad_cardio,
+                "details": bad_details,
             },
         )
         assert bad_res.status_code == 422
@@ -232,50 +256,64 @@ def test_cardio_and_mobility_entries_and_update(
 def test_workout_timers_start_update_and_stop(
     client: TestClient, db_session: Session
 ) -> None:
-    tracker_id, by_code = _create_workout_tracker(client, db_session)
-    cardio_id = by_code["cardio"]["id"]
-    mobility_id = by_code["mobility"]["id"]
-    strength_id = by_code["strength"]["id"]
+    tracker_id, _ = _create_workout_tracker(client, db_session)
+    cycle_id = _create_custom_workout_activity(
+        client,
+        tracker_id,
+        name="사이클",
+        custom_fields=[
+            {"key": "distance_km", "label": "거리(km)", "type": "number", "required": False},
+            {"key": "calories_kcal", "label": "칼로리(kcal)", "type": "number", "required": False},
+        ],
+    )
+    stretch_id = _create_custom_workout_activity(
+        client,
+        tracker_id,
+        name="전신 스트레칭",
+        template_fields={"memo": True},
+    )
+    squat_id = _create_custom_workout_activity(
+        client,
+        tracker_id,
+        name="스쿼트",
+        template_fields={"sets": True},
+    )
 
-    # Start cardio timer with empty details, update, then stop
-    start_cardio = client.post(
+    # Start timer with empty details, update, then stop
+    start_cycle = client.post(
         f"/api/trackers/{tracker_id}/timers/start",
         json={
-            "activity_type_id": cardio_id,
+            "activity_type_id": cycle_id,
             "started_at": "2026-12-19T07:00:00+00:00",
             "details": {},
         },
     )
-    assert start_cardio.status_code == 201
-    cardio_timer_id = start_cardio.json()["id"]
-    assert start_cardio.json()["ended_at"] is None
+    assert start_cycle.status_code == 201
+    cycle_timer_id = start_cycle.json()["id"]
+    assert start_cycle.json()["ended_at"] is None
 
-    upd_cardio = client.patch(
-        f"/api/trackers/{tracker_id}/timers/{cardio_timer_id}",
-        json={"details": {"exercise_name": "사이클", "distance_km": 10.5}},
+    upd_cycle = client.patch(
+        f"/api/trackers/{tracker_id}/timers/{cycle_timer_id}",
+        json={"details": {"distance_km": 10.5}},
     )
-    assert upd_cardio.status_code == 200
-    assert upd_cardio.json()["details"] == {"exercise_name": "사이클", "distance_km": 10.5}
+    assert upd_cycle.status_code == 200
+    assert upd_cycle.json()["details"] == {"distance_km": 10.5}
 
-    stop_cardio = client.post(
-        f"/api/trackers/{tracker_id}/timers/{cardio_timer_id}/stop",
+    stop_cycle = client.post(
+        f"/api/trackers/{tracker_id}/timers/{cycle_timer_id}/stop",
         json={
             "ended_at": "2026-12-19T07:45:00+00:00",
-            "details": {"exercise_name": "사이클", "distance_km": 12.0, "calories_kcal": 410},
+            "details": {"distance_km": 12.0, "calories_kcal": 410},
         },
     )
-    assert stop_cardio.status_code == 200
-    assert stop_cardio.json()["ended_at"] is not None
-    assert stop_cardio.json()["details"] == {
-        "exercise_name": "사이클",
-        "distance_km": 12.0,
-        "calories_kcal": 410,
-    }
+    assert stop_cycle.status_code == 200
+    assert stop_cycle.json()["ended_at"] is not None
+    assert stop_cycle.json()["details"] == {"distance_km": 12.0, "calories_kcal": 410}
 
-    # Start & stop mobility timer
+    # Start & stop stretch timer
     start_mob = client.post(
         f"/api/trackers/{tracker_id}/timers/start",
-        json={"activity_type_id": mobility_id, "started_at": "2026-12-19T07:50:00+00:00"},
+        json={"activity_type_id": stretch_id, "started_at": "2026-12-19T07:50:00+00:00"},
     )
     assert start_mob.status_code == 201
     mob_id = start_mob.json()["id"]
@@ -283,23 +321,20 @@ def test_workout_timers_start_update_and_stop(
         f"/api/trackers/{tracker_id}/timers/{mob_id}/stop",
         json={
             "ended_at": "2026-12-19T08:00:00+00:00",
-            "details": {"exercise_name": "전신 스트레칭"},
+            "memo": "전신 스트레칭",
+            "details": {},
         },
     )
     assert stop_mob.status_code == 200
-    assert stop_mob.json()["details"] == {"exercise_name": "전신 스트레칭"}
+    assert stop_mob.json()["memo"] == "전신 스트레칭"
 
-    # Start, update sets, and stop strength timer
+    # Start, update sets, and stop custom sets timer
     start_str = client.post(
         f"/api/trackers/{tracker_id}/timers/start",
         json={
-            "activity_type_id": strength_id,
+            "activity_type_id": squat_id,
             "started_at": "2026-12-19T08:10:00+00:00",
-            "details": {
-                "exercise_name": "스쿼트",
-                "body_part": "하체",
-                "sets": [{"weight_kg": 80, "reps": 5}],
-            },
+            "details": {"sets": [{"weight_kg": 80, "reps": 5}]},
         },
     )
     assert start_str.status_code == 201
@@ -308,70 +343,69 @@ def test_workout_timers_start_update_and_stop(
         f"/api/trackers/{tracker_id}/timers/{str_id}/stop",
         json={
             "ended_at": "2026-12-19T08:30:00+00:00",
-            "details": {
-                "exercise_name": "스쿼트",
-                "body_part": "하체",
-                "sets": [{"weight_kg": 80, "reps": 5}, {"weight_kg": 90, "reps": 5}],
-            },
+            "details": {"sets": [{"weight_kg": 80, "reps": 5}, {"weight_kg": 90, "reps": 5}]},
         },
     )
     assert stop_str.status_code == 200
     assert len(stop_str.json()["details"]["sets"]) == 2
 
 
-def test_workout_exercise_name_presets_create_list_and_reorder(
+def test_workout_presets_create_list_and_reorder(
     client: TestClient, db_session: Session
 ) -> None:
     tracker_id, by_code = _create_workout_tracker(client, db_session)
-    strength_id = by_code["strength"]["id"]
-    cardio_id = by_code["cardio"]["id"]
-    mobility_id = by_code["mobility"]["id"]
+    benchmark_id = by_code["benchmark"]["id"]
+    custom_id = _create_custom_workout_activity(
+        client,
+        tracker_id,
+        name="벤치프레스",
+        template_fields={"sets": True},
+        custom_fields=[{"key": "note", "label": "메모", "type": "text", "required": False}],
+    )
 
-    # Create exercise_name presets for strength, cardio, mobility
+    # Create exercise_name presets on benchmark & custom text field presets on custom workout
     p1 = client.post(
         f"/api/trackers/{tracker_id}/presets",
-        json={"activity_type_id": strength_id, "field_key": "exercise_name", "value": "  벤치프레스  "},
+        json={"activity_type_id": benchmark_id, "field_key": "exercise_name", "value": "  푸시업  "},
     )
     p2 = client.post(
         f"/api/trackers/{tracker_id}/presets",
-        json={"activity_type_id": strength_id, "field_key": "exercise_name", "value": "스쿼트"},
+        json={"activity_type_id": benchmark_id, "field_key": "exercise_name", "value": "플랭크"},
     )
     p3 = client.post(
         f"/api/trackers/{tracker_id}/presets",
-        json={"activity_type_id": cardio_id, "field_key": "exercise_name", "value": "러닝"},
+        json={"activity_type_id": custom_id, "field_key": "note", "value": "워밍업 후 진행"},
     )
-    p4 = client.post(
-        f"/api/trackers/{tracker_id}/presets",
-        json={"activity_type_id": mobility_id, "field_key": "exercise_name", "value": "폼롤러"},
-    )
-    assert p1.status_code == 201 and p1.json()["value"] == "벤치프레스"
+    assert p1.status_code == 201 and p1.json()["value"] == "푸시업"
     assert p2.status_code == 201
     assert p3.status_code == 201
-    assert p4.status_code == 201
 
-    # Non-presettable fields on strength (sets, body_part) are rejected with 422
-    for bad_key, bad_val in (("sets", "10"), ("body_part", "가슴")):
+    # Non-presettable fields (sets on custom, unit on benchmark) are rejected with 422
+    for at_id, bad_key, bad_val in (
+        (custom_id, "sets", "10"),
+        (benchmark_id, "unit", "회"),
+    ):
         bad = client.post(
             f"/api/trackers/{tracker_id}/presets",
-            json={"activity_type_id": strength_id, "field_key": bad_key, "value": bad_val},
+            json={"activity_type_id": at_id, "field_key": bad_key, "value": bad_val},
         )
         assert bad.status_code == 422
 
-    # List & reorder strength exercise_name presets
-    listed = client.get(f"/api/trackers/{tracker_id}/presets?activity_type_id={strength_id}")
+    # List & reorder benchmark exercise_name presets
+    listed = client.get(f"/api/trackers/{tracker_id}/presets?activity_type_id={benchmark_id}")
     assert listed.status_code == 200
-    assert [item["value"] for item in listed.json()] == ["벤치프레스", "스쿼트"]
+    assert [item["value"] for item in listed.json()] == ["푸시업", "플랭크"]
 
     reordered = client.put(
         f"/api/trackers/{tracker_id}/presets/reorder",
         json={
-            "activity_type_id": strength_id,
+            "activity_type_id": benchmark_id,
             "field_key": "exercise_name",
             "preset_ids": [p2.json()["id"], p1.json()["id"]],
         },
     )
     assert reordered.status_code == 200
-    assert [item["value"] for item in reordered.json()] == ["스쿼트", "벤치프레스"]
+    assert [item["value"] for item in reordered.json()] == ["플랭크", "푸시업"]
 
 
 def test_benchmark_entry_validation_presets_and_category_isolation(
@@ -594,28 +628,27 @@ def test_custom_workout_activity_template_fields_standalone_and_prefill(
     assert "sets" not in prefill_after.json()["latest_by_activity"][str(at_id)]["details"]
 
 
-def test_builtin_workout_types_hide_toggle_preserves_entries_and_stats(
+def test_builtin_benchmark_hide_toggle_preserves_entries(
     client: TestClient, db_session: Session
 ) -> None:
     tracker_id, by_code = _create_workout_tracker(client, db_session)
-    strength_id = by_code["strength"]["id"]
+    benchmark_id = by_code["benchmark"]["id"]
 
-    # Create a strength entry before hiding
+    # Create a benchmark entry before hiding
     entry_res = client.post(
         f"/api/trackers/{tracker_id}/entries",
         json={
-            "activity_type_id": strength_id,
+            "activity_type_id": benchmark_id,
             "started_at": "2026-12-19T10:00:00+00:00",
-            "ended_at": "2026-12-19T10:30:00+00:00",
-            "details": {"exercise_name": "스쿼트", "sets": [{"weight_kg": 100, "reps": 5}]},
+            "details": {"exercise_name": "스쿼트", "metric_value": 100, "unit": "kg"},
         },
     )
     assert entry_res.status_code == 201
     entry_id = entry_res.json()["id"]
 
-    # Hide built-in strength activity type
+    # Hide built-in benchmark activity type
     hide_res = client.patch(
-        f"/api/trackers/{tracker_id}/activity-types/{strength_id}",
+        f"/api/trackers/{tracker_id}/activity-types/{benchmark_id}",
         json={"is_active": False},
     )
     assert hide_res.status_code == 200
@@ -624,28 +657,179 @@ def test_builtin_workout_types_hide_toggle_preserves_entries_and_stats(
     # Active list excludes hidden built-in, include_inactive=true includes it
     active_list = client.get(f"/api/trackers/{tracker_id}/activity-types?include_inactive=false")
     assert active_list.status_code == 200
-    assert all(at["id"] != strength_id for at in active_list.json())
+    assert all(at["id"] != benchmark_id for at in active_list.json())
 
     all_list = client.get(f"/api/trackers/{tracker_id}/activity-types?include_inactive=true")
     assert all_list.status_code == 200
-    assert any(at["id"] == strength_id and at["is_active"] is False for at in all_list.json())
+    assert any(at["id"] == benchmark_id and at["is_active"] is False for at in all_list.json())
 
-    # Existing entry retrieval & stats remain intact
+    # Existing entry retrieval remains intact
     entries_res = client.get(f"/api/trackers/{tracker_id}/entries")
     assert entries_res.status_code == 200
     assert any(e["id"] == entry_id for e in entries_res.json()["items"])
 
-    stats_res = client.get(
-        f"/api/trackers/{tracker_id}/stats?start_date=2026-12-19&end_date=2026-12-19&tz=UTC"
-    )
-    assert stats_res.status_code == 200
-    assert stats_res.json()["workout"]["kpi"]["total_sets"] == 1
-    assert stats_res.json()["workout"]["kpi"]["total_volume_kg"] == 500
-
-    # Re-enable built-in strength
+    # Re-enable built-in benchmark
     show_res = client.patch(
-        f"/api/trackers/{tracker_id}/activity-types/{strength_id}",
+        f"/api/trackers/{tracker_id}/activity-types/{benchmark_id}",
         json={"is_active": True},
     )
     assert show_res.status_code == 200
     assert show_res.json()["is_active"] is True
+
+
+def test_alembic_migration_0026_removes_workout_builtin_types_and_references(tmp_path) -> None:
+    import json
+    import sqlite3
+    from datetime import UTC, datetime
+
+    from alembic.config import Config
+
+    from alembic import command
+    from tests.conftest import BACKEND_DIR
+
+    db_file = tmp_path / "mig_0026.db"
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db_file}")
+
+    command.upgrade(cfg, "0025_workout_routines")
+
+    now = datetime.now(UTC).isoformat()
+    conn = sqlite3.connect(str(db_file))
+    conn.execute("PRAGMA foreign_keys = ON")
+    try:
+        rows = conn.execute(
+            "SELECT id, code FROM activity_types WHERE tracker_id IS NULL AND category = 'workout'"
+        ).fetchall()
+        builtin_ids = {code: row_id for row_id, code in rows}
+        assert set(builtin_ids.keys()) == {"strength", "cardio", "mobility", "benchmark"}
+
+        conn.execute(
+            "INSERT INTO members (email, display_name, is_active, is_system_admin, is_initial_admin, created_at, updated_at) "
+            "VALUES ('m@family.org', '준', 1, 0, 0, ?, ?)",
+            (now, now),
+        )
+
+        conn.execute(
+            "INSERT INTO trackers (category, name, created_at, updated_at) VALUES ('workout', '내 운동', ?, ?)",
+            (now, now),
+        )
+        tracker_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+
+        conn.execute(
+            "INSERT INTO activity_types (tracker_id, category, code, name, source_type, supports_timer, is_active, display_order, created_at, updated_at) "
+            "VALUES (?, 'workout', 'push_up', '푸시업', 'custom', 1, 1, 10, ?, ?)",
+            (tracker_id, now, now),
+        )
+        custom_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+
+        conn.execute(
+            "INSERT INTO workout_routines (tracker_id, name, routine_type, display_order, created_at, updated_at) "
+            "VALUES (?, '상체 루틴', 'normal', 0, ?, ?)",
+            (tracker_id, now, now),
+        )
+        routine_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+
+        for at_id in (
+            builtin_ids["strength"],
+            builtin_ids["cardio"],
+            builtin_ids["mobility"],
+            builtin_ids["benchmark"],
+            custom_id,
+        ):
+            conn.execute(
+                "INSERT INTO entries (tracker_id, activity_type_id, started_at, ended_at, details, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, '{}', ?, ?)",
+                (tracker_id, at_id, now, now, now, now),
+            )
+            conn.execute(
+                "INSERT INTO entry_field_presets (tracker_id, activity_type_id, field_key, value, display_order, created_at, updated_at) "
+                "VALUES (?, ?, 'exercise_name', '테스트', 0, ?, ?)",
+                (tracker_id, at_id, now, now),
+            )
+
+        for at_id in (builtin_ids["strength"], builtin_ids["cardio"], builtin_ids["benchmark"], custom_id):
+            conn.execute(
+                "INSERT INTO workout_routine_items (routine_id, activity_type_id, display_order, created_at, updated_at) "
+                "VALUES (?, ?, 0, ?, ?)",
+                (routine_id, at_id, now, now),
+            )
+
+        for at_id in (builtin_ids["strength"], builtin_ids["mobility"], builtin_ids["benchmark"]):
+            conn.execute(
+                "INSERT INTO tracker_activity_overrides (tracker_id, activity_type_id, is_active, created_at, updated_at) "
+                "VALUES (?, ?, 0, ?, ?)",
+                (tracker_id, at_id, now, now),
+            )
+
+        for at_id in (builtin_ids["strength"], builtin_ids["cardio"], builtin_ids["benchmark"]):
+            conn.execute(
+                "INSERT INTO tracker_activity_color_overrides (tracker_id, activity_type_id, subtype_key, color, created_at, updated_at) "
+                "VALUES (?, ?, '', '#111111', ?, ?)",
+                (tracker_id, at_id, now, now),
+            )
+
+        # RoutineRules referencing removed types vs preserved types
+        conn.execute(
+            "INSERT INTO routine_rules (tracker_id, name, intent, rule_type, source_activity_type_ids, source_activity_filters, target_activity_type_ids, target_activity_filters, is_enabled, display_order, created_at, updated_at) "
+            "VALUES (?, '근력 규칙', 'guidance', 'interval', ?, '{}', '[]', '{}', 1, 0, ?, ?)",
+            (tracker_id, json.dumps([builtin_ids["strength"]]), now, now),
+        )
+        conn.execute(
+            "INSERT INTO routine_rules (tracker_id, name, intent, rule_type, source_activity_type_ids, source_activity_filters, target_activity_type_ids, target_activity_filters, is_enabled, display_order, created_at, updated_at) "
+            "VALUES (?, '유산소 타겟 규칙', 'guidance', 'interval', ?, '{}', ?, '{}', 1, 1, ?, ?)",
+            (tracker_id, json.dumps([custom_id]), json.dumps([builtin_ids["cardio"]]), now, now),
+        )
+        conn.execute(
+            "INSERT INTO routine_rules (tracker_id, name, intent, rule_type, source_activity_type_ids, source_activity_filters, target_activity_type_ids, target_activity_filters, is_enabled, display_order, created_at, updated_at) "
+            "VALUES (?, '커스텀 규칙', 'guidance', 'interval', ?, '{}', ?, '{}', 1, 2, ?, ?)",
+            (tracker_id, json.dumps([custom_id]), json.dumps([builtin_ids["benchmark"]]), now, now),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    command.upgrade(cfg, "head")
+
+    conn = sqlite3.connect(str(db_file))
+    try:
+        rev = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
+        assert rev == "0026_remove_workout_builtin_types"
+
+        remaining_builtins = conn.execute(
+            "SELECT code FROM activity_types WHERE tracker_id IS NULL AND category = 'workout'"
+        ).fetchall()
+        assert [r[0] for r in remaining_builtins] == ["benchmark"]
+
+        kept_ids = {builtin_ids["benchmark"], custom_id}
+        for table in (
+            "entries",
+            "entry_field_presets",
+            "workout_routine_items",
+            "tracker_activity_overrides",
+            "tracker_activity_color_overrides",
+        ):
+            table_at_ids = {r[0] for r in conn.execute(f"SELECT activity_type_id FROM {table}").fetchall()}
+            assert table_at_ids.issubset(kept_ids), f"Unexpected activity_type_id in {table}: {table_at_ids}"
+            assert builtin_ids["benchmark"] in table_at_ids
+
+        rule_names = [r[0] for r in conn.execute("SELECT name FROM routine_rules").fetchall()]
+        assert rule_names == ["커스텀 규칙"]
+    finally:
+        conn.close()
+
+    # Downgrade restores the 3 built-in rows cleanly, and re-upgrade removes them again
+    command.downgrade(cfg, "0025_workout_routines")
+    conn = sqlite3.connect(str(db_file))
+    try:
+        restored = {
+            r[0]
+            for r in conn.execute(
+                "SELECT code FROM activity_types WHERE tracker_id IS NULL AND category = 'workout'"
+            ).fetchall()
+        }
+        assert restored == {"strength", "cardio", "mobility", "benchmark"}
+    finally:
+        conn.close()
+
+    command.upgrade(cfg, "head")

@@ -45,13 +45,13 @@ describe('elapsedSummary domain utilities', () => {
       ])
 
       const workoutTypes: ActivityTypeItem[] = [
-        makeActivityType({ id: 10, category: 'workout', code: 'strength', name: '근력', display_order: 1 }),
-        makeActivityType({ id: 11, category: 'workout', code: 'cardio', name: '유산소', display_order: 2 }),
+        makeActivityType({ id: 10, category: 'workout', code: 'pushup', name: '푸시업', source_type: 'custom', display_order: 1 }),
+        makeActivityType({ id: 11, category: 'workout', code: 'running', name: '러닝', source_type: 'custom', display_order: 2 }),
       ]
       expect(getElapsedSummaryOptions('workout', workoutTypes)).toEqual([
         { key: '__workout__', label: '마지막 운동' },
-        { key: 'strength', label: '마지막 근력' },
-        { key: 'cardio', label: '마지막 유산소' },
+        { key: 'pushup', label: '마지막 푸시업' },
+        { key: 'running', label: '마지막 러닝' },
       ])
 
       const generalTypes: ActivityTypeItem[] = [
@@ -81,7 +81,7 @@ describe('elapsedSummary domain utilities', () => {
   describe('getDefaultElapsedSummaryKeys', () => {
     it('returns fixed defaults for babycare, workout, and diet', () => {
       expect(getDefaultElapsedSummaryKeys('babycare', [])).toEqual(['__meal__', 'sleep', 'diaper'])
-      expect(getDefaultElapsedSummaryKeys('workout', [])).toEqual(['__workout__', 'strength', 'cardio'])
+      expect(getDefaultElapsedSummaryKeys('workout', [])).toEqual(['__workout__'])
       expect(getDefaultElapsedSummaryKeys('diet', [])).toEqual(['__meal__', 'water', 'alcohol'])
     })
 
@@ -110,23 +110,21 @@ describe('elapsedSummary domain utilities', () => {
   describe('resolveElapsedSummaryKeys', () => {
     it('resolves null to valid category defaults and filters inactive, unknown, or cross-category keys', () => {
       const workoutTypes = [
-        makeActivityType({ id: 1, category: 'workout', code: 'strength', name: '근력', display_order: 1 }),
+        makeActivityType({ id: 1, category: 'workout', code: 'pushup', name: '푸시업', source_type: 'custom', display_order: 1 }),
         makeActivityType({
           id: 2,
           category: 'workout',
-          code: 'cardio',
-          name: '유산소',
+          code: 'running',
+          name: '러닝',
+          source_type: 'custom',
           is_active: false,
           display_order: 2,
         }),
       ]
-      expect(resolveElapsedSummaryKeys('workout', null, workoutTypes)).toEqual([
-        '__workout__',
-        'strength',
-      ])
+      expect(resolveElapsedSummaryKeys('workout', null, workoutTypes)).toEqual(['__workout__'])
       expect(
-        resolveElapsedSummaryKeys('workout', ['__meal__', '__workout__', 'cardio', 'unknown', 'strength'], workoutTypes),
-      ).toEqual(['__workout__', 'strength'])
+        resolveElapsedSummaryKeys('workout', ['__meal__', '__workout__', 'running', 'unknown', 'pushup'], workoutTypes),
+      ).toEqual(['__workout__', 'pushup'])
       expect(resolveElapsedSummaryKeys('workout', [], workoutTypes)).toEqual([])
     })
   })
@@ -138,7 +136,7 @@ describe('elapsedSummary domain utilities', () => {
       expect(matchesElapsedSummaryKey('babycare', '__meal__', 'baby_food')).toBe(true)
       expect(matchesElapsedSummaryKey('babycare', '__meal__', 'sleep')).toBe(false)
 
-      expect(matchesElapsedSummaryKey('workout', '__workout__', 'strength')).toBe(true)
+      expect(matchesElapsedSummaryKey('workout', '__workout__', 'pushup')).toBe(true)
       expect(matchesElapsedSummaryKey('workout', '__workout__', 'custom_stretch')).toBe(true)
       expect(matchesElapsedSummaryKey('workout', '__meal__', 'formula')).toBe(false)
 
@@ -201,23 +199,23 @@ describe('elapsedSummary domain utilities', () => {
 
     it('computes running, elapsed, and dash values for workout and general composite keys', () => {
       const workoutTypes = [
-        makeActivityType({ id: 1, category: 'workout', code: 'strength', name: '근력', display_order: 1 }),
-        makeActivityType({ id: 2, category: 'workout', code: 'cardio', name: '유산소', display_order: 2 }),
+        makeActivityType({ id: 1, category: 'workout', code: 'pushup', name: '푸시업', source_type: 'custom', display_order: 1 }),
+        makeActivityType({ id: 2, category: 'workout', code: 'running', name: '러닝', source_type: 'custom', display_order: 2 }),
       ]
       const workoutOptions = getElapsedSummaryOptions('workout', workoutTypes)
       const cards = buildElapsedSummaryCards({
         category: 'workout',
-        selectedKeys: ['__workout__', 'strength', 'cardio'],
+        selectedKeys: ['__workout__', 'pushup', 'running'],
         options: workoutOptions,
-        entries: [makeEntry(1, 'strength', '2026-12-20T10:30:00Z', '2026-12-20T11:30:00Z')],
-        activeTimers: [makeEntry(2, 'cardio', '2026-12-20T11:55:00Z', null)],
+        entries: [makeEntry(1, 'pushup', '2026-12-20T10:30:00Z', '2026-12-20T11:30:00Z')],
+        activeTimers: [makeEntry(2, 'running', '2026-12-20T11:55:00Z', null)],
         nowMs,
       })
 
       expect(cards).toEqual([
         { key: '__workout__', label: '마지막 운동', value: '진행 중', isRunning: true },
-        { key: 'strength', label: '마지막 근력', value: '30분 전', isRunning: false },
-        { key: 'cardio', label: '마지막 유산소', value: '진행 중', isRunning: true },
+        { key: 'pushup', label: '마지막 푸시업', value: '30분 전', isRunning: false },
+        { key: 'running', label: '마지막 러닝', value: '진행 중', isRunning: true },
       ])
 
       const generalTypes = [

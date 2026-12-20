@@ -330,15 +330,15 @@ describe('활동 관리 tab — unified Option A accordion & built-in overrides'
         id: 11,
         tracker_id: null,
         category: 'workout',
-        code: 'cardio',
-        name: '유산소',
+        code: 'benchmark',
+        name: '기록 측정',
         source_type: 'built-in',
-        supports_timer: true,
+        supports_timer: false,
         is_active: true,
         standalone: true,
         copy_previous_entry: false,
-        display_order: 1,
-        color: 'emerald',
+        display_order: 4,
+        color: 'amber',
         subtype_colors: {},
         field_schema: [
           {
@@ -431,23 +431,25 @@ describe('활동 관리 tab — unified Option A accordion & built-in overrides'
       expect(within(timeline).getByText(/낮잠 · 아기침대/)).toBeInTheDocument()
     })
 
-    // 2. Switch to workout tracker: QuickEntryModal for cardio shows extra field '평균 심박수' and saves it -> EntryDetailModal updates it
+    // 2. Switch to workout tracker: QuickEntryModal for benchmark shows extra field '평균 심박수' and saves it -> EntryDetailModal updates it
     const sidebar = await screen.findByTestId('desktop-sidebar')
     await user.click(within(sidebar).getByRole('button', { name: /내 운동/ }))
     const quickBar = await screen.findByTestId('workout-today-top-bar')
-    await user.click(within(quickBar).getByRole('button', { name: /유산소/ }))
-    const quickDialog = await screen.findByRole('dialog', { name: /유산소 기록/ })
-    await user.type(within(quickDialog).getByLabelText(/종목명/), '러닝')
+    await user.click(within(quickBar).getByRole('button', { name: /기록 측정/ }))
+    const quickDialog = await screen.findByRole('dialog', { name: /기록 측정 기록/ })
+    await user.type(within(quickDialog).getByLabelText(/종목명/), '푸시업')
+    await user.type(within(quickDialog).getByLabelText(/측정값/), '30')
+    await user.click(within(quickDialog).getByRole('radio', { name: '회' }))
     await user.type(within(quickDialog).getByLabelText(/평균 심박수/), '145')
     await user.click(within(quickDialog).getByRole('button', { name: '기록 저장' }))
 
     const workoutTimeline = await screen.findByTestId('entries-timeline')
     await waitFor(() => {
-      expect(within(workoutTimeline).getByText(/러닝 · 145bpm/)).toBeInTheDocument()
+      expect(within(workoutTimeline).getByText(/푸시업 · 30회 · 145bpm/)).toBeInTheDocument()
     })
 
-    await user.click(within(workoutTimeline).getByText(/러닝 · 145bpm/).closest('button')!)
-    const detailDialog = await screen.findByRole('dialog', { name: /유산소 상세/ })
+    await user.click(within(workoutTimeline).getByText(/푸시업 · 30회 · 145bpm/).closest('button')!)
+    const detailDialog = await screen.findByRole('dialog', { name: /기록 측정 상세/ })
     const hrInput = within(detailDialog).getByLabelText(/평균 심박수/)
     expect(hrInput).toHaveValue(145)
     await user.clear(hrInput)
@@ -455,7 +457,7 @@ describe('활동 관리 tab — unified Option A accordion & built-in overrides'
     await user.click(within(detailDialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
-      expect(within(workoutTimeline).getByText(/러닝 · 152bpm/)).toBeInTheDocument()
+      expect(within(workoutTimeline).getByText(/푸시업 · 30회 · 152bpm/)).toBeInTheDocument()
     })
   }, 15000)
 })

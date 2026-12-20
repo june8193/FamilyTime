@@ -292,15 +292,19 @@ describe('Restricted rule confirmation modal across all entry points', () => {
 
     const strengthType: ActivityTypeItem = {
       id: 301,
-      tracker_id: null,
+      tracker_id: 1,
       category: 'workout',
-      code: 'strength',
+      code: 'squat_custom',
       name: '근력 운동',
-      source_type: 'built-in',
+      source_type: 'custom',
       supports_timer: false,
       standalone: true,
       display_order: 1,
-      field_schema: null,
+      template_fields: { sets: true, reps: false, memo: true },
+      field_schema: [
+        { key: 'exercise_name', label: '종목명', type: 'text', required: false },
+        { key: 'body_part', label: '부위', type: 'select', required: false, options: ['가슴', '등', '하체'] },
+      ],
     }
     const rules = [
       makeRule({
@@ -325,7 +329,7 @@ describe('Restricted rule confirmation modal across all entry points', () => {
       makeEntry({
         id: 30,
         activity_type_id: 301,
-        activity_type_code: 'strength',
+        activity_type_code: 'squat_custom',
         activity_type_name: '근력 운동',
         started_at: '2026-12-16T10:00:00',
         ended_at: '2026-12-16T10:30:00',
@@ -334,7 +338,7 @@ describe('Restricted rule confirmation modal across all entry points', () => {
       makeEntry({
         id: 31,
         activity_type_id: 301,
-        activity_type_code: 'strength',
+        activity_type_code: 'squat_custom',
         activity_type_name: '근력 운동',
         started_at: '2026-12-17T10:00:00',
         ended_at: '2026-12-17T10:30:00',

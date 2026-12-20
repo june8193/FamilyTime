@@ -17,40 +17,56 @@ const WORKOUT_ACTIVITY_TYPES: ActivityTypeItem[] = [
     id: 201,
     tracker_id: 20,
     category: 'workout',
-    code: 'strength',
+    code: 'custom_strength',
     name: '근력 운동',
-    source_type: 'built-in',
+    source_type: 'custom',
     supports_timer: true,
     is_active: true,
     standalone: true,
     display_order: 1,
-    field_schema: null,
+    template_fields: { sets: true, reps: false, memo: true },
+    field_schema: [
+      { key: 'exercise_name', label: '종목명', type: 'text', required: true },
+      {
+        key: 'body_part',
+        label: '부위',
+        type: 'select',
+        required: false,
+        options: ['가슴', '등', '하체', '어깨', '팔', '코어', '전신'],
+      },
+    ],
   },
   {
     id: 202,
     tracker_id: 20,
     category: 'workout',
-    code: 'cardio',
+    code: 'custom_cardio',
     name: '유산소',
-    source_type: 'built-in',
+    source_type: 'custom',
     supports_timer: true,
     is_active: true,
     standalone: true,
     display_order: 2,
-    field_schema: null,
+    field_schema: [
+      { key: 'exercise_name', label: '종목명', type: 'text', required: false },
+      { key: 'distance_km', label: '거리', type: 'number', required: false, unit: 'km' },
+      { key: 'calories_kcal', label: '칼로리', type: 'number', required: false, unit: 'kcal' },
+    ],
   },
   {
     id: 203,
     tracker_id: 20,
     category: 'workout',
-    code: 'mobility',
+    code: 'custom_mobility',
     name: '스트레칭/회복',
-    source_type: 'built-in',
+    source_type: 'custom',
     supports_timer: true,
     is_active: true,
     standalone: true,
     display_order: 3,
-    field_schema: null,
+    field_schema: [
+      { key: 'exercise_name', label: '부위/종목명', type: 'text', required: false },
+    ],
   },
   {
     id: 204,
@@ -134,7 +150,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
     const dialog = await screen.findByRole('dialog')
     // Select exercise_name via preset chip
     await user.click(within(dialog).getByRole('button', { name: '벤치프레스' }))
-    expect(within(dialog).getByLabelText('종목명 (필수)')).toHaveValue('벤치프레스')
+    expect(within(dialog).getByLabelText('종목명 *')).toHaveValue('벤치프레스')
 
     // Select body_part
     await user.click(within(dialog).getByRole('radio', { name: '가슴' }))
@@ -165,15 +181,10 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
     })
 
     const timeline = screen.getByTestId('entries-timeline')
-    expect(within(timeline).getByText('벤치프레스')).toBeInTheDocument()
-    expect(within(timeline).getByTestId('workout-body-part-badge')).toHaveTextContent('가슴')
-    expect(within(timeline).getByTestId('workout-volume-summary')).toHaveTextContent(
-      '2세트 · 총 1,240kg',
-    )
-    expect(within(timeline).getByText(/60kg×10 · 80kg×8/)).toBeInTheDocument()
+    expect(within(timeline).getByText(/2세트 · 1,240kg · 벤치프레스 · 가슴/)).toBeInTheDocument()
 
     // Open EntryDetailModal and add a bodyweight set (weight_kg omitted)
-    await user.click(within(timeline).getByText('벤치프레스'))
+    await user.click(within(timeline).getByText(/2세트 · 1,240kg · 벤치프레스 · 가슴/))
     const detailDialog = await screen.findByRole('dialog')
     await user.click(within(detailDialog).getByRole('button', { name: /세트 추가/ }))
     await user.type(within(detailDialog).getByLabelText('3세트 횟수'), '15')
@@ -182,10 +193,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
 
-    expect(within(timeline).getByTestId('workout-volume-summary')).toHaveTextContent(
-      '3세트 · 총 1,240kg',
-    )
-    expect(within(timeline).getByText(/60kg×10 · 80kg×8 · 맨몸×15/)).toBeInTheDocument()
+    expect(within(timeline).getByText(/3세트 · 1,240kg · 벤치프레스 · 가슴/)).toBeInTheDocument()
   })
 
   it('starts, updates, and stops a strength Active Timer via quick modal and ActiveTimerSheet', async () => {
@@ -207,7 +215,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
     await user.click(within(quickBar).getByRole('button', { name: '근력 운동' }))
 
     const createDialog = await screen.findByRole('dialog')
-    await user.type(within(createDialog).getByLabelText('종목명 (필수)'), '턱걸이')
+    await user.type(within(createDialog).getByLabelText('종목명 *'), '턱걸이')
     await user.click(within(createDialog).getByRole('radio', { name: '등' }))
     await user.type(within(createDialog).getByLabelText('1세트 횟수'), '10')
     await user.click(within(createDialog).getByRole('button', { name: '타이머 시작' }))
@@ -216,9 +224,9 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
 
-    // ActiveTimerBanner should show running strength timer
+    // ActiveTimerBanner should show running custom timer
     const banner = await screen.findByTestId('active-timers-section')
-    expect(within(banner).getByText(/턱걸이 \(등\) · 1세트 · 맨몸/)).toBeInTheDocument()
+    expect(within(banner).getByText(/1세트 · 맨몸 · 턱걸이 · 등/)).toBeInTheDocument()
 
     // Tapping quick action again opens ActiveTimerSheet
     await user.click(within(quickBar).getByRole('button', { name: '근력 운동' }))
@@ -231,9 +239,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
     })
 
     const timeline = screen.getByTestId('entries-timeline')
-    expect(within(timeline).getByTestId('workout-volume-summary')).toHaveTextContent(
-      '2세트 · 맨몸',
-    )
+    expect(within(timeline).getByText(/2세트 · 맨몸 · 턱걸이 · 등/)).toBeInTheDocument()
   })
 
   it('logs cardio and mobility via quick entry modal and supports largeTextMode without horizontal overflow structure', async () => {
@@ -256,9 +262,9 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
     await user.click(within(quickBar).getByRole('button', { name: '유산소' }))
 
     const cardioDialog = await screen.findByRole('dialog')
-    await user.type(within(cardioDialog).getByLabelText('종목명 (선택)'), '러닝')
-    await user.type(within(cardioDialog).getByLabelText('거리 (km, 선택)'), '5.2')
-    await user.type(within(cardioDialog).getByLabelText('칼로리 (kcal, 선택)'), '320')
+    await user.type(within(cardioDialog).getByLabelText('종목명'), '러닝')
+    await user.type(within(cardioDialog).getByLabelText('거리 (km)'), '5.2')
+    await user.type(within(cardioDialog).getByLabelText('칼로리 (kcal)'), '320')
     await user.click(within(cardioDialog).getByRole('button', { name: '기록 저장' }))
 
     await waitFor(() => {
@@ -271,7 +277,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
     // Mobility quick entry
     await user.click(within(quickBar).getByRole('button', { name: '스트레칭/회복' }))
     const mobilityDialog = await screen.findByRole('dialog')
-    fireEvent.change(within(mobilityDialog).getByLabelText('부위/종목명 (선택)'), {
+    fireEvent.change(within(mobilityDialog).getByLabelText('부위/종목명'), {
       target: { value: '폼롤러' },
     })
     await user.click(within(mobilityDialog).getByRole('button', { name: '기록 저장' }))
@@ -453,7 +459,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
 
     await waitFor(async () => {
       const active = await transport.listActivityTypes(WORKOUT_TRACKER.id)
-      expect(active.some((a) => a.code === 'strength')).toBe(false)
+      expect(active.some((a) => a.code === 'custom_strength')).toBe(false)
     })
   }, 15000)
 

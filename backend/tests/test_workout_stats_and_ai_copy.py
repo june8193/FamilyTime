@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.models import ActivityType
 from tests.test_stats_api import _login_as, _make_member
 
 
@@ -26,6 +27,60 @@ def _setup_workout_tracker(
         ).status_code
         == 201
     )
+
+    legacy_custom_types = [
+        ActivityType(
+            tracker_id=tracker_id,
+            category="workout",
+            code="strength",
+            name="근력 운동",
+            source_type="custom",
+            supports_timer=True,
+            is_active=True,
+            display_order=1,
+            template_fields={"sets": True},
+            field_schema=[
+                {"key": "exercise_name", "label": "종목명", "type": "text", "required": False},
+                {
+                    "key": "body_part",
+                    "label": "부위",
+                    "type": "select",
+                    "required": False,
+                    "options": ["가슴", "등", "하체", "어깨", "팔", "코어", "전신"],
+                },
+            ],
+        ),
+        ActivityType(
+            tracker_id=tracker_id,
+            category="workout",
+            code="cardio",
+            name="유산소",
+            source_type="custom",
+            supports_timer=True,
+            is_active=True,
+            display_order=2,
+            field_schema=[
+                {"key": "exercise_name", "label": "종목명", "type": "text", "required": False},
+                {"key": "distance_km", "label": "거리", "type": "number", "required": False},
+                {"key": "calories_kcal", "label": "칼로리", "type": "number", "required": False},
+            ],
+        ),
+        ActivityType(
+            tracker_id=tracker_id,
+            category="workout",
+            code="mobility",
+            name="스트레칭/회복",
+            source_type="custom",
+            supports_timer=True,
+            is_active=True,
+            display_order=3,
+            field_schema=[
+                {"key": "exercise_name", "label": "종목명", "type": "text", "required": False},
+            ],
+        ),
+    ]
+    db_session.add_all(legacy_custom_types)
+    db_session.commit()
 
     detail = client.get(f"/api/trackers/{tracker_id}").json()
     activity_map = {at["code"]: at["id"] for at in detail["activity_types"]}

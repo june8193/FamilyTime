@@ -463,47 +463,46 @@ def test_ai_copy_reflects_overridden_names_and_extra_fields_for_babycare_and_wor
     assert "- 14:00 ~ 15:00 아기 잠 (낮잠, 1시간, 아기침대) — 푹 잠" in md
     assert "- 16:00 특수분유 160ml (압타밀)" in md
 
-    # Workout tracker
+    # Workout tracker: override built-in benchmark + custom workout activity
     workout_tr = client.post("/api/trackers", json={"category": "workout", "name": "내 운동"})
     assert workout_tr.status_code == 201
     w_id = workout_tr.json()["id"]
     w_types = client.get(f"/api/trackers/{w_id}/activity-types").json()
-    strength_id = next(t["id"] for t in w_types if t["code"] == "strength")
-    cardio_id = next(t["id"] for t in w_types if t["code"] == "cardio")
+    benchmark_id = next(t["id"] for t in w_types if t["code"] == "benchmark")
 
     assert (
         client.patch(
-            f"/api/trackers/{w_id}/activity-types/{strength_id}",
+            f"/api/trackers/{w_id}/activity-types/{benchmark_id}",
             json={
-                "name": "웨이트",
-                "field_schema": [{"key": "rpe", "label": "RPE", "type": "number"}],
+                "name": "PR 측정",
+                "field_schema": [{"key": "note", "label": "메모", "type": "text"}],
             },
         ).status_code
         == 200
     )
-    assert (
-        client.patch(
-            f"/api/trackers/{w_id}/activity-types/{cardio_id}",
-            json={
-                "name": "달리기",
-                "field_schema": [{"key": "terrain", "label": "장소", "type": "text"}],
-            },
-        ).status_code
-        == 200
+    bench_custom_res = client.post(
+        f"/api/trackers/{w_id}/activity-types",
+        json={
+            "name": "벤치프레스",
+            "supports_timer": True,
+            "template_fields": {"sets": True},
+            "field_schema": [{"key": "rpe", "label": "RPE", "type": "number"}],
+        },
     )
+    assert bench_custom_res.status_code == 201
+    bench_custom_id = bench_custom_res.json()["id"]
 
     assert (
         client.post(
             f"/api/trackers/{w_id}/entries",
             json={
-                "activity_type_id": strength_id,
+                "activity_type_id": benchmark_id,
                 "started_at": "2026-12-19T10:00:00+09:00",
-                "ended_at": "2026-12-19T10:40:00+09:00",
                 "details": {
-                    "exercise_name": "벤치프레스",
-                    "body_part": "가슴",
-                    "sets": [{"weight_kg": 60, "reps": 10}],
-                    "rpe": 8,
+                    "exercise_name": "스쿼트",
+                    "metric_value": 120,
+                    "unit": "kg",
+                    "note": "벨트 착용",
                 },
             },
         ).status_code
@@ -513,10 +512,10 @@ def test_ai_copy_reflects_overridden_names_and_extra_fields_for_babycare_and_wor
         client.post(
             f"/api/trackers/{w_id}/entries",
             json={
-                "activity_type_id": cardio_id,
+                "activity_type_id": bench_custom_id,
                 "started_at": "2026-12-19T11:00:00+09:00",
                 "ended_at": "2026-12-19T11:30:00+09:00",
-                "details": {"distance_km": 5, "terrain": "트레드밀"},
+                "details": {"sets": [{"weight_kg": 60, "reps": 10}], "rpe": 8},
             },
         ).status_code
         == 201
@@ -528,5 +527,5 @@ def test_ai_copy_reflects_overridden_names_and_extra_fields_for_babycare_and_wor
     )
     assert w_ai_res.status_code == 200
     w_md = w_ai_res.json()["markdown"]
-    assert "웨이트 — 벤치프레스 [가슴] (1세트, 총 600kg, 8): 60kg×10회" in w_md
-    assert "달리기 (30분, 5km, 트레드밀)" in w_md
+    assert "PR 측정 — 스쿼트 (120kg, 벨트 착용)" in w_md
+    assert "벤치프레스" in w_md

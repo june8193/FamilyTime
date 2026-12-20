@@ -1633,12 +1633,37 @@ def _setup_workout_tracker(
     return tracker_id, activity_map, owner, editor, viewer, outsider
 
 
+def _create_custom_workout_activity(
+    client: TestClient,
+    tracker_id: int,
+    *,
+    name: str,
+    template_fields: dict[str, bool] | None = None,
+    field_schema: list[dict] | None = None,
+) -> int:
+    payload: dict = {"name": name, "supports_timer": True}
+    if template_fields is not None:
+        payload["template_fields"] = template_fields
+    if field_schema is not None:
+        payload["field_schema"] = field_schema
+    res = client.post(f"/api/trackers/{tracker_id}/activity-types", json=payload)
+    assert res.status_code == 201, res.text
+    return res.json()["id"]
+
+
 def test_text_field_activity_filters_validation_and_normalization(
     client: TestClient, db_session: Session
 ) -> None:
     tracker_id, activity_map, owner, _, _, _ = _setup_workout_tracker(client, db_session)
     _login_as(client, db_session, owner)
-    strength_id = activity_map["strength"]
+    upper_id = _create_custom_workout_activity(
+        client,
+        tracker_id,
+        name="상체 운동",
+        field_schema=[
+            {"key": "exercise_name", "label": "종목명", "type": "text", "required": False}
+        ],
+    )
     benchmark_id = activity_map["benchmark"]
 
     # Valid text filter on source_activity_filters (trimmed and deduped)
@@ -1648,9 +1673,9 @@ def test_text_field_activity_filters_validation_and_normalization(
             "name": "푸시업 간격",
             "intent": "recommended",
             "rule_type": "elapsed_interval",
-            "source_activity_type_ids": [strength_id],
+            "source_activity_type_ids": [upper_id],
             "source_activity_filters": {
-                str(strength_id): {"exercise_name": ["  푸시업  ", "푸시업"]}
+                str(upper_id): {"exercise_name": ["  푸시업  ", "푸시업"]}
             },
             "anchor": "end_or_start",
             "min_minutes": 30,
@@ -1658,7 +1683,7 @@ def test_text_field_activity_filters_validation_and_normalization(
     )
     assert res.status_code == 201, res.text
     assert res.json()["source_activity_filters"] == {
-        str(strength_id): {"exercise_name": ["푸시업"]}
+        str(upper_id): {"exercise_name": ["푸시업"]}
     }
 
     # Valid text filter on target_activity_filters in count_interval
@@ -1668,8 +1693,8 @@ def test_text_field_activity_filters_validation_and_normalization(
             "name": "푸시업 후 기록 측정",
             "intent": "recommended",
             "rule_type": "count_interval",
-            "source_activity_type_ids": [strength_id],
-            "source_activity_filters": {str(strength_id): {"exercise_name": ["푸시업"]}},
+            "source_activity_type_ids": [upper_id],
+            "source_activity_filters": {str(upper_id): {"exercise_name": ["푸시업"]}},
             "target_activity_type_ids": [benchmark_id],
             "target_activity_filters": {str(benchmark_id): {"exercise_name": ["푸시업 최대"]}},
             "target_count": 5,
@@ -1687,23 +1712,23 @@ def test_text_field_activity_filters_validation_and_normalization(
             "name": "공백 필터",
             "intent": "recommended",
             "rule_type": "elapsed_interval",
-            "source_activity_type_ids": [strength_id],
-            "source_activity_filters": {str(strength_id): {"exercise_name": ["   "]}},
+            "source_activity_type_ids": [upper_id],
+            "source_activity_filters": {str(upper_id): {"exercise_name": ["   "]}},
             "anchor": "start",
             "min_minutes": 10,
         },
     )
     assert res_blank.status_code == 422
 
-    # Exceeding max_length (120 for exercise_name) -> 422
+    # Exceeding max_length (120 for benchmark exercise_name) -> 422
     res_too_long = client.post(
         f"/api/trackers/{tracker_id}/routine-rules",
         json={
             "name": "길이 초과 필터",
             "intent": "recommended",
             "rule_type": "elapsed_interval",
-            "source_activity_type_ids": [strength_id],
-            "source_activity_filters": {str(strength_id): {"exercise_name": ["가" * 121]}},
+            "source_activity_type_ids": [benchmark_id],
+            "source_activity_filters": {str(benchmark_id): {"exercise_name": ["가" * 121]}},
             "anchor": "start",
             "min_minutes": 10,
         },
@@ -1727,10 +1752,18 @@ def test_text_field_activity_filters_validation_and_normalization(
 
 
 def test_daily_goal_create_and_validation(client: TestClient, db_session: Session) -> None:
-    tracker_id, activity_map, owner, _, _, _ = _setup_workout_tracker(client, db_session)
+    tracker_id, _activity_map, owner, _, _, _ = _setup_workout_tracker(client, db_session)
     _login_as(client, db_session, owner)
-    strength_id = activity_map["strength"]
-    cardio_id = activity_map["cardio"]
+    pushup_id = _create_custom_workout_activity(
+        client,
+        tracker_id,
+        name="푸시업",
+        template_fields={"sets": True},
+        field_schema=[
+            {"key": "exercise_name", "label": "종목명", "type": "text", "required": False}
+        ],
+    )
+    running_id = _create_custom_workout_activity(client, tracker_id, name="유산소")
 
     res_sets = client.post(
         f"/api/trackers/{tracker_id}/routine-rules",
@@ -1738,8 +1771,8 @@ def test_daily_goal_create_and_validation(client: TestClient, db_session: Sessio
             "name": "푸시업 GTG",
             "intent": "recommended",
             "rule_type": "daily_goal",
-            "source_activity_type_ids": [strength_id],
-            "source_activity_filters": {str(strength_id): {"exercise_name": ["푸시업"]}},
+            "source_activity_type_ids": [pushup_id],
+            "source_activity_filters": {str(pushup_id): {"exercise_name": ["푸시업"]}},
             "target_count": 6,
             "target_unit": "sets",
             "message": "15회씩 가볍게",
@@ -1758,7 +1791,7 @@ def test_daily_goal_create_and_validation(client: TestClient, db_session: Sessio
             "name": "유산소 2회",
             "intent": "recommended",
             "rule_type": "daily_goal",
-            "source_activity_type_ids": [cardio_id],
+            "source_activity_type_ids": [running_id],
             "target_count": 2,
             "target_unit": "entries",
             "activated_date": "2026-12-20",
@@ -1772,7 +1805,7 @@ def test_daily_goal_create_and_validation(client: TestClient, db_session: Sessio
         "name": "잘못된 목표",
         "intent": "recommended",
         "rule_type": "daily_goal",
-        "source_activity_type_ids": [strength_id],
+        "source_activity_type_ids": [pushup_id],
         "target_count": 5,
         "target_unit": "sets",
     }
@@ -1781,8 +1814,8 @@ def test_daily_goal_create_and_validation(client: TestClient, db_session: Sessio
         {**base, "source_activity_type_ids": []},
         {
             **base,
-            "target_activity_type_ids": [strength_id],
-            "target_activity_filters": {str(strength_id): {"exercise_name": ["풀업"]}},
+            "target_activity_type_ids": [pushup_id],
+            "target_activity_filters": {str(pushup_id): {"exercise_name": ["풀업"]}},
         },
         {**base, "target_count": None},
         {**base, "target_count": 0},
@@ -1802,7 +1835,7 @@ def test_daily_goal_create_and_validation(client: TestClient, db_session: Sessio
             "name": "기존 규칙에 target_unit 금지",
             "intent": "recommended",
             "rule_type": "elapsed_interval",
-            "source_activity_type_ids": [strength_id],
+            "source_activity_type_ids": [pushup_id],
             "anchor": "start",
             "min_minutes": 30,
             "target_unit": "sets",
@@ -1824,16 +1857,25 @@ def test_daily_goal_create_and_validation(client: TestClient, db_session: Sessio
 def test_daily_goal_patch_activated_date_rbac_and_sse(
     client: TestClient, db_session: Session
 ) -> None:
-    tracker_id, activity_map, owner, editor, viewer, outsider = _setup_workout_tracker(
+    tracker_id, _activity_map, owner, editor, viewer, outsider = _setup_workout_tracker(
         client, db_session
     )
-    strength_id = activity_map["strength"]
+    _login_as(client, db_session, owner)
+    pullup_id = _create_custom_workout_activity(
+        client,
+        tracker_id,
+        name="풀업",
+        template_fields={"sets": True},
+        field_schema=[
+            {"key": "exercise_name", "label": "종목명", "type": "text", "required": False}
+        ],
+    )
     payload = {
         "name": "풀업 GTG",
         "intent": "recommended",
         "rule_type": "daily_goal",
-        "source_activity_type_ids": [strength_id],
-        "source_activity_filters": {str(strength_id): {"exercise_name": ["풀업"]}},
+        "source_activity_type_ids": [pullup_id],
+        "source_activity_filters": {str(pullup_id): {"exercise_name": ["풀업"]}},
         "target_count": 5,
         "target_unit": "sets",
     }

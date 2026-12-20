@@ -409,67 +409,6 @@ def _extract_benchmark_metadata(details: dict[str, Any]) -> dict[str, Any]:
     }
 
 BUILTIN_WORKOUT_SPECS: dict[str, ActivityTypeSpec] = {
-    "strength": ActivityTypeSpec(
-        fields=(
-            FieldSpec(
-                key="exercise_name",
-                label="exercise_name",
-                field_type="text",
-                required=True,
-                max_length=120,
-            ),
-            FieldSpec(
-                key="body_part",
-                label="body_part",
-                field_type="select",
-                required=False,
-                options=("가슴", "등", "하체", "어깨", "팔", "코어", "전신"),
-            ),
-            FieldSpec(
-                key="sets",
-                label="sets",
-                field_type="workout_sets",
-                required=True,
-            ),
-        )
-    ),
-    "cardio": ActivityTypeSpec(
-        fields=(
-            FieldSpec(
-                key="exercise_name",
-                label="exercise_name",
-                field_type="text",
-                required=False,
-                max_length=120,
-            ),
-            FieldSpec(
-                key="distance_km",
-                label="distance_km",
-                field_type="number",
-                required=False,
-                min_value=0,
-            ),
-            FieldSpec(
-                key="calories_kcal",
-                label="calories_kcal",
-                field_type="number",
-                required=False,
-                integer_only=True,
-                min_value=0,
-            ),
-        )
-    ),
-    "mobility": ActivityTypeSpec(
-        fields=(
-            FieldSpec(
-                key="exercise_name",
-                label="exercise_name",
-                field_type="text",
-                required=False,
-                max_length=120,
-            ),
-        )
-    ),
     "benchmark": ActivityTypeSpec(
         fields=(
             FieldSpec(
