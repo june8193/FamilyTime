@@ -128,6 +128,20 @@ class WorkoutCardioSummary(BaseModel):
     total_calories_kcal: int
 
 
+class WorkoutBenchmarkItem(BaseModel):
+    """All-time PR and latest measurement summary for a (exercise_name, unit) pair."""
+
+    exercise_name: str
+    unit: str
+    best_value: float
+    best_date: str
+    latest_value: float
+    latest_date: str
+    previous_value: float | None = None
+    delta: float | None = None
+    test_count: int
+
+
 class WorkoutStatsPayload(BaseModel):
     """Complete workout statistics payload."""
 
@@ -136,6 +150,7 @@ class WorkoutStatsPayload(BaseModel):
     daily: list[WorkoutDailyItem]
     body_parts: list[WorkoutBodyPartItem]
     cardio_summary: WorkoutCardioSummary
+    benchmarks: list[WorkoutBenchmarkItem] = Field(default_factory=list)
 
 
 class GeneralKpiSummary(BaseModel):

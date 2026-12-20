@@ -103,12 +103,25 @@ export interface WorkoutCardioSummary {
   total_calories_kcal: number
 }
 
+export interface WorkoutBenchmarkItem {
+  exercise_name: string
+  unit: string
+  best_value: number
+  best_date: string
+  latest_value: number
+  latest_date: string
+  previous_value: number | null
+  delta: number | null
+  test_count: number
+}
+
 export interface WorkoutStatsPayload {
   kpi: WorkoutKpiSummary
   weekly: WorkoutWeeklyItem[]
   daily: WorkoutDailyItem[]
   body_parts: WorkoutBodyPartItem[]
   cardio_summary: WorkoutCardioSummary
+  benchmarks?: WorkoutBenchmarkItem[]
 }
 
 export interface GeneralKpiSummary {

@@ -256,4 +256,91 @@ describe('Workout tracker summary, stats dashboard, and AI copy', () => {
     await user.click(within(dialog).getByRole('button', { name: '클립보드 복사' }))
     expect(writeText).toHaveBeenCalledWith('# 내 운동 운동 일지\n## 요약\n- 운동 일수: 3일 (주 3.0회)')
   })
+
+  it('renders all-time benchmark PR card with best record, latest measurement, and delta', async () => {
+    const transport = createInMemoryTrackerTransport({
+      trackers: [WORKOUT_TRACKER],
+    })
+    const statsWithBenchmarks: TrackerStatsResponse = {
+      ...WORKOUT_STATS_RESPONSE,
+      workout: {
+        ...WORKOUT_STATS_RESPONSE.workout!,
+        benchmarks: [
+          {
+            exercise_name: '푸시업',
+            unit: '회',
+            best_value: 35,
+            best_date: '2026-12-20',
+            latest_value: 35,
+            latest_date: '2026-12-20',
+            previous_value: 30,
+            delta: 5,
+            test_count: 3,
+          },
+          {
+            exercise_name: '스쿼트 1RM',
+            unit: 'kg',
+            best_value: 120,
+            best_date: '2026-11-10',
+            latest_value: 118,
+            latest_date: '2026-12-19',
+            previous_value: 120,
+            delta: -2,
+            test_count: 2,
+          },
+          {
+            exercise_name: '플랭크',
+            unit: '초',
+            best_value: 90,
+            best_date: '2026-12-18',
+            latest_value: 90,
+            latest_date: '2026-12-18',
+            previous_value: null,
+            delta: null,
+            test_count: 1,
+          },
+        ],
+      },
+    }
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/trackers/200/stats?')) {
+        return jsonResponse(statsWithBenchmarks)
+      }
+      return jsonResponse({ detail: 'Not found' }, 404)
+    })
+
+    const user = userEvent.setup()
+    render(
+      <TrackerShell
+        member={{ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false }}
+        isAdminRoute={false}
+        onLogout={vi.fn().mockResolvedValue(undefined)}
+        transport={transport}
+      />,
+    )
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(within(sidebar).getByRole('button', { name: '요약·통계' }))
+
+    const dashboard = await screen.findByTestId('stats-dashboard')
+    await waitFor(() => {
+      expect(within(dashboard).getByText('종목별 기록 측정(PR)')).toBeInTheDocument()
+    })
+
+    const prSection = within(dashboard).getByTestId('workout-benchmark-pr-card')
+    expect(within(prSection).getByText('푸시업')).toBeInTheDocument()
+    expect(within(prSection).getAllByText('35회')).toHaveLength(2)
+    expect(within(prSection).getByText('+5회')).toBeInTheDocument()
+    expect(within(prSection).getByText('스쿼트 1RM')).toBeInTheDocument()
+    expect(within(prSection).getByText('120kg')).toBeInTheDocument()
+    expect(within(prSection).getByText('118kg')).toBeInTheDocument()
+    expect(within(prSection).getByText('-2kg')).toBeInTheDocument()
+    expect(within(prSection).getByText('2026-11-10')).toBeInTheDocument()
+    expect(within(prSection).getByText('2026-12-19')).toBeInTheDocument()
+    expect(within(prSection).getByText('플랭크')).toBeInTheDocument()
+    expect(within(prSection).getAllByText('90초')).toHaveLength(2)
+    expect(within(prSection).getAllByText('2026-12-18')).toHaveLength(2)
+  })
 })

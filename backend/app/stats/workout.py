@@ -3,7 +3,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, tzinfo
 from typing import Any
 
-from app.models import ActivityType, Entry
+from app.activity_types import ResolvedActivityType
+from app.models import ActivityType, Entry, ensure_utc
 from app.stats.aggregator import (
     WindowAggregationResult,
     aggregate_date_range_metrics,
@@ -12,6 +13,7 @@ from app.stats.aggregator import (
 )
 from app.stats.schemas import (
     TrackerStatsResponse,
+    WorkoutBenchmarkItem,
     WorkoutBodyPartItem,
     WorkoutCardioSummary,
     WorkoutDailyItem,
@@ -229,7 +231,89 @@ def _finalize_workout_payload(
     )
 
 
-def summarize_workout_window(agg: WindowAggregationResult) -> WorkoutStatsPayload:
+@dataclass(frozen=True)
+class _BenchmarkPoint:
+    started_at: datetime
+    entry_id: int
+    local_date: date
+    exercise_name: str
+    unit: str
+    value: float
+
+
+def summarize_workout_benchmarks(
+    rows: Sequence[tuple[Entry, ActivityType | ResolvedActivityType]],
+    tz: tzinfo,
+) -> list[WorkoutBenchmarkItem]:
+    """Aggregate all-time completed, non-deleted benchmark entries by (normalized exercise_name, unit)."""
+    grouped: dict[tuple[str, str], list[_BenchmarkPoint]] = {}
+    for entry, activity_type in rows:
+        if entry.deleted_at is not None or entry.ended_at is None or activity_type.code != "benchmark":
+            continue
+        details = entry.details or {}
+        raw_name = details.get("exercise_name")
+        raw_unit = details.get("unit")
+        raw_value = details.get("metric_value")
+        if not isinstance(raw_name, str) or not raw_name.strip():
+            continue
+        if not isinstance(raw_unit, str) or not raw_unit.strip():
+            continue
+        if isinstance(raw_value, bool) or not isinstance(raw_value, (int, float)):
+            continue
+
+        clean_name = raw_name.strip()
+        clean_unit = raw_unit.strip()
+        start_utc = ensure_utc(entry.started_at)
+        local_date = start_utc.astimezone(tz).date()
+        value = round(max(0.0, float(raw_value)), 2)
+        key = (clean_name.lower(), clean_unit)
+        grouped.setdefault(key, []).append(
+            _BenchmarkPoint(
+                started_at=start_utc,
+                entry_id=entry.id,
+                local_date=local_date,
+                exercise_name=clean_name,
+                unit=clean_unit,
+                value=value,
+            )
+        )
+
+    items: list[WorkoutBenchmarkItem] = []
+    for points in grouped.values():
+        ordered = sorted(points, key=lambda p: (p.started_at, p.entry_id))
+        latest = ordered[-1]
+        previous_value = ordered[-2].value if len(ordered) >= 2 else None
+        delta = round(latest.value - previous_value, 2) if previous_value is not None else None
+
+        best = ordered[0]
+        for point in ordered[1:]:
+            if point.value >= best.value:
+                best = point
+
+        items.append(
+            WorkoutBenchmarkItem(
+                exercise_name=latest.exercise_name,
+                unit=latest.unit,
+                best_value=best.value,
+                best_date=best.local_date.isoformat(),
+                latest_value=latest.value,
+                latest_date=latest.local_date.isoformat(),
+                previous_value=previous_value,
+                delta=delta,
+                test_count=len(ordered),
+            )
+        )
+
+    return sorted(
+        items,
+        key=lambda item: (-date.fromisoformat(item.latest_date).toordinal(), -item.test_count, item.exercise_name.lower(), item.unit),
+    )
+
+
+def summarize_workout_window(
+    agg: WindowAggregationResult,
+    benchmarks: list[WorkoutBenchmarkItem] | None = None,
+) -> WorkoutStatsPayload:
     """Build WorkoutStatsPayload from an existing WindowAggregationResult."""
     day_map: dict[date, _WorkoutDayAcc] = {}
     body_part_map: dict[str, _BodyPartAcc] = {}
@@ -240,20 +324,28 @@ def summarize_workout_window(agg: WindowAggregationResult) -> WorkoutStatsPayloa
                 acc, body_part_map, entry.code, entry.details, entry.start_local, entry.end_local
             )
         day_map[d.day] = acc
-    return _finalize_workout_payload(agg.start_date, agg.end_date, day_map, body_part_map)
+    payload = _finalize_workout_payload(agg.start_date, agg.end_date, day_map, body_part_map)
+    if benchmarks is not None:
+        payload.benchmarks = benchmarks
+    return payload
 
 
 def compute_workout_stats(
     tracker_id: int,
-    rows: Sequence[tuple[Entry, ActivityType]],
+    rows: Sequence[tuple[Entry, ActivityType | ResolvedActivityType]],
     start_date: date,
     end_date: date,
     tz: tzinfo,
+    benchmark_rows: Sequence[tuple[Entry, ActivityType | ResolvedActivityType]] | None = None,
 ) -> TrackerStatsResponse:
-    """Aggregate completed, non-deleted Entries into workout KPIs, trends, and distributions."""
+    """Aggregate completed, non-deleted Entries into workout KPIs, trends, distributions, and PRs."""
     validate_date_range(start_date, end_date)
     agg = aggregate_date_range_metrics(rows, start_date, end_date, tz)
-    payload = summarize_workout_window(agg)
+    benchmarks = summarize_workout_benchmarks(
+        benchmark_rows if benchmark_rows is not None else rows,
+        tz,
+    )
+    payload = summarize_workout_window(agg, benchmarks=benchmarks)
     num_days = (end_date - start_date).days + 1
     return TrackerStatsResponse(
         tracker_id=tracker_id,

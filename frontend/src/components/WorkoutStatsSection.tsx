@@ -12,6 +12,23 @@ function formatVolumeKg(volumeKg: number): string {
   return `${rounded.toLocaleString('ko-KR')}kg`
 }
 
+function formatBenchmarkNumber(value: number): string {
+  const rounded = Math.round(value * 100) / 100
+  return rounded.toLocaleString('ko-KR', { maximumFractionDigits: 2 })
+}
+
+function formatBenchmarkValue(value: number, unit: string): string {
+  return `${formatBenchmarkNumber(value)}${unit}`
+}
+
+function formatBenchmarkDelta(delta: number | null, unit: string): string | null {
+  if (delta === null) return null
+  const rounded = Math.round(delta * 100) / 100
+  if (rounded > 0) return `+${formatBenchmarkNumber(rounded)}${unit}`
+  if (rounded < 0) return `${formatBenchmarkNumber(rounded)}${unit}`
+  return `0${unit}`
+}
+
 function WorkoutBarRow({
   label,
   summaryLabel,
@@ -202,6 +219,73 @@ export function WorkoutStatsSection({ workout }: { workout: WorkoutStatsPayload 
             </p>
           </div>
         </div>
+      </div>
+
+      {/* 6. 종목별 기록 측정(PR) */}
+      <div className={STATS_SECTION_CLASS} data-testid="workout-benchmark-pr-card">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">종목별 기록 측정(PR)</h3>
+          <span className="ft-text-xs text-[var(--ft-text-muted)]">전체 누적 기준</span>
+        </div>
+        {!workout.benchmarks || workout.benchmarks.length === 0 ? (
+          <p className="text-xs text-[var(--ft-text-muted)]">기록된 측정 기록이 없습니다.</p>
+        ) : (
+          <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {workout.benchmarks.map((item) => {
+              const deltaLabel = formatBenchmarkDelta(item.delta, item.unit)
+              const deltaToneClass =
+                item.delta !== null && item.delta > 0
+                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  : item.delta !== null && item.delta < 0
+                    ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                    : 'bg-[var(--ft-bg-muted)] text-[var(--ft-text-muted)]'
+              return (
+                <li
+                  key={`${item.exercise_name}:${item.unit}`}
+                  className={KPI_TILE_CLASS}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-[var(--ft-text-primary)]">
+                        {item.exercise_name}
+                      </p>
+                      <p className="ft-text-xs text-[var(--ft-text-muted)] tabular-nums">
+                        총 {item.test_count}회 측정
+                      </p>
+                    </div>
+                    {deltaLabel !== null && (
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 ft-text-xs font-semibold tabular-nums ${deltaToneClass}`}
+                      >
+                        {deltaLabel}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-[var(--ft-border)] pt-2">
+                    <div>
+                      <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">최고 (PR)</p>
+                      <p className="mt-0.5 text-sm font-extrabold text-[var(--ft-text-primary)] tabular-nums">
+                        {formatBenchmarkValue(item.best_value, item.unit)}
+                      </p>
+                      <p className="ft-text-2xs text-[var(--ft-text-muted)] tabular-nums">
+                        {item.best_date}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">최근</p>
+                      <p className="mt-0.5 text-sm font-bold text-[var(--ft-text-secondary)] tabular-nums">
+                        {formatBenchmarkValue(item.latest_value, item.unit)}
+                      </p>
+                      <p className="ft-text-2xs text-[var(--ft-text-muted)] tabular-nums">
+                        {item.latest_date}
+                      </p>
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
       </div>
     </>
   )

@@ -297,6 +297,122 @@ def test_workout_stats_rbac_empty_tracker_and_unspecified_body_part(
     ]
 
 
+def test_workout_stats_aggregates_all_time_benchmarks_without_skewing_strength(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, _viewer, _outsider = _setup_workout_tracker(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    # Out-of-window benchmark (2026-11-01): Push Up 25회 (PR candidate? No, later 30회)
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["benchmark"],
+                "started_at": "2026-11-01T09:00:00+09:00",
+                "ended_at": "2026-11-01T09:00:00+09:00",
+                "details": {"exercise_name": "push up", "metric_value": 25, "unit": "회"},
+            },
+        ).status_code
+        == 201
+    )
+    # Out-of-window benchmark (2026-11-15): Push Up 35회 (all-time best!)
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["benchmark"],
+                "started_at": "2026-11-15T09:00:00+09:00",
+                "ended_at": "2026-11-15T09:00:00+09:00",
+                "details": {"exercise_name": "Push Up", "metric_value": 35, "unit": "회"},
+            },
+        ).status_code
+        == 201
+    )
+    # In-window benchmark (2026-12-18): "  PUSH UP " 30회 (latest display name, delta = 30 - 35 = -5)
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["benchmark"],
+                "started_at": "2026-12-18T10:00:00+09:00",
+                "ended_at": "2026-12-18T10:00:00+09:00",
+                "details": {"exercise_name": "  PUSH UP ", "metric_value": 30, "unit": "회"},
+            },
+        ).status_code
+        == 201
+    )
+    # Separate unit for same exercise name: Push Up 10kg (single test -> previous_value/delta None)
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["benchmark"],
+                "started_at": "2026-12-19T10:00:00+09:00",
+                "ended_at": "2026-12-19T10:00:00+09:00",
+                "details": {"exercise_name": "Push Up", "metric_value": 10, "unit": "kg"},
+            },
+        ).status_code
+        == 201
+    )
+    # Soft-deleted benchmark (must be excluded from both counts and PRs)
+    del_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": activity_map["benchmark"],
+            "started_at": "2026-12-20T08:00:00+09:00",
+            "ended_at": "2026-12-20T08:00:00+09:00",
+            "details": {"exercise_name": "Push Up", "metric_value": 999, "unit": "회"},
+        },
+    )
+    assert del_res.status_code == 201
+    assert (
+        client.delete(f"/api/trackers/{tracker_id}/entries/{del_res.json()['id']}").status_code
+        == 200
+    )
+
+    # Query 7-day window: 2026-12-14 ~ 2026-12-20
+    res = client.get(
+        f"/api/trackers/{tracker_id}/stats",
+        params={"days": 7, "end_date": "2026-12-20", "time_zone": "Asia/Seoul"},
+    )
+    assert res.status_code == 200
+    workout = res.json()["workout"]
+
+    # In-window benchmark entries count toward active_days and total_workouts, NOT strength sets/volume
+    assert workout["kpi"]["active_days"] == 2
+    assert workout["kpi"]["total_workouts"] == 2
+    assert workout["kpi"]["total_sets"] == 0
+    assert workout["kpi"]["total_volume_kg"] == 0.0
+    daily_by_date = {d["date"]: d for d in workout["daily"]}
+    assert daily_by_date["2026-12-18"]["workout_count"] == 1
+    assert daily_by_date["2026-12-19"]["workout_count"] == 1
+
+    # All-time benchmarks grouped by (normalized exercise_name, unit)
+    benchmarks = {(b["exercise_name"], b["unit"]): b for b in workout["benchmarks"]}
+    assert ("PUSH UP", "회") in benchmarks
+    push_up_reps = benchmarks[("PUSH UP", "회")]
+    assert push_up_reps["best_value"] == 35.0
+    assert push_up_reps["best_date"] == "2026-11-15"
+    assert push_up_reps["latest_value"] == 30.0
+    assert push_up_reps["latest_date"] == "2026-12-18"
+    assert push_up_reps["previous_value"] == 35.0
+    assert push_up_reps["delta"] == -5.0
+    assert push_up_reps["test_count"] == 3
+
+    assert ("Push Up", "kg") in benchmarks
+    push_up_kg = benchmarks[("Push Up", "kg")]
+    assert push_up_kg["best_value"] == 10.0
+    assert push_up_kg["best_date"] == "2026-12-19"
+    assert push_up_kg["latest_value"] == 10.0
+    assert push_up_kg["latest_date"] == "2026-12-19"
+    assert push_up_kg["previous_value"] is None
+    assert push_up_kg["delta"] is None
+    assert push_up_kg["test_count"] == 1
+
+
 def test_workout_ai_copy_formats_summary_and_exercise_set_entries(
     client: TestClient, db_session: Session
 ) -> None:
@@ -447,3 +563,71 @@ def test_workout_ai_copy_formats_summary_and_exercise_set_entries(
     assert "삭제종목" not in md
     assert "진행중사이클" not in md
     assert "아빠" not in md
+
+
+def test_workout_ai_copy_includes_benchmark_entries_with_value_unit_and_memo(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, _viewer, _outsider = _setup_workout_tracker(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    # Out-of-window benchmark (excluded from AI copy window)
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["benchmark"],
+                "started_at": "2026-12-01T09:00:00+09:00",
+                "ended_at": "2026-12-01T09:00:00+09:00",
+                "details": {"exercise_name": "기간외종목", "metric_value": 10, "unit": "회"},
+            },
+        ).status_code
+        == 201
+    )
+
+    # In-window benchmark with memo
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["benchmark"],
+                "started_at": "2026-12-20T09:15:00+09:00",
+                "ended_at": "2026-12-20T09:15:00+09:00",
+                "details": {"exercise_name": "푸시업", "metric_value": 30, "unit": "회"},
+                "memo": "실패 지점까지",
+            },
+        ).status_code
+        == 201
+    )
+
+    # Soft-deleted benchmark (excluded)
+    del_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": activity_map["benchmark"],
+            "started_at": "2026-12-20T10:00:00+09:00",
+            "ended_at": "2026-12-20T10:00:00+09:00",
+            "details": {"exercise_name": "삭제측정", "metric_value": 99, "unit": "kg"},
+        },
+    )
+    assert del_res.status_code == 201
+    assert (
+        client.delete(f"/api/trackers/{tracker_id}/entries/{del_res.json()['id']}").status_code
+        == 200
+    )
+
+    res = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={
+            "preset": "last_7d",
+            "now_iso": "2026-12-20T21:00:00+09:00",
+            "time_zone": "Asia/Seoul",
+        },
+    )
+    assert res.status_code == 200
+    md = res.json()["markdown"]
+    assert "09:15 기록 측정 — 푸시업 (30회) — 실패 지점까지" in md
+    assert "기간외종목" not in md
+    assert "삭제측정" not in md
