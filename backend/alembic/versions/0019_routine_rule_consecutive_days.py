@@ -1,7 +1,7 @@
 """add max_consecutive_days and rest_days columns to routine_rules
 
-Revision ID: 0018_routine_rule_consecutive_days
-Revises: 0017_tracker_elapsed_summary_keys
+Revision ID: 0019_routine_rule_consecutive_days
+Revises: 0018_tracker_activity_overrides_and_copy_previous
 Create Date: 2026-12-20 02:35:00.000000
 
 """
@@ -13,8 +13,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "0018_routine_rule_consecutive_days"
-down_revision: str | Sequence[str] | None = "0017_tracker_elapsed_summary_keys"
+revision: str = "0019_routine_rule_consecutive_days"
+down_revision: str | Sequence[str] | None = "0018_tracker_activity_overrides_and_copy_previous"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -1135,7 +1135,7 @@ def test_alembic_migration_0018_consecutive_days_upgrade_and_downgrade(tmp_path:
                 {"tid": tracker_id},
             )
 
-        command.upgrade(cfg, "0018_routine_rule_consecutive_days")
+        command.upgrade(cfg, "0019_routine_rule_consecutive_days")
 
         inspector = inspect(engine)
         columns = {col["name"]: col for col in inspector.get_columns("routine_rules")}
