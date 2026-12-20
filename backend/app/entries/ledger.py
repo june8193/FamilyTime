@@ -453,6 +453,10 @@ class EntryLedger:
         *,
         limit: int = 50,
         cursor: str | None = None,
+        started_after: datetime | None = None,
+        started_before: datetime | None = None,
+        activity_type_id: int | None = None,
+        activity_type_code: str | None = None,
     ) -> EntryListResponse:
         """List non-deleted Entries for a Tracker ordered newest first with keyset pagination."""
         if limit < 1 or limit > 100:
@@ -462,6 +466,17 @@ class EntryLedger:
             Entry.tracker_id == tracker_id,
             Entry.deleted_at.is_(None),
         ]
+        if started_after is not None:
+            filters.append(Entry.started_at >= ensure_utc(started_after))
+        if started_before is not None:
+            filters.append(Entry.started_at < ensure_utc(started_before))
+        if activity_type_id is not None:
+            filters.append(Entry.activity_type_id == activity_type_id)
+        if activity_type_code is not None:
+            trimmed_code = activity_type_code.strip()
+            if not trimmed_code:
+                raise EntryValidationError("activity_type_code must not be empty")
+            filters.append(ActivityType.code == trimmed_code)
         if cursor is not None:
             cursor_started_at, cursor_id = _decode_entry_cursor(cursor)
             filters.append(

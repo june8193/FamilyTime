@@ -7,6 +7,7 @@ from starlette.types import Receive, Scope, Send
 from app.auth.api_keys import authenticate_mcp_authorization_header
 from app.auth.rate_limit import IpRateLimiter, extract_client_ip
 from app.mcp.context import open_app_db_session
+from app.mcp.tools_entries import register_entry_tools
 from app.mcp.tools_trackers import register_tracker_tools
 
 
@@ -20,6 +21,7 @@ def create_mcp_server() -> MCPServer:
         ),
     )
     register_tracker_tools(server)
+    register_entry_tools(server)
     # Initialize StreamableHTTPSessionManager; DNS rebinding protection is disabled because
     # FamilyTime is served behind Tailscale Funnel / reverse proxies and enforces Bearer auth.
     server.streamable_http_app(

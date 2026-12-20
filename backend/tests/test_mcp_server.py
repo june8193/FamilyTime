@@ -1,8 +1,9 @@
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.api_keys import create_member_api_key, revoke_api_key
@@ -11,6 +12,7 @@ from app.db import get_db
 from app.main import create_app
 from app.models import (
     ActivityType,
+    Entry,
     Member,
     RoutineRule,
     Tracker,
@@ -385,3 +387,608 @@ def test_mcp_get_tracker_detail_returns_context_and_blocks_unauthorized(
             assert err_res["isError"] is True
             err_text = err_res["content"][0]["text"]
             assert "아빠 비밀 운동" not in err_text
+
+
+def _seed_mcp_four_category_context(
+    db_session: Session,
+) -> tuple[Member, Member, dict[str, Tracker], ActivityType]:
+    mom = Member(email="mom@family.org", display_name="엄마", is_active=True)
+    dad = Member(email="dad@family.org", display_name="아빠", is_active=True)
+    db_session.add_all([mom, dad])
+    db_session.flush()
+
+    trackers = {
+        "babycare": Tracker(
+            category=TrackerCategory.BABYCARE.value,
+            name="장현 육아",
+            birth_date=date(2025, 1, 15),
+        ),
+        "diet": Tracker(category=TrackerCategory.DIET.value, name="엄마 식단"),
+        "workout": Tracker(category=TrackerCategory.WORKOUT.value, name="엄마 운동"),
+        "general": Tracker(category=TrackerCategory.GENERAL.value, name="가족 일상"),
+        "private": Tracker(category=TrackerCategory.WORKOUT.value, name="아빠 비공개"),
+    }
+    db_session.add_all(list(trackers.values()))
+    db_session.flush()
+    db_session.add_all(
+        [
+            TrackerMembership(
+                tracker_id=trackers["babycare"].id,
+                member_id=mom.id,
+                role=TrackerRole.OWNER.value,
+            ),
+            TrackerMembership(
+                tracker_id=trackers["diet"].id,
+                member_id=mom.id,
+                role=TrackerRole.VIEWER.value,
+            ),
+            TrackerMembership(
+                tracker_id=trackers["workout"].id,
+                member_id=mom.id,
+                role=TrackerRole.EDITOR.value,
+            ),
+            TrackerMembership(
+                tracker_id=trackers["general"].id,
+                member_id=mom.id,
+                role=TrackerRole.VIEWER.value,
+            ),
+            TrackerMembership(
+                tracker_id=trackers["private"].id,
+                member_id=dad.id,
+                role=TrackerRole.OWNER.value,
+            ),
+        ]
+    )
+    general_at = ActivityType(
+        tracker_id=trackers["general"].id,
+        category=TrackerCategory.GENERAL.value,
+        code="reading",
+        name="독서",
+        source_type="custom",
+        supports_timer=True,
+        is_active=True,
+        display_order=10,
+    )
+    db_session.add(general_at)
+    db_session.commit()
+    return mom, dad, trackers, general_at
+
+
+def _builtin_activity(db_session: Session, category: str, code: str) -> ActivityType:
+    at = db_session.scalar(
+        select(ActivityType).where(
+            ActivityType.tracker_id.is_(None),
+            ActivityType.category == category,
+            ActivityType.code == code,
+        )
+    )
+    assert at is not None
+    return at
+
+
+def test_mcp_list_entries_filters_paginates_and_enforces_access(
+    db_session: Session, tmp_path: Path
+) -> None:
+    mom, _, trackers, general_at = _seed_mcp_four_category_context(db_session)
+    meal_at = _builtin_activity(db_session, "diet", "meal")
+    water_at = _builtin_activity(db_session, "diet", "water")
+    strength_at = _builtin_activity(db_session, "workout", "strength")
+    formula_at = _builtin_activity(db_session, "babycare", "formula")
+
+    # Diet entries: 2026-12-01 (KST) and 2026-12-02 (KST), plus 1 soft-deleted
+    db_session.add_all(
+        [
+            Entry(
+                tracker_id=trackers["diet"].id,
+                activity_type_id=meal_at.id,
+                started_at=datetime(2026, 12, 1, 3, 0, tzinfo=UTC),  # 12:00 KST
+                ended_at=datetime(2026, 12, 1, 3, 0, tzinfo=UTC),
+                details={"meal_type": "점심", "calories_kcal": 650},
+                memo="닭가슴살 샐러드",
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            Entry(
+                tracker_id=trackers["diet"].id,
+                activity_type_id=water_at.id,
+                started_at=datetime(2026, 12, 2, 1, 0, tzinfo=UTC),  # 10:00 KST
+                ended_at=datetime(2026, 12, 2, 1, 0, tzinfo=UTC),
+                details={"amount_ml": 300},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            Entry(
+                tracker_id=trackers["diet"].id,
+                activity_type_id=meal_at.id,
+                started_at=datetime(2026, 12, 2, 9, 0, tzinfo=UTC),  # 18:00 KST
+                ended_at=datetime(2026, 12, 2, 9, 0, tzinfo=UTC),
+                details={"meal_type": "저녁", "calories_kcal": 700},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            Entry(
+                tracker_id=trackers["diet"].id,
+                activity_type_id=meal_at.id,
+                started_at=datetime(2026, 12, 2, 10, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 2, 10, 0, tzinfo=UTC),
+                details={"meal_type": "간식"},
+                deleted_at=datetime(2026, 12, 2, 11, 0, tzinfo=UTC),
+                deleted_by=mom.id,
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            Entry(
+                tracker_id=trackers["workout"].id,
+                activity_type_id=strength_at.id,
+                started_at=datetime(2026, 12, 2, 5, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 2, 6, 0, tzinfo=UTC),
+                details={"body_part": "하체", "exercise_name": "스쿼트", "sets": [{"weight_kg": 80, "reps": 8}]},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            Entry(
+                tracker_id=trackers["babycare"].id,
+                activity_type_id=formula_at.id,
+                started_at=datetime(2026, 12, 2, 4, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 2, 4, 0, tzinfo=UTC),
+                details={"amount_ml": 160},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            Entry(
+                tracker_id=trackers["general"].id,
+                activity_type_id=general_at.id,
+                started_at=datetime(2026, 12, 2, 12, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 2, 12, 30, tzinfo=UTC),
+                details={},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+        ]
+    )
+    db_session.commit()
+    _, mom_key = create_member_api_key(db_session, mom, "Mom MCP")
+
+    with _create_mcp_test_client(db_session, tmp_path) as client:
+        session_id = _initialize_mcp_session(client, mom_key)
+
+        # Pagination across non-deleted diet entries
+        page1_res = _call_mcp_tool(
+            client,
+            mom_key,
+            session_id,
+            "list_entries",
+            arguments={"tracker_id": trackers["diet"].id, "limit": 2},
+            request_id=30,
+        )
+        assert page1_res["isError"] is False
+        page1 = json.loads(page1_res["content"][0]["text"])
+        assert len(page1["items"]) == 2
+        assert page1["has_more"] is True
+        assert page1["next_cursor"] is not None
+
+        page2_res = _call_mcp_tool(
+            client,
+            mom_key,
+            session_id,
+            "list_entries",
+            arguments={
+                "tracker_id": trackers["diet"].id,
+                "limit": 2,
+                "cursor": page1["next_cursor"],
+            },
+            request_id=31,
+        )
+        assert page2_res["isError"] is False
+        page2 = json.loads(page2_res["content"][0]["text"])
+        assert len(page2["items"]) == 1
+        assert page2["has_more"] is False
+        assert page2["items"][0]["memo"] == "닭가슴살 샐러드"
+
+        # Filter by date range and activity_type_code
+        filtered_res = _call_mcp_tool(
+            client,
+            mom_key,
+            session_id,
+            "list_entries",
+            arguments={
+                "tracker_id": trackers["diet"].id,
+                "start_date": "2026-12-02",
+                "end_date": "2026-12-02",
+                "activity_type_code": "water",
+                "time_zone": "Asia/Seoul",
+            },
+            request_id=32,
+        )
+        assert filtered_res["isError"] is False
+        filtered = json.loads(filtered_res["content"][0]["text"])
+        assert [item["activity_type_code"] for item in filtered["items"]] == ["water"]
+
+        # Works for workout, babycare, general trackers as well
+        for key in ("workout", "babycare", "general"):
+            res = _call_mcp_tool(
+                client,
+                mom_key,
+                session_id,
+                "list_entries",
+                arguments={"tracker_id": trackers[key].id},
+                request_id=33,
+            )
+            assert res["isError"] is False
+            assert len(json.loads(res["content"][0]["text"])["items"]) == 1
+
+        # Rejects private tracker, invalid date range, and invalid time_zone
+        for bad_args in (
+            {"tracker_id": trackers["private"].id},
+            {"tracker_id": trackers["diet"].id, "start_date": "2026-12-05", "end_date": "2026-12-01"},
+            {"tracker_id": trackers["diet"].id, "start_date": "2026-12-01", "time_zone": "Invalid/Zone"},
+        ):
+            err_res = _call_mcp_tool(
+                client,
+                mom_key,
+                session_id,
+                "list_entries",
+                arguments=bad_args,
+                request_id=34,
+            )
+            assert err_res["isError"] is True
+
+
+def test_mcp_list_active_timers_returns_running_timers_and_enforces_access(
+    db_session: Session, tmp_path: Path
+) -> None:
+    mom, _, trackers, _ = _seed_mcp_four_category_context(db_session)
+    sleep_at = _builtin_activity(db_session, "babycare", "sleep")
+    cardio_at = _builtin_activity(db_session, "workout", "cardio")
+
+    db_session.add_all(
+        [
+            # Running active timer
+            Entry(
+                tracker_id=trackers["babycare"].id,
+                activity_type_id=sleep_at.id,
+                started_at=datetime(2026, 12, 2, 13, 0, tzinfo=UTC),
+                ended_at=None,
+                details={"sleep_type": "밤잠"},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            # Completed entry (must not appear)
+            Entry(
+                tracker_id=trackers["workout"].id,
+                activity_type_id=cardio_at.id,
+                started_at=datetime(2026, 12, 2, 10, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 2, 10, 30, tzinfo=UTC),
+                details={"exercise_name": "러닝"},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            # Cancelled active timer (must not appear)
+            Entry(
+                tracker_id=trackers["workout"].id,
+                activity_type_id=cardio_at.id,
+                started_at=datetime(2026, 12, 2, 11, 0, tzinfo=UTC),
+                ended_at=None,
+                deleted_at=datetime(2026, 12, 2, 11, 5, tzinfo=UTC),
+                deleted_by=mom.id,
+                details={"exercise_name": "사이클"},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+        ]
+    )
+    db_session.commit()
+    _, mom_key = create_member_api_key(db_session, mom, "Mom MCP")
+
+    with _create_mcp_test_client(db_session, tmp_path) as client:
+        session_id = _initialize_mcp_session(client, mom_key)
+
+        baby_res = _call_mcp_tool(
+            client,
+            mom_key,
+            session_id,
+            "list_active_timers",
+            arguments={"tracker_id": trackers["babycare"].id},
+            request_id=40,
+        )
+        assert baby_res["isError"] is False
+        baby_timers = json.loads(baby_res["content"][0]["text"])["timers"]
+        assert len(baby_timers) == 1
+        assert baby_timers[0]["activity_type_code"] == "sleep"
+        assert baby_timers[0]["ended_at"] is None
+
+        workout_res = _call_mcp_tool(
+            client,
+            mom_key,
+            session_id,
+            "list_active_timers",
+            arguments={"tracker_id": trackers["workout"].id},
+            request_id=41,
+        )
+        assert workout_res["isError"] is False
+        assert json.loads(workout_res["content"][0]["text"])["timers"] == []
+
+        err_res = _call_mcp_tool(
+            client,
+            mom_key,
+            session_id,
+            "list_active_timers",
+            arguments={"tracker_id": trackers["private"].id},
+            request_id=42,
+        )
+        assert err_res["isError"] is True
+
+
+def test_mcp_get_tracker_stats_supports_all_categories_and_validates_inputs(
+    db_session: Session, tmp_path: Path
+) -> None:
+    mom, _, trackers, general_at = _seed_mcp_four_category_context(db_session)
+    meal_at = _builtin_activity(db_session, "diet", "meal")
+    water_at = _builtin_activity(db_session, "diet", "water")
+    strength_at = _builtin_activity(db_session, "workout", "strength")
+    formula_at = _builtin_activity(db_session, "babycare", "formula")
+
+    db_session.add_all(
+        [
+            Entry(
+                tracker_id=trackers["diet"].id,
+                activity_type_id=meal_at.id,
+                started_at=datetime(2026, 12, 2, 3, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 2, 3, 0, tzinfo=UTC),
+                details={"meal_type": "점심", "calories_kcal": 650},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            Entry(
+                tracker_id=trackers["diet"].id,
+                activity_type_id=water_at.id,
+                started_at=datetime(2026, 12, 2, 4, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 2, 4, 0, tzinfo=UTC),
+                details={"amount_ml": 500},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            Entry(
+                tracker_id=trackers["workout"].id,
+                activity_type_id=strength_at.id,
+                started_at=datetime(2026, 12, 2, 5, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 2, 6, 0, tzinfo=UTC),
+                details={
+                    "body_part": "하체",
+                    "exercise_name": "스쿼트",
+                    "sets": [{"weight_kg": 80, "reps": 10}],
+                },
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            Entry(
+                tracker_id=trackers["babycare"].id,
+                activity_type_id=formula_at.id,
+                started_at=datetime(2026, 12, 2, 6, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 2, 6, 0, tzinfo=UTC),
+                details={"amount_ml": 180},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            Entry(
+                tracker_id=trackers["general"].id,
+                activity_type_id=general_at.id,
+                started_at=datetime(2026, 12, 2, 12, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 2, 12, 45, tzinfo=UTC),
+                details={},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+        ]
+    )
+    db_session.commit()
+    _, mom_key = create_member_api_key(db_session, mom, "Mom MCP")
+
+    with _create_mcp_test_client(db_session, tmp_path) as client:
+        session_id = _initialize_mcp_session(client, mom_key)
+
+        diet_res = _call_mcp_tool(
+            client,
+            mom_key,
+            session_id,
+            "get_tracker_stats",
+            arguments={
+                "tracker_id": trackers["diet"].id,
+                "start_date": "2026-12-02",
+                "end_date": "2026-12-02",
+                "time_zone": "Asia/Seoul",
+            },
+            request_id=50,
+        )
+        assert diet_res["isError"] is False
+        diet_stats = json.loads(diet_res["content"][0]["text"])
+        assert diet_stats["category"] == "diet"
+        assert diet_stats["diet"]["kpi"]["total_meals"] == 1
+        assert diet_stats["diet"]["kpi"]["total_water_ml"] == 500
+        assert diet_stats["diet"]["kpi"]["total_calories_kcal"] == 650
+
+        workout_res = _call_mcp_tool(
+            client,
+            mom_key,
+            session_id,
+            "get_tracker_stats",
+            arguments={
+                "tracker_id": trackers["workout"].id,
+                "start_date": "2026-12-02",
+                "end_date": "2026-12-02",
+                "time_zone": "Asia/Seoul",
+            },
+            request_id=51,
+        )
+        assert workout_res["isError"] is False
+        workout_stats = json.loads(workout_res["content"][0]["text"])
+        assert workout_stats["category"] == "workout"
+        assert workout_stats["workout"]["kpi"]["total_workouts"] == 1
+        assert workout_stats["workout"]["kpi"]["total_volume_kg"] == 800.0
+
+        baby_res = _call_mcp_tool(
+            client,
+            mom_key,
+            session_id,
+            "get_tracker_stats",
+            arguments={
+                "tracker_id": trackers["babycare"].id,
+                "start_date": "2026-12-02",
+                "end_date": "2026-12-02",
+            },
+            request_id=52,
+        )
+        assert baby_res["isError"] is False
+        assert json.loads(baby_res["content"][0]["text"])["kpi"]["total_formula_ml"] == 180
+
+        gen_res = _call_mcp_tool(
+            client,
+            mom_key,
+            session_id,
+            "get_tracker_stats",
+            arguments={
+                "tracker_id": trackers["general"].id,
+                "start_date": "2026-12-02",
+                "end_date": "2026-12-02",
+            },
+            request_id=53,
+        )
+        assert gen_res["isError"] is False
+        assert json.loads(gen_res["content"][0]["text"])["general"]["kpi"]["total_duration_minutes"] == 45
+
+        # Unauthorized & invalid inputs
+        for bad_args in (
+            {"tracker_id": trackers["private"].id},
+            {"tracker_id": trackers["diet"].id, "days": 0},
+            {"tracker_id": trackers["diet"].id, "start_date": "2026-12-05", "end_date": "2026-12-01"},
+            {"tracker_id": trackers["diet"].id, "time_zone": "Invalid/Zone"},
+        ):
+            err_res = _call_mcp_tool(
+                client,
+                mom_key,
+                session_id,
+                "get_tracker_stats",
+                arguments=bad_args,
+                request_id=54,
+            )
+            assert err_res["isError"] is True
+
+
+def test_mcp_get_tracker_ai_copy_supports_presets_custom_and_validates_inputs(
+    db_session: Session, tmp_path: Path
+) -> None:
+    mom, _, trackers, general_at = _seed_mcp_four_category_context(db_session)
+    meal_at = _builtin_activity(db_session, "diet", "meal")
+    strength_at = _builtin_activity(db_session, "workout", "strength")
+    formula_at = _builtin_activity(db_session, "babycare", "formula")
+
+    db_session.add_all(
+        [
+            Entry(
+                tracker_id=trackers["diet"].id,
+                activity_type_id=meal_at.id,
+                started_at=datetime(2026, 12, 2, 3, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 2, 3, 0, tzinfo=UTC),
+                details={"meal_type": "점심", "calories_kcal": 600},
+                memo="연어 포케",
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            Entry(
+                tracker_id=trackers["workout"].id,
+                activity_type_id=strength_at.id,
+                started_at=datetime(2026, 12, 2, 5, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 2, 5, 40, tzinfo=UTC),
+                details={
+                    "body_part": "등",
+                    "exercise_name": "렛풀다운",
+                    "sets": [{"weight_kg": 50, "reps": 12}],
+                },
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            Entry(
+                tracker_id=trackers["babycare"].id,
+                activity_type_id=formula_at.id,
+                started_at=datetime(2026, 12, 2, 6, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 2, 6, 0, tzinfo=UTC),
+                details={"amount_ml": 160},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            Entry(
+                tracker_id=trackers["general"].id,
+                activity_type_id=general_at.id,
+                started_at=datetime(2026, 12, 2, 12, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 2, 12, 30, tzinfo=UTC),
+                details={},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+        ]
+    )
+    db_session.commit()
+    _, mom_key = create_member_api_key(db_session, mom, "Mom MCP")
+
+    with _create_mcp_test_client(db_session, tmp_path) as client:
+        session_id = _initialize_mcp_session(client, mom_key)
+
+        # Custom range on diet tracker
+        diet_res = _call_mcp_tool(
+            client,
+            mom_key,
+            session_id,
+            "get_tracker_ai_copy",
+            arguments={
+                "tracker_id": trackers["diet"].id,
+                "preset": "custom",
+                "start_date": "2026-12-02",
+                "end_date": "2026-12-02",
+                "time_zone": "Asia/Seoul",
+            },
+            request_id=60,
+        )
+        assert diet_res["isError"] is False
+        diet_copy = json.loads(diet_res["content"][0]["text"])
+        assert diet_copy["preset"] == "custom"
+        assert "엄마 식단" in diet_copy["markdown"]
+        assert "연어 포케" in diet_copy["markdown"]
+
+        # Preset last_24h on workout, babycare, general
+        for key, expected_text in (
+            ("workout", "렛풀다운"),
+            ("babycare", "장현 육아"),
+            ("general", "독서"),
+        ):
+            res = _call_mcp_tool(
+                client,
+                mom_key,
+                session_id,
+                "get_tracker_ai_copy",
+                arguments={
+                    "tracker_id": trackers[key].id,
+                    "preset": "last_24h",
+                    "now_iso": "2026-12-02T15:00:00Z",
+                    "time_zone": "Asia/Seoul",
+                },
+                request_id=61,
+            )
+            assert res["isError"] is False
+            payload = json.loads(res["content"][0]["text"])
+            assert expected_text in payload["markdown"]
+
+        # Unauthorized & invalid inputs
+        for bad_args in (
+            {"tracker_id": trackers["private"].id},
+            {"tracker_id": trackers["diet"].id, "preset": "custom"},
+            {"tracker_id": trackers["diet"].id, "time_zone": "Invalid/Zone"},
+        ):
+            err_res = _call_mcp_tool(
+                client,
+                mom_key,
+                session_id,
+                "get_tracker_ai_copy",
+                arguments=bad_args,
+                request_id=62,
+            )
+            assert err_res["isError"] is True

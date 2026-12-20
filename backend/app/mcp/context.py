@@ -1,10 +1,17 @@
 from collections.abc import Generator
 from contextlib import contextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
+from mcp.server.mcpserver import Context
+from mcp.types import ToolAnnotations
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.models import Member
+from app.trackers.rbac import TrackerAccess, get_tracker_access
+
+READ_ONLY_TOOL_ANNOTATIONS = ToolAnnotations(readOnlyHint=True)
 
 
 @contextmanager
@@ -31,3 +38,29 @@ def open_app_db_session(app: FastAPI) -> Generator[Session, None, None]:
             provided.close()
     else:
         yield provided
+
+
+@contextmanager
+def open_mcp_member_session(ctx: Context) -> Generator[tuple[Session, Member], None, None]:
+    """Open a DB session and load the authenticated active Member for an MCP tool call."""
+    request = ctx.request_context.request
+    if not isinstance(request, Request):
+        raise TypeError("HTTP request context is required")
+    member_id = getattr(request.state, "member_id", None)
+    if member_id is None:
+        raise ValueError("Authenticated Member is required")
+    with open_app_db_session(request.app) as db:
+        member = db.scalar(
+            select(Member).where(Member.id == member_id, Member.is_active.is_(True))
+        )
+        if member is None:
+            raise ValueError("Authenticated Member is inactive or not found")
+        yield db, member
+
+
+def require_mcp_tracker_access(db: Session, tracker_id: int, member: Member) -> TrackerAccess:
+    """Verify Member has Viewer/Editor/Owner access to Tracker, raising ValueError on denial."""
+    try:
+        return get_tracker_access(db, tracker_id, member)
+    except HTTPException as exc:
+        raise ValueError(str(exc.detail)) from exc

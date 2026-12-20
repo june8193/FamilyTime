@@ -1,42 +1,20 @@
-from collections.abc import Generator
-from contextlib import contextmanager
 from typing import Any
 
-from fastapi import HTTPException, Request
 from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
-from mcp.types import ToolAnnotations
 from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 from app.activity_types import list_tracker_activity_types as query_tracker_activity_types
 from app.logging_config import format_utc_iso
-from app.mcp.context import open_app_db_session
-from app.models import Member, RoutineRule, Tracker, TrackerMembership, TrackerNotice
+from app.mcp.context import (
+    READ_ONLY_TOOL_ANNOTATIONS,
+    open_mcp_member_session,
+    require_mcp_tracker_access,
+)
+from app.models import RoutineRule, Tracker, TrackerMembership, TrackerNotice
 from app.notices.schemas import NoticeResponse
 from app.routine_rules.schemas import RoutineRuleResponse
-from app.trackers.rbac import get_tracker_access
 from app.trackers.router import _to_activity_type_responses
-
-READ_ONLY_TOOL_ANNOTATIONS = ToolAnnotations(readOnlyHint=True)
-
-
-@contextmanager
-def open_mcp_member_session(ctx: Context) -> Generator[tuple[Session, Member], None, None]:
-    """Open a DB session and load the authenticated active Member for an MCP tool call."""
-    request = ctx.request_context.request
-    if not isinstance(request, Request):
-        raise TypeError("HTTP request context is required")
-    member_id = getattr(request.state, "member_id", None)
-    if member_id is None:
-        raise ValueError("Authenticated Member is required")
-    with open_app_db_session(request.app) as db:
-        member = db.scalar(
-            select(Member).where(Member.id == member_id, Member.is_active.is_(True))
-        )
-        if member is None:
-            raise ValueError("Authenticated Member is inactive or not found")
-        yield db, member
 
 
 def _serialize_tracker_summary(tracker: Tracker, role: str) -> dict[str, Any]:
@@ -75,10 +53,7 @@ def register_tracker_tools(server: MCPServer) -> None:
     def get_tracker_detail(tracker_id: int, ctx: Context) -> dict[str, Any]:
         """Get detailed metadata, active Activity Types, Notices, and Routine Rules for a Tracker."""
         with open_mcp_member_session(ctx) as (db, member):
-            try:
-                access = get_tracker_access(db, tracker_id, member)
-            except HTTPException as exc:
-                raise ValueError(str(exc.detail)) from exc
+            access = require_mcp_tracker_access(db, tracker_id, member)
 
             activity_types = query_tracker_activity_types(db, access.tracker)
             at_payload = [
