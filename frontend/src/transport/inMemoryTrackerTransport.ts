@@ -8,6 +8,9 @@ import type {
   TrackerDetail,
   TrackerNoticeItem,
   TrackerSummary,
+  WorkoutRoutine,
+  WorkoutRoutineItem,
+  WorkoutRoutineType,
 } from '../types/tracker'
 import {
   createClientId,
@@ -15,6 +18,7 @@ import {
   type TrackerEventName,
   type TrackerEventPayload,
   type TrackerTransport,
+  type WorkoutRoutineItemInput,
 } from './trackerTransport'
 import { filterValidFieldDetails } from '../utils/activityCatalog'
 
@@ -24,6 +28,7 @@ export interface InMemoryTrackerSeed {
   entries?: EntryItem[]
   presets?: EntryFieldPresetItem[]
   routineRules?: RoutineRuleItem[]
+  workoutRoutines?: WorkoutRoutine[]
   notices?: TrackerNoticeItem[]
 }
 
@@ -97,6 +102,7 @@ export function createInMemoryTrackerTransport(
   const entries: EntryItem[] = clone(seed.entries ?? [])
   const presets: EntryFieldPresetItem[] = clone(seed.presets ?? [])
   const routineRules: RoutineRuleItem[] = clone(seed.routineRules ?? [])
+  const workoutRoutines: WorkoutRoutine[] = clone(seed.workoutRoutines ?? [])
   const notices: TrackerNoticeItem[] = clone(seed.notices ?? [])
 
   const failureQueues = new Map<keyof TrackerTransport, Error[]>()
@@ -131,6 +137,14 @@ export function createInMemoryTrackerTransport(
     return tracker
   }
 
+  const requireEditorRole = (trackerId: number): TrackerDetail => {
+    const tracker = requireTracker(trackerId)
+    if (tracker.my_role !== 'Owner' && tracker.my_role !== 'Editor') {
+      throw new TransportError('이 트래커를 수정할 권한이 없습니다.', 403)
+    }
+    return tracker
+  }
+
   const requireActivityType = (tracker: TrackerDetail, activityTypeId: number): ActivityTypeItem => {
     const activityType = tracker.activity_types.find((a) => a.id === activityTypeId)
     if (!activityType) {
@@ -149,7 +163,49 @@ export function createInMemoryTrackerTransport(
         e.id !== excludeId,
     )
 
+  const requireEditableWorkoutRoutine = (
+    trackerId: number,
+    routineId: number,
+  ): WorkoutRoutine => {
+    requireEditorRole(trackerId)
+    const routine = workoutRoutines.find((r) => r.id === routineId && r.tracker_id === trackerId)
+    if (!routine) {
+      throw new TransportError('운동 루틴을 찾을 수 없습니다.', 404)
+    }
+    return routine
+  }
+
+  const setWorkoutRoutineActivatedDate = (
+    trackerId: number,
+    routineId: number,
+    activatedDate: string | null,
+  ): WorkoutRoutine => {
+    const routine = requireEditableWorkoutRoutine(trackerId, routineId)
+    routine.activated_date = activatedDate
+    routine.updated_at = nowIso()
+    return clone(routine)
+  }
+
   const nowIso = () => new Date().toISOString()
+
+  const buildWorkoutRoutineItems = (
+    routineId: number,
+    routineType: WorkoutRoutineType,
+    inputs: WorkoutRoutineItemInput[],
+  ): WorkoutRoutineItem[] =>
+    inputs.map((item, idx) => ({
+      id: nextId++,
+      routine_id: routineId,
+      activity_type_id: item.activity_type_id,
+      goal_type: routineType === 'regular' ? (item.goal_type ?? 'none') : null,
+      goal_value:
+        routineType === 'regular' && (item.goal_type ?? 'none') !== 'none'
+          ? (item.goal_value ?? null)
+          : null,
+      metric_unit: routineType === 'benchmark' ? (item.metric_unit ?? '회') : null,
+      note: item.note?.trim() || null,
+      display_order: idx,
+    }))
 
   const buildEntryItem = (
     trackerId: number,
@@ -746,6 +802,95 @@ export function createInMemoryTrackerTransport(
     async reorderRoutineRules(trackerId, ruleIds) {
       takeFailure('reorderRoutineRules')
       return reorderItems(routineRules, ruleIds, (r) => r.tracker_id === trackerId)
+    },
+
+    async listWorkoutRoutines(trackerId) {
+      takeFailure('listWorkoutRoutines')
+      const tracker = requireTracker(trackerId)
+      if (tracker.category !== 'workout') {
+        throw new TransportError('운동 트래커에서만 지원됩니다.', 422)
+      }
+      const list = workoutRoutines
+        .filter((r) => r.tracker_id === trackerId)
+        .sort((a, b) => a.display_order - b.display_order || a.id - b.id)
+      return clone(list)
+    },
+
+    async createWorkoutRoutine(trackerId, payload) {
+      takeFailure('createWorkoutRoutine')
+      const tracker = requireEditorRole(trackerId)
+      if (tracker.category !== 'workout') {
+        throw new TransportError('운동 트래커에서만 지원됩니다.', 422)
+      }
+      const timestamp = nowIso()
+      const existing = workoutRoutines.filter((r) => r.tracker_id === trackerId)
+      const nextOrder =
+        existing.length === 0 ? 0 : Math.max(...existing.map((r) => r.display_order)) + 1
+      const routineId = nextId++
+
+      const routine: WorkoutRoutine = {
+        id: routineId,
+        tracker_id: trackerId,
+        name: payload.name.trim(),
+        routine_type: payload.routine_type,
+        color: (payload.color as WorkoutRoutine['color']) ?? null,
+        memo: payload.memo?.trim() || null,
+        display_order: nextOrder,
+        activated_date: payload.activated_date ?? null,
+        items: buildWorkoutRoutineItems(routineId, payload.routine_type, payload.items),
+        created_by: 1,
+        updated_by: 1,
+        created_at: timestamp,
+        updated_at: timestamp,
+      }
+      workoutRoutines.push(routine)
+      return clone(routine)
+    },
+
+    async updateWorkoutRoutine(trackerId, routineId, payload) {
+      takeFailure('updateWorkoutRoutine')
+      const routine = requireEditableWorkoutRoutine(trackerId, routineId)
+      const nextType = payload.routine_type ?? routine.routine_type
+      if (payload.name !== undefined) routine.name = payload.name.trim()
+      if (payload.routine_type !== undefined) routine.routine_type = payload.routine_type
+      if (payload.color !== undefined) routine.color = payload.color as WorkoutRoutine['color']
+      if (payload.memo !== undefined) routine.memo = payload.memo?.trim() || null
+      if (payload.activated_date !== undefined) routine.activated_date = payload.activated_date
+      if (payload.items !== undefined) {
+        routine.items = buildWorkoutRoutineItems(routine.id, nextType, payload.items)
+      }
+      routine.updated_at = nowIso()
+      return clone(routine)
+    },
+
+    async deleteWorkoutRoutine(trackerId, routineId) {
+      takeFailure('deleteWorkoutRoutine')
+      requireEditorRole(trackerId)
+      const idx = workoutRoutines.findIndex((r) => r.id === routineId && r.tracker_id === trackerId)
+      if (idx === -1) {
+        throw new TransportError('운동 루틴을 찾을 수 없습니다.', 404)
+      }
+      workoutRoutines.splice(idx, 1)
+    },
+
+    async reorderWorkoutRoutines(trackerId, routineIds) {
+      takeFailure('reorderWorkoutRoutines')
+      requireEditorRole(trackerId)
+      return reorderItems(workoutRoutines, routineIds, (r) => r.tracker_id === trackerId)
+    },
+
+    async activateWorkoutRoutine(trackerId, routineId, activatedDate) {
+      takeFailure('activateWorkoutRoutine')
+      return setWorkoutRoutineActivatedDate(
+        trackerId,
+        routineId,
+        activatedDate ?? new Date().toISOString().slice(0, 10),
+      )
+    },
+
+    async deactivateWorkoutRoutine(trackerId, routineId) {
+      takeFailure('deactivateWorkoutRoutine')
+      return setWorkoutRoutineActivatedDate(trackerId, routineId, null)
     },
 
     async listNotices(trackerId) {

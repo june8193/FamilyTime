@@ -1,6 +1,6 @@
 import math
 from dataclasses import dataclass
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, TypedDict, get_args
 
 FieldKind = Literal["text", "number", "select", "boolean", "workout_sets"]
 
@@ -209,20 +209,39 @@ class ActivityTypeSpec:
         return frozenset().union(*filters.values())
 
     def validate_entry_payload(
-        self, details: dict[str, Any], memo: str | None
+        self,
+        details: dict[str, Any],
+        memo: str | None,
+        *,
+        allow_benchmark_metadata: bool = False,
     ) -> tuple[dict[str, Any], str | None]:
         """Validate and normalize Entry details and memo."""
         if not isinstance(details, dict):
             raise TypeError("details must be an object")
 
         fields_by_key = {field.key: field for field in self.fields}
-        unknown_keys = set(details.keys()) - set(fields_by_key.keys())
+        has_benchmark_flag = "is_benchmark" in details
+        benchmark_meta: dict[str, Any] = {}
+        remaining_details = details
+        if has_benchmark_flag:
+            if not allow_benchmark_metadata:
+                raise ValueError("Benchmark metadata is only allowed for workout entries")
+            if details["is_benchmark"] is not True:
+                raise ValueError("is_benchmark must be true")
+            benchmark_meta = _extract_benchmark_metadata(details)
+            remaining_details = {
+                k: v
+                for k, v in details.items()
+                if k != "is_benchmark" and (k not in ("metric_value", "unit") or k in fields_by_key)
+            }
+
+        unknown_keys = set(remaining_details.keys()) - set(fields_by_key.keys())
         if unknown_keys:
             raise ValueError(f"Unknown detail fields: {sorted(unknown_keys)}")
 
         normalized: dict[str, Any] = {}
         for field in self.fields:
-            raw = details.get(field.key)
+            raw = remaining_details.get(field.key)
             validated = None if raw is None else field.validate_entry_value(raw)
             if validated is None:
                 if field.required:
@@ -230,6 +249,7 @@ class ActivityTypeSpec:
                 continue
             normalized[field.key] = validated
 
+        normalized.update(benchmark_meta)
         return normalized, _normalize_memo(memo)
 
     def filter_entry_details(self, details: dict[str, Any]) -> dict[str, Any]:
@@ -248,6 +268,12 @@ class ActivityTypeSpec:
                 continue
             if validated is not None:
                 filtered[field.key] = validated
+
+        if details.get("is_benchmark") is True:
+            try:
+                filtered.update(_extract_benchmark_metadata(details))
+            except (ValueError, TypeError):
+                pass
         return filtered
 
 
@@ -349,6 +375,38 @@ BUILTIN_BABYCARE_SPECS: dict[str, ActivityTypeSpec] = {
     ),
     "memo": ActivityTypeSpec(fields=()),
 }
+
+WorkoutBenchmarkUnit = Literal["회", "kg", "초", "분", "km", "m"]
+BENCHMARK_UNITS: tuple[str, ...] = get_args(WorkoutBenchmarkUnit)
+
+_BENCHMARK_METRIC_FIELD = FieldSpec(
+    key="metric_value",
+    label="metric_value",
+    field_type="number",
+    required=True,
+    min_value=0,
+)
+_BENCHMARK_UNIT_FIELD = FieldSpec(
+    key="unit",
+    label="unit",
+    field_type="select",
+    required=True,
+    options=BENCHMARK_UNITS,
+)
+
+
+def _extract_benchmark_metadata(details: dict[str, Any]) -> dict[str, Any]:
+    metric_val = _BENCHMARK_METRIC_FIELD.validate_entry_value(details.get("metric_value"))
+    if metric_val is None:
+        raise ValueError("metric_value is required for benchmark entries")
+    unit_val = _BENCHMARK_UNIT_FIELD.validate_entry_value(details.get("unit"))
+    if unit_val is None:
+        raise ValueError("unit is required for benchmark entries")
+    return {
+        "is_benchmark": True,
+        "metric_value": metric_val,
+        "unit": unit_val,
+    }
 
 BUILTIN_WORKOUT_SPECS: dict[str, ActivityTypeSpec] = {
     "strength": ActivityTypeSpec(

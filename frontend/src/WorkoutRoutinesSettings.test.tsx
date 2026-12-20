@@ -1,0 +1,267 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TrackerSettingsView } from './components/TrackerSettingsView'
+import { TrackerShell } from './components/TrackerShell'
+import { createInMemoryTrackerTransport } from './transport/inMemoryTrackerTransport'
+import type { ActivityTypeItem, MemberProfile, TrackerDetail, WorkoutRoutine } from './types/tracker'
+
+const MEMBER: MemberProfile = {
+  id: 1,
+  email: 'jun@family.org',
+  display_name: '장준',
+  is_system_admin: false,
+}
+
+const WORKOUT_ACTIVITIES: ActivityTypeItem[] = [
+  {
+    id: 201,
+    tracker_id: 20,
+    category: 'workout',
+    code: 'pushup',
+    name: '푸시업',
+    source_type: 'custom',
+    supports_timer: false,
+    is_active: true,
+    copy_previous_entry: true,
+    standalone: false,
+    template_fields: { sets: false, reps: true, memo: true },
+    display_order: 1,
+    color: 'indigo',
+    field_schema: [],
+  },
+  {
+    id: 202,
+    tracker_id: 20,
+    category: 'workout',
+    code: 'bench',
+    name: '벤치프레스',
+    source_type: 'custom',
+    supports_timer: false,
+    is_active: true,
+    copy_previous_entry: true,
+    standalone: false,
+    template_fields: { sets: true, reps: false, memo: true },
+    display_order: 2,
+    color: 'orange',
+    field_schema: [],
+  },
+]
+
+const BABYCARE_ACTIVITIES: ActivityTypeItem[] = [
+  {
+    id: 101,
+    tracker_id: 10,
+    category: 'babycare',
+    code: 'sleep',
+    name: '수면',
+    source_type: 'built-in',
+    supports_timer: true,
+    is_active: true,
+    display_order: 1,
+    field_schema: null,
+  },
+]
+
+function makeWorkoutTracker(role: 'Owner' | 'Editor' | 'Viewer' = 'Owner'): TrackerDetail {
+  return {
+    id: 20,
+    category: 'workout',
+    name: '내 운동',
+    birth_date: null,
+    my_role: role,
+    created_at: '2026-12-01T00:00:00Z',
+    updated_at: '2026-12-01T00:00:00Z',
+    activity_types: WORKOUT_ACTIVITIES,
+  }
+}
+
+function makeBabycareTracker(): TrackerDetail {
+  return {
+    id: 10,
+    category: 'babycare',
+    name: '장현 육아',
+    birth_date: '2026-06-15',
+    my_role: 'Owner',
+    created_at: '2026-06-15T00:00:00Z',
+    updated_at: '2026-06-15T00:00:00Z',
+    activity_types: BABYCARE_ACTIVITIES,
+  }
+}
+
+describe('Workout routines settings and category branching', () => {
+  beforeEach(() => {
+    window.localStorage.clear()
+    window.history.replaceState(null, '', '/')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify([]), { status: 200 })),
+    )
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('hides 일과 규칙 and 경과 요약 in workout settings, and supports regular/benchmark routine CRUD and reorder', async () => {
+    const user = userEvent.setup()
+    const transport = createInMemoryTrackerTransport({
+      trackers: [makeWorkoutTracker('Owner')],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        transport={transport}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+      />,
+    )
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+    const settingsView = await screen.findByRole('region', { name: '트래커 설정' })
+
+    // 일과 규칙 tab hidden, 운동 루틴 tab visible
+    expect(within(settingsView).queryByRole('tab', { name: '일과 규칙' })).not.toBeInTheDocument()
+    const routinesTab = within(settingsView).getByRole('tab', { name: '운동 루틴' })
+
+    // 경과 요약 배너 hidden in 활동 관리
+    await user.click(within(settingsView).getByRole('tab', { name: '활동 관리' }))
+    expect(
+      within(settingsView).queryByRole('region', { name: '경과 요약 배너' }),
+    ).not.toBeInTheDocument()
+
+    // Open 운동 루틴 sub-tab
+    await user.click(routinesTab)
+    expect(await within(settingsView).findByText(/아직 등록된 운동 루틴이 없습니다/)).toBeInTheDocument()
+
+    // Create regular routine
+    await user.click(within(settingsView).getByRole('button', { name: '루틴 추가' }))
+    const createDialog = await screen.findByRole('dialog', { name: '운동 루틴 추가' })
+    await user.type(within(createDialog).getByLabelText('루틴 이름'), '홈트 GTG')
+    await user.selectOptions(within(createDialog).getByLabelText('루틴 유형'), 'regular')
+    await user.click(within(createDialog).getByRole('button', { name: '항목 추가' }))
+    await user.selectOptions(within(createDialog).getByLabelText('활동 1'), '201')
+    await user.selectOptions(within(createDialog).getByLabelText('목표 유형 1'), 'reps')
+    await user.type(within(createDialog).getByLabelText('목표 값 1'), '100')
+    await user.type(within(createDialog).getByLabelText('항목 메모 1'), '정자세')
+    await user.click(within(createDialog).getByRole('button', { name: '저장' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '운동 루틴 추가' })).not.toBeInTheDocument()
+    })
+    expect(within(settingsView).getByText('홈트 GTG')).toBeInTheDocument()
+
+    // Create benchmark routine
+    await user.click(within(settingsView).getByRole('button', { name: '루틴 추가' }))
+    const benchDialog = await screen.findByRole('dialog', { name: '운동 루틴 추가' })
+    await user.type(within(benchDialog).getByLabelText('루틴 이름'), '체력 측정 (PR)')
+    await user.selectOptions(within(benchDialog).getByLabelText('루틴 유형'), 'benchmark')
+    await user.click(within(benchDialog).getByRole('button', { name: '항목 추가' }))
+    await user.selectOptions(within(benchDialog).getByLabelText('활동 1'), '202')
+    await user.selectOptions(within(benchDialog).getByLabelText('측정 단위 1'), 'kg')
+    await user.click(within(benchDialog).getByRole('button', { name: '저장' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '운동 루틴 추가' })).not.toBeInTheDocument()
+    })
+    expect(within(settingsView).getByText('체력 측정 (PR)')).toBeInTheDocument()
+
+    // Reorder: move first routine down via SortableList keyboard control
+    const dragHandle = within(settingsView).getByRole('button', {
+      name: '홈트 GTG 순서 변경, 위아래 화살표 키로 이동',
+    })
+    dragHandle.focus()
+    await user.keyboard('{ArrowDown}')
+    await waitFor(async () => {
+      const stored = await transport.listWorkoutRoutines(20)
+      expect(stored.map((r) => r.name)).toEqual(['체력 측정 (PR)', '홈트 GTG'])
+    })
+
+    // Edit routine
+    await user.click(within(settingsView).getByRole('button', { name: '홈트 GTG 수정' }))
+    const editDialog = await screen.findByRole('dialog', { name: '운동 루틴 수정' })
+    const nameInput = within(editDialog).getByLabelText('루틴 이름')
+    await user.clear(nameInput)
+    await user.type(nameInput, '홈트 GTG v2')
+    await user.click(within(editDialog).getByRole('button', { name: '저장' }))
+
+    await waitFor(() => {
+      expect(within(settingsView).getByText('홈트 GTG v2')).toBeInTheDocument()
+    })
+
+    // Delete benchmark routine
+    await user.click(within(settingsView).getByRole('button', { name: '체력 측정 (PR) 삭제' }))
+    await waitFor(() => {
+      expect(within(settingsView).queryByText('체력 측정 (PR)')).not.toBeInTheDocument()
+    })
+  })
+
+  it('keeps 일과 규칙 for babycare in TrackerShell and renders read-only 운동 루틴 for Viewer', async () => {
+    const user = userEvent.setup()
+    const seedRoutine: WorkoutRoutine = {
+      id: 1,
+      tracker_id: 20,
+      name: '상체 루틴',
+      routine_type: 'regular',
+      color: 'indigo',
+      memo: null,
+      display_order: 0,
+      activated_date: null,
+      items: [
+        {
+          id: 10,
+          routine_id: 1,
+          activity_type_id: 201,
+          goal_type: 'reps',
+          goal_value: 50,
+          metric_unit: null,
+          note: null,
+          display_order: 0,
+        },
+      ],
+      created_by: 1,
+      updated_by: 1,
+      created_at: '2026-12-20T00:00:00Z',
+      updated_at: '2026-12-20T00:00:00Z',
+    }
+    const transport = createInMemoryTrackerTransport({
+      trackers: [makeWorkoutTracker('Editor'), makeBabycareTracker()],
+      workoutRoutines: [seedRoutine],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        transport={transport}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+      />,
+    )
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+    const workoutSettings = await screen.findByRole('region', { name: '트래커 설정' })
+    await user.click(within(workoutSettings).getByRole('tab', { name: '운동 루틴' }))
+    expect(await within(workoutSettings).findByText('상체 루틴')).toBeInTheDocument()
+
+    // Switch to babycare tracker
+    await user.click(within(sidebar).getByRole('button', { name: /장현 육아/ }))
+    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+    const babySettings = await screen.findByRole('region', { name: '트래커 설정' })
+    expect(within(babySettings).getByRole('tab', { name: '일과 규칙' })).toBeInTheDocument()
+    expect(within(babySettings).queryByRole('tab', { name: '운동 루틴' })).not.toBeInTheDocument()
+
+    // Viewer read-only check on TrackerSettingsView
+    const viewerTracker = makeWorkoutTracker('Viewer')
+    render(
+      <TrackerSettingsView
+        tracker={viewerTracker}
+        initialSubTab="workout-routines"
+        onUpdated={async () => {}}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: '루틴 추가' })).not.toBeInTheDocument()
+  })
+})

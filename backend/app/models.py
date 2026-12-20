@@ -151,6 +151,9 @@ class Tracker(Base):
     notices: Mapped[list["TrackerNotice"]] = relationship(
         back_populates="tracker", cascade="all, delete-orphan"
     )
+    workout_routines: Mapped[list["WorkoutRoutine"]] = relationship(
+        back_populates="tracker", cascade="all, delete-orphan"
+    )
 
 
 class TrackerMembership(Base):
@@ -466,4 +469,68 @@ class TrackerActivityOverride(Base):
     )
 
     tracker: Mapped[Tracker] = relationship()
+    activity_type: Mapped[ActivityType] = relationship()
+
+
+class WorkoutRoutine(Base):
+    """Per-Tracker workout routine (regular training or benchmark PR session)."""
+
+    __tablename__ = "workout_routines"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tracker_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("trackers.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    routine_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    color: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    memo: Mapped[str | None] = mapped_column(Text, nullable=True)
+    display_order: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
+    )
+    activated_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("members.id", ondelete="SET NULL"), nullable=True
+    )
+    updated_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("members.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    tracker: Mapped[Tracker] = relationship(back_populates="workout_routines")
+    items: Mapped[list["WorkoutRoutineItem"]] = relationship(
+        back_populates="routine",
+        cascade="all, delete-orphan",
+        order_by="(WorkoutRoutineItem.display_order.asc(), WorkoutRoutineItem.id.asc())",
+    )
+
+
+class WorkoutRoutineItem(Base):
+    """Activity Type placement inside a WorkoutRoutine with goal or benchmark unit."""
+
+    __tablename__ = "workout_routine_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    routine_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("workout_routines.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    activity_type_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("activity_types.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    goal_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    goal_value: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    metric_unit: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    note: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    display_order: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    routine: Mapped[WorkoutRoutine] = relationship(back_populates="items")
     activity_type: Mapped[ActivityType] = relationship()

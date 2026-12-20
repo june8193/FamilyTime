@@ -225,3 +225,34 @@ export interface TrackerNoticeItem {
   created_at: string
   updated_at: string
 }
+
+export type WorkoutRoutineType = 'regular' | 'benchmark'
+export type WorkoutRoutineGoalType = 'none' | 'reps' | 'sets' | 'minutes' | 'count'
+export type WorkoutBenchmarkUnit = '회' | 'kg' | '초' | '분' | 'km' | 'm'
+
+export interface WorkoutRoutineItem {
+  id: number
+  routine_id: number
+  activity_type_id: number
+  goal_type: WorkoutRoutineGoalType | null
+  goal_value: number | null
+  metric_unit: WorkoutBenchmarkUnit | null
+  note: string | null
+  display_order: number
+}
+
+export interface WorkoutRoutine {
+  id: number
+  tracker_id: number
+  name: string
+  routine_type: WorkoutRoutineType
+  color: string | null
+  memo: string | null
+  display_order: number
+  activated_date: string | null
+  items: WorkoutRoutineItem[]
+  created_by: number | null
+  updated_by: number | null
+  created_at: string
+  updated_at: string
+}

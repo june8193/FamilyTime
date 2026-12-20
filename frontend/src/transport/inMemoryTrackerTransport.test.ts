@@ -552,4 +552,81 @@ describe('InMemoryTrackerTransport', () => {
     await transport.updateRoutineRule(1, rule.id, { is_enabled: false })
     expect(await transport.listRoutineRuleHistory(1)).toEqual([])
   })
+
+  it('supports workout routines CRUD, reorder, activate/deactivate, and Viewer RBAC', async () => {
+    const baseTracker = makeSeedTracker().trackers![0]
+    const workoutTracker: TrackerDetail = {
+      ...baseTracker,
+      id: 1,
+      category: 'workout',
+      name: '내 운동',
+      birth_date: null,
+      activity_types: [
+        {
+          id: 201,
+          tracker_id: 1,
+          category: 'workout',
+          code: 'pushup',
+          name: '푸시업',
+          source_type: 'custom',
+          supports_timer: false,
+          is_active: true,
+          copy_previous_entry: true,
+          standalone: false,
+          template_fields: { sets: false, reps: true, memo: true },
+          display_order: 1,
+          color: 'indigo',
+          subtype_colors: null,
+          field_schema: [],
+        },
+      ],
+    }
+    const transport = createInMemoryTrackerTransport({ trackers: [workoutTracker] })
+
+    expect(await transport.listWorkoutRoutines(1)).toEqual([])
+    const r1 = await transport.createWorkoutRoutine(1, {
+      name: '홈트 GTG',
+      routine_type: 'regular',
+      color: 'indigo',
+      memo: '매일 누적',
+      items: [{ activity_type_id: 201, goal_type: 'reps', goal_value: 100, note: '정자세' }],
+    })
+    const r2 = await transport.createWorkoutRoutine(1, {
+      name: '체력 측정',
+      routine_type: 'benchmark',
+      color: 'amber',
+      items: [{ activity_type_id: 201, metric_unit: '회', note: '1세트 최대' }],
+    })
+
+    expect(r1.display_order).toBe(0)
+    expect(r2.display_order).toBe(1)
+
+    const reordered = await transport.reorderWorkoutRoutines(1, [r2.id, r1.id])
+    expect(reordered.map((r) => r.id)).toEqual([r2.id, r1.id])
+
+    const activated = await transport.activateWorkoutRoutine(1, r1.id, '2026-12-20')
+    expect(activated.activated_date).toBe('2026-12-20')
+
+    const deactivated = await transport.deactivateWorkoutRoutine(1, r1.id)
+    expect(deactivated.activated_date).toBeNull()
+
+    await transport.updateWorkoutRoutine(1, r1.id, { name: '홈트 GTG v2' })
+    expect((await transport.listWorkoutRoutines(1)).find((r) => r.id === r1.id)?.name).toBe(
+      '홈트 GTG v2',
+    )
+
+    await transport.deleteWorkoutRoutine(1, r2.id)
+    expect((await transport.listWorkoutRoutines(1)).map((r) => r.id)).toEqual([r1.id])
+
+    const viewerTransport = createInMemoryTrackerTransport({
+      trackers: [{ ...workoutTracker, my_role: 'Viewer' }],
+    })
+    await expect(
+      viewerTransport.createWorkoutRoutine(1, {
+        name: '차단',
+        routine_type: 'regular',
+        items: [],
+      }),
+    ).rejects.toMatchObject({ status: 403 })
+  })
 })

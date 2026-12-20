@@ -19,6 +19,7 @@ import {
   type TrackerEventName,
   type TrackerEventPayload,
   type TrackerTransport,
+  type WorkoutRoutinePayload,
 } from '../transport/trackerTransport'
 import type {
   ActivityTypeItem,
@@ -29,6 +30,7 @@ import type {
   TrackerDetail,
   TrackerNoticeItem,
   TrackerSummary,
+  WorkoutRoutine,
 } from '../types/tracker'
 import { buildDirectEntryPayload, resolveNightSleepWindow } from '../utils/activityCatalog'
 
@@ -47,6 +49,7 @@ export interface TrackerStoreSnapshot {
   activeTimers: EntryItem[]
   presets: EntryFieldPresetItem[]
   routineRules: RoutineRuleItem[]
+  workoutRoutines: WorkoutRoutine[]
   routineRuleHistory: EntryItem[]
   routineEvaluationEntries: EntryItem[]
   notices: TrackerNoticeItem[]
@@ -67,6 +70,7 @@ const EMPTY_TRACKER_SLICES = {
   activeTimers: [] as EntryItem[],
   presets: [] as EntryFieldPresetItem[],
   routineRules: [] as RoutineRuleItem[],
+  workoutRoutines: [] as WorkoutRoutine[],
   routineRuleHistory: [] as EntryItem[],
   routineEvaluationEntries: [] as EntryItem[],
   notices: [] as TrackerNoticeItem[],
@@ -103,6 +107,15 @@ export interface TrackerLiveStore {
   updateRoutineRule(ruleId: number, payload: Partial<RoutineRulePayload>): Promise<string | null>
   deleteRoutineRule(ruleId: number): Promise<string | null>
   reorderRoutineRules(nextRules: RoutineRuleItem[]): Promise<string | null>
+  createWorkoutRoutine(payload: WorkoutRoutinePayload): Promise<string | null>
+  updateWorkoutRoutine(
+    routineId: number,
+    payload: Partial<WorkoutRoutinePayload>,
+  ): Promise<string | null>
+  deleteWorkoutRoutine(routineId: number): Promise<string | null>
+  reorderWorkoutRoutines(nextRoutines: WorkoutRoutine[]): Promise<string | null>
+  activateWorkoutRoutine(routineId: number, activatedDate?: string): Promise<string | null>
+  deactivateWorkoutRoutine(routineId: number): Promise<string | null>
   createPreset(payload: PresetCreatePayload): Promise<string | null>
   deletePreset(presetId: number): Promise<string | null>
   reorderPresets(
@@ -581,6 +594,22 @@ export function createTrackerLiveStore(
         (v) => { patch.allActivityTypes = v },
         recordError,
       )
+      if (patch.activeTracker?.category === 'workout') {
+        const [routinesRes] = await Promise.allSettled([
+          transport.listWorkoutRoutines(trackerId),
+        ])
+        if (generation !== loadGeneration || snapshot.selectedTrackerId !== trackerId) {
+          return
+        }
+        readSettledList(
+          routinesRes,
+          '운동 루틴 목록을 불러오지 못했습니다.',
+          (v) => { patch.workoutRoutines = v },
+          recordError,
+        )
+      } else {
+        patch.workoutRoutines = []
+      }
     }
 
     patch.loadingTrackerData = false
@@ -740,6 +769,13 @@ export function createTrackerLiveStore(
         (notices) => ({ notices }),
         '공지 목록을 불러오지 못했습니다.',
       )
+    } else if (event === 'workout_routines_updated') {
+      void refreshListSlice(
+        trackerId,
+        transport.listWorkoutRoutines,
+        (workoutRoutines) => ({ workoutRoutines }),
+        '운동 루틴 목록을 불러오지 못했습니다.',
+      )
     }
   }
 
@@ -883,7 +919,9 @@ export function createTrackerLiveStore(
     }
   }
 
-  const runSliceMutation = async <K extends 'notices' | 'routineRules' | 'presets'>(params: {
+  const runSliceMutation = async <
+    K extends 'notices' | 'routineRules' | 'workoutRoutines' | 'presets',
+  >(params: {
     slice: K
     fallbackError: string
     mutate: (trackerId: number, current: TrackerStoreSnapshot[K]) => Promise<TrackerStoreSnapshot[K]>
@@ -895,7 +933,9 @@ export function createTrackerLiveStore(
       }
     })
 
-  const runOptimisticSliceUpdate = async <K extends 'notices' | 'routineRules' | 'presets'>(params: {
+  const runOptimisticSliceUpdate = async <
+    K extends 'notices' | 'routineRules' | 'workoutRoutines' | 'presets',
+  >(params: {
     slice: K
     optimisticValue: TrackerStoreSnapshot[K]
     fallbackError: string
@@ -1413,6 +1453,72 @@ export function createTrackerLiveStore(
             trackerId,
             nextRules.map((r) => r.id),
           ),
+      }),
+
+    createWorkoutRoutine: (payload) =>
+      runSliceMutation({
+        slice: 'workoutRoutines',
+        fallbackError: '운동 루틴을 저장하지 못했습니다.',
+        mutate: async (trackerId, current) => [
+          ...current,
+          await transport.createWorkoutRoutine(trackerId, payload),
+        ],
+      }),
+
+    updateWorkoutRoutine: (routineId, payload) =>
+      runSliceMutation({
+        slice: 'workoutRoutines',
+        fallbackError: '운동 루틴을 수정하지 못했습니다.',
+        mutate: async (trackerId, current) => {
+          const updated = await transport.updateWorkoutRoutine(trackerId, routineId, payload)
+          return current.map((r) => (r.id === routineId ? updated : r))
+        },
+      }),
+
+    deleteWorkoutRoutine: (routineId) =>
+      runSliceMutation({
+        slice: 'workoutRoutines',
+        fallbackError: '운동 루틴을 삭제하지 못했습니다.',
+        mutate: async (trackerId, current) => {
+          await transport.deleteWorkoutRoutine(trackerId, routineId)
+          return current.filter((r) => r.id !== routineId)
+        },
+      }),
+
+    reorderWorkoutRoutines: (nextRoutines) =>
+      runOptimisticSliceUpdate({
+        slice: 'workoutRoutines',
+        optimisticValue: nextRoutines,
+        fallbackError: '운동 루틴 순서 변경에 실패했습니다.',
+        commit: (trackerId) =>
+          transport.reorderWorkoutRoutines(
+            trackerId,
+            nextRoutines.map((r) => r.id),
+          ),
+      }),
+
+    activateWorkoutRoutine: (routineId, activatedDate) =>
+      runSliceMutation({
+        slice: 'workoutRoutines',
+        fallbackError: '운동 루틴을 활성화하지 못했습니다.',
+        mutate: async (trackerId, current) => {
+          const updated = await transport.activateWorkoutRoutine(
+            trackerId,
+            routineId,
+            activatedDate,
+          )
+          return current.map((r) => (r.id === routineId ? updated : r))
+        },
+      }),
+
+    deactivateWorkoutRoutine: (routineId) =>
+      runSliceMutation({
+        slice: 'workoutRoutines',
+        fallbackError: '운동 루틴을 비활성화하지 못했습니다.',
+        mutate: async (trackerId, current) => {
+          const updated = await transport.deactivateWorkoutRoutine(trackerId, routineId)
+          return current.map((r) => (r.id === routineId ? updated : r))
+        },
       }),
 
     createPreset: (payload) =>

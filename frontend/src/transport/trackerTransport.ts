@@ -14,10 +14,18 @@ import type {
   TrackerDetail,
   TrackerNoticeItem,
   TrackerSummary,
+  WorkoutBenchmarkUnit,
+  WorkoutRoutine,
+  WorkoutRoutineGoalType,
+  WorkoutRoutineType,
   WorkoutTemplateFields,
 } from '../types/tracker'
 
-export type TrackerEventName = 'tracker_updated' | 'routine_rules_updated' | 'notices_updated'
+export type TrackerEventName =
+  | 'tracker_updated'
+  | 'routine_rules_updated'
+  | 'workout_routines_updated'
+  | 'notices_updated'
 
 export interface TrackerEventPayload {
   tracker_id?: number
@@ -134,6 +142,23 @@ export interface NoticeUpdatePayload {
   level?: NoticeLevel
 }
 
+export interface WorkoutRoutineItemInput {
+  activity_type_id: number
+  goal_type?: WorkoutRoutineGoalType | null
+  goal_value?: number | null
+  metric_unit?: WorkoutBenchmarkUnit | null
+  note?: string | null
+}
+
+export interface WorkoutRoutinePayload {
+  name: string
+  routine_type: WorkoutRoutineType
+  color?: string | null
+  memo?: string | null
+  activated_date?: string | null
+  items: WorkoutRoutineItemInput[]
+}
+
 export interface ActivityTypePayload {
   name: string
   supports_timer: boolean
@@ -234,6 +259,25 @@ export interface TrackerTransport {
   ): Promise<RoutineRuleItem>
   deleteRoutineRule(trackerId: number, ruleId: number): Promise<void>
   reorderRoutineRules(trackerId: number, ruleIds: number[]): Promise<RoutineRuleItem[]>
+
+  listWorkoutRoutines(trackerId: number): Promise<WorkoutRoutine[]>
+  createWorkoutRoutine(
+    trackerId: number,
+    payload: WorkoutRoutinePayload,
+  ): Promise<WorkoutRoutine>
+  updateWorkoutRoutine(
+    trackerId: number,
+    routineId: number,
+    payload: Partial<WorkoutRoutinePayload>,
+  ): Promise<WorkoutRoutine>
+  deleteWorkoutRoutine(trackerId: number, routineId: number): Promise<void>
+  reorderWorkoutRoutines(trackerId: number, routineIds: number[]): Promise<WorkoutRoutine[]>
+  activateWorkoutRoutine(
+    trackerId: number,
+    routineId: number,
+    activatedDate?: string,
+  ): Promise<WorkoutRoutine>
+  deactivateWorkoutRoutine(trackerId: number, routineId: number): Promise<WorkoutRoutine>
 
   listNotices(trackerId: number): Promise<TrackerNoticeItem[]>
   createNotice(trackerId: number, payload: NoticeCreatePayload): Promise<TrackerNoticeItem>

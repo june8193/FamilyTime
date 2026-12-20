@@ -7,6 +7,7 @@ import type {
   TrackerDetail,
   TrackerNoticeItem,
   TrackerSummary,
+  WorkoutRoutine,
 } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import {
@@ -305,6 +306,58 @@ export function createHttpTrackerTransport(): TrackerTransport {
         body: { rule_ids: ruleIds },
         fallbackError: '일과 규칙 순서를 변경하지 못했습니다.',
       }),
+
+    listWorkoutRoutines: (trackerId) =>
+      requestJson<WorkoutRoutine[]>(`/api/trackers/${trackerId}/workout-routines`, {
+        fallbackError: '운동 루틴 목록을 불러오지 못했습니다.',
+      }),
+
+    createWorkoutRoutine: (trackerId, payload) =>
+      requestJson<WorkoutRoutine>(`/api/trackers/${trackerId}/workout-routines`, {
+        method: 'POST',
+        body: payload,
+        fallbackError: '운동 루틴을 저장하지 못했습니다.',
+      }),
+
+    updateWorkoutRoutine: (trackerId, routineId, payload) =>
+      requestJson<WorkoutRoutine>(`/api/trackers/${trackerId}/workout-routines/${routineId}`, {
+        method: 'PATCH',
+        body: payload,
+        fallbackError: '운동 루틴을 수정하지 못했습니다.',
+      }),
+
+    deleteWorkoutRoutine: (trackerId, routineId) =>
+      requestVoid(`/api/trackers/${trackerId}/workout-routines/${routineId}`, {
+        method: 'DELETE',
+        fallbackError: '운동 루틴을 삭제하지 못했습니다.',
+      }),
+
+    reorderWorkoutRoutines: (trackerId, routineIds) =>
+      requestJson<WorkoutRoutine[]>(`/api/trackers/${trackerId}/workout-routines/reorder`, {
+        method: 'PUT',
+        body: { routine_ids: routineIds },
+        fallbackError: '운동 루틴 순서를 변경하지 못했습니다.',
+      }),
+
+    activateWorkoutRoutine: (trackerId, routineId, activatedDate) =>
+      requestJson<WorkoutRoutine>(
+        `/api/trackers/${trackerId}/workout-routines/${routineId}/activate`,
+        {
+          method: 'POST',
+          body: activatedDate ? { activated_date: activatedDate } : {},
+          fallbackError: '운동 루틴을 활성화하지 못했습니다.',
+        },
+      ),
+
+    deactivateWorkoutRoutine: (trackerId, routineId) =>
+      requestJson<WorkoutRoutine>(
+        `/api/trackers/${trackerId}/workout-routines/${routineId}/deactivate`,
+        {
+          method: 'POST',
+          body: {},
+          fallbackError: '운동 루틴을 비활성화하지 못했습니다.',
+        },
+      ),
 
     listNotices: (trackerId) =>
       requestJson<TrackerNoticeItem[]>(`/api/trackers/${trackerId}/notices`, {

@@ -386,7 +386,7 @@ describe('TrackerSettingsView single-store integration via InMemoryTrackerTransp
     expect(within(babycareSection).getByText('마지막 기저귀')).toBeInTheDocument()
     expect(within(babycareSection).getByRole('button', { name: '항목 편집' })).toBeInTheDocument()
 
-    // 2. Workout (Editor): shows 경과 요약 배너 with workout defaults
+    // 2. Workout (Editor): hides 경과 요약 배너 in 활동 관리
     await user.click(within(sidebar).getByRole('button', { name: /내 운동/ }))
     await waitFor(() => {
       expect(screen.getByTestId('mobile-tracker-trigger')).toHaveTextContent('내 운동')
@@ -394,11 +394,9 @@ describe('TrackerSettingsView single-store integration via InMemoryTrackerTransp
     settingsView = await screen.findByTestId('tracker-settings-view')
     await user.click(within(settingsView).getByRole('tab', { name: '활동 관리' }))
 
-    const workoutSection = await within(settingsView).findByRole('region', { name: '경과 요약 배너' })
-    expect(within(workoutSection).getByText(/\(기본값\)/)).toBeInTheDocument()
-    expect(within(workoutSection).getByText('마지막 운동')).toBeInTheDocument()
-    expect(within(workoutSection).getByText('마지막 근력 운동')).toBeInTheDocument()
-    expect(within(workoutSection).getByText('마지막 유산소')).toBeInTheDocument()
+    expect(
+      within(settingsView).queryByRole('region', { name: '경과 요약 배너' }),
+    ).not.toBeInTheDocument()
 
     // 3. General with 0 active Activity Types: shows empty activity guidance
     await user.click(within(sidebar).getByRole('button', { name: /빈 일반 트래커/ }))

@@ -177,7 +177,11 @@ def _validate_entry_payload(
     memo: str | None,
 ) -> tuple[dict[str, Any], str | None]:
     try:
-        return resolve_activity_type_spec(activity_type).validate_entry_payload(details, memo)
+        return resolve_activity_type_spec(activity_type).validate_entry_payload(
+            details,
+            memo,
+            allow_benchmark_metadata=(activity_type.category == "workout"),
+        )
     except (ValueError, TypeError) as exc:
         raise EntryValidationError(str(exc)) from exc
 

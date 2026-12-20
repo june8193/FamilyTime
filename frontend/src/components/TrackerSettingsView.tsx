@@ -37,14 +37,22 @@ import { TrackerNoticesManager } from './TrackerNoticesManager'
 import { TrackerPresetsSection } from './TrackerPresetsSection'
 import { TrackerRoutineRulesSection } from './TrackerRoutineRulesSection'
 import { TrackerSleepSettingsSection } from './TrackerSleepSettingsSection'
+import { TrackerWorkoutRoutinesSection } from './TrackerWorkoutRoutinesSection'
 
-export type TrackerSettingsSubTab = 'basic' | 'activities' | 'presets' | 'routine-rules' | 'notices'
+export type TrackerSettingsSubTab =
+  | 'basic'
+  | 'activities'
+  | 'presets'
+  | 'routine-rules'
+  | 'workout-routines'
+  | 'notices'
 
 const SETTINGS_SUB_TABS: readonly { id: TrackerSettingsSubTab; label: string }[] = [
   { id: 'basic', label: '기본 · 권한' },
   { id: 'activities', label: '활동 관리' },
   { id: 'presets', label: '입력 프리셋' },
   { id: 'routine-rules', label: '일과 규칙' },
+  { id: 'workout-routines', label: '운동 루틴' },
   { id: 'notices', label: '공지' },
 ]
 
@@ -79,11 +87,14 @@ export function TrackerSettingsView({
   useAccessibleFormValidation(trackerFormRef)
   const isOwner = tracker.my_role === 'Owner'
   const canManageActivities = tracker.my_role === 'Owner' || tracker.my_role === 'Editor'
+  const isWorkoutTracker = tracker.category === 'workout'
   const showSleepSettings =
     tracker.category === 'babycare' && tracker.activity_types.some((a) => a.code === 'sleep')
   const visibleSubTabs = SETTINGS_SUB_TABS.filter((tab) => {
     if (tab.id === 'basic') return isOwner
     if (tab.id === 'activities') return canManageActivities
+    if (tab.id === 'routine-rules') return !isWorkoutTracker
+    if (tab.id === 'workout-routines') return isWorkoutTracker
     return true
   })
   const [activeSubTab, setActiveSubTab] = useState<TrackerSettingsSubTab>(
@@ -421,12 +432,14 @@ export function TrackerSettingsView({
 
         {effectiveSubTab === 'activities' && canManageActivities && (
           <div className="divide-y divide-[var(--ft-border)] lg:divide-y-0 lg:space-y-6">
-            <div className="px-4 py-4 lg:p-0">
-              <TrackerElapsedSummarySettingsSection
-                store={store}
-                tracker={tracker}
-              />
-            </div>
+            {!isWorkoutTracker && (
+              <div className="px-4 py-4 lg:p-0">
+                <TrackerElapsedSummarySettingsSection
+                  store={store}
+                  tracker={tracker}
+                />
+              </div>
+            )}
             {showSleepSettings && (
               <div className="px-4 py-4 lg:border-t lg:border-[var(--ft-border)] lg:px-0 lg:pb-0 lg:pt-5">
                 <TrackerSleepSettingsSection
@@ -436,7 +449,13 @@ export function TrackerSettingsView({
                 />
               </div>
             )}
-            <div className="px-4 py-4 lg:border-t lg:border-[var(--ft-border)] lg:px-0 lg:pb-0 lg:pt-5">
+            <div
+              className={
+                isWorkoutTracker
+                  ? 'px-4 py-4 lg:p-0'
+                  : 'px-4 py-4 lg:border-t lg:border-[var(--ft-border)] lg:px-0 lg:pb-0 lg:pt-5'
+              }
+            >
               <ActivityManagementSection
                 store={store}
                 onError={setError}
@@ -453,10 +472,19 @@ export function TrackerSettingsView({
           />
         )}
 
-        {effectiveSubTab === 'routine-rules' && (
+        {effectiveSubTab === 'routine-rules' && !isWorkoutTracker && (
           <TrackerRoutineRulesSection
             store={store}
             activityTypes={tracker.activity_types}
+            onError={setError}
+          />
+        )}
+
+        {effectiveSubTab === 'workout-routines' && isWorkoutTracker && (
+          <TrackerWorkoutRoutinesSection
+            store={store}
+            activityTypes={tracker.activity_types}
+            canEdit={canManageActivities}
             onError={setError}
           />
         )}

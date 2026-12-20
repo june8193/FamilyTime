@@ -1,0 +1,447 @@
+import { useId, useRef, useState, type FormEvent } from 'react'
+import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
+import type { WorkoutRoutineItemInput, WorkoutRoutinePayload } from '../transport/trackerTransport'
+import type {
+  ActivityTypeItem,
+  WorkoutBenchmarkUnit,
+  WorkoutRoutine,
+  WorkoutRoutineGoalType,
+  WorkoutRoutineType,
+} from '../types/tracker'
+import { isActivityColorKey, type ActivityColorKey } from '../utils/activityColor'
+import { ColorSwatchPicker } from './ColorSwatchPicker'
+import { BottomSheetDialog } from './NativeDialog'
+
+const GOAL_TYPE_OPTIONS: readonly { value: WorkoutRoutineGoalType; label: string }[] = [
+  { value: 'none', label: '없음' },
+  { value: 'reps', label: '횟수' },
+  { value: 'sets', label: '세트' },
+  { value: 'minutes', label: '시간(분)' },
+  { value: 'count', label: '건수(완료)' },
+]
+
+const BENCHMARK_UNIT_OPTIONS: readonly WorkoutBenchmarkUnit[] = ['회', 'kg', '초', '분', 'km', 'm']
+
+interface DraftRoutineItem {
+  key: number
+  activity_type_id: string
+  goal_type: WorkoutRoutineGoalType
+  goal_value: string
+  metric_unit: WorkoutBenchmarkUnit
+  note: string
+}
+
+interface WorkoutRoutineModalProps {
+  open: boolean
+  initialRoutine: WorkoutRoutine | null
+  activityTypes: ActivityTypeItem[]
+  onClose: () => void
+  onSave: (payload: WorkoutRoutinePayload, editingRoutineId: number | null) => Promise<string | null>
+}
+
+export function WorkoutRoutineModal({
+  open,
+  initialRoutine,
+  activityTypes,
+  onClose,
+  onSave,
+}: WorkoutRoutineModalProps) {
+  const titleId = useId()
+  const nameInputId = useId()
+  const typeSelectId = useId()
+  const memoInputId = useId()
+  const formRef = useRef<HTMLFormElement>(null)
+  useAccessibleFormValidation(formRef)
+
+  const activeActivityTypes = activityTypes.filter((a) => a.is_active)
+  const defaultActivityId = activeActivityTypes[0] ? String(activeActivityTypes[0].id) : ''
+
+  const [nextItemKey, setNextItemKey] = useState(
+    () => (initialRoutine?.items.length ?? 0) + 1,
+  )
+  const [name, setName] = useState(() => initialRoutine?.name ?? '')
+  const [routineType, setRoutineType] = useState<WorkoutRoutineType>(
+    () => initialRoutine?.routine_type ?? 'regular',
+  )
+  const [color, setColor] = useState<ActivityColorKey | null>(() =>
+    initialRoutine?.color && isActivityColorKey(initialRoutine.color) ? initialRoutine.color : null,
+  )
+  const [memo, setMemo] = useState(() => initialRoutine?.memo ?? '')
+  const [items, setItems] = useState<DraftRoutineItem[]>(() =>
+    initialRoutine
+      ? initialRoutine.items.map((item, idx) => ({
+          key: idx + 1,
+          activity_type_id: String(item.activity_type_id),
+          goal_type: item.goal_type ?? 'none',
+          goal_value: item.goal_value !== null ? String(item.goal_value) : '',
+          metric_unit: item.metric_unit ?? '회',
+          note: item.note ?? '',
+        }))
+      : [],
+  )
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  const handleAddItem = () => {
+    setItems((prev) => [
+      ...prev,
+      {
+        key: nextItemKey,
+        activity_type_id: defaultActivityId,
+        goal_type: 'none',
+        goal_value: '',
+        metric_unit: '회',
+        note: '',
+      },
+    ])
+    setNextItemKey((k) => k + 1)
+  }
+
+  const handleUpdateItem = (key: number, patch: Partial<DraftRoutineItem>) => {
+    setItems((prev) => prev.map((item) => (item.key === key ? { ...item, ...patch } : item)))
+  }
+
+  const handleMoveItem = (index: number, delta: -1 | 1) => {
+    const target = index + delta
+    if (target < 0 || target >= items.length) return
+    setItems((prev) => {
+      const copy = [...prev]
+      const [moved] = copy.splice(index, 1)
+      copy.splice(target, 0, moved)
+      return copy
+    })
+  }
+
+  const handleRemoveItem = (key: number) => {
+    setItems((prev) => prev.filter((item) => item.key !== key))
+  }
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    const trimmedName = name.trim()
+    if (!trimmedName) {
+      setError('루틴 이름을 입력해 주세요.')
+      return
+    }
+
+    const compiledItems: WorkoutRoutineItemInput[] = []
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i]
+      const activityTypeId = Number(item.activity_type_id)
+      if (!Number.isInteger(activityTypeId) || activityTypeId <= 0) {
+        setError(`${i + 1}번째 항목의 활동을 선택해 주세요.`)
+        return
+      }
+      if (routineType === 'regular') {
+        let goalValue: number | null = null
+        if (item.goal_type !== 'none') {
+          const parsed = Number(item.goal_value)
+          if (!Number.isInteger(parsed) || parsed < 1) {
+            setError(`${i + 1}번째 항목의 목표 값을 1 이상의 정수로 입력해 주세요.`)
+            return
+          }
+          goalValue = parsed
+        }
+        compiledItems.push({
+          activity_type_id: activityTypeId,
+          goal_type: item.goal_type,
+          goal_value: goalValue,
+          note: item.note.trim() || null,
+        })
+      } else {
+        compiledItems.push({
+          activity_type_id: activityTypeId,
+          metric_unit: item.metric_unit,
+          note: item.note.trim() || null,
+        })
+      }
+    }
+
+    const payload: WorkoutRoutinePayload = {
+      name: trimmedName,
+      routine_type: routineType,
+      color,
+      memo: memo.trim() || null,
+      items: compiledItems,
+    }
+
+    setSaving(true)
+    try {
+      const err = await onSave(payload, initialRoutine?.id ?? null)
+      if (err) {
+        setError(err)
+        return
+      }
+      onClose()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <BottomSheetDialog open={open} onClose={onClose} labelledBy={titleId} lightDismiss>
+      <div className="w-full">
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--ft-border)] pb-3">
+          <h3 id={titleId} className="min-w-0 text-base font-bold text-[var(--ft-text-primary)]">
+            {initialRoutine ? '운동 루틴 수정' : '운동 루틴 추가'}
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)]"
+          >
+            닫기
+          </button>
+        </div>
+
+        <form ref={formRef} noValidate onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3.5">
+          {error && (
+            <p
+              role="alert"
+              className="rounded-xl border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
+            >
+              {error}
+            </p>
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor={nameInputId}
+                className="block text-xs font-semibold text-[var(--ft-text-secondary)]"
+              >
+                루틴 이름
+              </label>
+              <input
+                id={nameInputId}
+                type="text"
+                maxLength={80}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="예: 홈트 GTG, 체력 측정 (PR)"
+                className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor={typeSelectId}
+                className="block text-xs font-semibold text-[var(--ft-text-secondary)]"
+              >
+                루틴 유형
+              </label>
+              <select
+                id={typeSelectId}
+                value={routineType}
+                onChange={(e) => setRoutineType(e.target.value as WorkoutRoutineType)}
+                className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)]"
+              >
+                <option value="regular">일반 운동</option>
+                <option value="benchmark">기록 측정</option>
+              </select>
+            </div>
+          </div>
+
+          <ColorSwatchPicker
+            legend="색상"
+            value={color}
+            onChange={setColor}
+            disabled={saving}
+          />
+
+          <div>
+            <label
+              htmlFor={memoInputId}
+              className="block text-xs font-semibold text-[var(--ft-text-secondary)]"
+            >
+              메모 (선택)
+            </label>
+            <input
+              id={memoInputId}
+              type="text"
+              maxLength={500}
+              value={memo}
+              onChange={(e) => setMemo(e.target.value)}
+              placeholder="루틴 설명이나 진행 팁"
+              className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)]"
+            />
+          </div>
+
+          <div className="space-y-2 border-t border-[var(--ft-border)] pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[var(--ft-text-secondary)]">
+                배치 활동 ({items.length})
+              </span>
+              <button
+                type="button"
+                onClick={handleAddItem}
+                disabled={activeActivityTypes.length === 0}
+                className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-text-primary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+              >
+                항목 추가
+              </button>
+            </div>
+
+            {items.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-[var(--ft-border)] px-3 py-4 text-center ft-text-xs text-[var(--ft-text-muted)]">
+                &apos;항목 추가&apos;를 눌러 루틴에 포함할 운동 활동을 배치하세요.
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {items.map((item, idx) => (
+                  <li
+                    key={item.key}
+                    className="space-y-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">
+                        #{idx + 1}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleMoveItem(idx, -1)}
+                          disabled={idx === 0}
+                          aria-label={`항목 ${idx + 1} 위로`}
+                          className="rounded border border-[var(--ft-border)] px-1.5 py-0.5 ft-text-2xs text-[var(--ft-text-secondary)] disabled:opacity-40"
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleMoveItem(idx, 1)}
+                          disabled={idx === items.length - 1}
+                          aria-label={`항목 ${idx + 1} 아래로`}
+                          className="rounded border border-[var(--ft-border)] px-1.5 py-0.5 ft-text-2xs text-[var(--ft-text-secondary)] disabled:opacity-40"
+                        >
+                          ↓
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveItem(item.key)}
+                          aria-label={`항목 ${idx + 1} 제거`}
+                          className="rounded border border-[var(--ft-danger-border)] px-1.5 py-0.5 ft-text-2xs text-[var(--ft-danger-text)]"
+                        >
+                          제거
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <label className="block">
+                        <span className="sr-only">활동 {idx + 1}</span>
+                        <select
+                          aria-label={`활동 ${idx + 1}`}
+                          value={item.activity_type_id}
+                          onChange={(e) =>
+                            handleUpdateItem(item.key, { activity_type_id: e.target.value })
+                          }
+                          className="w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1.5 text-xs text-[var(--ft-text-primary)]"
+                        >
+                          {activeActivityTypes.map((act) => (
+                            <option key={act.id} value={String(act.id)}>
+                              {act.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      {routineType === 'regular' ? (
+                        <>
+                          <label className="block">
+                            <span className="sr-only">목표 유형 {idx + 1}</span>
+                            <select
+                              aria-label={`목표 유형 ${idx + 1}`}
+                              value={item.goal_type}
+                              onChange={(e) =>
+                                handleUpdateItem(item.key, {
+                                  goal_type: e.target.value as WorkoutRoutineGoalType,
+                                })
+                              }
+                              className="w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1.5 text-xs text-[var(--ft-text-primary)]"
+                            >
+                              {GOAL_TYPE_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          {item.goal_type !== 'none' && (
+                            <label className="block">
+                              <span className="sr-only">목표 값 {idx + 1}</span>
+                              <input
+                                type="number"
+                                min={1}
+                                aria-label={`목표 값 ${idx + 1}`}
+                                value={item.goal_value}
+                                onChange={(e) =>
+                                  handleUpdateItem(item.key, { goal_value: e.target.value })
+                                }
+                                placeholder="목표 값"
+                                className="w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1.5 text-xs text-[var(--ft-text-primary)]"
+                              />
+                            </label>
+                          )}
+                        </>
+                      ) : (
+                        <label className="block">
+                          <span className="sr-only">측정 단위 {idx + 1}</span>
+                          <select
+                            aria-label={`측정 단위 ${idx + 1}`}
+                            value={item.metric_unit}
+                            onChange={(e) =>
+                              handleUpdateItem(item.key, {
+                                metric_unit: e.target.value as WorkoutBenchmarkUnit,
+                              })
+                            }
+                            className="w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1.5 text-xs text-[var(--ft-text-primary)]"
+                          >
+                            {BENCHMARK_UNIT_OPTIONS.map((unit) => (
+                              <option key={unit} value={unit}>
+                                {unit}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                    </div>
+
+                    <input
+                      type="text"
+                      maxLength={160}
+                      aria-label={`항목 메모 ${idx + 1}`}
+                      value={item.note}
+                      onChange={(e) => handleUpdateItem(item.key, { note: e.target.value })}
+                      placeholder="항목 메모 (예: 정자세, 1RM)"
+                      className="w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1.5 text-xs text-[var(--ft-text-primary)]"
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 border-t border-[var(--ft-border)] pt-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-[var(--ft-border-strong)] px-3.5 py-2 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+            >
+              취소
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60"
+            >
+              {saving ? '저장 중...' : '저장'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </BottomSheetDialog>
+  )
+}
