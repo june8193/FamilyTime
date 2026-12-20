@@ -14,6 +14,7 @@ from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.auth.admin_router import admin_router
+from app.auth.api_keys_router import api_keys_router
 from app.auth.dev_router import dev_auth_router
 from app.auth.rate_limit import IpRateLimiter, extract_client_ip
 from app.auth.router import auth_router
@@ -286,6 +287,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok", "database": "ok"}
 
     app.include_router(auth_router)
+    app.include_router(api_keys_router)
     app.include_router(admin_router)
     app.include_router(logging_admin_router)
     app.include_router(client_errors_router)

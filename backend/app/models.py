@@ -51,6 +51,9 @@ class Member(Base):
     sessions: Mapped[list["AuthSession"]] = relationship(
         back_populates="member", cascade="all, delete-orphan"
     )
+    api_keys: Mapped[list["MemberApiKey"]] = relationship(
+        back_populates="member", cascade="all, delete-orphan"
+    )
 
 
 class AuthSession(Base):
@@ -67,6 +70,25 @@ class AuthSession(Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     member: Mapped[Member] = relationship(back_populates="sessions")
+
+
+class MemberApiKey(Base):
+    """Per-Member API key for /mcp Bearer authentication (SHA-256 hashed)."""
+
+    __tablename__ = "member_api_keys"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    member_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("members.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    key_prefix: Mapped[str] = mapped_column(String(16), nullable=False)
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    member: Mapped[Member] = relationship(back_populates="api_keys")
 
 
 class AuthAccessLog(Base):

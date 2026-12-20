@@ -6,10 +6,11 @@ from pydantic import BaseModel, field_validator
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.auth.api_keys import list_all_api_keys, revoke_api_key
 from app.auth.sessions import require_system_admin
 from app.db import get_db
 from app.entries.sse import TrackerEventBroker, get_sse_broker
-from app.models import AuthSession, Member, utcnow
+from app.models import AuthSession, Member, MemberApiKey, utcnow
 
 admin_router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -231,3 +232,62 @@ def revoke_member_sessions(
     db.commit()
     broker.disconnect_member(member.id)
     return RevokeSessionsResponse(status="ok", revoked_count=int(result.rowcount or 0))
+
+
+class AdminApiKeyResponse(BaseModel):
+    """Member API key metadata for System Admin overview and force-revocation."""
+
+    id: int
+    member_id: int
+    member_email: str
+    member_display_name: str
+    member_is_active: bool
+    name: str
+    key_prefix: str
+    created_at: datetime
+    last_used_at: datetime | None
+    revoked_at: datetime | None
+
+
+def _to_admin_api_key_response(api_key: MemberApiKey, member: Member) -> AdminApiKeyResponse:
+    return AdminApiKeyResponse(
+        id=api_key.id,
+        member_id=member.id,
+        member_email=member.email,
+        member_display_name=member.display_name,
+        member_is_active=member.is_active,
+        name=api_key.name,
+        key_prefix=api_key.key_prefix,
+        created_at=api_key.created_at,
+        last_used_at=api_key.last_used_at,
+        revoked_at=api_key.revoked_at,
+    )
+
+
+@admin_router.get("/api-keys", response_model=list[AdminApiKeyResponse])
+def admin_list_api_keys(
+    _admin: Annotated[Member, Depends(require_system_admin)],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[AdminApiKeyResponse]:
+    """List all API keys across all family Members."""
+    rows = list_all_api_keys(db)
+    return [_to_admin_api_key_response(api_key, member) for api_key, member in rows]
+
+
+@admin_router.post("/api-keys/{key_id}/revoke", response_model=AdminApiKeyResponse)
+def admin_revoke_api_key(
+    key_id: int,
+    _admin: Annotated[Member, Depends(require_system_admin)],
+    db: Annotated[Session, Depends(get_db)],
+) -> AdminApiKeyResponse:
+    """Force-revoke any Member's API key."""
+    row = db.execute(
+        select(MemberApiKey, Member)
+        .join(Member, MemberApiKey.member_id == Member.id)
+        .where(MemberApiKey.id == key_id)
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="API key not found")
+    api_key, member = row
+    revoked = revoke_api_key(db, api_key)
+    return _to_admin_api_key_response(revoked, member)
