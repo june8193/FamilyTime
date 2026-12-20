@@ -56,6 +56,7 @@ export interface RoutineDayItem {
 
 export interface WorkoutKpiSummary {
   active_days: number
+  streak_days?: number
   weekly_frequency: number
   total_workouts: number
   total_sets: number
@@ -76,6 +77,26 @@ export interface WorkoutWeeklyItem {
   total_volume_kg: number
 }
 
+export interface WorkoutActivityRef {
+  activity_type_id: number
+  code: string
+  name: string
+  color?: string | null
+}
+
+export interface WorkoutDayActivityItem extends WorkoutActivityRef {
+  count: number
+}
+
+export interface WorkoutDayEntryItem extends WorkoutActivityRef {
+  id: number
+  started_at: string
+  ended_at: string
+  duration_minutes: number
+  details: Record<string, unknown>
+  memo?: string | null
+}
+
 export interface WorkoutDailyItem {
   date: string
   label: string
@@ -86,6 +107,17 @@ export interface WorkoutDailyItem {
   cardio_distance_km: number
   cardio_calories_kcal: number
   mobility_minutes: number
+  activities?: WorkoutDayActivityItem[]
+  entries?: WorkoutDayEntryItem[]
+}
+
+export interface WorkoutActivitySummaryItem extends WorkoutActivityRef {
+  count: number
+  total_sets: number
+  total_reps: number
+  total_volume_kg: number
+  total_duration_minutes: number
+  share_pct: number
 }
 
 export interface WorkoutBodyPartItem {
@@ -121,6 +153,7 @@ export interface WorkoutStatsPayload {
   daily: WorkoutDailyItem[]
   body_parts: WorkoutBodyPartItem[]
   cardio_summary: WorkoutCardioSummary
+  by_activity_type?: WorkoutActivitySummaryItem[]
   benchmarks?: WorkoutBenchmarkItem[]
 }
 

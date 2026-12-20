@@ -21,7 +21,9 @@ from app.stats.diet import (
 from app.stats.general import summarize_general_window
 from app.stats.schemas import AiCopyPreset
 from app.stats.workout import (
-    extract_strength_sets_metrics,
+    extract_sets_and_reps,
+    is_benchmark_entry,
+    parse_benchmark_reading,
     summarize_workout_window,
     to_non_negative_float,
     to_non_negative_int,
@@ -260,15 +262,27 @@ def _format_entry_time_part(entry: WindowEntry) -> tuple[str, int]:
     return time_part, duration_min
 
 
+def _extract_formatted_sets(details: dict[str, Any]) -> tuple[int, float, list[str]]:
+    set_count, _total_reps, volume_kg = extract_sets_and_reps(details)
+    raw_sets = details.get("sets") if isinstance(details.get("sets"), list) else []
+    set_strs = [s for s in (_format_workout_set(item) for item in raw_sets) if s is not None]
+    return set_count, volume_kg, set_strs
+
+
+def _append_benchmark_metric(meta: list[str], entry: WindowEntry) -> None:
+    reading = parse_benchmark_reading(entry.code, entry.name, entry.details)
+    if reading is not None:
+        value_str = _format_number_clean(reading.value)
+        meta.append(f"{value_str}{reading.unit}")
+
+
 def _format_strength_bullet(entry: WindowEntry) -> str:
     time_part, _ = _format_entry_time_part(entry)
     details = entry.details
     ex_name = str(details.get("exercise_name") or entry.name)
     body_part = str(details.get("body_part") or "").strip()
     bp_part = f" [{body_part}]" if body_part else ""
-    set_count, volume_kg = extract_strength_sets_metrics(details)
-    raw_sets = details.get("sets") if isinstance(details.get("sets"), list) else []
-    set_strs = [s for s in (_format_workout_set(item) for item in raw_sets) if s is not None]
+    set_count, volume_kg, set_strs = _extract_formatted_sets(details)
     vol_part = f", 총 {_format_number_clean(volume_kg)}kg" if volume_kg > 0 else ""
     extras = _extract_extra_detail_values(entry.code, details)
     extra_part = f", {', '.join(extras)}" if extras else ""
@@ -314,16 +328,48 @@ def _format_benchmark_bullet(entry: WindowEntry) -> str:
     time_part, _ = _format_entry_time_part(entry)
     details = entry.details
     ex_name = str(details.get("exercise_name") or "").strip()
-    title = f"{entry.name} — {ex_name}" if ex_name else entry.name
+    if ex_name:
+        title = f"{entry.name} — {ex_name}"
+    elif entry.code != "benchmark":
+        title = f"{entry.name} — 기록 측정"
+    else:
+        title = entry.name
     meta: list[str] = []
-    raw_value = details.get("metric_value")
-    unit = str(details.get("unit") or "").strip()
-    if not isinstance(raw_value, bool) and isinstance(raw_value, (int, float)):
-        value_str = _format_number_clean(to_non_negative_float(raw_value))
-        meta.append(f"{value_str}{unit}" if unit else value_str)
-    meta.extend(_extract_extra_detail_values(entry.code, details))
+    _append_benchmark_metric(meta, entry)
+    if entry.code == "benchmark":
+        meta.extend(_extract_extra_detail_values(entry.code, details))
     suffix = f" ({', '.join(meta)})" if meta else ""
     return f"{time_part} {title}{suffix}"
+
+
+def _format_custom_workout_bullet(entry: WindowEntry) -> str:
+    details = entry.details
+    if is_benchmark_entry(entry.code, details):
+        return _format_benchmark_bullet(entry)
+    time_part, duration_min = _format_entry_time_part(entry)
+
+    set_count, volume_kg, set_strs = _extract_formatted_sets(details)
+    meta = []
+    if duration_min > 0:
+        meta.append(format_duration_ko(duration_min))
+    if set_count > 0:
+        meta.append(f"{set_count}세트")
+        if volume_kg > 0:
+            meta.append(f"총 {_format_number_clean(volume_kg)}kg")
+    elif not isinstance(details.get("reps"), bool) and isinstance(details.get("reps"), (int, float)):
+        reps = to_non_negative_int(details.get("reps"))
+        if reps > 0:
+            meta.append(f"{reps}회")
+
+    for key, value in details.items():
+        if key in ("sets", "reps", "is_benchmark", "metric_value", "unit"):
+            continue
+        if value is not None and value != "":
+            meta.append(str(value))
+
+    suffix = f" ({', '.join(meta)})" if meta else ""
+    sets_detail = f": {', '.join(set_strs)}" if set_strs else ""
+    return f"{time_part} {entry.name}{suffix}{sets_detail}"
 
 
 _WORKOUT_BULLET_FORMATTERS: dict[str, Callable[[WindowEntry], str]] = {
@@ -396,6 +442,7 @@ def _append_chronological_entry_bullets(
     agg: WindowAggregationResult,
     formatters: dict[str, Callable[[WindowEntry], str]],
     empty_message: str,
+    default_formatter: Callable[[WindowEntry], str] = _format_generic_bullet,
 ) -> None:
     has_bullets = False
     for day_metrics in agg.daily:
@@ -405,7 +452,7 @@ def _append_chronological_entry_bullets(
         lines.extend(["", f"## {day_metrics.day.isoformat()}"])
         day_bullets = []
         for entry in day_metrics.entries:
-            formatter = formatters.get(entry.code, _format_generic_bullet)
+            formatter = formatters.get(entry.code, default_formatter)
             body = formatter(entry)
             bullet = f"- {body} — {entry.memo}" if entry.memo else f"- {body}"
             start_min = entry.start_local.hour * 60 + entry.start_local.minute
@@ -477,7 +524,10 @@ def _build_workout_ai_copy_markdown(
             f"- 스트레칭/회복: {kpi.total_mobility_count}회 ({format_duration_ko(kpi.total_mobility_minutes)})"
         )
     benchmark_count = sum(
-        1 for day in agg.daily for entry in day.entries if entry.code == "benchmark"
+        1
+        for day in agg.daily
+        for entry in day.entries
+        if is_benchmark_entry(entry.code, entry.details)
     )
     if benchmark_count > 0:
         summary_lines.append(f"- 기록 측정: {benchmark_count}건")
@@ -490,7 +540,11 @@ def _build_workout_ai_copy_markdown(
         *summary_lines,
     ]
     _append_chronological_entry_bullets(
-        lines, agg, _WORKOUT_BULLET_FORMATTERS, "- 기록된 운동이 없습니다."
+        lines,
+        agg,
+        _WORKOUT_BULLET_FORMATTERS,
+        "- 기록된 운동이 없습니다.",
+        default_formatter=_format_custom_workout_bullet,
     )
     return "\n".join(lines)
 

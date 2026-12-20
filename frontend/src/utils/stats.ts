@@ -91,6 +91,45 @@ export function shiftDateString(dateStr: string, deltaDays: number): string {
   return getLocalDateString(dt)
 }
 
+/** Return 0 (Mon) through 6 (Sun) for a YYYY-MM-DD date string. */
+export function getIsoWeekdayMonFirst(dateStr: string): number {
+  const [y, m, d] = dateStr.split('-').map(Number)
+  const day = new Date(y, (m ?? 1) - 1, d ?? 1).getDay()
+  return (day + 6) % 7
+}
+
+export function getWeekBounds(anchorDate: string): { startDate: string; endDate: string } {
+  const offset = getIsoWeekdayMonFirst(anchorDate)
+  const startDate = shiftDateString(anchorDate, -offset)
+  const endDate = shiftDateString(startDate, 6)
+  return { startDate, endDate }
+}
+
+export function getMonthBounds(anchorDate: string): {
+  startDate: string
+  endDate: string
+  days: number
+  monthLabel: string
+} {
+  const [y, m] = anchorDate.split('-').map(Number)
+  const year = y || 2026
+  const month = m || 1
+  const lastDay = new Date(year, month, 0).getDate()
+  const mm = String(month).padStart(2, '0')
+  return {
+    startDate: `${year}-${mm}-01`,
+    endDate: `${year}-${mm}-${String(lastDay).padStart(2, '0')}`,
+    days: lastDay,
+    monthLabel: `${year}년 ${month}월`,
+  }
+}
+
+export function shiftMonthString(anchorDate: string, deltaMonths: number): string {
+  const [y, m] = anchorDate.split('-').map(Number)
+  const dt = new Date(y || 2026, (m || 1) - 1 + deltaMonths, 1)
+  return getLocalDateString(dt)
+}
+
 export function getLocalTzOffsetMinutes(): number {
   const offset = -new Date().getTimezoneOffset()
   return Number.isFinite(offset) ? offset : 540
@@ -123,12 +162,23 @@ function buildStatsQuery(
 
 export async function fetchTrackerStats(
   trackerId: number,
-  params: { days: number; endDate: string; tzOffsetMinutes?: number; timeZone?: string | null },
+  params: {
+    days?: number
+    startDate?: string
+    endDate: string
+    tzOffsetMinutes?: number
+    timeZone?: string | null
+  },
 ): Promise<TrackerStatsResponse | null> {
-  const query = buildStatsQuery(
-    { days: String(params.days), end_date: params.endDate },
-    params,
-  )
+  const base: Record<string, string> = {
+    end_date: params.endDate,
+  }
+  if (params.startDate) {
+    base.start_date = params.startDate
+  } else {
+    base.days = String(params.days ?? 7)
+  }
+  const query = buildStatsQuery(base, params)
   try {
     const res = await fetch(`/api/trackers/${trackerId}/stats?${query.toString()}`, {
       credentials: 'include',

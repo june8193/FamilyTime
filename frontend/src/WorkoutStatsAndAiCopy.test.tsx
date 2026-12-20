@@ -23,140 +23,250 @@ const WORKOUT_TRACKER: TrackerDetail = {
   updated_at: '2026-12-01T00:00:00Z',
   activity_types: [
     {
-      id: 20,
-      tracker_id: null,
+      id: 201,
+      tracker_id: 200,
       category: 'workout',
-      code: 'strength',
-      name: '근력 운동',
-      source_type: 'built-in',
-      supports_timer: true,
+      code: 'custom_pushup',
+      name: '푸시업',
+      source_type: 'custom',
+      supports_timer: false,
+      standalone: true,
+      color: 'rose',
       display_order: 1,
       field_schema: null,
     },
     {
-      id: 21,
-      tracker_id: null,
+      id: 202,
+      tracker_id: 200,
       category: 'workout',
-      code: 'cardio',
-      name: '유산소',
-      source_type: 'built-in',
+      code: 'custom_swim',
+      name: '수영',
+      source_type: 'custom',
       supports_timer: true,
+      standalone: true,
+      color: 'sky',
       display_order: 2,
-      field_schema: null,
-    },
-    {
-      id: 22,
-      tracker_id: null,
-      category: 'workout',
-      code: 'mobility',
-      name: '스트레칭/회복',
-      source_type: 'built-in',
-      supports_timer: true,
-      display_order: 3,
       field_schema: null,
     },
   ],
 }
 
-const WORKOUT_STATS_RESPONSE: TrackerStatsResponse = {
-  tracker_id: 200,
-  category: 'workout',
-  start_date: '2026-12-14',
-  end_date: '2026-12-20',
-  days: 7,
-  daily: [],
-  routine_days: [],
-  workout: {
-    kpi: {
-      active_days: 3,
-      weekly_frequency: 3.0,
-      total_workouts: 4,
-      total_sets: 12,
-      total_volume_kg: 3450,
-      total_cardio_minutes: 45,
-      total_cardio_distance_km: 6.5,
-      total_cardio_calories_kcal: 410,
-      total_mobility_count: 1,
-      total_mobility_minutes: 15,
-    },
-    weekly: [
-      {
-        week_start: '2026-12-14',
-        label: '12/14~',
-        active_days: 3,
-        workout_count: 4,
-        total_sets: 12,
-        total_volume_kg: 3450,
-      },
-    ],
-    daily: [
-      {
-        date: '2026-12-19',
-        label: '12/19',
+function makeDailyItems(dates: string[]): NonNullable<TrackerStatsResponse['workout']>['daily'] {
+  return dates.map((d) => {
+    if (d === '2026-12-17') {
+      return {
+        date: d,
+        label: '12/17',
         workout_count: 2,
-        total_sets: 6,
-        total_volume_kg: 1800,
-        cardio_minutes: 30,
-        cardio_distance_km: 4.5,
-        cardio_calories_kcal: 280,
+        total_sets: 3,
+        total_volume_kg: 0,
+        cardio_minutes: 0,
+        cardio_distance_km: 0,
+        cardio_calories_kcal: 0,
         mobility_minutes: 0,
-      },
-      {
-        date: '2026-12-20',
-        label: '12/20',
-        workout_count: 2,
-        total_sets: 6,
-        total_volume_kg: 1650,
-        cardio_minutes: 15,
-        cardio_distance_km: 2.0,
-        cardio_calories_kcal: 130,
-        mobility_minutes: 15,
-      },
-    ],
-    body_parts: [
-      {
-        body_part: '가슴',
-        sets: 8,
-        volume_kg: 2450,
-        set_share_pct: 66.7,
-        volume_share_pct: 71.0,
-      },
-      {
-        body_part: '등',
-        sets: 4,
-        volume_kg: 1000,
-        set_share_pct: 33.3,
-        volume_share_pct: 29.0,
-      },
-    ],
-    cardio_summary: {
-      session_count: 2,
-      total_minutes: 45,
-      total_distance_km: 6.5,
-      total_calories_kcal: 410,
-    },
-  },
+        activities: [
+          { activity_type_id: 201, code: 'custom_pushup', name: '푸시업', color: 'rose', count: 1 },
+          { activity_type_id: 202, code: 'custom_swim', name: '수영', color: 'sky', count: 1 },
+        ],
+        entries: [
+          {
+            id: 1,
+            activity_type_id: 201,
+            code: 'custom_pushup',
+            name: '푸시업',
+            color: 'rose',
+            started_at: '2026-12-17T08:00:00+09:00',
+            ended_at: '2026-12-17T08:00:00+09:00',
+            duration_minutes: 0,
+            details: { sets: [{ reps: 15 }, { reps: 15 }, { reps: 15 }] },
+            memo: '아침 루틴',
+          },
+          {
+            id: 2,
+            activity_type_id: 202,
+            code: 'custom_swim',
+            name: '수영',
+            color: 'sky',
+            started_at: '2026-12-17T19:00:00+09:00',
+            ended_at: '2026-12-17T19:30:00+09:00',
+            duration_minutes: 30,
+            details: { laps: 20 },
+            memo: null,
+          },
+        ],
+      }
+    }
+    if (d === '2026-12-18') {
+      return {
+        date: d,
+        label: '12/18',
+        workout_count: 1,
+        total_sets: 0,
+        total_volume_kg: 0,
+        cardio_minutes: 0,
+        cardio_distance_km: 0,
+        cardio_calories_kcal: 0,
+        mobility_minutes: 0,
+        activities: [
+          { activity_type_id: 201, code: 'custom_pushup', name: '푸시업', color: 'rose', count: 1 },
+        ],
+        entries: [
+          {
+            id: 3,
+            activity_type_id: 201,
+            code: 'custom_pushup',
+            name: '푸시업',
+            color: 'rose',
+            started_at: '2026-12-18T09:00:00+09:00',
+            ended_at: '2026-12-18T09:00:00+09:00',
+            duration_minutes: 0,
+            details: { is_benchmark: true, metric_value: 35, unit: '회' },
+            memo: '신기록',
+          },
+        ],
+      }
+    }
+    return {
+      date: d,
+      label: d.slice(5).replace('-', '/'),
+      workout_count: 0,
+      total_sets: 0,
+      total_volume_kg: 0,
+      cardio_minutes: 0,
+      cardio_distance_km: 0,
+      cardio_calories_kcal: 0,
+      mobility_minutes: 0,
+      activities: [],
+      entries: [],
+    }
+  })
 }
 
-describe('Workout tracker summary, stats dashboard, and AI copy', () => {
+const WEEK_DATES = [
+  '2026-12-14',
+  '2026-12-15',
+  '2026-12-16',
+  '2026-12-17',
+  '2026-12-18',
+  '2026-12-19',
+  '2026-12-20',
+]
+
+function makeWorkoutStatsResponse(
+  startDate = '2026-12-14',
+  endDate = '2026-12-20',
+  dates = WEEK_DATES,
+): TrackerStatsResponse {
+  return {
+    tracker_id: 200,
+    category: 'workout',
+    start_date: startDate,
+    end_date: endDate,
+    days: dates.length,
+    daily: [],
+    routine_days: [],
+    workout: {
+      kpi: {
+        active_days: 2,
+        streak_days: 2,
+        weekly_frequency: 2.0,
+        total_workouts: 3,
+        total_sets: 3,
+        total_volume_kg: 0,
+        total_cardio_minutes: 0,
+        total_cardio_distance_km: 0,
+        total_cardio_calories_kcal: 0,
+        total_mobility_count: 0,
+        total_mobility_minutes: 0,
+      },
+      weekly: [],
+      daily: makeDailyItems(dates),
+      body_parts: [],
+      cardio_summary: {
+        session_count: 0,
+        total_minutes: 0,
+        total_distance_km: 0,
+        total_calories_kcal: 0,
+      },
+      by_activity_type: [
+        {
+          activity_type_id: 201,
+          code: 'custom_pushup',
+          name: '푸시업',
+          color: 'rose',
+          count: 2,
+          total_sets: 3,
+          total_reps: 45,
+          total_volume_kg: 0,
+          total_duration_minutes: 0,
+          share_pct: 66.7,
+        },
+        {
+          activity_type_id: 202,
+          code: 'custom_swim',
+          name: '수영',
+          color: 'sky',
+          count: 1,
+          total_sets: 0,
+          total_reps: 0,
+          total_volume_kg: 0,
+          total_duration_minutes: 30,
+          share_pct: 33.3,
+        },
+      ],
+      benchmarks: [
+        {
+          exercise_name: '푸시업',
+          unit: '회',
+          best_value: 35,
+          best_date: '2026-12-18',
+          latest_value: 35,
+          latest_date: '2026-12-18',
+          previous_value: 25,
+          delta: 10,
+          test_count: 2,
+        },
+      ],
+    },
+  }
+}
+
+describe('Workout tracker calendar summary, stats dashboard, and AI copy', () => {
   afterEach(() => {
     localStorage.clear()
+    vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
-  it('enables 요약·통계 tab for workout tracker and renders workout KPIs, daily bars, body-part distribution, and cardio summary', async () => {
+  it('renders weekly/monthly calendar, selected-day entries, period KPIs, activity breakdown, and PR cards while removing old bar charts', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-18T12:00:00+09:00'))
+
     const transport = createInMemoryTrackerTransport({
       trackers: [WORKOUT_TRACKER],
     })
+    const requestedUrls: string[] = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
+      requestedUrls.push(url)
       if (url.includes('/api/trackers/200/stats?')) {
-        return jsonResponse(WORKOUT_STATS_RESPONSE)
+        const parsed = new URL(url, 'http://localhost')
+        const startDate = parsed.searchParams.get('start_date') ?? '2026-12-14'
+        const endDate = parsed.searchParams.get('end_date') ?? '2026-12-20'
+        if (startDate === '2026-11-01') {
+          const novDates = Array.from({ length: 30 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`)
+          return jsonResponse(makeWorkoutStatsResponse('2026-11-01', '2026-11-30', novDates))
+        }
+        if (startDate === '2026-12-01') {
+          const decDates = Array.from({ length: 31 }, (_, i) => `2026-12-${String(i + 1).padStart(2, '0')}`)
+          return jsonResponse(makeWorkoutStatsResponse('2026-12-01', '2026-12-31', decDates))
+        }
+        return jsonResponse(makeWorkoutStatsResponse(startDate, endDate, WEEK_DATES))
       }
       return jsonResponse({ detail: 'Not found' }, 404)
     })
 
-    const user = userEvent.setup()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     render(
       <TrackerShell
         member={{ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false }}
@@ -167,30 +277,70 @@ describe('Workout tracker summary, stats dashboard, and AI copy', () => {
     )
 
     const sidebar = await screen.findByTestId('desktop-sidebar')
-    const summaryTab = within(sidebar).getByRole('button', { name: '요약·통계' })
-    await user.click(summaryTab)
+    await user.click(within(sidebar).getByRole('button', { name: '요약·통계' }))
 
     const dashboard = await screen.findByTestId('stats-dashboard')
     await waitFor(() => {
-      expect(within(dashboard).getByText('주간 운동 빈도')).toBeInTheDocument()
+      expect(within(dashboard).getByTestId('workout-calendar-grid')).toBeInTheDocument()
     })
 
-    // KPI cards
-    expect(within(dashboard).getByText('주 3회')).toBeInTheDocument()
-    expect(within(dashboard).getByText('12세트')).toBeInTheDocument()
-    expect(within(dashboard).getByText('3,450kg')).toBeInTheDocument()
+    // Weekly / Monthly toggle instead of 7일/14일/30일
+    expect(within(dashboard).getByRole('button', { name: '주간' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(dashboard).getByRole('button', { name: '월간' })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(dashboard).queryByRole('button', { name: '14일' })).not.toBeInTheDocument()
 
-    // Sections
-    expect(within(dashboard).getByText('일별 볼륨 · 세트 추이')).toBeInTheDocument()
-    expect(within(dashboard).getByText('부위별 세트 · 볼륨 분포')).toBeInTheDocument()
-    expect(within(dashboard).getByText('가슴')).toBeInTheDocument()
-    expect(within(dashboard).getByText('유산소 · 회복 요약')).toBeInTheDocument()
-    expect(within(dashboard).getByText('6.5km')).toBeInTheDocument()
-    expect(within(dashboard).getByText('410kcal')).toBeInTheDocument()
+    // Old fixed bar charts are removed
+    expect(within(dashboard).queryByText('주별 운동 빈도')).not.toBeInTheDocument()
+    expect(within(dashboard).queryByText('일별 볼륨 · 세트 추이')).not.toBeInTheDocument()
+    expect(within(dashboard).queryByText('부위별 세트 · 볼륨 분포')).not.toBeInTheDocument()
+    expect(within(dashboard).queryByText('유산소 · 회복 요약')).not.toBeInTheDocument()
 
-    // TodaySummaryCard renders workout summary + AI 복사 button
-    const todayCard = screen.getByTestId('today-summary-card')
-    expect(within(todayCard).getByRole('button', { name: /AI/ })).toBeInTheDocument()
+    // Calendar shows activity color dots on active days (12-17, 12-18) and empty on rest days (12-15)
+    const calendar = within(dashboard).getByTestId('workout-calendar-grid')
+    const day17Btn = within(calendar).getByRole('button', { name: /2026-12-17/ })
+    expect(day17Btn.querySelectorAll('[data-activity-color]').length).toBe(2)
+    const day15Btn = within(calendar).getByRole('button', { name: /2026-12-15/ })
+    expect(day15Btn.querySelectorAll('[data-activity-color]').length).toBe(0)
+
+    // Click 2026-12-17 -> displays selected-day workout entries
+    await user.click(day17Btn)
+    const dayDetails = within(dashboard).getByTestId('workout-selected-day-entries')
+    expect(within(dayDetails).getByText('2026-12-17 운동 내역')).toBeInTheDocument()
+    expect(within(dayDetails).getByText('푸시업')).toBeInTheDocument()
+    expect(within(dayDetails).getByText('아침 루틴')).toBeInTheDocument()
+    expect(within(dayDetails).getByText('수영')).toBeInTheDocument()
+
+    // Click 2026-12-15 (rest day) -> displays rest day notice
+    await user.click(day15Btn)
+    expect(within(dayDetails).getByText(/휴식일/)).toBeInTheDocument()
+
+    // Period summary KPIs
+    expect(within(dashboard).getByText('운동 일수')).toBeInTheDocument()
+    expect(within(dashboard).getByText('연속 달성')).toBeInTheDocument()
+    expect(within(dashboard).getByText('총 기록')).toBeInTheDocument()
+    expect(within(dashboard).getByText('3건')).toBeInTheDocument()
+
+    // Activity breakdown
+    const activitySection = within(dashboard).getByTestId('workout-activity-summary')
+    expect(within(activitySection).getByText('푸시업')).toBeInTheDocument()
+    expect(within(activitySection).getByText('수영')).toBeInTheDocument()
+    expect(within(activitySection).getByText(/2회/)).toBeInTheDocument()
+
+    // Consolidated PR card
+    const prSection = within(dashboard).getByTestId('workout-benchmark-pr-card')
+    expect(within(prSection).getByText('푸시업')).toBeInTheDocument()
+    expect(within(prSection).getByText('+10회')).toBeInTheDocument()
+    expect(within(prSection).getAllByText('35회')).toHaveLength(2)
+
+    // Switch to 월간 and navigate to previous month
+    await user.click(within(dashboard).getByRole('button', { name: '월간' }))
+    await waitFor(() => {
+      expect(requestedUrls.some((u) => u.includes('start_date=2026-12-01') && u.includes('end_date=2026-12-31'))).toBe(true)
+    })
+    await user.click(within(dashboard).getByRole('button', { name: '이전 기간' }))
+    await waitFor(() => {
+      expect(requestedUrls.some((u) => u.includes('start_date=2026-11-01') && u.includes('end_date=2026-11-30'))).toBe(true)
+    })
   })
 
   it('opens AI workout diary modal from workout summary, switches preset, and copies markdown', async () => {
@@ -216,7 +366,7 @@ describe('Workout tracker summary, stats dashboard, and AI copy', () => {
         })
       }
       if (url.includes('/api/trackers/200/stats?')) {
-        return jsonResponse(WORKOUT_STATS_RESPONSE)
+        return jsonResponse(makeWorkoutStatsResponse())
       }
       return jsonResponse({ detail: 'Not found' }, 404)
     })
@@ -255,92 +405,5 @@ describe('Workout tracker summary, stats dashboard, and AI copy', () => {
 
     await user.click(within(dialog).getByRole('button', { name: '클립보드 복사' }))
     expect(writeText).toHaveBeenCalledWith('# 내 운동 운동 일지\n## 요약\n- 운동 일수: 3일 (주 3.0회)')
-  })
-
-  it('renders all-time benchmark PR card with best record, latest measurement, and delta', async () => {
-    const transport = createInMemoryTrackerTransport({
-      trackers: [WORKOUT_TRACKER],
-    })
-    const statsWithBenchmarks: TrackerStatsResponse = {
-      ...WORKOUT_STATS_RESPONSE,
-      workout: {
-        ...WORKOUT_STATS_RESPONSE.workout!,
-        benchmarks: [
-          {
-            exercise_name: '푸시업',
-            unit: '회',
-            best_value: 35,
-            best_date: '2026-12-20',
-            latest_value: 35,
-            latest_date: '2026-12-20',
-            previous_value: 30,
-            delta: 5,
-            test_count: 3,
-          },
-          {
-            exercise_name: '스쿼트 1RM',
-            unit: 'kg',
-            best_value: 120,
-            best_date: '2026-11-10',
-            latest_value: 118,
-            latest_date: '2026-12-19',
-            previous_value: 120,
-            delta: -2,
-            test_count: 2,
-          },
-          {
-            exercise_name: '플랭크',
-            unit: '초',
-            best_value: 90,
-            best_date: '2026-12-18',
-            latest_value: 90,
-            latest_date: '2026-12-18',
-            previous_value: null,
-            delta: null,
-            test_count: 1,
-          },
-        ],
-      },
-    }
-
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.includes('/api/trackers/200/stats?')) {
-        return jsonResponse(statsWithBenchmarks)
-      }
-      return jsonResponse({ detail: 'Not found' }, 404)
-    })
-
-    const user = userEvent.setup()
-    render(
-      <TrackerShell
-        member={{ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false }}
-        isAdminRoute={false}
-        onLogout={vi.fn().mockResolvedValue(undefined)}
-        transport={transport}
-      />,
-    )
-
-    const sidebar = await screen.findByTestId('desktop-sidebar')
-    await user.click(within(sidebar).getByRole('button', { name: '요약·통계' }))
-
-    const dashboard = await screen.findByTestId('stats-dashboard')
-    await waitFor(() => {
-      expect(within(dashboard).getByText('종목별 기록 측정(PR)')).toBeInTheDocument()
-    })
-
-    const prSection = within(dashboard).getByTestId('workout-benchmark-pr-card')
-    expect(within(prSection).getByText('푸시업')).toBeInTheDocument()
-    expect(within(prSection).getAllByText('35회')).toHaveLength(2)
-    expect(within(prSection).getByText('+5회')).toBeInTheDocument()
-    expect(within(prSection).getByText('스쿼트 1RM')).toBeInTheDocument()
-    expect(within(prSection).getByText('120kg')).toBeInTheDocument()
-    expect(within(prSection).getByText('118kg')).toBeInTheDocument()
-    expect(within(prSection).getByText('-2kg')).toBeInTheDocument()
-    expect(within(prSection).getByText('2026-11-10')).toBeInTheDocument()
-    expect(within(prSection).getByText('2026-12-19')).toBeInTheDocument()
-    expect(within(prSection).getByText('플랭크')).toBeInTheDocument()
-    expect(within(prSection).getAllByText('90초')).toHaveLength(2)
-    expect(within(prSection).getAllByText('2026-12-18')).toHaveLength(2)
   })
 })

@@ -91,9 +91,7 @@ def compute_tracker_stats_for_tracker(
     rows = fetch_completed_entries(db, tracker.id, window_start_utc, window_end_utc)
     extra_kwargs: dict[str, Any] = {}
     if tracker.category == "workout":
-        extra_kwargs["benchmark_rows"] = fetch_completed_entries(
-            db, tracker.id, activity_code="benchmark"
-        )
+        extra_kwargs["benchmark_rows"] = fetch_completed_entries(db, tracker.id)
     compute_fn = _STATS_COMPUTERS.get(tracker.category, compute_tracker_stats)
     return compute_fn(
         tracker_id=tracker.id,

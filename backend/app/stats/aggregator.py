@@ -143,6 +143,9 @@ class WindowEntry:
     end_local: datetime
     details: dict[str, Any]
     memo: str = ""
+    entry_id: int = 0
+    activity_type_id: int = 0
+    color: str | None = None
 
 
 @dataclass
@@ -308,6 +311,9 @@ def aggregate_window_metrics(
                 end_local=end_local,
                 details=details,
                 memo=memo_clean,
+                entry_id=entry.id,
+                activity_type_id=activity_type.id,
+                color=getattr(activity_type, "color", None),
             )
         )
 

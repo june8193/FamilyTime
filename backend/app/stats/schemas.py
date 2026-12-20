@@ -1,5 +1,5 @@
 from datetime import date
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -73,6 +73,7 @@ class WorkoutKpiSummary(BaseModel):
     """Aggregated KPI metrics for a workout Tracker over the selected date range."""
 
     active_days: int
+    streak_days: int = 0
     weekly_frequency: float
     total_workouts: int
     total_sets: int
@@ -95,6 +96,32 @@ class WorkoutWeeklyItem(BaseModel):
     total_volume_kg: float
 
 
+class WorkoutActivityRef(BaseModel):
+    """Shared activity identity and color metadata for workout stats items."""
+
+    activity_type_id: int
+    code: str
+    name: str
+    color: str | None = None
+
+
+class WorkoutDayActivityItem(WorkoutActivityRef):
+    """Per-activity summary dot/badge for a single calendar day."""
+
+    count: int
+
+
+class WorkoutDayEntryItem(WorkoutActivityRef):
+    """Serialized workout Entry belonging to a single calendar day."""
+
+    id: int
+    started_at: str
+    ended_at: str
+    duration_minutes: int
+    details: dict[str, Any] = Field(default_factory=dict)
+    memo: str | None = None
+
+
 class WorkoutDailyItem(BaseModel):
     """Per-day aggregated workout statistics."""
 
@@ -107,6 +134,19 @@ class WorkoutDailyItem(BaseModel):
     cardio_distance_km: float
     cardio_calories_kcal: int
     mobility_minutes: int
+    activities: list[WorkoutDayActivityItem] = Field(default_factory=list)
+    entries: list[WorkoutDayEntryItem] = Field(default_factory=list)
+
+
+class WorkoutActivitySummaryItem(WorkoutActivityRef):
+    """Period summary for a single workout Activity Type (built-in or custom)."""
+
+    count: int
+    total_sets: int
+    total_reps: int
+    total_volume_kg: float
+    total_duration_minutes: int
+    share_pct: float
 
 
 class WorkoutBodyPartItem(BaseModel):
@@ -150,6 +190,7 @@ class WorkoutStatsPayload(BaseModel):
     daily: list[WorkoutDailyItem]
     body_parts: list[WorkoutBodyPartItem]
     cardio_summary: WorkoutCardioSummary
+    by_activity_type: list[WorkoutActivitySummaryItem] = Field(default_factory=list)
     benchmarks: list[WorkoutBenchmarkItem] = Field(default_factory=list)
 
 

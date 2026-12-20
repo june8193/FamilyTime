@@ -588,8 +588,10 @@ export function TrackerShell({
                 <StatsDashboard
                   trackerId={activeTracker.id}
                   refreshTrigger={statsRefreshKey}
+                  category={activeTracker.category}
                   activityTypes={activeTracker.activity_types}
                   active={true}
+                  onOpenAiCopy={() => openAiCopyModal()}
                 />
               </div>
             ) : effectiveView === 'settings' && canAccessTrackerSettings ? (

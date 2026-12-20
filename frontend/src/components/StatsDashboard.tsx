@@ -1,13 +1,16 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import type { DailyStatsItem, TrackerStatsResponse } from '../types/stats'
-import type { ActivityTypeItem } from '../types/tracker'
+import type { ActivityTypeItem, TrackerCategory } from '../types/tracker'
 import { resolveRoutineBlockColor, resolveSubtypeColorOverride } from '../utils/activityColor'
 import {
   fetchTrackerStats,
   formatMinutesAsDuration,
   getLocalDateString,
+  getMonthBounds,
+  getWeekBounds,
   ROUTINE_BLOCK_LEGEND,
   shiftDateString,
+  shiftMonthString,
 } from '../utils/stats'
 import { DietStatsSection } from './DietStatsSection'
 import { GeneralStatsSection } from './GeneralStatsSection'
@@ -22,8 +25,10 @@ import {
 interface StatsDashboardProps {
   trackerId: number
   refreshTrigger: string
+  category?: TrackerCategory
   activityTypes?: ActivityTypeItem[]
   active?: boolean
+  onOpenAiCopy?: () => void
 }
 
 const PRESET_DAYS = [7, 14, 30] as const
@@ -78,19 +83,75 @@ function DailyBarRow({
   )
 }
 
-export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, active = true }: StatsDashboardProps) {
+function useStatsPeriodController(isWorkout: boolean) {
   const [days, setDays] = useState<PresetDays>(7)
   const [endDate, setEndDate] = useState<string>(() => getLocalDateString())
+  const [calendarMode, setCalendarMode] = useState<'week' | 'month'>('week')
+  const [anchorDate, setAnchorDate] = useState<string>(() => getLocalDateString())
+
+  const workoutRange = useMemo(() => {
+    if (calendarMode === 'month') {
+      const m = getMonthBounds(anchorDate)
+      return { startDate: m.startDate, endDate: m.endDate, days: m.days, label: m.monthLabel }
+    }
+    const w = getWeekBounds(anchorDate)
+    return { startDate: w.startDate, endDate: w.endDate, days: 7, label: `${w.startDate} ~ ${w.endDate}` }
+  }, [calendarMode, anchorDate])
+
+  const shiftPeriod = (direction: -1 | 1) => {
+    if (isWorkout) {
+      setAnchorDate((prev) =>
+        calendarMode === 'month'
+          ? shiftMonthString(prev, direction)
+          : shiftDateString(prev, direction * 7),
+      )
+      return
+    }
+    setEndDate((prev) => shiftDateString(prev, direction * days))
+  }
+
+  const queryParams = isWorkout
+    ? { startDate: workoutRange.startDate, endDate: workoutRange.endDate, days: workoutRange.days }
+    : { days, endDate }
+
+  const keyPart = isWorkout
+    ? `workout:${calendarMode}:${workoutRange.startDate}:${workoutRange.endDate}`
+    : `${days}:${endDate}`
+
+  return {
+    days,
+    setDays,
+    endDate,
+    calendarMode,
+    setCalendarMode,
+    workoutRange,
+    shiftPeriod,
+    queryParams,
+    keyPart,
+  }
+}
+
+export function StatsDashboard({
+  trackerId,
+  refreshTrigger,
+  category,
+  activityTypes,
+  active = true,
+  onOpenAiCopy,
+}: StatsDashboardProps) {
   const [stats, setStats] = useState<TrackerStatsResponse | null>(null)
   const [loadedKey, setLoadedKey] = useState<string | null>(null)
-  const requestKey = `${trackerId}:${days}:${endDate}:${refreshTrigger}`
+
+  const isWorkout = (category ?? stats?.category) === 'workout'
+  const period = useStatsPeriodController(isWorkout)
+  const requestKey = `${trackerId}:${period.keyPart}:${refreshTrigger}`
   const loading = loadedKey !== requestKey
 
   useEffect(() => {
     if (!active || loadedKey === requestKey) return
     let cancelled = false
     async function load() {
-      const data = await fetchTrackerStats(trackerId, { days, endDate })
+      const data = await fetchTrackerStats(trackerId, period.queryParams)
       if (!cancelled) {
         setStats(data)
         setLoadedKey(requestKey)
@@ -100,7 +161,7 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
     return () => {
       cancelled = true
     }
-  }, [active, loadedKey, trackerId, days, endDate, refreshTrigger, requestKey])
+  }, [active, loadedKey, trackerId, period.queryParams, requestKey])
 
   const maxSleepMinutes = useMemo(() => {
     if (!stats) return 60
@@ -132,20 +193,35 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
       className={EDGE_DIVIDER_STACK_CLASS}
     >
       <div className={`flex flex-wrap items-center justify-between gap-2.5 ${EDGE_CARD_SECTION_CLASS} py-3 sm:gap-3`}>
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="조회 기간 프리셋">
-          {PRESET_DAYS.map((preset) => (
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label={isWorkout ? '캘린더 보기 전환' : '조회 기간 프리셋'}
+        >
+          {(isWorkout
+            ? ([
+                { key: 'week', label: '주간', active: period.calendarMode === 'week', onSelect: () => period.setCalendarMode('week') },
+                { key: 'month', label: '월간', active: period.calendarMode === 'month', onSelect: () => period.setCalendarMode('month') },
+              ] as const)
+            : PRESET_DAYS.map((preset) => ({
+                key: String(preset),
+                label: `${preset}일`,
+                active: period.days === preset,
+                onSelect: () => period.setDays(preset),
+              }))
+          ).map((btn) => (
             <button
-              key={preset}
+              key={btn.key}
               type="button"
-              aria-pressed={days === preset}
-              onClick={() => setDays(preset)}
+              aria-pressed={btn.active}
+              onClick={btn.onSelect}
               className={`shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold tabular-nums transition ${
-                days === preset
+                btn.active
                   ? 'bg-[var(--ft-accent)] text-white'
                   : 'bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
               }`}
             >
-              {preset}일
+              {btn.label}
             </button>
           ))}
         </div>
@@ -154,18 +230,22 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
           <button
             type="button"
             aria-label="이전 기간"
-            onClick={() => setEndDate((prev) => shiftDateString(prev, -days))}
+            onClick={() => period.shiftPeriod(-1)}
             className="shrink-0 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-bold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
           >
             &lt;
           </button>
           <span className="whitespace-nowrap text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums">
-            {stats ? `${stats.start_date} ~ ${stats.end_date}` : endDate}
+            {isWorkout
+              ? period.workoutRange.label
+              : stats
+                ? `${stats.start_date} ~ ${stats.end_date}`
+                : period.endDate}
           </span>
           <button
             type="button"
             aria-label="다음 기간"
-            onClick={() => setEndDate((prev) => shiftDateString(prev, days))}
+            onClick={() => period.shiftPeriod(1)}
             className="shrink-0 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-bold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
           >
             &gt;
@@ -180,7 +260,12 @@ export function StatsDashboard({ trackerId, refreshTrigger, activityTypes, activ
       )}
 
       {stats && stats.category === 'workout' && stats.workout && (
-        <WorkoutStatsSection workout={stats.workout} />
+        <WorkoutStatsSection
+          workout={stats.workout}
+          calendarMode={period.calendarMode}
+          activityTypes={activityTypes}
+          onOpenAiCopy={onOpenAiCopy}
+        />
       )}
 
       {stats && stats.category === 'diet' && stats.diet && (

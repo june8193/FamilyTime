@@ -7,16 +7,20 @@ from app.activity_types import ResolvedActivityType
 from app.models import ActivityType, Entry, ensure_utc
 from app.stats.aggregator import (
     WindowAggregationResult,
+    WindowEntry,
     aggregate_date_range_metrics,
     elapsed_minutes,
     validate_date_range,
 )
 from app.stats.schemas import (
     TrackerStatsResponse,
+    WorkoutActivitySummaryItem,
     WorkoutBenchmarkItem,
     WorkoutBodyPartItem,
     WorkoutCardioSummary,
     WorkoutDailyItem,
+    WorkoutDayActivityItem,
+    WorkoutDayEntryItem,
     WorkoutKpiSummary,
     WorkoutStatsPayload,
     WorkoutWeeklyItem,
@@ -37,23 +41,63 @@ def to_non_negative_int(raw: Any) -> int:
     return max(0, round(float(raw)))
 
 
-def extract_strength_sets_metrics(details: dict[str, Any]) -> tuple[int, float]:
-    """Return (set_count, volume_kg) for a strength entry's details."""
+@dataclass(frozen=True)
+class BenchmarkReading:
+    """Typed benchmark measurement extracted from a built-in or routine benchmark entry."""
+
+    exercise_name: str
+    unit: str
+    value: float
+
+
+def is_benchmark_entry(code: str, details: dict[str, Any]) -> bool:
+    """Return True if an entry represents a built-in or routine benchmark measurement."""
+    return code == "benchmark" or details.get("is_benchmark") is True
+
+
+def parse_benchmark_reading(
+    code: str,
+    default_name: str,
+    details: dict[str, Any],
+) -> BenchmarkReading | None:
+    """Parse a validated BenchmarkReading from Entry metadata, or None if not a benchmark."""
+    if not is_benchmark_entry(code, details):
+        return None
+    raw_name = details.get("exercise_name")
+    clean_name = raw_name.strip() if isinstance(raw_name, str) and raw_name.strip() else default_name.strip()
+    raw_unit = details.get("unit")
+    raw_value = details.get("metric_value")
+    if not clean_name or not isinstance(raw_unit, str) or not raw_unit.strip():
+        return None
+    if isinstance(raw_value, bool) or not isinstance(raw_value, (int, float)):
+        return None
+    return BenchmarkReading(
+        exercise_name=clean_name,
+        unit=raw_unit.strip(),
+        value=round(max(0.0, float(raw_value)), 2),
+    )
+
+
+def extract_sets_and_reps(details: dict[str, Any]) -> tuple[int, int, float]:
+    """Return (set_count, total_reps, volume_kg) for a workout entry's details."""
     raw_sets = details.get("sets")
-    if not isinstance(raw_sets, list):
-        return 0, 0.0
     set_count = 0
+    set_reps = 0
     volume = 0.0
-    for item in raw_sets:
-        if not isinstance(item, dict):
-            continue
-        reps = to_non_negative_int(item.get("reps"))
-        if reps <= 0:
-            continue
-        weight = to_non_negative_float(item.get("weight_kg"))
-        set_count += 1
-        volume += weight * reps
-    return set_count, round(volume, 2)
+    if isinstance(raw_sets, list):
+        for item in raw_sets:
+            if not isinstance(item, dict):
+                continue
+            reps = to_non_negative_int(item.get("reps"))
+            if reps <= 0:
+                continue
+            weight = to_non_negative_float(item.get("weight_kg"))
+            set_count += 1
+            set_reps += reps
+            volume += weight * reps
+    top_reps = to_non_negative_int(details.get("reps"))
+    total_reps = set_reps if set_reps > 0 else top_reps
+    return set_count, total_reps, round(volume, 2)
 
 
 @dataclass
@@ -68,6 +112,34 @@ class _WorkoutDayAcc:
     mobility_minutes: int = 0
     mobility_count: int = 0
     cardio_count: int = 0
+    activities: list[WorkoutDayActivityItem] | None = None
+    entries: list[WorkoutDayEntryItem] | None = None
+
+
+@dataclass(frozen=True)
+class _ActivityKey:
+    activity_type_id: int
+    code: str
+    name: str
+    color: str | None
+
+    def as_ref(self) -> dict[str, Any]:
+        return {
+            "activity_type_id": self.activity_type_id,
+            "code": self.code,
+            "name": self.name,
+            "color": self.color,
+        }
+
+
+@dataclass
+class _WorkoutActivityAcc:
+    key: _ActivityKey
+    count: int = 0
+    total_sets: int = 0
+    total_reps: int = 0
+    total_volume_kg: float = 0.0
+    total_duration_minutes: int = 0
 
 
 @dataclass
@@ -95,7 +167,7 @@ def _accumulate_workout_entry(
 ) -> None:
     acc.workout_count += 1
     if code == "strength":
-        set_count, volume_kg = extract_strength_sets_metrics(details)
+        set_count, _total_reps, volume_kg = extract_sets_and_reps(details)
         acc.total_sets += set_count
         acc.total_volume_kg = round(acc.total_volume_kg + volume_kg, 2)
 
@@ -116,11 +188,71 @@ def _accumulate_workout_entry(
         acc.mobility_minutes += elapsed_minutes(start_local, end_local)
 
 
+def _entry_activity_key(entry: WindowEntry) -> _ActivityKey:
+    return _ActivityKey(
+        activity_type_id=entry.activity_type_id,
+        code=entry.code,
+        name=entry.name,
+        color=entry.color,
+    )
+
+
+def _build_day_entry_item(entry: WindowEntry) -> WorkoutDayEntryItem:
+    return WorkoutDayEntryItem(
+        id=entry.entry_id,
+        **_entry_activity_key(entry).as_ref(),
+        started_at=entry.start_local.isoformat(),
+        ended_at=entry.end_local.isoformat(),
+        duration_minutes=elapsed_minutes(entry.start_local, entry.end_local),
+        details=dict(entry.details),
+        memo=entry.memo or None,
+    )
+
+
+def _summarize_day_activities(entries: Sequence[WindowEntry]) -> list[WorkoutDayActivityItem]:
+    by_act: dict[_ActivityKey, WorkoutDayActivityItem] = {}
+    for entry in entries:
+        key = _entry_activity_key(entry)
+        existing = by_act.get(key)
+        if existing is None:
+            by_act[key] = WorkoutDayActivityItem(**key.as_ref(), count=1)
+        else:
+            existing.count += 1
+    return list(by_act.values())
+
+
+def _accumulate_activity_summary(
+    activity_map: dict[_ActivityKey, _WorkoutActivityAcc],
+    entry: WindowEntry,
+) -> None:
+    key = _entry_activity_key(entry)
+    acc = activity_map.setdefault(key, _WorkoutActivityAcc(key=key))
+    set_count, total_reps, volume_kg = extract_sets_and_reps(entry.details)
+    acc.count += 1
+    acc.total_sets += set_count
+    acc.total_reps += total_reps
+    acc.total_volume_kg = round(acc.total_volume_kg + volume_kg, 2)
+    acc.total_duration_minutes += elapsed_minutes(entry.start_local, entry.end_local)
+
+
+def _compute_max_streak(day_accs: Sequence[_WorkoutDayAcc]) -> int:
+    best = 0
+    current = 0
+    for d_acc in day_accs:
+        if d_acc.workout_count > 0:
+            current += 1
+            best = max(best, current)
+        else:
+            current = 0
+    return best
+
+
 def _finalize_workout_payload(
     start_date: date,
     end_date: date,
     day_map: dict[date, _WorkoutDayAcc],
     body_part_map: dict[str, _BodyPartAcc],
+    activity_map: dict[_ActivityKey, _WorkoutActivityAcc],
 ) -> WorkoutStatsPayload:
     daily_items: list[WorkoutDailyItem] = []
     week_map: dict[date, _WeekAcc] = {}
@@ -161,6 +293,8 @@ def _finalize_workout_payload(
                 cardio_distance_km=d_acc.cardio_distance_km,
                 cardio_calories_kcal=d_acc.cardio_calories_kcal,
                 mobility_minutes=d_acc.mobility_minutes,
+                activities=d_acc.activities or [],
+                entries=d_acc.entries or [],
             )
         )
 
@@ -206,9 +340,32 @@ def _finalize_workout_payload(
         )
     ]
 
+    streak_days = _compute_max_streak(list(day_map.values()))
+    by_activity_type = [
+        WorkoutActivitySummaryItem(
+            **acc.key.as_ref(),
+            count=acc.count,
+            total_sets=acc.total_sets,
+            total_reps=acc.total_reps,
+            total_volume_kg=acc.total_volume_kg,
+            total_duration_minutes=acc.total_duration_minutes,
+            share_pct=round((acc.count / total_workouts) * 100.0, 1) if total_workouts > 0 else 0.0,
+        )
+        for acc in sorted(
+            activity_map.values(),
+            key=lambda item: (
+                -item.count,
+                -item.total_sets,
+                -item.total_duration_minutes,
+                item.key.name,
+            ),
+        )
+    ]
+
     return WorkoutStatsPayload(
         kpi=WorkoutKpiSummary(
             active_days=active_days,
+            streak_days=streak_days,
             weekly_frequency=weekly_frequency,
             total_workouts=total_workouts,
             total_sets=total_sets,
@@ -228,6 +385,7 @@ def _finalize_workout_payload(
             total_distance_km=total_cardio_distance_km,
             total_calories_kcal=total_cardio_calories_kcal,
         ),
+        by_activity_type=by_activity_type,
     )
 
 
@@ -245,36 +403,26 @@ def summarize_workout_benchmarks(
     rows: Sequence[tuple[Entry, ActivityType | ResolvedActivityType]],
     tz: tzinfo,
 ) -> list[WorkoutBenchmarkItem]:
-    """Aggregate all-time completed, non-deleted benchmark entries by (normalized exercise_name, unit)."""
+    """Aggregate all-time completed, non-deleted benchmark entries by (normalized name, unit)."""
     grouped: dict[tuple[str, str], list[_BenchmarkPoint]] = {}
     for entry, activity_type in rows:
-        if entry.deleted_at is not None or entry.ended_at is None or activity_type.code != "benchmark":
+        if entry.deleted_at is not None or entry.ended_at is None:
             continue
-        details = entry.details or {}
-        raw_name = details.get("exercise_name")
-        raw_unit = details.get("unit")
-        raw_value = details.get("metric_value")
-        if not isinstance(raw_name, str) or not raw_name.strip():
-            continue
-        if not isinstance(raw_unit, str) or not raw_unit.strip():
-            continue
-        if isinstance(raw_value, bool) or not isinstance(raw_value, (int, float)):
+        reading = parse_benchmark_reading(activity_type.code, activity_type.name, entry.details or {})
+        if reading is None:
             continue
 
-        clean_name = raw_name.strip()
-        clean_unit = raw_unit.strip()
         start_utc = ensure_utc(entry.started_at)
         local_date = start_utc.astimezone(tz).date()
-        value = round(max(0.0, float(raw_value)), 2)
-        key = (clean_name.lower(), clean_unit)
+        key = (reading.exercise_name.lower(), reading.unit)
         grouped.setdefault(key, []).append(
             _BenchmarkPoint(
                 started_at=start_utc,
                 entry_id=entry.id,
                 local_date=local_date,
-                exercise_name=clean_name,
-                unit=clean_unit,
-                value=value,
+                exercise_name=reading.exercise_name,
+                unit=reading.unit,
+                value=reading.value,
             )
         )
 
@@ -317,14 +465,21 @@ def summarize_workout_window(
     """Build WorkoutStatsPayload from an existing WindowAggregationResult."""
     day_map: dict[date, _WorkoutDayAcc] = {}
     body_part_map: dict[str, _BodyPartAcc] = {}
+    activity_map: dict[_ActivityKey, _WorkoutActivityAcc] = {}
     for d in agg.daily:
         acc = _WorkoutDayAcc(day=d.day)
-        for entry in d.entries:
+        ordered_entries = sorted(d.entries, key=lambda e: (e.start_local, e.entry_id))
+        for entry in ordered_entries:
             _accumulate_workout_entry(
                 acc, body_part_map, entry.code, entry.details, entry.start_local, entry.end_local
             )
+            _accumulate_activity_summary(activity_map, entry)
+        acc.activities = _summarize_day_activities(ordered_entries)
+        acc.entries = [_build_day_entry_item(entry) for entry in ordered_entries]
         day_map[d.day] = acc
-    payload = _finalize_workout_payload(agg.start_date, agg.end_date, day_map, body_part_map)
+    payload = _finalize_workout_payload(
+        agg.start_date, agg.end_date, day_map, body_part_map, activity_map
+    )
     if benchmarks is not None:
         payload.benchmarks = benchmarks
     return payload
