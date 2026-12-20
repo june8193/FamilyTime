@@ -1012,4 +1012,114 @@ describe('Routine Guide Option A UI and live evaluation', () => {
       expect(within(bathBtn).queryByText('초과')).not.toBeInTheDocument()
     })
   })
+
+  it('renders consecutive_days upcoming progress in 다음 규칙, merges paginated-out history, and shows 제한 card & badge at midnight', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-18T10:00:00'))
+
+    const ointmentType: ActivityTypeItem = {
+      id: 10,
+      tracker_id: null,
+      category: 'babycare',
+      code: 'custom_ointment',
+      name: '연고',
+      source_type: 'custom',
+      supports_timer: false,
+      display_order: 6,
+      field_schema: [
+        { key: 'kind', label: '종류', type: 'select', required: false, options: ['스테로이드', '보습제'] },
+      ],
+    }
+    const consecutiveRule = makeRule({
+      id: 30,
+      name: '스테로이드 연고',
+      intent: 'restricted',
+      rule_type: 'consecutive_days',
+      source_activity_type_ids: [10],
+      source_activity_filters: { '10': { kind: ['스테로이드'] } },
+      target_activity_type_ids: [],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      max_consecutive_days: 3,
+      rest_days: 2,
+      message: '2일 휴약이 필요해요',
+    })
+
+    // 55 recent filler entries push the 2 older 연고 entries outside page 1 (limit 50)
+    const fillerEntries = Array.from({ length: 55 }, (_, idx) =>
+      makeEntry({
+        id: 100 + idx,
+        activity_type_id: 3,
+        activity_type_code: 'formula',
+        activity_type_name: '분유',
+        started_at: new Date(new Date('2026-12-18T09:50:00').getTime() - idx * 60_000).toISOString(),
+      }),
+    )
+    const olderOintmentEntries = [
+      makeEntry({
+        id: 1,
+        activity_type_id: 10,
+        activity_type_code: 'custom_ointment',
+        activity_type_name: '연고',
+        started_at: '2026-12-16T09:00:00',
+        details: { kind: '스테로이드' },
+      }),
+      makeEntry({
+        id: 2,
+        activity_type_id: 10,
+        activity_type_code: 'custom_ointment',
+        activity_type_name: '연고',
+        started_at: '2026-12-17T09:00:00',
+        details: { kind: '스테로이드' },
+      }),
+    ]
+
+    const { transport } = renderGuide({
+      rules: [consecutiveRule],
+      entries: [...olderOintmentEntries, ...fillerEntries],
+      activityTypes: [...ACTIVITY_TYPES, ointmentType],
+    })
+
+    const guide = await screen.findByTestId('routine-guide-section')
+    const quickBar = screen.getByTestId('quick-action-bar')
+    const ointmentBtn = within(quickBar).getByRole('button', { name: /연고/ })
+
+    // Day 2 complete, not yet used today -> upcoming in 다음 규칙, no 제한 card or badge
+    expect(within(guide).getByText('2/3일차 · 오늘 사용하면 3일차')).toBeInTheDocument()
+    expect(screen.queryByTestId('routine-guide-card-30')).not.toBeInTheDocument()
+    expect(within(ointmentBtn).queryByText('제한')).not.toBeInTheDocument()
+
+    // Log 3rd consecutive day today -> 3/3일차 · 내일부터 2일 휴약 예정 (still upcoming)
+    await act(async () => {
+      await transport.createEntry(100, {
+        activity_type_id: 10,
+        started_at: '2026-12-18T09:55:00',
+        ended_at: null,
+        memo: null,
+        details: { kind: '스테로이드' },
+      })
+      transport.emitEvent(100, 'tracker_updated')
+      vi.advanceTimersByTime(100)
+    })
+
+    await waitFor(() => {
+      expect(within(guide).getByText('3/3일차 · 내일부터 2일 휴약 예정')).toBeInTheDocument()
+      expect(screen.queryByTestId('routine-guide-card-30')).not.toBeInTheDocument()
+      expect(within(ointmentBtn).queryByText('제한')).not.toBeInTheDocument()
+    })
+
+    // Advance past midnight to 2026-12-19T00:00:00 -> restricted card + quick action 제한 badge
+    await act(async () => {
+      vi.setSystemTime(new Date('2026-12-19T00:00:00'))
+      vi.advanceTimersByTime(60_000)
+    })
+
+    await waitFor(() => {
+      const card = screen.getByTestId('routine-guide-card-30')
+      expect(within(card).getByText('제한')).toBeInTheDocument()
+      expect(within(card).getByText('휴약 1/2일차 · 12/21부터 사용 가능')).toBeInTheDocument()
+      expect(within(ointmentBtn).getByText('제한')).toBeInTheDocument()
+    })
+  })
 })

@@ -138,7 +138,11 @@ export interface EntryFieldPresetItem {
 }
 
 export type RoutineRuleIntent = 'recommended' | 'restricted'
-export type RoutineRuleType = 'elapsed_interval' | 'daily_window' | 'count_interval'
+export type RoutineRuleType =
+  | 'elapsed_interval'
+  | 'daily_window'
+  | 'count_interval'
+  | 'consecutive_days'
 export type RoutineRuleAnchor = 'start' | 'end_or_start'
 export type RoutineRuleStatus = 'inactive' | 'upcoming' | 'active' | 'overdue' | 'restricted'
 export type QuickActionRuleBadgeStatus = 'restricted' | 'overdue' | 'active'
@@ -163,6 +167,8 @@ export interface RoutineRuleItem {
   active_window_end: string | null
   daily_start: string | null
   daily_end: string | null
+  max_consecutive_days?: number | null
+  rest_days?: number | null
   message: string | null
   is_enabled: boolean
   display_order: number

@@ -140,6 +140,7 @@ export function TrackerShell({
     activeTimers,
     presets,
     routineRules,
+    routineEvaluationEntries,
     notices,
     pendingEntryIds,
     pendingTimerActivityTypeIds,
@@ -193,12 +194,12 @@ export function TrackerShell({
     () =>
       projectRoutineGuide({
         rules: routineRules,
-        entries,
+        entries: routineEvaluationEntries,
         activeTimers,
         activityTypes: activeTracker?.activity_types ?? [],
         nowMs,
       }),
-    [routineRules, entries, activeTimers, activeTracker, nowMs],
+    [routineRules, routineEvaluationEntries, activeTimers, activeTracker, nowMs],
   )
 
   useEffect(() => {

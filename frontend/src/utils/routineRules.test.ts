@@ -1197,6 +1197,175 @@ describe('routineRules evaluation engine', () => {
       })[0]?.status,
     ).toBe('inactive')
   })
+
+  it('evaluates consecutive_days state machine across usage, max day, rest period, reset, and exceptional usage', () => {
+    const rule = makeRule({
+      id: 20,
+      name: '스테로이드 연고',
+      intent: 'restricted',
+      rule_type: 'consecutive_days',
+      source_activity_type_ids: [10],
+      source_activity_filters: { '10': { kind: ['스테로이드'] } },
+      target_activity_type_ids: [],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      max_consecutive_days: 3,
+      rest_days: 2,
+      message: '2일 이상 휴약이 필요해요',
+    })
+
+    const makeOintmentEntry = (id: number, localIso: string, kind = '스테로이드') =>
+      makeEntry({
+        id,
+        activity_type_id: 10,
+        activity_type_code: 'custom_ointment',
+        activity_type_name: '연고',
+        started_at: localIso,
+        details: { kind },
+      })
+
+    // 1. No entries -> inactive
+    expect(
+      evaluateRoutineRules([rule], {
+        entries: [],
+        activeTimers: [],
+        nowMs: new Date('2026-12-10T12:00:00').getTime(),
+      })[0]?.status,
+    ).toBe('inactive')
+
+    // 2. Multiple entries on same day count as 1 day; future entry ignored
+    const day1a = makeOintmentEntry(1, '2026-12-10T08:00:00')
+    const day1b = makeOintmentEntry(2, '2026-12-10T20:00:00')
+    const futureEntry = makeOintmentEntry(3, '2026-12-10T23:00:00')
+    const moisturizer = makeOintmentEntry(4, '2026-12-10T09:00:00', '보습제')
+    const evalDay1 = evaluateRoutineRules([rule], {
+      entries: [day1a, day1b, futureEntry, moisturizer],
+      activeTimers: [],
+      nowMs: new Date('2026-12-10T21:00:00').getTime(),
+    })[0]
+    expect(evalDay1?.status).toBe('upcoming')
+    expect(evalDay1?.consecutiveDays?.streak).toBe(1)
+
+    // 3. Unused yesterday (diff === 1) before max -> upcoming; skipped 1 full day (diff >= 2) -> inactive
+    expect(
+      evaluateRoutineRules([rule], {
+        entries: [day1a],
+        activeTimers: [],
+        nowMs: new Date('2026-12-11T00:00:00').getTime(),
+      })[0]?.status,
+    ).toBe('upcoming')
+    expect(
+      evaluateRoutineRules([rule], {
+        entries: [day1a],
+        activeTimers: [],
+        nowMs: new Date('2026-12-12T00:00:00').getTime(),
+      })[0]?.status,
+    ).toBe('inactive')
+
+    // 4. Consecutive 3 days (max=3) -> max day is upcoming, next day 00:00 is restricted
+    const day2 = makeOintmentEntry(5, '2026-12-11T09:00:00')
+    const day3 = makeOintmentEntry(6, '2026-12-12T09:00:00')
+    const evalMaxDay = evaluateRoutineRules([rule], {
+      entries: [day1a, day2, day3],
+      activeTimers: [],
+      nowMs: new Date('2026-12-12T23:59:00').getTime(),
+    })[0]
+    expect(evalMaxDay?.status).toBe('upcoming')
+    expect(evalMaxDay?.consecutiveDays).toMatchObject({
+      streak: 3,
+      maxConsecutiveDays: 3,
+      restDays: 2,
+      usedToday: true,
+      restTriggeredToday: true,
+    })
+
+    // Rest day 1 (Dec 13 00:00) -> restricted (1/2)
+    const evalRest1 = evaluateRoutineRules([rule], {
+      entries: [day1a, day2, day3],
+      activeTimers: [],
+      nowMs: new Date('2026-12-13T00:00:00').getTime(),
+    })[0]
+    expect(evalRest1?.status).toBe('restricted')
+    expect(evalRest1?.consecutiveDays?.currentRestDay).toBe(1)
+
+    // Rest day 2 (Dec 14 23:59) -> restricted (2/2)
+    const evalRest2 = evaluateRoutineRules([rule], {
+      entries: [day1a, day2, day3],
+      activeTimers: [],
+      nowMs: new Date('2026-12-14T23:59:00').getTime(),
+    })[0]
+    expect(evalRest2?.status).toBe('restricted')
+    expect(evalRest2?.consecutiveDays?.currentRestDay).toBe(2)
+
+    // After R=2 unused days (Dec 15 00:00) -> inactive
+    expect(
+      evaluateRoutineRules([rule], {
+        entries: [day1a, day2, day3],
+        activeTimers: [],
+        nowMs: new Date('2026-12-15T00:00:00').getTime(),
+      })[0]?.status,
+    ).toBe('inactive')
+
+    // 5. Exceptional usage during rest (Dec 13) -> stays restricted on Dec 13, resets rest window to Dec 14..15, clears Dec 16
+    const exceptionalDay = makeOintmentEntry(7, '2026-12-13T10:00:00')
+    const evalExceptionToday = evaluateRoutineRules([rule], {
+      entries: [day1a, day2, day3, exceptionalDay],
+      activeTimers: [],
+      nowMs: new Date('2026-12-13T11:00:00').getTime(),
+    })[0]
+    expect(evalExceptionToday?.status).toBe('restricted')
+    expect(evalExceptionToday?.consecutiveDays).toMatchObject({
+      streak: 4,
+      usedToday: true,
+      restTriggeredToday: false,
+    })
+
+    expect(
+      evaluateRoutineRules([rule], {
+        entries: [day1a, day2, day3, exceptionalDay],
+        activeTimers: [],
+        nowMs: new Date('2026-12-15T12:00:00').getTime(),
+      })[0]?.status,
+    ).toBe('restricted')
+    expect(
+      evaluateRoutineRules([rule], {
+        entries: [day1a, day2, day3, exceptionalDay],
+        activeTimers: [],
+        nowMs: new Date('2026-12-16T00:00:00').getTime(),
+      })[0]?.status,
+    ).toBe('inactive')
+
+    // 6. Active timer running or no active target -> inactive
+    expect(
+      evaluateRoutineRules([rule], {
+        entries: [day1a, day2, day3],
+        activeTimers: [makeOintmentEntry(99, '2026-12-13T08:00:00')],
+        nowMs: new Date('2026-12-13T09:00:00').getTime(),
+      })[0]?.status,
+    ).toBe('inactive')
+    expect(
+      evaluateRoutineRules([rule], {
+        entries: [day1a, day2, day3],
+        activeTimers: [],
+        nowMs: new Date('2026-12-13T09:00:00').getTime(),
+        activeActivityTypeIds: new Set([3]),
+      })[0]?.status,
+    ).toBe('inactive')
+
+    // 7. Deleted/changed custom select option -> safely non-matching without throwing
+    const deletedOptionRule: RoutineRuleItem = {
+      ...rule,
+      source_activity_filters: { '10': { deleted_field: ['삭제된옵션'] } },
+    }
+    expect(
+      evaluateRoutineRules([deletedOptionRule], {
+        entries: [day1a, day2, day3],
+        activeTimers: [],
+        nowMs: new Date('2026-12-13T09:00:00').getTime(),
+      })[0]?.status,
+    ).toBe('inactive')
+  })
 })
 
 describe('projectRoutineGuide', () => {
@@ -1571,6 +1740,113 @@ describe('projectRoutineGuide', () => {
       },
     ])
     expect(overdueProj.quickActionStatusMap).toEqual({ 6: 'overdue' })
+  })
+
+  it('projects consecutive_days upcoming progress in upcomingRules and restricted state in triggeredCards & quickActionStatusMap', () => {
+    const activityTypes = [
+      makeActivityType({
+        id: 10,
+        code: 'custom_ointment',
+        name: '연고',
+        source_type: 'custom',
+        field_schema: [
+          { key: 'kind', label: '종류', type: 'select', required: false, options: ['스테로이드', '보습제'] },
+        ],
+      }),
+    ]
+    const rule = makeRule({
+      id: 21,
+      name: '스테로이드 연고',
+      intent: 'restricted',
+      rule_type: 'consecutive_days',
+      source_activity_type_ids: [10],
+      source_activity_filters: { '10': { kind: ['스테로이드'] } },
+      target_activity_type_ids: [],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      max_consecutive_days: 5,
+      rest_days: 2,
+      message: '최대 5일 연속 사용 후 2일 휴약',
+    })
+    const entries = [1, 2, 3, 4, 5].map((d) =>
+      makeEntry({
+        id: d,
+        activity_type_id: 10,
+        activity_type_code: 'custom_ointment',
+        activity_type_name: '연고',
+        started_at: `2026-12-${String(10 + d).padStart(2, '0')}T09:00:00`,
+        details: { kind: '스테로이드' },
+      }),
+    )
+
+    // Day 3 (Dec 13): upcoming 3/5일차 · 2일 남음
+    const day3Proj = projectRoutineGuide({
+      rules: [rule],
+      entries: entries.slice(0, 3),
+      activeTimers: [],
+      activityTypes,
+      nowMs: new Date('2026-12-13T12:00:00').getTime(),
+    })
+    expect(day3Proj.triggeredCards).toEqual([])
+    expect(day3Proj.quickActionStatusMap).toEqual({})
+    expect(day3Proj.upcomingRules).toHaveLength(1)
+    expect(day3Proj.upcomingRules[0]?.targetLabel).toBe('3/5일차 · 2일 남음')
+
+    // Day 5 (Dec 15, max day): upcoming 5/5일차 · 내일부터 2일 휴약 예정
+    const day5Proj = projectRoutineGuide({
+      rules: [rule],
+      entries,
+      activeTimers: [],
+      activityTypes,
+      nowMs: new Date('2026-12-15T12:00:00').getTime(),
+    })
+    expect(day5Proj.triggeredCards).toEqual([])
+    expect(day5Proj.quickActionStatusMap).toEqual({})
+    expect(day5Proj.upcomingRules[0]?.targetLabel).toBe('5/5일차 · 내일부터 2일 휴약 예정')
+
+    // Rest day 1 (Dec 16): restricted card + quick action badge
+    const rest1Proj = projectRoutineGuide({
+      rules: [rule],
+      entries,
+      activeTimers: [],
+      activityTypes,
+      nowMs: new Date('2026-12-16T08:00:00').getTime(),
+    })
+    expect(rest1Proj.upcomingRules).toEqual([])
+    expect(rest1Proj.quickActionStatusMap).toEqual({ 10: 'restricted' })
+    expect(rest1Proj.triggeredCards).toEqual([
+      {
+        ruleId: 21,
+        badgeStatus: 'restricted',
+        name: '스테로이드 연고',
+        timing: '휴약 1/2일차 · 12/18부터 사용 가능',
+        referenceSubtitle: '기준: 연고 (어제 09:00)',
+        referenceMuted: false,
+        message: '최대 5일 연속 사용 후 2일 휴약',
+      },
+    ])
+
+    // Exceptional usage on Dec 16: restricted card with 연속 6일 사용 · 2일 휴약 필요
+    const exceptionProj = projectRoutineGuide({
+      rules: [rule],
+      entries: [
+        ...entries,
+        makeEntry({
+          id: 6,
+          activity_type_id: 10,
+          activity_type_code: 'custom_ointment',
+          activity_type_name: '연고',
+          started_at: '2026-12-16T10:00:00',
+          details: { kind: '스테로이드' },
+        }),
+      ],
+      activeTimers: [],
+      activityTypes,
+      nowMs: new Date('2026-12-16T11:00:00').getTime(),
+    })
+    expect(exceptionProj.triggeredCards[0]?.timing).toBe('연속 6일 사용 · 2일 휴약 필요')
+    expect(exceptionProj.triggeredCards[0]?.referenceSubtitle).toContain('12/19부터 사용 가능')
   })
 })
 
