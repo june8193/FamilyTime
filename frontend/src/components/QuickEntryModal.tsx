@@ -21,6 +21,10 @@ interface QuickEntryModalProps {
   onClose: () => void
   onCreateEntry: (payload: EntryCreatePayload) => Promise<string | null>
   onStartTimer: (payload: TimerStartPayload) => Promise<string | null>
+  confirmRestrictedAction?: (
+    activityTypeId: number,
+    details: Record<string, unknown> | null,
+  ) => Promise<boolean>
 }
 
 export function QuickEntryModal({
@@ -31,6 +35,7 @@ export function QuickEntryModal({
   onClose,
   onCreateEntry,
   onStartTimer,
+  confirmRestrictedAction,
 }: QuickEntryModalProps) {
   const titleId = useId()
   const formRef = useRef<HTMLFormElement>(null)
@@ -65,9 +70,19 @@ export function QuickEntryModal({
     details: serializeEntryDraftDetails(activityType, draft),
   })
 
+  const confirmAndBuildCommonFields = async () => {
+    const common = buildCommonFields()
+    if (confirmRestrictedAction) {
+      const confirmed = await confirmRestrictedAction(common.activity_type_id, common.details)
+      if (!confirmed) return null
+    }
+    return common
+  }
+
   const handleCreateEntry = async (e: FormEvent) => {
     e.preventDefault()
-    const common = buildCommonFields()
+    const common = await confirmAndBuildCommonFields()
+    if (!common) return
     const endedAt = activityType.supports_timer
       ? fromLocalDateTimeInputValue(draft.endedAt || draft.startedAt)
       : null
@@ -83,7 +98,9 @@ export function QuickEntryModal({
     if (formRef.current && !formRef.current.reportValidity()) {
       return
     }
-    await submitModalAction(() => onStartTimer(buildCommonFields()))
+    const common = await confirmAndBuildCommonFields()
+    if (!common) return
+    await submitModalAction(() => onStartTimer(common))
   }
 
   return (

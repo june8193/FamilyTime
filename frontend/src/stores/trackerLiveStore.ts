@@ -47,6 +47,8 @@ export interface TrackerStoreSnapshot {
   activeTimers: EntryItem[]
   presets: EntryFieldPresetItem[]
   routineRules: RoutineRuleItem[]
+  routineRuleHistory: EntryItem[]
+  routineEvaluationEntries: EntryItem[]
   notices: TrackerNoticeItem[]
   prefill: EntryPrefillHints
   pendingEntryIds: ReadonlySet<number>
@@ -65,6 +67,8 @@ const EMPTY_TRACKER_SLICES = {
   activeTimers: [] as EntryItem[],
   presets: [] as EntryFieldPresetItem[],
   routineRules: [] as RoutineRuleItem[],
+  routineRuleHistory: [] as EntryItem[],
+  routineEvaluationEntries: [] as EntryItem[],
   notices: [] as TrackerNoticeItem[],
   prefill: EMPTY_PREFILL,
   pendingEntryIds: new Set<number>() as ReadonlySet<number>,
@@ -342,6 +346,31 @@ function upsertEntry(items: EntryItem[], entry: EntryItem): EntryItem[] {
   return sortEntriesDesc([entry, ...items.filter((item) => item.id !== entry.id)])
 }
 
+function mergeRoutineEvaluationEntries(
+  entries: readonly EntryItem[],
+  history: readonly EntryItem[],
+): EntryItem[] {
+  const seenIds = new Set<number>()
+  const merged: EntryItem[] = []
+  for (const item of entries) {
+    if (!seenIds.has(item.id)) {
+      seenIds.add(item.id)
+      merged.push(item)
+    }
+  }
+  for (const item of history) {
+    if (!seenIds.has(item.id)) {
+      seenIds.add(item.id)
+      merged.push(item)
+    }
+  }
+  return merged
+}
+
+function hasActiveConsecutiveDaysRule(rules: readonly RoutineRuleItem[]): boolean {
+  return rules.some((r) => r.rule_type === 'consecutive_days' && r.is_enabled)
+}
+
 function isTimerCapable(tracker: TrackerDetail | null, activityTypeId: number): boolean {
   return tracker?.activity_types.some((a) => a.id === activityTypeId && a.supports_timer) ?? false
 }
@@ -405,7 +434,14 @@ export function createTrackerLiveStore(
   }
 
   const updateSnapshot = (patch: Partial<TrackerStoreSnapshot>) => {
-    snapshot = { ...snapshot, ...patch }
+    const next = { ...snapshot, ...patch }
+    if ('entries' in patch || 'routineRuleHistory' in patch) {
+      next.routineEvaluationEntries = mergeRoutineEvaluationEntries(
+        next.entries,
+        next.routineRuleHistory,
+      )
+    }
+    snapshot = next
     notify()
   }
 
@@ -480,6 +516,7 @@ export function createTrackerLiveStore(
     const secondaryPromise = options.includeSecondary
       ? Promise.allSettled([
           transport.listRoutineRules(trackerId),
+          transport.listRoutineRuleHistory(trackerId),
           transport.listNotices(trackerId),
           transport.listPresets(trackerId),
           transport.listActivityTypes(trackerId, { includeInactive: true }),
@@ -507,11 +544,17 @@ export function createTrackerLiveStore(
     applyEntrySlices(patch, entriesRes, prefillRes, timersRes, recordError, 'replace')
 
     if (secondaryResults) {
-      const [rulesRes, noticesRes, presetsRes, allActivityTypesRes] = secondaryResults
+      const [rulesRes, historyRes, noticesRes, presetsRes, allActivityTypesRes] = secondaryResults
       readSettledList(
         rulesRes,
         '일과 규칙을 불러오지 못했습니다.',
         (v) => { patch.routineRules = v },
+        recordError,
+      )
+      readSettledList(
+        historyRes,
+        '일과 규칙 이력을 불러오지 못했습니다.',
+        (v) => { patch.routineRuleHistory = v },
         recordError,
       )
       readSettledList(
@@ -556,12 +599,36 @@ export function createTrackerLiveStore(
     }
   }
 
+  const isCurrentTrackerGeneration = (trackerId: number, generation: number): boolean =>
+    generation === loadGeneration && snapshot.selectedTrackerId === trackerId
+
+  const normalizeList = <T>(items: T[]): T[] => (Array.isArray(items) ? items : [])
+
+  const syncRoutineRuleHistory = async (trackerId: number) => {
+    const generation = loadGeneration
+    try {
+      const history = await transport.listRoutineRuleHistory(trackerId)
+      if (!isCurrentTrackerGeneration(trackerId, generation)) return
+      updateSnapshot({ routineRuleHistory: normalizeList(history) })
+    } catch {
+      // Non-fatal background refresh; primary state remains intact.
+    }
+  }
+
+  const maybeSyncRoutineRuleHistory = (trackerId: number, nextRules: readonly RoutineRuleItem[]) => {
+    if (hasActiveConsecutiveDaysRule(nextRules) || snapshot.routineRuleHistory.length > 0) {
+      void syncRoutineRuleHistory(trackerId)
+    }
+  }
+
   const syncEntrySlices = async (trackerId: number) => {
     const generation = loadGeneration
-    const [entriesRes, prefillRes, timersRes] = await Promise.allSettled([
+    const shouldFetchHistory = hasActiveConsecutiveDaysRule(snapshot.routineRules)
+    const [entriesRes, prefillRes, timersRes, historyRes] = await Promise.allSettled([
       transport.listEntries(trackerId),
       transport.getPrefill(trackerId),
       transport.listTimers(trackerId),
+      shouldFetchHistory ? transport.listRoutineRuleHistory(trackerId) : Promise.resolve(null),
     ])
     if (generation !== loadGeneration || snapshot.selectedTrackerId !== trackerId) {
       return
@@ -574,6 +641,9 @@ export function createTrackerLiveStore(
     }
 
     applyEntrySlices(patch, entriesRes, prefillRes, timersRes, recordError, 'merge')
+    if (shouldFetchHistory && historyRes.status === 'fulfilled' && Array.isArray(historyRes.value)) {
+      patch.routineRuleHistory = historyRes.value
+    }
 
     patch.error = firstError
     updateSnapshot(patch)
@@ -640,12 +710,23 @@ export function createTrackerLiveStore(
       }
       scheduleLightweightSync(trackerId)
     } else if (event === 'routine_rules_updated') {
-      void refreshListSlice(
-        trackerId,
-        transport.listRoutineRules,
-        (routineRules) => ({ routineRules }),
-        '일과 규칙을 불러오지 못했습니다.',
-      )
+      const generation = loadGeneration
+      void Promise.all([
+        transport.listRoutineRules(trackerId),
+        transport.listRoutineRuleHistory(trackerId),
+      ])
+        .then(([routineRules, routineRuleHistory]) => {
+          if (!isCurrentTrackerGeneration(trackerId, generation)) return
+          updateSnapshot({
+            routineRules: normalizeList(routineRules),
+            routineRuleHistory: normalizeList(routineRuleHistory),
+            error: null,
+          })
+        })
+        .catch((error) => {
+          if (!isCurrentTrackerGeneration(trackerId, generation)) return
+          updateSnapshot({ error: toErrorMessage(error, '일과 규칙을 불러오지 못했습니다.') })
+        })
     } else if (event === 'notices_updated') {
       void refreshListSlice(
         trackerId,
@@ -1144,11 +1225,13 @@ export function createTrackerLiveStore(
       if (trackerId === null || snapshot.pendingEntryIds.has(entry.id)) return
 
       const previousEntry = snapshot.entries.find((e) => e.id === entry.id) ?? entry
+      const previousHistoryEntry = snapshot.routineRuleHistory.find((e) => e.id === entry.id)
       const previousActiveTimer = snapshot.activeTimers.find((t) => t.id === entry.id)
       deletedEntryCache.set(entry.id, previousEntry)
 
       updateSnapshot({
         entries: snapshot.entries.filter((e) => e.id !== entry.id),
+        routineRuleHistory: snapshot.routineRuleHistory.filter((e) => e.id !== entry.id),
         activeTimers: snapshot.activeTimers.filter((t) => t.id !== entry.id),
         error: null,
       })
@@ -1181,6 +1264,9 @@ export function createTrackerLiveStore(
         toast.showToast(message, 'alert')
         updateSnapshot({
           entries: upsertEntry(snapshot.entries, previousEntry),
+          ...(previousHistoryEntry
+            ? { routineRuleHistory: upsertEntry(snapshot.routineRuleHistory, previousHistoryEntry) }
+            : {}),
           ...(previousActiveTimer
             ? { activeTimers: upsertEntry(snapshot.activeTimers, previousActiveTimer) }
             : {}),
@@ -1280,10 +1366,11 @@ export function createTrackerLiveStore(
       runSliceMutation({
         slice: 'routineRules',
         fallbackError: '일과 규칙을 저장하지 못했습니다.',
-        mutate: async (trackerId, current) => [
-          ...current,
-          await transport.createRoutineRule(trackerId, payload),
-        ],
+        mutate: async (trackerId, current) => {
+          const next = [...current, await transport.createRoutineRule(trackerId, payload)]
+          maybeSyncRoutineRuleHistory(trackerId, next)
+          return next
+        },
       }),
 
     updateRoutineRule: (ruleId, payload) =>
@@ -1292,7 +1379,9 @@ export function createTrackerLiveStore(
         fallbackError: '일과 규칙을 수정하지 못했습니다.',
         mutate: async (trackerId, current) => {
           const updated = await transport.updateRoutineRule(trackerId, ruleId, payload)
-          return current.map((r) => (r.id === ruleId ? updated : r))
+          const next = current.map((r) => (r.id === ruleId ? updated : r))
+          maybeSyncRoutineRuleHistory(trackerId, next)
+          return next
         },
       }),
 
@@ -1302,7 +1391,9 @@ export function createTrackerLiveStore(
         fallbackError: '일과 규칙을 삭제하지 못했습니다.',
         mutate: async (trackerId, current) => {
           await transport.deleteRoutineRule(trackerId, ruleId)
-          return current.filter((r) => r.id !== ruleId)
+          const next = current.filter((r) => r.id !== ruleId)
+          maybeSyncRoutineRuleHistory(trackerId, next)
+          return next
         },
       }),
 

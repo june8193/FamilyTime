@@ -1,6 +1,7 @@
 import base64
 import binascii
 import json
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Any, NoReturn
 
@@ -483,6 +484,25 @@ class EntryLedger:
             next_cursor=next_cursor,
             has_more=has_more,
         )
+
+    def list_entries_by_activity_since(
+        self,
+        tracker_id: int,
+        activity_type_ids: Iterable[int],
+        since: datetime,
+    ) -> list[EntryResponse]:
+        """List non-deleted Entries for given Activity Types starting at or after ``since``."""
+        target_ids = set(activity_type_ids)
+        if not target_ids:
+            return []
+        rows = self._list_entries_where(
+            Entry.tracker_id == tracker_id,
+            Entry.deleted_at.is_(None),
+            Entry.activity_type_id.in_(target_ids),
+            Entry.started_at >= since,
+            order_by=(Entry.started_at.desc(), Entry.id.desc()),
+        )
+        return self._serialize_rows(rows)
 
     def update_entry(
         self,

@@ -274,6 +274,11 @@ export function createHttpTrackerTransport(): TrackerTransport {
         fallbackError: '일과 규칙 목록을 불러오지 못했습니다.',
       }),
 
+    listRoutineRuleHistory: (trackerId) =>
+      requestJson<EntryItem[]>(`/api/trackers/${trackerId}/routine-rules/history`, {
+        fallbackError: '일과 규칙 이력을 불러오지 못했습니다.',
+      }),
+
     createRoutineRule: (trackerId, payload) =>
       requestJson<RoutineRuleItem>(`/api/trackers/${trackerId}/routine-rules`, {
         method: 'POST',

@@ -1335,7 +1335,101 @@ describe('TrackerLiveStore', () => {
 
       const err3 = await store.updateElapsedSummarySettings({ elapsed_summary_keys: null })
       expect(err3).toBeNull()
-      expect(store.getSnapshot().activeTracker?.elapsed_summary_keys).toBeNull()
+      expect(store.getSnapshot().activeTracker?.elapsed_summary_keys).toEqual(null)
+    } finally {
+      disconnect()
+      toast.dispose()
+    }
+  })
+
+  it('fetches routine rule history, deduplicates/merges with loaded & optimistic entries, and refreshes on rule/SSE updates', async () => {
+    const seed = makeSeed()
+    const nowMs = Date.now()
+    const oldHistoryEntry = makeEntry({
+      id: 9001,
+      tracker_id: 100,
+      activity_type_id: 2,
+      started_at: new Date(nowMs - 4 * 86_400_000).toISOString(),
+      ended_at: new Date(nowMs - 4 * 86_400_000).toISOString(),
+    })
+    const fillerSleepEntries = Array.from({ length: 55 }, (_, idx) =>
+      makeEntry({
+        id: 9100 + idx,
+        tracker_id: 100,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: new Date(nowMs - (idx + 1) * 60_000).toISOString(),
+        ended_at: new Date(nowMs - idx * 60_000).toISOString(),
+        details: {},
+      }),
+    )
+    const rule: RoutineRuleItem = {
+      id: 301,
+      tracker_id: 100,
+      name: '분유 연속 제한',
+      intent: 'restricted',
+      rule_type: 'consecutive_days',
+      source_activity_type_ids: [2],
+      target_activity_type_ids: [],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      active_window_start: null,
+      active_window_end: null,
+      daily_start: null,
+      daily_end: null,
+      max_consecutive_days: 3,
+      rest_days: 2,
+      message: null,
+      is_enabled: true,
+      display_order: 0,
+      created_by: 1,
+      updated_by: 1,
+      created_at: new Date(nowMs).toISOString(),
+      updated_at: new Date(nowMs).toISOString(),
+    }
+
+    const transport = createInMemoryTrackerTransport({
+      ...seed,
+      entries: [oldHistoryEntry, ...fillerSleepEntries, ...seed.entries],
+      routineRules: [rule],
+    })
+    const historySpy = vi.spyOn(transport, 'listRoutineRuleHistory')
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+    const disconnect = store.connect()
+
+    try {
+      await store.loadTrackers()
+      expect(historySpy).toHaveBeenCalledWith(100)
+
+      const snap1 = store.getSnapshot()
+      // Page 1 has 50 items (does not include oldHistoryEntry id 9001)
+      expect(snap1.entries.some((e) => e.id === 9001)).toBe(false)
+      // routineEvaluationEntries includes oldHistoryEntry AND deduplicates by entry.id
+      expect(snap1.routineEvaluationEntries.some((e) => e.id === 9001)).toBe(true)
+      const uniqueIds = new Set(snap1.routineEvaluationEntries.map((e) => e.id))
+      expect(uniqueIds.size).toBe(snap1.routineEvaluationEntries.length)
+
+      // Optimistic create adds negative-id entry to routineEvaluationEntries immediately
+      const createPromise = store.createDirectEntry(FORMULA_TYPE)
+      expect(store.getSnapshot().routineEvaluationEntries.some((e) => e.id < 0)).toBe(true)
+      await createPromise
+      expect(store.getSnapshot().routineEvaluationEntries.some((e) => e.id < 0)).toBe(false)
+
+      // Deleting oldHistoryEntry removes it from routineEvaluationEntries; undo restores it
+      await store.deleteEntry(oldHistoryEntry)
+      expect(store.getSnapshot().routineEvaluationEntries.some((e) => e.id === 9001)).toBe(false)
+      await store.undoDelete()
+      expect(store.getSnapshot().routineEvaluationEntries.some((e) => e.id === 9001)).toBe(true)
+
+      // SSE routine_rules_updated refreshes routineRuleHistory
+      const callsBeforeSse = historySpy.mock.calls.length
+      transport.emitEvent(100, 'routine_rules_updated', { tracker_id: 100, reason: 'rule_updated' })
+      await vi.waitFor(() => {
+        expect(historySpy.mock.calls.length).toBeGreaterThan(callsBeforeSse)
+      })
     } finally {
       disconnect()
       toast.dispose()

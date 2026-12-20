@@ -1,4 +1,5 @@
 from dataclasses import fields as dataclass_fields
+from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -8,8 +9,10 @@ from sqlalchemy.orm import Session
 from app.activity_types import get_tracker_activity_types_by_ids, resolve_activity_type_spec
 from app.auth.sessions import get_current_member
 from app.db import get_db
+from app.entries.ledger import EntryLedger
+from app.entries.schemas import EntryResponse
 from app.entries.sse import TrackerEventBroker, get_sse_broker
-from app.models import ActivityFilters, ActivityType, Member, RoutineRule, Tracker
+from app.models import ActivityFilters, ActivityType, Member, RoutineRule, Tracker, utcnow
 from app.routine_rules.schemas import (
     MAX_ROUTINE_RULES_PER_TRACKER,
     RoutineRuleCreateRequest,
@@ -19,6 +22,9 @@ from app.routine_rules.schemas import (
     RoutineRuleUpdateRequest,
 )
 from app.trackers.rbac import EDITOR_TRACKER_ROLES, get_tracker_access
+
+MAX_HISTORY_LOOKBACK_DAYS = 180
+HISTORY_LOOKBACK_BUFFER_DAYS = 7
 
 routine_rules_router = APIRouter(
     prefix="/api/trackers/{tracker_id}/routine-rules",
@@ -109,6 +115,39 @@ def list_routine_rules(
     )
 
 
+@routine_rules_router.get("/history", response_model=list[EntryResponse])
+def list_routine_rule_history(
+    tracker_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    current_member: Annotated[Member, Depends(get_current_member)],
+) -> list[EntryResponse]:
+    """Return non-deleted Entries needed to evaluate active consecutive_days rules."""
+    get_tracker_access(db, tracker_id, current_member)
+    rules = list(
+        db.scalars(
+            select(RoutineRule).where(
+                RoutineRule.tracker_id == tracker_id,
+                RoutineRule.rule_type == "consecutive_days",
+                RoutineRule.is_enabled.is_(True),
+            )
+        )
+    )
+    if not rules:
+        return []
+
+    activity_ids = {aid for rule in rules for aid in rule.source_activity_type_ids}
+    if not activity_ids:
+        return []
+
+    lookback_days = min(
+        MAX_HISTORY_LOOKBACK_DAYS,
+        max((rule.max_consecutive_days or 0) + (rule.rest_days or 0) for rule in rules)
+        + HISTORY_LOOKBACK_BUFFER_DAYS,
+    )
+    since = utcnow() - timedelta(days=lookback_days)
+    return EntryLedger(db).list_entries_by_activity_since(tracker_id, activity_ids, since)
+
+
 @routine_rules_router.post(
     "", response_model=RoutineRuleResponse, status_code=status.HTTP_201_CREATED
 )
@@ -161,6 +200,8 @@ def create_routine_rule(
         active_window_end=payload.active_window_end,
         daily_start=payload.daily_start,
         daily_end=payload.daily_end,
+        max_consecutive_days=payload.max_consecutive_days,
+        rest_days=payload.rest_days,
         message=payload.message,
         is_enabled=payload.is_enabled,
         display_order=next_order,

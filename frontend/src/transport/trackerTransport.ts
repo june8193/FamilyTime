@@ -113,6 +113,8 @@ export interface RoutineRulePayload {
   active_window_end: string | null
   daily_start: string | null
   daily_end: string | null
+  max_consecutive_days?: number | null
+  rest_days?: number | null
   message: string | null
   is_enabled: boolean
 }
@@ -216,6 +218,7 @@ export interface TrackerTransport {
   reorderPresets(trackerId: number, payload: PresetReorderPayload): Promise<EntryFieldPresetItem[]>
 
   listRoutineRules(trackerId: number): Promise<RoutineRuleItem[]>
+  listRoutineRuleHistory(trackerId: number): Promise<EntryItem[]>
   createRoutineRule(trackerId: number, payload: RoutineRulePayload): Promise<RoutineRuleItem>
   updateRoutineRule(
     trackerId: number,

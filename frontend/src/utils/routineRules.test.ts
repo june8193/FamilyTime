@@ -5,6 +5,7 @@ import {
   compileRoutineRuleDraft,
   createRoutineRuleDraft,
   evaluateRoutineRules,
+  findMatchingRestrictedRules,
   hasInactiveActivityReference,
   projectRoutineGuide,
   projectRoutineRuleListItems,
@@ -1197,6 +1198,175 @@ describe('routineRules evaluation engine', () => {
       })[0]?.status,
     ).toBe('inactive')
   })
+
+  it('evaluates consecutive_days state machine across usage, max day, rest period, reset, and exceptional usage', () => {
+    const rule = makeRule({
+      id: 20,
+      name: '스테로이드 연고',
+      intent: 'restricted',
+      rule_type: 'consecutive_days',
+      source_activity_type_ids: [10],
+      source_activity_filters: { '10': { kind: ['스테로이드'] } },
+      target_activity_type_ids: [],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      max_consecutive_days: 3,
+      rest_days: 2,
+      message: '2일 이상 휴약이 필요해요',
+    })
+
+    const makeOintmentEntry = (id: number, localIso: string, kind = '스테로이드') =>
+      makeEntry({
+        id,
+        activity_type_id: 10,
+        activity_type_code: 'custom_ointment',
+        activity_type_name: '연고',
+        started_at: localIso,
+        details: { kind },
+      })
+
+    // 1. No entries -> inactive
+    expect(
+      evaluateRoutineRules([rule], {
+        entries: [],
+        activeTimers: [],
+        nowMs: new Date('2026-12-10T12:00:00').getTime(),
+      })[0]?.status,
+    ).toBe('inactive')
+
+    // 2. Multiple entries on same day count as 1 day; future entry ignored
+    const day1a = makeOintmentEntry(1, '2026-12-10T08:00:00')
+    const day1b = makeOintmentEntry(2, '2026-12-10T20:00:00')
+    const futureEntry = makeOintmentEntry(3, '2026-12-10T23:00:00')
+    const moisturizer = makeOintmentEntry(4, '2026-12-10T09:00:00', '보습제')
+    const evalDay1 = evaluateRoutineRules([rule], {
+      entries: [day1a, day1b, futureEntry, moisturizer],
+      activeTimers: [],
+      nowMs: new Date('2026-12-10T21:00:00').getTime(),
+    })[0]
+    expect(evalDay1?.status).toBe('upcoming')
+    expect(evalDay1?.consecutiveDays?.streak).toBe(1)
+
+    // 3. Unused yesterday (diff === 1) before max -> upcoming; skipped 1 full day (diff >= 2) -> inactive
+    expect(
+      evaluateRoutineRules([rule], {
+        entries: [day1a],
+        activeTimers: [],
+        nowMs: new Date('2026-12-11T00:00:00').getTime(),
+      })[0]?.status,
+    ).toBe('upcoming')
+    expect(
+      evaluateRoutineRules([rule], {
+        entries: [day1a],
+        activeTimers: [],
+        nowMs: new Date('2026-12-12T00:00:00').getTime(),
+      })[0]?.status,
+    ).toBe('inactive')
+
+    // 4. Consecutive 3 days (max=3) -> max day is upcoming, next day 00:00 is restricted
+    const day2 = makeOintmentEntry(5, '2026-12-11T09:00:00')
+    const day3 = makeOintmentEntry(6, '2026-12-12T09:00:00')
+    const evalMaxDay = evaluateRoutineRules([rule], {
+      entries: [day1a, day2, day3],
+      activeTimers: [],
+      nowMs: new Date('2026-12-12T23:59:00').getTime(),
+    })[0]
+    expect(evalMaxDay?.status).toBe('upcoming')
+    expect(evalMaxDay?.consecutiveDays).toMatchObject({
+      streak: 3,
+      maxConsecutiveDays: 3,
+      restDays: 2,
+      usedToday: true,
+      restTriggeredToday: true,
+    })
+
+    // Rest day 1 (Dec 13 00:00) -> restricted (1/2)
+    const evalRest1 = evaluateRoutineRules([rule], {
+      entries: [day1a, day2, day3],
+      activeTimers: [],
+      nowMs: new Date('2026-12-13T00:00:00').getTime(),
+    })[0]
+    expect(evalRest1?.status).toBe('restricted')
+    expect(evalRest1?.consecutiveDays?.currentRestDay).toBe(1)
+
+    // Rest day 2 (Dec 14 23:59) -> restricted (2/2)
+    const evalRest2 = evaluateRoutineRules([rule], {
+      entries: [day1a, day2, day3],
+      activeTimers: [],
+      nowMs: new Date('2026-12-14T23:59:00').getTime(),
+    })[0]
+    expect(evalRest2?.status).toBe('restricted')
+    expect(evalRest2?.consecutiveDays?.currentRestDay).toBe(2)
+
+    // After R=2 unused days (Dec 15 00:00) -> inactive
+    expect(
+      evaluateRoutineRules([rule], {
+        entries: [day1a, day2, day3],
+        activeTimers: [],
+        nowMs: new Date('2026-12-15T00:00:00').getTime(),
+      })[0]?.status,
+    ).toBe('inactive')
+
+    // 5. Exceptional usage during rest (Dec 13) -> stays restricted on Dec 13, resets rest window to Dec 14..15, clears Dec 16
+    const exceptionalDay = makeOintmentEntry(7, '2026-12-13T10:00:00')
+    const evalExceptionToday = evaluateRoutineRules([rule], {
+      entries: [day1a, day2, day3, exceptionalDay],
+      activeTimers: [],
+      nowMs: new Date('2026-12-13T11:00:00').getTime(),
+    })[0]
+    expect(evalExceptionToday?.status).toBe('restricted')
+    expect(evalExceptionToday?.consecutiveDays).toMatchObject({
+      streak: 4,
+      usedToday: true,
+      restTriggeredToday: false,
+    })
+
+    expect(
+      evaluateRoutineRules([rule], {
+        entries: [day1a, day2, day3, exceptionalDay],
+        activeTimers: [],
+        nowMs: new Date('2026-12-15T12:00:00').getTime(),
+      })[0]?.status,
+    ).toBe('restricted')
+    expect(
+      evaluateRoutineRules([rule], {
+        entries: [day1a, day2, day3, exceptionalDay],
+        activeTimers: [],
+        nowMs: new Date('2026-12-16T00:00:00').getTime(),
+      })[0]?.status,
+    ).toBe('inactive')
+
+    // 6. Active timer running or no active target -> inactive
+    expect(
+      evaluateRoutineRules([rule], {
+        entries: [day1a, day2, day3],
+        activeTimers: [makeOintmentEntry(99, '2026-12-13T08:00:00')],
+        nowMs: new Date('2026-12-13T09:00:00').getTime(),
+      })[0]?.status,
+    ).toBe('inactive')
+    expect(
+      evaluateRoutineRules([rule], {
+        entries: [day1a, day2, day3],
+        activeTimers: [],
+        nowMs: new Date('2026-12-13T09:00:00').getTime(),
+        activeActivityTypeIds: new Set([3]),
+      })[0]?.status,
+    ).toBe('inactive')
+
+    // 7. Deleted/changed custom select option -> safely non-matching without throwing
+    const deletedOptionRule: RoutineRuleItem = {
+      ...rule,
+      source_activity_filters: { '10': { deleted_field: ['삭제된옵션'] } },
+    }
+    expect(
+      evaluateRoutineRules([deletedOptionRule], {
+        entries: [day1a, day2, day3],
+        activeTimers: [],
+        nowMs: new Date('2026-12-13T09:00:00').getTime(),
+      })[0]?.status,
+    ).toBe('inactive')
+  })
 })
 
 describe('projectRoutineGuide', () => {
@@ -1571,6 +1741,113 @@ describe('projectRoutineGuide', () => {
       },
     ])
     expect(overdueProj.quickActionStatusMap).toEqual({ 6: 'overdue' })
+  })
+
+  it('projects consecutive_days upcoming progress in upcomingRules and restricted state in triggeredCards & quickActionStatusMap', () => {
+    const activityTypes = [
+      makeActivityType({
+        id: 10,
+        code: 'custom_ointment',
+        name: '연고',
+        source_type: 'custom',
+        field_schema: [
+          { key: 'kind', label: '종류', type: 'select', required: false, options: ['스테로이드', '보습제'] },
+        ],
+      }),
+    ]
+    const rule = makeRule({
+      id: 21,
+      name: '스테로이드 연고',
+      intent: 'restricted',
+      rule_type: 'consecutive_days',
+      source_activity_type_ids: [10],
+      source_activity_filters: { '10': { kind: ['스테로이드'] } },
+      target_activity_type_ids: [],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      max_consecutive_days: 5,
+      rest_days: 2,
+      message: '최대 5일 연속 사용 후 2일 휴약',
+    })
+    const entries = [1, 2, 3, 4, 5].map((d) =>
+      makeEntry({
+        id: d,
+        activity_type_id: 10,
+        activity_type_code: 'custom_ointment',
+        activity_type_name: '연고',
+        started_at: `2026-12-${String(10 + d).padStart(2, '0')}T09:00:00`,
+        details: { kind: '스테로이드' },
+      }),
+    )
+
+    // Day 3 (Dec 13): upcoming 3/5일차 · 2일 남음
+    const day3Proj = projectRoutineGuide({
+      rules: [rule],
+      entries: entries.slice(0, 3),
+      activeTimers: [],
+      activityTypes,
+      nowMs: new Date('2026-12-13T12:00:00').getTime(),
+    })
+    expect(day3Proj.triggeredCards).toEqual([])
+    expect(day3Proj.quickActionStatusMap).toEqual({})
+    expect(day3Proj.upcomingRules).toHaveLength(1)
+    expect(day3Proj.upcomingRules[0]?.targetLabel).toBe('3/5일차 · 2일 남음')
+
+    // Day 5 (Dec 15, max day): upcoming 5/5일차 · 내일부터 2일 휴약 예정
+    const day5Proj = projectRoutineGuide({
+      rules: [rule],
+      entries,
+      activeTimers: [],
+      activityTypes,
+      nowMs: new Date('2026-12-15T12:00:00').getTime(),
+    })
+    expect(day5Proj.triggeredCards).toEqual([])
+    expect(day5Proj.quickActionStatusMap).toEqual({})
+    expect(day5Proj.upcomingRules[0]?.targetLabel).toBe('5/5일차 · 내일부터 2일 휴약 예정')
+
+    // Rest day 1 (Dec 16): restricted card + quick action badge
+    const rest1Proj = projectRoutineGuide({
+      rules: [rule],
+      entries,
+      activeTimers: [],
+      activityTypes,
+      nowMs: new Date('2026-12-16T08:00:00').getTime(),
+    })
+    expect(rest1Proj.upcomingRules).toEqual([])
+    expect(rest1Proj.quickActionStatusMap).toEqual({ 10: 'restricted' })
+    expect(rest1Proj.triggeredCards).toEqual([
+      {
+        ruleId: 21,
+        badgeStatus: 'restricted',
+        name: '스테로이드 연고',
+        timing: '휴약 1/2일차 · 12/18부터 사용 가능',
+        referenceSubtitle: '기준: 연고 (어제 09:00)',
+        referenceMuted: false,
+        message: '최대 5일 연속 사용 후 2일 휴약',
+      },
+    ])
+
+    // Exceptional usage on Dec 16: restricted card with 연속 6일 사용 · 2일 휴약 필요
+    const exceptionProj = projectRoutineGuide({
+      rules: [rule],
+      entries: [
+        ...entries,
+        makeEntry({
+          id: 6,
+          activity_type_id: 10,
+          activity_type_code: 'custom_ointment',
+          activity_type_name: '연고',
+          started_at: '2026-12-16T10:00:00',
+          details: { kind: '스테로이드' },
+        }),
+      ],
+      activeTimers: [],
+      activityTypes,
+      nowMs: new Date('2026-12-16T11:00:00').getTime(),
+    })
+    expect(exceptionProj.triggeredCards[0]?.timing).toBe('연속 6일 사용 · 2일 휴약 필요')
+    expect(exceptionProj.triggeredCards[0]?.referenceSubtitle).toContain('12/19부터 사용 가능')
   })
 })
 
@@ -1978,6 +2255,8 @@ describe('compileRoutineRuleDraft & projectRoutineRulePreview', () => {
         active_window_end: null,
         daily_start: null,
         daily_end: null,
+        max_consecutive_days: null,
+        rest_days: null,
         message: null,
         is_enabled: true,
       },
@@ -2023,6 +2302,8 @@ describe('compileRoutineRuleDraft & projectRoutineRulePreview', () => {
         active_window_end: null,
         daily_start: '20:30',
         daily_end: '22:00',
+        max_consecutive_days: null,
+        rest_days: null,
         message: '야간 수유 제한',
         is_enabled: true,
       },
@@ -2192,6 +2473,8 @@ describe('compileRoutineRuleDraft & projectRoutineRulePreview', () => {
         active_window_end: '21:00',
         daily_start: null,
         daily_end: null,
+        max_consecutive_days: null,
+        rest_days: null,
         message: null,
         is_enabled: true,
       },
@@ -2269,5 +2552,329 @@ describe('compileRoutineRuleDraft & projectRoutineRulePreview', () => {
     expect(restored.targetCount).toBe('4')
     expect(restored.targetFilters).toEqual({ '102': { place: ['야외'] } })
     expect(restored.hadInvalidFilters).toBe(true)
+  })
+
+  it('summarizes, edits, validates, compiles, and previews consecutive_days rules', () => {
+    const ointment = makeActivityType({
+      id: 201,
+      code: 'custom_ointment',
+      name: '연고',
+      source_type: 'custom',
+      supports_timer: false,
+      field_schema: [
+        { key: 'kind', label: '종류', type: 'select', required: false, options: ['스테로이드', '보습제'] },
+      ],
+    })
+    const skinCheck = makeActivityType({
+      id: 202,
+      code: 'custom_skin',
+      name: '피부확인',
+      source_type: 'custom',
+      supports_timer: false,
+      field_schema: [],
+    })
+    const types = [ointment, skinCheck]
+
+    const existingRule = makeRule({
+      id: 88,
+      name: '스테로이드 연고 휴약',
+      intent: 'restricted',
+      rule_type: 'consecutive_days',
+      source_activity_type_ids: [201],
+      source_activity_filters: { '201': { kind: ['스테로이드'] } },
+      target_activity_type_ids: [],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      max_consecutive_days: 5,
+      rest_days: 2,
+      message: '2일 이상 휴약이 필요해요.',
+    })
+
+    const [summaryItem] = projectRoutineRuleListItems([existingRule], types)
+    expect(summaryItem?.summary).toBe('연고(스테로이드) · 최대 5일 연속 → 2일 휴약')
+
+    const [withTargetSummary] = projectRoutineRuleListItems(
+      [{ ...existingRule, target_activity_type_ids: [202] }],
+      types,
+    )
+    expect(withTargetSummary?.summary).toBe('연고(스테로이드) · 최대 5일 연속 → 2일 휴약 · 대상: 피부확인')
+
+    // New draft switches to consecutive_days -> locks intent to restricted & uses 5 / 2 defaults
+    let draft = createRoutineRuleDraft(null, types)
+    expect(draft.intent).toBe('recommended')
+    draft = routineRuleDraftReducer(draft, { type: 'set_rule_type', ruleType: 'consecutive_days' })
+    expect(draft.intent).toBe('restricted')
+    expect(draft.maxConsecutiveDays).toBe('5')
+    expect(draft.restDays).toBe('2')
+
+    // Attempting to set recommended while ruleType === consecutive_days keeps restricted
+    draft = routineRuleDraftReducer(draft, { type: 'set_intent', intent: 'recommended' })
+    expect(draft.intent).toBe('restricted')
+
+    // Incomplete preview
+    expect(projectRoutineRulePreview(draft, types)).toEqual({
+      ruleId: null,
+      badgeStatus: 'restricted',
+      name: '규칙 이름 미리보기',
+      timing: '휴약 1/2일차',
+      referenceSubtitle: '기준 활동을 선택하면 요약이 표시됩니다',
+      referenceMuted: true,
+      message: null,
+    })
+
+    // Validation failures
+    expect(compileRoutineRuleDraft({ ...draft, name: '연고 휴약', sourceIds: [] }, types)).toEqual({
+      ok: false,
+      error: '기준 활동을 1개 이상 선택해 주세요.',
+    })
+    for (const badDays of ['', '0', '91', '2.5', '-1']) {
+      expect(
+        compileRoutineRuleDraft(
+          { ...draft, name: '연고 휴약', sourceIds: [201], maxConsecutiveDays: badDays },
+          types,
+        ),
+      ).toEqual({
+        ok: false,
+        error: '최대 연속 사용 일수는 1~90 사이의 정수로 입력해 주세요.',
+      })
+      expect(
+        compileRoutineRuleDraft(
+          { ...draft, name: '연고 휴약', sourceIds: [201], restDays: badDays },
+          types,
+        ),
+      ).toEqual({
+        ok: false,
+        error: '필요 휴약 일수는 1~90 사이의 정수로 입력해 주세요.',
+      })
+    }
+
+    // Complete draft + preview + compile
+    draft = routineRuleDraftReducer(draft, { type: 'set_name', name: '스테로이드 연고 휴약' })
+    draft = routineRuleDraftReducer(draft, { type: 'toggle_source_id', activityTypeId: 201 })
+    draft = routineRuleDraftReducer(draft, {
+      type: 'toggle_source_filter',
+      activityTypeId: 201,
+      fieldKey: 'kind',
+      option: '스테로이드',
+      allOptions: ['스테로이드', '보습제'],
+    })
+    draft = routineRuleDraftReducer(draft, { type: 'set_max_consecutive_days', value: '7' })
+    draft = routineRuleDraftReducer(draft, { type: 'set_rest_days', value: '3' })
+    draft = routineRuleDraftReducer(draft, { type: 'set_use_active_window', enabled: true })
+    draft = routineRuleDraftReducer(draft, { type: 'set_message', message: '3일간 쉬어주세요' })
+
+    expect(projectRoutineRulePreview(draft, types)).toEqual({
+      ruleId: null,
+      badgeStatus: 'restricted',
+      name: '스테로이드 연고 휴약',
+      timing: '휴약 1/3일차',
+      referenceSubtitle: '기준: 연고(스테로이드) · 최대 7일 연속 → 3일 휴약',
+      referenceMuted: false,
+      message: '3일간 쉬어주세요',
+    })
+
+    expect(compileRoutineRuleDraft(draft, types)).toEqual({
+      ok: true,
+      payload: {
+        name: '스테로이드 연고 휴약',
+        intent: 'restricted',
+        rule_type: 'consecutive_days',
+        source_activity_type_ids: [201],
+        source_activity_filters: { '201': { kind: ['스테로이드'] } },
+        target_activity_type_ids: [],
+        target_activity_filters: {},
+        target_count: null,
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        active_window_start: null,
+        active_window_end: null,
+        daily_start: null,
+        daily_end: null,
+        max_consecutive_days: 7,
+        rest_days: 3,
+        message: '3일간 쉬어주세요',
+        is_enabled: true,
+      },
+    })
+
+    // Restoring existing consecutive_days rule into draft
+    const restored = createRoutineRuleDraft(existingRule, types)
+    expect(restored.ruleType).toBe('consecutive_days')
+    expect(restored.intent).toBe('restricted')
+    expect(restored.maxConsecutiveDays).toBe('5')
+    expect(restored.restDays).toBe('2')
+  })
+})
+
+describe('findMatchingRestrictedRules', () => {
+  it('matches all restricted rule types (elapsed_interval, daily_window, count_interval, consecutive_days) and ignores non-restricted statuses', () => {
+    const nowMs = new Date('2026-12-18T14:00:00').getTime()
+    const rules: RoutineRuleItem[] = [
+      makeRule({
+        id: 1,
+        name: '간격 제한',
+        intent: 'restricted',
+        rule_type: 'elapsed_interval',
+        source_activity_type_ids: [3],
+        target_activity_type_ids: [],
+        anchor: 'start',
+        min_minutes: 30,
+        max_minutes: 120,
+        message: '최소 2시간 이후에 기록하세요',
+      }),
+      makeRule({
+        id: 2,
+        name: '낮잠 제한 시간',
+        intent: 'restricted',
+        rule_type: 'daily_window',
+        source_activity_type_ids: [],
+        target_activity_type_ids: [3],
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        daily_start: '13:00',
+        daily_end: '15:00',
+        message: '지금은 제한 시간대입니다',
+      }),
+      makeRule({
+        id: 3,
+        name: '일일 횟수 제한',
+        intent: 'restricted',
+        rule_type: 'count_interval',
+        source_activity_type_ids: [7],
+        target_activity_type_ids: [3],
+        target_count: 1,
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        message: '이미 1회 사용했습니다',
+      }),
+      makeRule({
+        id: 4,
+        name: '연고 휴약',
+        intent: 'restricted',
+        rule_type: 'consecutive_days',
+        source_activity_type_ids: [3],
+        target_activity_type_ids: [],
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        max_consecutive_days: 2,
+        rest_days: 2,
+        message: '2일간 휴약하세요',
+      }),
+      makeRule({
+        id: 5,
+        name: '권장 규칙(무시)',
+        intent: 'recommended',
+        rule_type: 'daily_window',
+        source_activity_type_ids: [],
+        target_activity_type_ids: [3],
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        daily_start: '13:00',
+        daily_end: '15:00',
+        message: '권장 시간입니다',
+      }),
+    ]
+    const entries: EntryItem[] = [
+      makeEntry({ id: 10, activity_type_id: 3, started_at: '2026-12-16T10:00:00' }),
+      makeEntry({ id: 11, activity_type_id: 3, started_at: '2026-12-17T10:00:00' }),
+      makeEntry({ id: 12, activity_type_id: 3, started_at: '2026-12-18T13:00:00' }),
+      makeEntry({ id: 13, activity_type_id: 7, activity_type_name: '간식', started_at: '2026-12-18T13:30:00' }),
+    ]
+
+    const evaluated = evaluateRoutineRules(rules, {
+      entries,
+      activeTimers: [],
+      nowMs,
+    })
+
+    const matched = findMatchingRestrictedRules(evaluated, 3, null, nowMs)
+    expect(matched.map((item) => item.ruleId)).toEqual([1, 2, 3, 4])
+    expect(matched[0]).toEqual({
+      ruleId: 1,
+      name: '간격 제한',
+      timing: '13:30 ~ 15:00',
+      referenceSubtitle: '기준: 분유 (13:00) · 30분~2시간 후',
+      message: '최소 2시간 이후에 기록하세요',
+    })
+    expect(matched[1]?.timing).toBe('13:00 ~ 15:00')
+    expect(matched[2]?.timing).toBe('1/1회')
+    expect(matched[3]?.timing).toBe('연속 3일 사용 · 2일 휴약 필요')
+    expect(findMatchingRestrictedRules(evaluated, 99, null, nowMs)).toEqual([])
+  })
+
+  it('respects implicit source_activity_filters and explicit target_activity_filters on select details', () => {
+    const nowMs = new Date('2026-12-18T10:00:00').getTime()
+    const implicitRule = makeRule({
+      id: 10,
+      name: '스테로이드 연고 휴약',
+      intent: 'restricted',
+      rule_type: 'consecutive_days',
+      source_activity_type_ids: [201],
+      source_activity_filters: { '201': { kind: ['스테로이드'] } },
+      target_activity_type_ids: [],
+      target_activity_filters: {},
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      max_consecutive_days: 2,
+      rest_days: 2,
+      message: '휴약 필요',
+    })
+    const explicitRule = makeRule({
+      id: 11,
+      name: '외용 투약 제한',
+      intent: 'restricted',
+      rule_type: 'daily_window',
+      source_activity_type_ids: [],
+      source_activity_filters: {},
+      target_activity_type_ids: [201],
+      target_activity_filters: { '201': { kind: ['항생제'] } },
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      daily_start: '09:00',
+      daily_end: '12:00',
+      message: '오전 외용 제한',
+    })
+    const entries: EntryItem[] = [
+      makeEntry({
+        id: 21,
+        activity_type_id: 201,
+        activity_type_name: '연고',
+        started_at: '2026-12-16T09:00:00',
+        details: { kind: '스테로이드' },
+      }),
+      makeEntry({
+        id: 22,
+        activity_type_id: 201,
+        activity_type_name: '연고',
+        started_at: '2026-12-17T09:00:00',
+        details: { kind: '스테로이드' },
+      }),
+    ]
+    const evaluated = evaluateRoutineRules([implicitRule, explicitRule], {
+      entries,
+      activeTimers: [],
+      nowMs,
+    })
+
+    // Non-matching option (보습제) -> empty
+    expect(findMatchingRestrictedRules(evaluated, 201, { kind: '보습제' }, nowMs)).toEqual([])
+    // Missing details -> empty
+    expect(findMatchingRestrictedRules(evaluated, 201, null, nowMs)).toEqual([])
+    // Matching implicit source filter (스테로이드)
+    expect(
+      findMatchingRestrictedRules(evaluated, 201, { kind: '스테로이드' }, nowMs).map((r) => r.ruleId),
+    ).toEqual([10])
+    // Matching explicit target filter (항생제)
+    expect(
+      findMatchingRestrictedRules(evaluated, 201, { kind: '항생제' }, nowMs).map((r) => r.ruleId),
+    ).toEqual([11])
   })
 })

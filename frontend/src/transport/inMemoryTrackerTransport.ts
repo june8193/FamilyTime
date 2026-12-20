@@ -654,6 +654,35 @@ export function createInMemoryTrackerTransport(
       return clone(list)
     },
 
+    async listRoutineRuleHistory(trackerId) {
+      takeFailure('listRoutineRuleHistory')
+      const activeConsecutiveRules = routineRules.filter(
+        (r) => r.tracker_id === trackerId && r.rule_type === 'consecutive_days' && r.is_enabled,
+      )
+      if (activeConsecutiveRules.length === 0) return []
+      const activityIds = new Set(
+        activeConsecutiveRules.flatMap((r) => r.source_activity_type_ids),
+      )
+      if (activityIds.size === 0) return []
+      const maxWindow = Math.max(
+        ...activeConsecutiveRules.map(
+          (r) => (r.max_consecutive_days ?? 0) + (r.rest_days ?? 0),
+        ),
+      )
+      const lookbackDays = Math.min(180, maxWindow + 7)
+      const sinceMs = Date.now() - lookbackDays * 86_400_000
+      const list = entries
+        .filter(
+          (e) =>
+            e.tracker_id === trackerId &&
+            e.deleted_at === null &&
+            activityIds.has(e.activity_type_id) &&
+            Date.parse(e.started_at) >= sinceMs,
+        )
+        .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at) || b.id - a.id)
+      return clone(list)
+    },
+
     async createRoutineRule(trackerId, payload) {
       takeFailure('createRoutineRule')
       const timestamp = nowIso()
@@ -664,6 +693,8 @@ export function createInMemoryTrackerTransport(
         ...clone(payload),
         source_activity_filters: clone(payload.source_activity_filters ?? {}),
         target_activity_filters: clone(payload.target_activity_filters ?? {}),
+        max_consecutive_days: payload.max_consecutive_days ?? null,
+        rest_days: payload.rest_days ?? null,
         target_count: payload.target_count ?? null,
         display_order: count + 1,
         created_by: 1,

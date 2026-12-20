@@ -19,8 +19,16 @@ import type {
 import { formatBabyAgeLabel } from '../utils/age'
 import { copyAsyncTextWithGesture } from '../utils/clipboard'
 import { buildFieldPresetsController } from '../utils/presets'
-import { resolveNightSleepWindow, requiresQuickEntryModal } from '../utils/activityCatalog'
-import { projectRoutineGuide } from '../utils/routineRules'
+import {
+  buildDirectEntryDetails,
+  resolveNightSleepWindow,
+  requiresQuickEntryModal,
+} from '../utils/activityCatalog'
+import {
+  findMatchingRestrictedRules,
+  projectRoutineGuide,
+  type RestrictedRuleWarningItem,
+} from '../utils/routineRules'
 import { fetchTrackerAiCopy } from '../utils/stats'
 import { ActiveTimerBanner } from './ActiveTimerBanner'
 import { ActiveTimerSheet } from './ActiveTimerSheet'
@@ -37,6 +45,7 @@ import type { PrimaryView } from './PrimaryNavIcon'
 import { QuickActionBar } from './QuickActionBar'
 import { QuickEntryModal } from './QuickEntryModal'
 import { QuickOrderModal } from './QuickOrderModal'
+import { RestrictedRuleConfirmModal } from './RestrictedRuleConfirmModal'
 import { RoutineGuideSection } from './RoutineGuideSection'
 import { StatsDashboard } from './StatsDashboard'
 import { TodaySummaryCard } from './TodaySummaryCard'
@@ -142,6 +151,7 @@ export function TrackerShell({
     prefill,
     presets,
     routineRules,
+    routineEvaluationEntries,
     notices,
     pendingEntryIds,
     pendingTimerActivityTypeIds,
@@ -169,6 +179,11 @@ export function TrackerShell({
   const [copyingTimelineRoutine, setCopyingTimelineRoutine] = useState(false)
   const copyingTimelineRef = useRef(false)
   const [noticeModalOpen, setNoticeModalOpen] = useState(false)
+  const [pendingRestrictedConfirmation, setPendingRestrictedConfirmation] = useState<{
+    activityName: string
+    rules: RestrictedRuleWarningItem[]
+    resolve: (confirmed: boolean) => void
+  } | null>(null)
   const [quickOrderOverride, setQuickOrderOverride] = useState<{
     trackerId: number
     codes: string[]
@@ -195,12 +210,12 @@ export function TrackerShell({
     () =>
       projectRoutineGuide({
         rules: routineRules,
-        entries,
+        entries: routineEvaluationEntries,
         activeTimers,
         activityTypes: activeTracker?.activity_types ?? [],
         nowMs,
       }),
-    [routineRules, entries, activeTimers, activeTracker, nowMs],
+    [routineRules, routineEvaluationEntries, activeTimers, activeTracker, nowMs],
   )
 
   useEffect(() => {
@@ -314,7 +329,39 @@ export function TrackerShell({
     setPrimaryView('settings')
   }
 
-  const handleSelectActivityType = (activityType: ActivityTypeItem) => {
+  const confirmRestrictedAction = (
+    activityType: ActivityTypeItem,
+    details: Record<string, unknown> | null | undefined,
+  ): Promise<boolean> => {
+    const matchedRules = findMatchingRestrictedRules(
+      routineGuideProjection.evaluatedRules,
+      activityType.id,
+      details,
+      nowMs,
+    )
+    if (matchedRules.length === 0) {
+      return Promise.resolve(true)
+    }
+    return new Promise<boolean>((resolve) => {
+      setPendingRestrictedConfirmation((prev) => {
+        if (prev) prev.resolve(false)
+        return {
+          activityName: activityType.name,
+          rules: matchedRules,
+          resolve,
+        }
+      })
+    })
+  }
+
+  const handleResolveRestrictedConfirmation = (confirmed: boolean) => {
+    setPendingRestrictedConfirmation((prev) => {
+      if (prev) prev.resolve(confirmed)
+      return null
+    })
+  }
+
+  const handleSelectActivityType = async (activityType: ActivityTypeItem) => {
     if (activityType.supports_timer) {
       const runningTimer = activeTimers.find((t) => t.activity_type_id === activityType.id)
       if (runningTimer) {
@@ -328,6 +375,14 @@ export function TrackerShell({
       setQuickEntryActivityType(activityType)
       return
     }
+    const candidateDetails = buildDirectEntryDetails(
+      activityType,
+      activityType.supports_timer ? storeSnapshot.prefill : undefined,
+      new Date(),
+      resolveNightSleepWindow(activeTracker),
+    )
+    const confirmed = await confirmRestrictedAction(activityType, candidateDetails)
+    if (!confirmed) return
     if (activityType.supports_timer) {
       void store.startDirectTimer(activityType)
       return
@@ -592,7 +647,7 @@ export function TrackerShell({
                     pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
                     ruleStatusByActivityTypeId={routineGuideProjection.quickActionStatusMap}
                     onOpenReorder={() => setReorderModalOpen(true)}
-                    onSelectActivityType={handleSelectActivityType}
+                    onSelectActivityType={(activityType) => void handleSelectActivityType(activityType)}
                   />
 
                   <EntryTimeline
@@ -692,6 +747,12 @@ export function TrackerShell({
                 onClose={() => setQuickEntryActivityType(null)}
                 onCreateEntry={store.createEntry}
                 onStartTimer={store.startTimer}
+                confirmRestrictedAction={(activityTypeId, details) => {
+                  const targetType =
+                    activeTracker.activity_types.find((a) => a.id === activityTypeId) ??
+                    quickEntryActivityType
+                  return confirmRestrictedAction(targetType, details)
+                }}
               />
             )}
 
@@ -729,6 +790,15 @@ export function TrackerShell({
                 onClose={() => setSelectedEntry(null)}
                 onSave={store.updateEntry}
                 onDelete={(target) => void store.deleteEntry(target)}
+              />
+            )}
+
+            {pendingRestrictedConfirmation && (
+              <RestrictedRuleConfirmModal
+                activityName={pendingRestrictedConfirmation.activityName}
+                rules={pendingRestrictedConfirmation.rules}
+                onCancel={() => handleResolveRestrictedConfirmation(false)}
+                onConfirm={() => handleResolveRestrictedConfirmation(true)}
               />
             )}
           </>

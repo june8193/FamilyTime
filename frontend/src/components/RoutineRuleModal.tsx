@@ -9,6 +9,8 @@ import type {
 } from '../types/tracker'
 import { getActivitySelectFilterFields } from '../utils/activityCatalog'
 import {
+  CONSECUTIVE_DAYS_MAX,
+  CONSECUTIVE_DAYS_MIN,
   compileRoutineRuleDraft,
   createRoutineRuleDraft,
   projectRoutineRulePreview,
@@ -407,11 +409,18 @@ export function RoutineRuleModal({
             <fieldset className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
               <legend className="px-1 text-xs font-semibold text-[var(--ft-text-secondary)]">규칙 성격</legend>
               <div className="mt-1 flex flex-wrap gap-3">
-                <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs">
+                <label
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs ${
+                    draft.ruleType === 'consecutive_days'
+                      ? 'cursor-not-allowed text-[var(--ft-text-muted)] opacity-60'
+                      : 'cursor-pointer'
+                  }`}
+                >
                   <input
                     type="radio"
                     name={`${titleId}-intent`}
                     checked={draft.intent === 'recommended'}
+                    disabled={draft.ruleType === 'consecutive_days'}
                     onChange={() => dispatch({ type: 'set_intent', intent: 'recommended' })}
                   />
                   <span>권장</span>
@@ -426,6 +435,11 @@ export function RoutineRuleModal({
                   <span>제한</span>
                 </label>
               </div>
+              {draft.ruleType === 'consecutive_days' && (
+                <p className="mt-1.5 ft-text-xs text-[var(--ft-text-muted)]">
+                  연속 사용일 규칙은 제한 성격으로만 설정할 수 있습니다.
+                </p>
+              )}
             </fieldset>
 
             <fieldset className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
@@ -457,6 +471,15 @@ export function RoutineRuleModal({
                     onChange={() => dispatch({ type: 'set_rule_type', ruleType: 'count_interval' })}
                   />
                   <span>횟수 누적 기반</span>
+                </label>
+                <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs">
+                  <input
+                    type="radio"
+                    name={`${titleId}-type`}
+                    checked={draft.ruleType === 'consecutive_days'}
+                    onChange={() => dispatch({ type: 'set_rule_type', ruleType: 'consecutive_days' })}
+                  />
+                  <span>연속 사용일</span>
                 </label>
               </div>
             </fieldset>
@@ -528,6 +551,48 @@ export function RoutineRuleModal({
                     />
                   </div>
                 </>
+              ) : draft.ruleType === 'consecutive_days' ? (
+                <div className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5 sm:grid-cols-2">
+                  {[
+                    {
+                      id: `${titleId}-max-consecutive-days`,
+                      label: '최대 연속 사용 일수',
+                      value: draft.maxConsecutiveDays,
+                      actionType: 'set_max_consecutive_days' as const,
+                    },
+                    {
+                      id: `${titleId}-rest-days`,
+                      label: '필요 휴약 일수',
+                      value: draft.restDays,
+                      actionType: 'set_rest_days' as const,
+                    },
+                  ].map((field) => (
+                    <div key={field.id} className="min-w-0">
+                      <label
+                        htmlFor={field.id}
+                        className="block text-xs font-semibold text-[var(--ft-text-secondary)]"
+                      >
+                        {field.label}
+                      </label>
+                      <div className="mt-1.5 flex items-center gap-1.5">
+                        <input
+                          id={field.id}
+                          type="number"
+                          inputMode="numeric"
+                          min={CONSECUTIVE_DAYS_MIN}
+                          max={CONSECUTIVE_DAYS_MAX}
+                          step={1}
+                          value={field.value}
+                          onChange={(e) => dispatch({ type: field.actionType, value: e.target.value })}
+                          className="w-20 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--ft-text-primary)]"
+                        />
+                        <span className="text-xs text-[var(--ft-text-secondary)]">
+                          일 ({CONSECUTIVE_DAYS_MIN}~{CONSECUTIVE_DAYS_MAX})
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               ) : (
                 <>
                   <div className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
@@ -578,15 +643,17 @@ export function RoutineRuleModal({
                 </>
               )}
 
-              <ActiveWindowSection
-                titleId={titleId}
-                enabled={draft.useActiveWindow}
-                activeStart={draft.activeStart}
-                activeEnd={draft.activeEnd}
-                onToggleEnabled={(enabled) => dispatch({ type: 'set_use_active_window', enabled })}
-                onStartChange={(value) => dispatch({ type: 'set_active_start', value })}
-                onEndChange={(value) => dispatch({ type: 'set_active_end', value })}
-              />
+              {draft.ruleType !== 'consecutive_days' && (
+                <ActiveWindowSection
+                  titleId={titleId}
+                  enabled={draft.useActiveWindow}
+                  activeStart={draft.activeStart}
+                  activeEnd={draft.activeEnd}
+                  onToggleEnabled={(enabled) => dispatch({ type: 'set_use_active_window', enabled })}
+                  onStartChange={(value) => dispatch({ type: 'set_active_start', value })}
+                  onEndChange={(value) => dispatch({ type: 'set_active_end', value })}
+                />
+              )}
             </>
           ) : (
             <div className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5 sm:grid-cols-2">

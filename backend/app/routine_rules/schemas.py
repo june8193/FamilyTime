@@ -11,7 +11,7 @@ MAX_ROUTINE_RULES_PER_TRACKER = 30
 HHMM_PATTERN = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 RoutineRuleIntent = Literal["recommended", "restricted"]
-RoutineRuleType = Literal["elapsed_interval", "daily_window", "count_interval"]
+RoutineRuleType = Literal["elapsed_interval", "daily_window", "count_interval", "consecutive_days"]
 RoutineRuleAnchor = Literal["start", "end_or_start"]
 
 
@@ -80,6 +80,7 @@ class RoutineRuleState:
     """Normalized rule configuration used for cross-field invariant validation."""
 
     name: str
+    intent: RoutineRuleIntent
     rule_type: RoutineRuleType
     source_activity_type_ids: list[int]
     source_activity_filters: ActivityFilters
@@ -93,11 +94,52 @@ class RoutineRuleState:
     active_window_end: str | None
     daily_start: str | None
     daily_end: str | None
+    max_consecutive_days: int | None
+    rest_days: int | None
 
     def validate(self) -> None:
-        """Enforce cross-field invariants for elapsed_interval and daily_window rules."""
+        """Enforce cross-field invariants across all RoutineRule types."""
         if not self.name.strip():
             raise ValueError("name must not be blank")
+
+        if self.rule_type == "consecutive_days":
+            if self.intent != "restricted":
+                raise ValueError("consecutive_days requires intent='restricted'")
+            _validate_filter_side(
+                self.source_activity_type_ids,
+                self.source_activity_filters,
+                rule_type=self.rule_type,
+                field_name="source_activity_filters",
+                ids_name="source_activity_type_ids",
+            )
+            if self.target_activity_filters:
+                raise ValueError("consecutive_days requires empty target_activity_filters")
+            if (
+                self.max_consecutive_days is None
+                or self.max_consecutive_days < 1
+                or self.max_consecutive_days > 90
+            ):
+                raise ValueError("consecutive_days requires max_consecutive_days between 1 and 90")
+            if self.rest_days is None or self.rest_days < 1 or self.rest_days > 90:
+                raise ValueError("consecutive_days requires rest_days between 1 and 90")
+            if (
+                self.target_count is not None
+                or self.anchor is not None
+                or self.min_minutes is not None
+                or self.max_minutes is not None
+                or self.active_window_start is not None
+                or self.active_window_end is not None
+                or self.daily_start is not None
+                or self.daily_end is not None
+            ):
+                raise ValueError(
+                    "consecutive_days must not set target_count, anchor, min_minutes, "
+                    "max_minutes, active_window, or daily_window fields"
+                )
+            return
+
+        if self.max_consecutive_days is not None or self.rest_days is not None:
+            raise ValueError(f"{self.rule_type} must not set max_consecutive_days or rest_days")
 
         if self.rule_type == "elapsed_interval":
             _validate_filter_side(
@@ -259,6 +301,8 @@ class RoutineRuleCreateRequest(_RoutineRuleValidatorsMixin):
     active_window_end: TimeOfDay | None = None
     daily_start: TimeOfDay | None = None
     daily_end: TimeOfDay | None = None
+    max_consecutive_days: int | None = None
+    rest_days: int | None = None
     message: str | None = Field(default=None, max_length=160)
     is_enabled: bool = True
 
@@ -266,6 +310,7 @@ class RoutineRuleCreateRequest(_RoutineRuleValidatorsMixin):
     def _validate_cross_fields(self) -> "RoutineRuleCreateRequest":
         RoutineRuleState(
             name=self.name,
+            intent=self.intent,
             rule_type=self.rule_type,
             source_activity_type_ids=self.source_activity_type_ids,
             source_activity_filters=self.source_activity_filters,
@@ -279,6 +324,8 @@ class RoutineRuleCreateRequest(_RoutineRuleValidatorsMixin):
             active_window_end=self.active_window_end,
             daily_start=self.daily_start,
             daily_end=self.daily_end,
+            max_consecutive_days=self.max_consecutive_days,
+            rest_days=self.rest_days,
         ).validate()
         return self
 
@@ -301,6 +348,8 @@ class RoutineRuleUpdateRequest(_RoutineRuleValidatorsMixin):
     active_window_end: TimeOfDay | None = None
     daily_start: TimeOfDay | None = None
     daily_end: TimeOfDay | None = None
+    max_consecutive_days: int | None = None
+    rest_days: int | None = None
     message: str | None = Field(default=None, max_length=160)
     is_enabled: bool | None = None
 
@@ -333,6 +382,8 @@ class RoutineRuleResponse(BaseModel):
     active_window_end: str | None
     daily_start: str | None
     daily_end: str | None
+    max_consecutive_days: int | None
+    rest_days: int | None
     message: str | None
     is_enabled: bool
     display_order: int

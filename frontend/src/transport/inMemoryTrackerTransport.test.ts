@@ -421,4 +421,106 @@ describe('InMemoryTrackerTransport', () => {
 
     unsub2()
   })
+
+  it('lists routine rule history only for enabled consecutive_days rules within lookback window', async () => {
+    const seed = makeSeedTracker()
+    const now = new Date()
+    const isoDaysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString()
+
+    const transport = createInMemoryTrackerTransport({
+      ...seed,
+      entries: [
+        {
+          id: 1,
+          tracker_id: 1,
+          activity_type_id: 10,
+          activity_type_code: 'formula',
+          activity_type_name: '분유',
+          started_at: isoDaysAgo(5),
+          ended_at: null,
+          memo: null,
+          details: {},
+          created_by: 1,
+          created_by_name: '엄마',
+          updated_by: null,
+          updated_by_name: null,
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: isoDaysAgo(5),
+          updated_at: isoDaysAgo(5),
+        },
+        {
+          id: 2,
+          tracker_id: 1,
+          activity_type_id: 10,
+          activity_type_code: 'formula',
+          activity_type_name: '분유',
+          started_at: isoDaysAgo(30),
+          ended_at: null,
+          memo: null,
+          details: {},
+          created_by: 1,
+          created_by_name: '엄마',
+          updated_by: null,
+          updated_by_name: null,
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: isoDaysAgo(30),
+          updated_at: isoDaysAgo(30),
+        },
+        {
+          id: 3,
+          tracker_id: 1,
+          activity_type_id: 11,
+          activity_type_code: 'sleep',
+          activity_type_name: '수면',
+          started_at: isoDaysAgo(2),
+          ended_at: null,
+          memo: null,
+          details: {},
+          created_by: 1,
+          created_by_name: '엄마',
+          updated_by: null,
+          updated_by_name: null,
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: isoDaysAgo(2),
+          updated_at: isoDaysAgo(2),
+        },
+      ],
+    })
+
+    expect(await transport.listRoutineRuleHistory(1)).toEqual([])
+
+    const rule = await transport.createRoutineRule(1, {
+      name: '연속 사용 제한',
+      intent: 'restricted',
+      rule_type: 'consecutive_days',
+      source_activity_type_ids: [10],
+      target_activity_type_ids: [],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      active_window_start: null,
+      active_window_end: null,
+      daily_start: null,
+      daily_end: null,
+      max_consecutive_days: 5,
+      rest_days: 2,
+      message: '휴약이 필요해요',
+      is_enabled: true,
+    })
+
+    const history = await transport.listRoutineRuleHistory(1)
+    expect(history.map((e) => e.id)).toEqual([1])
+
+    await transport.deleteEntry(1, 1)
+    expect(await transport.listRoutineRuleHistory(1)).toEqual([])
+
+    await transport.updateRoutineRule(1, rule.id, { is_enabled: false })
+    expect(await transport.listRoutineRuleHistory(1)).toEqual([])
+  })
 })
