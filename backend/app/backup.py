@@ -2,7 +2,7 @@ import asyncio
 import contextlib
 import sqlite3
 import traceback
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -90,18 +90,27 @@ def create_sqlite_backup(
     return backup_path
 
 
-def compute_next_backup_delay_seconds(
+def compute_next_backup_target(
     schedule_time: str,
     now: datetime | None = None,
-) -> float:
-    """Return seconds from now until the next occurrence of HH:MM (local timezone)."""
+) -> datetime:
+    """Return the next occurrence of HH:MM (local timezone) strictly after now."""
     hour_str, minute_str = schedule_time.split(":", 1)
     hour, minute = int(hour_str), int(minute_str)
     current = now if now is not None else datetime.now().astimezone()
     target = current.replace(hour=hour, minute=minute, second=0, microsecond=0)
     if target <= current:
         target += timedelta(days=1)
-    return (target - current).total_seconds()
+    return target
+
+
+def compute_next_backup_delay_seconds(
+    schedule_time: str,
+    now: datetime | None = None,
+) -> float:
+    """Return seconds from now until the next occurrence of HH:MM (local timezone)."""
+    current = now if now is not None else datetime.now().astimezone()
+    return (compute_next_backup_target(schedule_time, now=current) - current).total_seconds()
 
 
 async def daily_backup_loop(
@@ -110,11 +119,20 @@ async def daily_backup_loop(
     schedule_time: str,
     max_count: int,
     *,
-    delay_fn: Callable[[str], float] = compute_next_backup_delay_seconds,
+    delay_fn: Callable[[str], float] | None = None,
+    now_fn: Callable[[], datetime] = lambda: datetime.now().astimezone(),
+    sleep_fn: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
     """Run periodic WAL-safe SQLite backups on schedule until cancelled."""
+    target = compute_next_backup_target(schedule_time, now=now_fn()) if delay_fn is None else None
     while True:
-        await asyncio.sleep(delay_fn(schedule_time))
+        if delay_fn is not None:
+            await sleep_fn(delay_fn(schedule_time))
+        else:
+            assert target is not None
+            while (remaining := (target - now_fn()).total_seconds()) > 0:
+                await sleep_fn(remaining)
+
         # Error details are logged as an ops ERROR event inside create_sqlite_backup.
         with contextlib.suppress(Exception):
             await asyncio.to_thread(
@@ -123,3 +141,7 @@ async def daily_backup_loop(
                 backup_dir,
                 max_count=max_count,
             )
+
+        if target is not None:
+            anchor = max(target, now_fn())
+            target = compute_next_backup_target(schedule_time, now=anchor)

@@ -179,10 +179,7 @@ def test_compute_next_backup_delay_seconds() -> None:
     assert compute_next_backup_delay_seconds("04:00", now=after) == 82800.0
 
 
-def test_daily_backup_loop_runs_and_prunes_until_cancelled(tmp_path: Path) -> None:
-    """Daily backup loop creates backups in BACKUP_DIR and enforces BACKUP_MAX_COUNT."""
-    db_file = tmp_path / "live.db"
-    backup_dir = tmp_path / "scheduled_backups"
+def _init_wal_items_db(db_file: Path) -> None:
     conn = sqlite3.connect(db_file)
     try:
         conn.execute("PRAGMA journal_mode=WAL")
@@ -191,6 +188,13 @@ def test_daily_backup_loop_runs_and_prunes_until_cancelled(tmp_path: Path) -> No
         conn.commit()
     finally:
         conn.close()
+
+
+def test_daily_backup_loop_runs_and_prunes_until_cancelled(tmp_path: Path) -> None:
+    """Daily backup loop creates backups in BACKUP_DIR and enforces BACKUP_MAX_COUNT."""
+    db_file = tmp_path / "live.db"
+    backup_dir = tmp_path / "scheduled_backups"
+    _init_wal_items_db(db_file)
 
     async def _run() -> None:
         task = asyncio.create_task(
@@ -215,6 +219,109 @@ def test_daily_backup_loop_runs_and_prunes_until_cancelled(tmp_path: Path) -> No
     asyncio.run(_run())
     remaining = list(backup_dir.glob("*.db"))
     assert 1 <= len(remaining) <= 2
+
+
+def test_daily_backup_loop_waits_past_early_wakeup_without_duplicate(tmp_path: Path) -> None:
+    """Early sleep wakeup before HH:MM re-sleeps until target instead of running twice."""
+    db_file = tmp_path / "live.db"
+    backup_dir = tmp_path / "early_wakeup_backups"
+    _init_wal_items_db(db_file)
+
+    # Start at 03:59:00, first sleep wakes 0.6s early at 03:59:59.400,
+    # second sleep wakes past target at 04:00:00.020, third sleep cancels on next day.
+    current_time = datetime(2026, 12, 18, 3, 59, 0, tzinfo=UTC)
+    sleep_calls: list[float] = []
+
+    def now_fn() -> datetime:
+        return current_time
+
+    async def fake_sleep(seconds: float) -> None:
+        nonlocal current_time
+        sleep_calls.append(seconds)
+        if len(sleep_calls) == 1:
+            current_time = datetime(2026, 12, 18, 3, 59, 59, 400_000, tzinfo=UTC)
+        elif len(sleep_calls) == 2:
+            current_time = datetime(2026, 12, 18, 4, 0, 0, 20_000, tzinfo=UTC)
+        else:
+            raise asyncio.CancelledError
+
+    async def _run() -> None:
+        with contextlib.suppress(asyncio.CancelledError):
+            await daily_backup_loop(
+                source_db_path=db_file,
+                backup_dir=backup_dir,
+                schedule_time="04:00",
+                max_count=30,
+                now_fn=now_fn,
+                sleep_fn=fake_sleep,
+            )
+
+    asyncio.run(_run())
+
+    backups = list(backup_dir.glob("*.db"))
+    assert len(backups) == 1
+    assert len(sleep_calls) == 3
+    assert sleep_calls[0] == pytest.approx(60.0)
+    assert sleep_calls[1] == pytest.approx(0.6)
+    assert sleep_calls[2] == pytest.approx(86400.0 - 0.02)
+
+
+def test_daily_backup_loop_does_not_rerun_if_clock_steps_backward_during_backup(
+    tmp_path: Path,
+) -> None:
+    """Backward wall-clock step during backup still advances target to the next day."""
+    db_file = tmp_path / "live.db"
+    backup_dir = tmp_path / "clock_step_backups"
+    _init_wal_items_db(db_file)
+
+    # Initial check: 03:59:50 -> sleep 10s -> wake at 04:00:00.010 -> run backup ->
+    # NTP steps clock backward to 03:59:58.500 -> next target must be next day's 04:00:00.
+    current_time = datetime(2026, 12, 18, 3, 59, 50, tzinfo=UTC)
+    sleep_calls: list[float] = []
+    now_calls = 0
+
+    def now_fn() -> datetime:
+        nonlocal now_calls
+        now_calls += 1
+        # Call 1: initial target calculation (03:59:50)
+        # Call 2: first remaining check (03:59:50)
+        # Call 3: after first sleep (04:00:00.010)
+        # Call 4: after backup completes (NTP stepped back to 03:59:58.500)
+        # Call 5: remaining check for next day's target
+        if now_calls >= 4:
+            return datetime(2026, 12, 18, 3, 59, 58, 500_000, tzinfo=UTC)
+        return current_time
+
+    async def fake_sleep(seconds: float) -> None:
+        nonlocal current_time
+        sleep_calls.append(seconds)
+        if len(sleep_calls) == 1:
+            current_time = datetime(2026, 12, 18, 4, 0, 0, 10_000, tzinfo=UTC)
+        else:
+            raise asyncio.CancelledError
+
+    async def _run() -> None:
+        with contextlib.suppress(asyncio.CancelledError):
+            await daily_backup_loop(
+                source_db_path=db_file,
+                backup_dir=backup_dir,
+                schedule_time="04:00",
+                max_count=30,
+                now_fn=now_fn,
+                sleep_fn=fake_sleep,
+            )
+
+    asyncio.run(_run())
+
+    backups = list(backup_dir.glob("*.db"))
+    assert len(backups) == 1
+    assert len(sleep_calls) == 2
+    assert sleep_calls[0] == pytest.approx(10.0)
+    expected_next_delay = (
+        datetime(2026, 12, 19, 4, 0, 0, tzinfo=UTC)
+        - datetime(2026, 12, 18, 3, 59, 58, 500_000, tzinfo=UTC)
+    ).total_seconds()
+    assert sleep_calls[1] == pytest.approx(expected_next_delay)
 
 
 def test_migration_0014_normalizes_non_timer_entries_on_startup(tmp_path: Path) -> None:
