@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [3.1.0] - 2026-12-21
+
+### Added
+- **운동(`workout`) 루틴 카드 명시적 기록 버튼 및 원탭 즉시 기록** ([상세 스펙](.backlog/done/workout-routine-set-counting-and-quick-log/spec.md))
+  - `오늘의 운동` 루틴 카드 각 항목에 명시적 `+ 기록` 버튼(기록 측정 루틴은 `+ 측정`)을 추가하고, `Viewer` 역할에서는 비활성화되도록 처리
+  - `Owner`/`Editor`가 타이머 없는 일반 운동 루틴에서 직전 기록(`prefill.latest_by_activity`)을 보유한 경우 직전 값 레이블(`⚡ {reps}회` → `⚡ {N}세트` → `⚡ 직전 기록`)의 원탭 즉시 저장 버튼을 노출
+  - 원탭 시 모달 없이 직전 `details`(`memo: null`)로 즉시 `Entry`를 생성하며, 저장 중 중복 탭 방지·완료 토스트·루틴 세트 수(`+1세트`)·진행률 바·타임라인 즉시 갱신 지원
+
+### Changed
+- **횟수(`reps`) 기반 단건 운동 기록의 1세트 집계 일관화** ([상세 스펙](.backlog/done/workout-routine-set-counting-and-quick-log/spec.md))
+  - `details.sets` 배열이 없는 단건 `reps` 운동 `Entry`를 루틴 `세트(sets)` 목표 진행률(`+1세트`), 백엔드 운동 통계(`total_sets`, 일별/주별/활동별 세트 수), `AI 운동 복사`에서 1세트로 집계
+  - `sets`·`reps`가 모두 없는 메모/유산소 전용 `Entry`와 `기록 측정(benchmark)` `Entry`는 0세트로 유지
+
 ## [3.0.0] - 2026-12-21
 
 ### Changed
