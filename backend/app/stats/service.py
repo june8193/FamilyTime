@@ -62,6 +62,30 @@ def fetch_completed_entries(
     return resolve_entry_activity_types(db, tracker_id, [(entry, at) for entry, at in rows])
 
 
+def fetch_active_timers_for_window(
+    db: Session,
+    tracker_id: int,
+    window_start_utc: datetime,
+    effective_end_utc: datetime,
+) -> list[tuple[Entry, ResolvedActivityType]]:
+    """Fetch non-deleted Active Timers overlapping [window_start_utc, effective_end_utc)."""
+    if effective_end_utc <= window_start_utc:
+        return []
+    stmt = (
+        select(Entry, ActivityType)
+        .join(ActivityType, ActivityType.id == Entry.activity_type_id)
+        .where(
+            Entry.tracker_id == tracker_id,
+            Entry.deleted_at.is_(None),
+            Entry.ended_at.is_(None),
+            Entry.started_at < effective_end_utc,
+        )
+        .order_by(Entry.started_at.asc(), Entry.id.asc())
+    )
+    rows = db.execute(stmt).all()
+    return resolve_entry_activity_types(db, tracker_id, [(entry, at) for entry, at in rows])
+
+
 def compute_tracker_stats_for_tracker(
     db: Session,
     tracker: Tracker,
@@ -117,15 +141,17 @@ def generate_tracker_ai_copy(
     """Generate structured AI Copy Markdown for a Tracker over the selected preset or range."""
     validate_tz_offset(tz_offset_minutes)
     tz = resolve_tz(tz_offset_minutes, time_zone)
+    now_utc = ensure_utc(now_iso or datetime.now(UTC))
     window = resolve_ai_copy_window(
         preset=preset,
         start_date=start_date,
         end_date=end_date,
         tz=tz,
-        now_iso=now_iso,
+        now_iso=now_utc,
     )
     win_start_utc = window.start_local.astimezone(UTC)
     win_end_utc = window.end_local.astimezone(UTC)
+    effective_end_utc = min(now_utc, win_end_utc)
     alcohol_summary = None
     if tracker.category == "diet":
         end_local_date = window.end_local.date()
@@ -151,6 +177,9 @@ def generate_tracker_ai_copy(
         ]
     else:
         rows = fetch_completed_entries(db, tracker.id, win_start_utc, win_end_utc)
+    active_rows = fetch_active_timers_for_window(
+        db, tracker.id, win_start_utc, effective_end_utc
+    )
     markdown = build_ai_copy_markdown(
         tracker_name=tracker.name,
         birth_date=tracker.birth_date,
@@ -158,6 +187,8 @@ def generate_tracker_ai_copy(
         window=window,
         category=tracker.category,
         alcohol_summary=alcohol_summary,
+        active_rows=active_rows,
+        now_utc=now_utc,
     )
     return AiCopyResponse(
         tracker_id=tracker.id,

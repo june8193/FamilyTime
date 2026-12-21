@@ -305,3 +305,35 @@ def test_general_ai_copy_empty_entries_returns_zero_summary_and_empty_notice(
     assert "# 일상 습관 기록\n" in md
     assert "- 총 기록: 0건 · 활동 일수: 0일" in md
     assert "- 기록된 내용이 없습니다." in md
+
+
+def test_general_ai_copy_includes_active_timer_without_changing_totals(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, _viewer, _outsider = _setup_general_tracker(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/timers/start",
+            json={
+                "activity_type_id": activity_map["reading"],
+                "started_at": "2026-12-10T22:00:00+09:00",
+                "memo": "집중 독서",
+            },
+        ).status_code
+        == 201
+    )
+
+    res = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={"preset": "today", "tz_offset_minutes": 540, "now_iso": "2026-12-10T22:45:00+09:00"},
+    )
+    assert res.status_code == 200
+    md = res.json()["markdown"]
+    assert "- 총 기록: 0건 · 활동 일수: 0일" in md
+    assert "- 진행 중: 독서 (22:00~, 45분 경과)" in md
+    assert "## 2026-12-10\n- 22:00 ~ 진행 중 독서 (45분 경과) — 집중 독서" in md
+    assert "- 기록된 내용이 없습니다." not in md

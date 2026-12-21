@@ -6,10 +6,13 @@ from typing import Any
 from app.activity_types import ResolvedActivityType, extract_extra_details
 from app.models import ActivityType, Entry, ensure_utc
 from app.stats.aggregator import (
+    NIGHT_SLEEP_VALUES,
+    SleepSegment,
     WindowAggregationResult,
     WindowEntry,
     aggregate_window_metrics,
     elapsed_minutes,
+    split_interval_by_midnight,
     validate_date_range,
 )
 from app.stats.diet import (
@@ -38,6 +41,17 @@ class AiCopyWindow:
     end_local: datetime
     start_label: str
     end_label: str
+
+
+@dataclass(frozen=True)
+class ActiveTimerCopySection:
+    """Pre-formatted Active Timer summary lines and per-day timeline bullets."""
+
+    summary_lines: list[str]
+    bullets_by_day: dict[date, list[tuple[int, str]]]
+
+
+_EMPTY_ACTIVE_SECTION = ActiveTimerCopySection(summary_lines=[], bullets_by_day={})
 
 
 def format_duration_ko(minutes: int) -> str:
@@ -269,46 +283,56 @@ def _extract_formatted_sets(details: dict[str, Any]) -> tuple[int, float, list[s
     return set_count, volume_kg, set_strs
 
 
-def _append_benchmark_metric(meta: list[str], entry: WindowEntry) -> None:
-    reading = parse_benchmark_reading(entry.code, entry.name, entry.details)
+def _format_benchmark_title_and_meta(
+    code: str,
+    name: str,
+    details: dict[str, Any],
+    initial_meta: list[str] | None = None,
+) -> tuple[str, list[str]]:
+    ex_name = str(details.get("exercise_name") or "").strip()
+    if ex_name:
+        title = f"{name} — {ex_name}"
+    elif code != "benchmark":
+        title = f"{name} — 기록 측정"
+    else:
+        title = name
+    meta = list(initial_meta or [])
+    reading = parse_benchmark_reading(code, name, details)
     if reading is not None:
-        value_str = _format_number_clean(reading.value)
-        meta.append(f"{value_str}{reading.unit}")
+        meta.append(f"{_format_number_clean(reading.value)}{reading.unit}")
+    if code == "benchmark":
+        meta.extend(_extract_extra_detail_values(code, details))
+    return title, meta
 
 
 def _format_benchmark_bullet(entry: WindowEntry) -> str:
     time_part, _ = _format_entry_time_part(entry)
-    details = entry.details
-    ex_name = str(details.get("exercise_name") or "").strip()
-    if ex_name:
-        title = f"{entry.name} — {ex_name}"
-    elif entry.code != "benchmark":
-        title = f"{entry.name} — 기록 측정"
-    else:
-        title = entry.name
-    meta: list[str] = []
-    _append_benchmark_metric(meta, entry)
-    if entry.code == "benchmark":
-        meta.extend(_extract_extra_detail_values(entry.code, details))
+    title, meta = _format_benchmark_title_and_meta(entry.code, entry.name, entry.details)
     suffix = f" ({', '.join(meta)})" if meta else ""
     return f"{time_part} {title}{suffix}"
 
 
-def _format_custom_workout_bullet(entry: WindowEntry) -> str:
-    details = entry.details
-    if is_benchmark_entry(entry.code, details):
-        return _format_benchmark_bullet(entry)
-    time_part, duration_min = _format_entry_time_part(entry)
+def _format_workout_body(
+    time_part: str,
+    code: str,
+    name: str,
+    details: dict[str, Any],
+    initial_meta: list[str],
+) -> str:
+    if is_benchmark_entry(code, details):
+        title, meta = _format_benchmark_title_and_meta(code, name, details, initial_meta)
+        suffix = f" ({', '.join(meta)})" if meta else ""
+        return f"{time_part} {title}{suffix}"
 
     set_count, volume_kg, set_strs = _extract_formatted_sets(details)
-    meta = []
-    if duration_min > 0:
-        meta.append(format_duration_ko(duration_min))
+    meta = list(initial_meta)
     if set_strs:
         meta.append(f"{set_count}세트")
         if volume_kg > 0:
             meta.append(f"총 {_format_number_clean(volume_kg)}kg")
-    elif not isinstance(details.get("reps"), bool) and isinstance(details.get("reps"), (int, float)):
+    elif not isinstance(details.get("reps"), bool) and isinstance(
+        details.get("reps"), (int, float)
+    ):
         reps = to_non_negative_int(details.get("reps"))
         if reps > 0:
             meta.append(f"{reps}회")
@@ -321,7 +345,15 @@ def _format_custom_workout_bullet(entry: WindowEntry) -> str:
 
     suffix = f" ({', '.join(meta)})" if meta else ""
     sets_detail = f": {', '.join(set_strs)}" if set_strs else ""
-    return f"{time_part} {entry.name}{suffix}{sets_detail}"
+    return f"{time_part} {name}{suffix}{sets_detail}"
+
+
+def _format_custom_workout_bullet(entry: WindowEntry) -> str:
+    time_part, duration_min = _format_entry_time_part(entry)
+    initial_meta = [format_duration_ko(duration_min)] if duration_min > 0 else []
+    return _format_workout_body(
+        time_part, entry.code, entry.name, entry.details, initial_meta
+    )
 
 
 _WORKOUT_BULLET_FORMATTERS: dict[str, Callable[[WindowEntry], str]] = {
@@ -334,39 +366,32 @@ def _format_bullet_with_meta(entry: WindowEntry, meta: list[str]) -> str:
     return f"{entry.start_local.strftime('%H:%M')} {entry.name}{suffix}"
 
 
-def _append_diet_calories_and_extras(meta: list[str], entry: WindowEntry) -> None:
-    cal = extract_optional_calories(entry.details)
+def _build_diet_meta(
+    code: str,
+    details: dict[str, Any],
+    initial_meta: list[str] | None = None,
+) -> list[str]:
+    meta = list(initial_meta or [])
+    for key in ("meal_type", "menu", "drink_type", "amount"):
+        if details.get(key):
+            meta.append(str(details[key]))
+    cal = extract_optional_calories(details)
     if cal is not None:
         meta.append(f"{cal}kcal")
-    meta.extend(_extract_extra_detail_values(entry.code, entry.details))
+    meta.extend(_extract_extra_detail_values(code, details))
+    return meta
 
 
 def _format_diet_meal_bullet(entry: WindowEntry) -> str:
-    meta: list[str] = []
-    if entry.details.get("meal_type"):
-        meta.append(str(entry.details["meal_type"]))
-    if entry.details.get("menu"):
-        meta.append(str(entry.details["menu"]))
-    _append_diet_calories_and_extras(meta, entry)
-    return _format_bullet_with_meta(entry, meta)
+    return _format_bullet_with_meta(entry, _build_diet_meta(entry.code, entry.details))
 
 
 def _format_diet_snack_bullet(entry: WindowEntry) -> str:
-    meta: list[str] = []
-    if entry.details.get("menu"):
-        meta.append(str(entry.details["menu"]))
-    _append_diet_calories_and_extras(meta, entry)
-    return _format_bullet_with_meta(entry, meta)
+    return _format_bullet_with_meta(entry, _build_diet_meta(entry.code, entry.details))
 
 
 def _format_diet_alcohol_bullet(entry: WindowEntry) -> str:
-    meta: list[str] = []
-    if entry.details.get("drink_type"):
-        meta.append(str(entry.details["drink_type"]))
-    if entry.details.get("amount"):
-        meta.append(str(entry.details["amount"]))
-    _append_diet_calories_and_extras(meta, entry)
-    return _format_bullet_with_meta(entry, meta)
+    return _format_bullet_with_meta(entry, _build_diet_meta(entry.code, entry.details))
 
 
 _DIET_BULLET_FORMATTERS: dict[str, Callable[[WindowEntry], str]] = {
@@ -376,20 +401,168 @@ _DIET_BULLET_FORMATTERS: dict[str, Callable[[WindowEntry], str]] = {
 }
 
 
+def _build_active_timer_summary_lines(
+    active_rows: Sequence[tuple[Entry, ActivityType | ResolvedActivityType]],
+    tz: tzinfo,
+    effective_end_local: datetime,
+) -> list[str]:
+    summary_lines: list[str] = []
+    for entry, activity_type in active_rows:
+        start_local = ensure_utc(entry.started_at).astimezone(tz)
+        duration_min = elapsed_minutes(start_local, effective_end_local)
+        details = entry.details or {}
+        meta: list[str] = []
+        if activity_type.code == "sleep":
+            meta.append("밤잠" if details.get("sleep_type") in NIGHT_SLEEP_VALUES else "낮잠")
+        elif activity_type.code == "breastfeeding" and details.get("side"):
+            meta.append(str(details["side"]))
+        meta.extend([f"{start_local.strftime('%H:%M')}~", f"{format_duration_ko(duration_min)} 경과"])
+        summary_lines.append(f"- 진행 중: {activity_type.name} ({', '.join(meta)})")
+    return summary_lines
+
+
+def _format_active_non_sleep_bullet(
+    entry: Entry,
+    activity_type: ActivityType | ResolvedActivityType,
+    start_local: datetime,
+    duration_min: int,
+    category: str,
+) -> str:
+    details = entry.details or {}
+    code = activity_type.code
+    time_part = f"{start_local.strftime('%H:%M')} ~ 진행 중"
+    elapsed_str = f"{format_duration_ko(duration_min)} 경과"
+
+    if category == "workout":
+        return _format_workout_body(
+            time_part, code, activity_type.name, details, [elapsed_str]
+        )
+
+    if category == "diet":
+        meta = _build_diet_meta(code, details, [elapsed_str])
+        return f"{time_part} {activity_type.name} ({', '.join(meta)})"
+
+    if category == "babycare":
+        meta = []
+        if code == "breastfeeding" and details.get("side"):
+            meta.append(str(details["side"]))
+        meta.append(elapsed_str)
+        meta.extend(_extract_extra_detail_values(code, details))
+        return f"{time_part} {activity_type.name} ({', '.join(meta)})"
+
+    detail_text = _format_custom_details(details)
+    meta = [elapsed_str]
+    if detail_text:
+        meta.append(detail_text)
+    return f"{time_part} {activity_type.name} ({', '.join(meta)})"
+
+
+def _format_sleep_segment_bullet(seg: SleepSegment, *, is_ongoing: bool = False) -> str:
+    sleep_label = "밤잠" if seg.is_night else "낮잠"
+    dur_str = (
+        f"{format_duration_ko(seg.duration_minutes)} 경과"
+        if is_ongoing
+        else format_duration_ko(seg.duration_minutes)
+    )
+    sleep_meta = [sleep_label, dur_str]
+    extra_text = _format_custom_details(seg.extra_details) if seg.extra_details else ""
+    if extra_text:
+        sleep_meta.append(extra_text)
+    end_label = "진행 중" if is_ongoing else _format_hhmm(seg.end_minute)
+    line = (
+        f"- {_format_hhmm(seg.start_minute)} ~ {end_label} "
+        f"{seg.name} ({', '.join(sleep_meta)})"
+    )
+    return f"{line} — {seg.memo}" if seg.memo else line
+
+
+def _build_active_timer_daily_bullets(
+    active_rows: Sequence[tuple[Entry, ActivityType | ResolvedActivityType]],
+    window: AiCopyWindow,
+    effective_end_local: datetime,
+    now_utc: datetime,
+    category: str,
+) -> dict[date, list[tuple[int, str]]]:
+    tz = window.start_local.tzinfo
+    win_start_utc = window.start_local.astimezone(UTC)
+    effective_end_utc = effective_end_local.astimezone(UTC)
+    if effective_end_utc <= win_start_utc:
+        return {}
+
+    bullets_by_day: dict[date, list[tuple[int, str]]] = {}
+    is_still_running_at_end = effective_end_utc == now_utc
+
+    for entry, activity_type in active_rows:
+        start_utc = ensure_utc(entry.started_at)
+        if start_utc >= effective_end_utc:
+            continue
+        start_local = start_utc.astimezone(tz)
+        code = activity_type.code
+        details = entry.details or {}
+        memo_clean = (entry.memo or "").strip()
+
+        if code == "sleep":
+            clamped_start_utc = max(start_utc, win_start_utc)
+            is_night = details.get("sleep_type") in NIGHT_SLEEP_VALUES
+            extra_sleep_details = extract_extra_details(code, details)
+            segments = split_interval_by_midnight(
+                clamped_start_utc.astimezone(tz),
+                effective_end_local,
+                is_night=is_night,
+                memo=memo_clean,
+                name=activity_type.name,
+                extra_details=extra_sleep_details,
+            )
+            if not segments and start_utc >= win_start_utc:
+                start_min = start_local.hour * 60 + start_local.minute
+                segments = [
+                    SleepSegment(
+                        day=start_local.date(),
+                        start_minute=start_min,
+                        end_minute=start_min,
+                        duration_minutes=0,
+                        is_night=is_night,
+                        memo=memo_clean,
+                        name=activity_type.name,
+                        extra_details=extra_sleep_details,
+                    )
+                ]
+            for idx, seg in enumerate(segments):
+                is_ongoing = is_still_running_at_end and (idx == len(segments) - 1)
+                line = _format_sleep_segment_bullet(seg, is_ongoing=is_ongoing)
+                bullets_by_day.setdefault(seg.day, []).append((seg.start_minute, line))
+            continue
+
+        if start_utc < win_start_utc:
+            continue
+
+        duration_min = elapsed_minutes(start_local, effective_end_local)
+        body = _format_active_non_sleep_bullet(
+            entry, activity_type, start_local, duration_min, category
+        )
+        bullet = f"- {body} — {memo_clean}" if memo_clean else f"- {body}"
+        start_min = start_local.hour * 60 + start_local.minute
+        bullets_by_day.setdefault(start_local.date(), []).append((start_min, bullet))
+
+    return bullets_by_day
+
+
 def _append_chronological_entry_bullets(
     lines: list[str],
     agg: WindowAggregationResult,
     formatters: dict[str, Callable[[WindowEntry], str]],
     empty_message: str,
     default_formatter: Callable[[WindowEntry], str] = _format_generic_bullet,
+    active_bullets_by_day: dict[date, list[tuple[int, str]]] | None = None,
 ) -> None:
     has_bullets = False
     for day_metrics in agg.daily:
-        if not day_metrics.entries:
+        day_active = (active_bullets_by_day or {}).get(day_metrics.day, [])
+        if not day_metrics.entries and not day_active:
             continue
         has_bullets = True
         lines.extend(["", f"## {day_metrics.day.isoformat()}"])
-        day_bullets = []
+        day_bullets = list(day_active)
         for entry in day_metrics.entries:
             formatter = formatters.get(entry.code, default_formatter)
             body = formatter(entry)
@@ -407,6 +580,7 @@ def _build_general_ai_copy_markdown(
     tracker_name: str,
     agg: WindowAggregationResult,
     window: AiCopyWindow,
+    active_section: ActiveTimerCopySection = _EMPTY_ACTIVE_SECTION,
 ) -> str:
     payload = summarize_general_window(agg)
     kpi = payload.kpi
@@ -422,6 +596,7 @@ def _build_general_ai_copy_markdown(
             )
         else:
             summary_lines.append(f"- {item.name}: {item.count}회")
+    summary_lines.extend(active_section.summary_lines)
 
     lines = [
         f"# {tracker_name} 기록",
@@ -430,7 +605,13 @@ def _build_general_ai_copy_markdown(
         "## 요약",
         *summary_lines,
     ]
-    _append_chronological_entry_bullets(lines, agg, {}, "- 기록된 내용이 없습니다.")
+    _append_chronological_entry_bullets(
+        lines,
+        agg,
+        {},
+        "- 기록된 내용이 없습니다.",
+        active_bullets_by_day=active_section.bullets_by_day,
+    )
     return "\n".join(lines)
 
 
@@ -438,6 +619,7 @@ def _build_workout_ai_copy_markdown(
     tracker_name: str,
     agg: WindowAggregationResult,
     window: AiCopyWindow,
+    active_section: ActiveTimerCopySection = _EMPTY_ACTIVE_SECTION,
 ) -> str:
     payload = summarize_workout_window(agg)
     kpi = payload.kpi
@@ -463,6 +645,7 @@ def _build_workout_ai_copy_markdown(
     )
     if benchmark_count > 0:
         summary_lines.append(f"- 기록 측정: {benchmark_count}건")
+    summary_lines.extend(active_section.summary_lines)
 
     lines = [
         f"# {tracker_name} 운동 일지",
@@ -477,6 +660,7 @@ def _build_workout_ai_copy_markdown(
         _WORKOUT_BULLET_FORMATTERS,
         "- 기록된 운동이 없습니다.",
         default_formatter=_format_custom_workout_bullet,
+        active_bullets_by_day=active_section.bullets_by_day,
     )
     return "\n".join(lines)
 
@@ -486,6 +670,7 @@ def _build_diet_ai_copy_markdown(
     agg: WindowAggregationResult,
     window: AiCopyWindow,
     alcohol_summary: DietAlcoholSummary | None = None,
+    active_section: ActiveTimerCopySection = _EMPTY_ACTIVE_SECTION,
 ) -> str:
     resolved_alcohol = alcohol_summary or summarize_alcohol_anchor(
         [], window.end_local.date(), window.end_local.tzinfo or UTC
@@ -508,6 +693,7 @@ def _build_diet_ai_copy_markdown(
     if payload.drink_types:
         drink_parts = [f"{dt.drink_type} {dt.count}건" for dt in payload.drink_types]
         summary_lines.append(f"- 주종: {', '.join(drink_parts)}")
+    summary_lines.extend(active_section.summary_lines)
 
     lines = [
         f"# {tracker_name} 식단 일지",
@@ -517,12 +703,27 @@ def _build_diet_ai_copy_markdown(
         *summary_lines,
     ]
     _append_chronological_entry_bullets(
-        lines, agg, _DIET_BULLET_FORMATTERS, "- 기록된 식단이 없습니다."
+        lines,
+        agg,
+        _DIET_BULLET_FORMATTERS,
+        "- 기록된 식단이 없습니다.",
+        active_bullets_by_day=active_section.bullets_by_day,
     )
     return "\n".join(lines)
 
 
-_CATEGORY_AI_COPY_BUILDERS: dict[str, Callable[[str, WindowAggregationResult, AiCopyWindow], str]] = {
+_CATEGORY_AI_COPY_BUILDERS: dict[
+    str,
+    Callable[
+        [
+            str,
+            WindowAggregationResult,
+            AiCopyWindow,
+            ActiveTimerCopySection,
+        ],
+        str,
+    ],
+] = {
     "workout": _build_workout_ai_copy_markdown,
     "general": _build_general_ai_copy_markdown,
 }
@@ -535,20 +736,50 @@ def build_ai_copy_markdown(
     window: AiCopyWindow,
     category: str = "babycare",
     alcohol_summary: DietAlcoholSummary | None = None,
+    active_rows: Sequence[tuple[Entry, ActivityType | ResolvedActivityType]] = (),
+    now_utc: datetime | None = None,
 ) -> str:
-    """Build structured Markdown for AI consultation, excluding Active Timers and Member names."""
+    """Build structured Markdown for AI consultation, including overlapping Active Timers."""
     agg = aggregate_window_metrics(rows, window.start_local, window.end_local)
+    tz = window.start_local.tzinfo or UTC
+    resolved_now_utc = ensure_utc(now_utc) if now_utc is not None else datetime.now(UTC)
+    effective_end_utc = min(resolved_now_utc, window.end_local.astimezone(UTC))
+    effective_end_local = effective_end_utc.astimezone(tz)
+    active_summary_lines = (
+        _build_active_timer_summary_lines(active_rows, tz, effective_end_local)
+        if active_rows and effective_end_utc > window.start_local.astimezone(UTC)
+        else []
+    )
+    active_bullets_by_day = (
+        _build_active_timer_daily_bullets(
+            active_rows, window, effective_end_local, resolved_now_utc, category
+        )
+        if active_rows
+        else {}
+    )
+    active_section = ActiveTimerCopySection(
+        summary_lines=active_summary_lines,
+        bullets_by_day=active_bullets_by_day,
+    )
+
     if category == "diet":
-        return _build_diet_ai_copy_markdown(tracker_name, agg, window, alcohol_summary)
+        return _build_diet_ai_copy_markdown(
+            tracker_name,
+            agg,
+            window,
+            alcohol_summary,
+            active_section,
+        )
     category_builder = _CATEGORY_AI_COPY_BUILDERS.get(category)
     if category_builder is not None:
-        return category_builder(tracker_name, agg, window)
+        return category_builder(tracker_name, agg, window, active_section)
     age_suffix = format_subject_age_suffix(birth_date, window.end_local.date())
     summary_lines = (
         _build_babycare_summary_lines(agg)
         if category == "babycare"
         else _build_generic_summary_lines(agg)
     )
+    summary_lines.extend(active_section.summary_lines)
 
     lines = [
         f"# {tracker_name} 일과{age_suffix}",
@@ -560,20 +791,11 @@ def build_ai_copy_markdown(
 
     has_bullets = False
     for day_metrics in agg.daily:
-        bullets: list[tuple[int, str]] = []
+        bullets: list[tuple[int, str]] = list(
+            active_section.bullets_by_day.get(day_metrics.day, [])
+        )
         for seg in day_metrics.sleep_segments:
-            sleep_label = "밤잠" if seg.is_night else "낮잠"
-            sleep_meta = [sleep_label, format_duration_ko(seg.duration_minutes)]
-            extra_text = _format_custom_details(seg.extra_details) if seg.extra_details else ""
-            if extra_text:
-                sleep_meta.append(extra_text)
-            line = (
-                f"- {_format_hhmm(seg.start_minute)} ~ {_format_hhmm(seg.end_minute)} "
-                f"{seg.name} ({', '.join(sleep_meta)})"
-            )
-            if seg.memo:
-                line += f" — {seg.memo}"
-            bullets.append((seg.start_minute, line))
+            bullets.append((seg.start_minute, _format_sleep_segment_bullet(seg)))
 
         for entry in day_metrics.entries:
             formatter = _NON_SLEEP_FORMATTERS.get(entry.code, _format_generic_bullet)

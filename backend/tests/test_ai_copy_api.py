@@ -127,7 +127,7 @@ def test_ai_copy_default_last_24h_formats_age_summary_and_chronological_bullets(
     assert "- 00:00 ~ 06:30 수면 (밤잠, 6시간 30분)" in md
 
 
-def test_ai_copy_excludes_active_timer_soft_deleted_member_name_and_prompt_template(
+def test_ai_copy_includes_active_timer_and_excludes_soft_deleted_member_name_and_prompt_template(
     client: TestClient, db_session: Session
 ) -> None:
     tracker_id, activity_map, owner, viewer, outsider = _setup_tracker_with_roles(
@@ -165,7 +165,7 @@ def test_ai_copy_excludes_active_timer_soft_deleted_member_name_and_prompt_templ
         == 200
     )
 
-    # Active timer (must be excluded)
+    # Active timer (must be included in summary and timeline without polluting completed totals)
     assert (
         client.post(
             f"/api/trackers/{tracker_id}/timers/start",
@@ -187,8 +187,10 @@ def test_ai_copy_excludes_active_timer_soft_deleted_member_name_and_prompt_templ
     assert res.status_code == 200
     md = res.json()["markdown"]
     assert "총 분유량: 180ml (1회)" in md
+    assert "총 수면시간: 0분 (밤잠 0분 / 낮잠 0분)" in md
+    assert "- 진행 중: 수면 (낮잠, 10:00~, 1시간 경과)" in md
+    assert "- 10:00 ~ 진행 중 수면 (낮잠, 1시간 경과)" in md
     assert "200ml" not in md
-    assert "10:00" not in md
     assert "아빠" not in md
     assert "고모" not in md
     assert "상담" not in md
@@ -731,12 +733,85 @@ def test_ai_copy_non_babycare_excludes_active_timer_soft_deleted_member_name_and
         assert res.status_code == 200
         md = res.json()["markdown"]
         assert "## 요약\n- 총 기록: 1건\n- 달리기: 1회 (총 25분)" in md
+        assert "- 진행 중: 달리기 (10:00~, 1시간 경과)" in md
         assert "- 07:00 ~ 07:25 달리기 (25분) — 아침 조깅" in md
+        assert "- 10:00 ~ 진행 중 달리기 (1시간 경과)" in md
         assert "스트레칭" not in md
-        assert "10:00" not in md
         assert "엄마" not in md
         assert "아빠" not in md
         assert "할머니" not in md
 
     _login_as(client, db_session, members["outsider"])  # type: ignore[arg-type]
     assert client.get(f"/api/trackers/{tracker_id}/stats/ai-copy", params=params).status_code == 404
+
+
+def test_ai_copy_splits_overnight_active_sleep_and_excludes_non_overlapping_custom_range(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, _viewer, _outsider = _setup_tracker_with_roles(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/timers/start",
+            json={
+                "activity_type_id": activity_map["sleep"],
+                "started_at": "2026-12-16T21:30:00+09:00",
+                "memo": "밤수면 중",
+                "details": {"sleep_type": "밤잠"},
+            },
+        ).status_code
+        == 201
+    )
+
+    # last_24h: splits across midnight into 2026-12-16 (21:30 ~ 24:00) and 2026-12-17 (00:00 ~ 진행 중)
+    res_24h = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={"preset": "last_24h", "tz_offset_minutes": 540, "now_iso": "2026-12-17T06:30:00+09:00"},
+    )
+    assert res_24h.status_code == 200
+    md_24h = res_24h.json()["markdown"]
+    assert "- 총 수면시간: 0분 (밤잠 0분 / 낮잠 0분)" in md_24h
+    assert "- 진행 중: 수면 (밤잠, 21:30~, 9시간 경과)" in md_24h
+    assert "## 2026-12-16\n- 21:30 ~ 24:00 수면 (밤잠, 2시간 30분) — 밤수면 중" in md_24h
+    assert "## 2026-12-17\n- 00:00 ~ 진행 중 수면 (밤잠, 6시간 30분 경과) — 밤수면 중" in md_24h
+    assert "기록된 일과가 없습니다" not in md_24h
+
+    # today: only today's segment (00:00 ~ 진행 중) appears in timeline
+    res_today = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={"preset": "today", "tz_offset_minutes": 540, "now_iso": "2026-12-17T06:30:00+09:00"},
+    )
+    assert res_today.status_code == 200
+    md_today = res_today.json()["markdown"]
+    assert "- 진행 중: 수면 (밤잠, 21:30~, 9시간 경과)" in md_today
+    assert "## 2026-12-16" not in md_today
+    assert "## 2026-12-17\n- 00:00 ~ 진행 중 수면 (밤잠, 6시간 30분 경과) — 밤수면 중" in md_today
+    assert "기록된 일과가 없습니다" not in md_today
+
+    # custom past range that does not overlap the active timer: excluded
+    res_past = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={
+            "preset": "custom",
+            "start_date": "2026-12-14",
+            "end_date": "2026-12-15",
+            "tz_offset_minutes": 540,
+            "now_iso": "2026-12-17T06:30:00+09:00",
+        },
+    )
+    assert res_past.status_code == 200
+    md_past = res_past.json()["markdown"]
+    assert "진행 중" not in md_past
+    assert "- 기록된 일과가 없습니다." in md_past
+
+    # stats dashboard continues to exclude active timers
+    stats_res = client.get(
+        f"/api/trackers/{tracker_id}/stats",
+        params={"days": 2, "end_date": "2026-12-17", "tz_offset_minutes": 540},
+    )
+    assert stats_res.status_code == 200
+    assert stats_res.json()["kpi"]["avg_night_sleep_minutes"] == 0
+    assert all(day["night_sleep_minutes"] == 0 for day in stats_res.json()["daily"])

@@ -554,6 +554,7 @@ def test_workout_ai_copy_formats_summary_and_exercise_set_entries(
     assert "- 풀업: 1회 · 1세트 · 20분" in md
     assert "- 러닝: 1회 · 30분" in md
     assert "- 폼롤러: 1회 · 15분" in md
+    assert "- 진행 중: 러닝 (20:30~, 30분 경과)" in md
     for removed_heading in ("근력 운동:", "부위별:", "유산소:", "스트레칭/회복:"):
         assert removed_heading not in md
     assert "## 2026-12-18" in md
@@ -562,6 +563,7 @@ def test_workout_ai_copy_formats_summary_and_exercise_set_entries(
     assert "18:00 ~ 18:20 풀업 (20분, 1세트): 맨몸×12회" in md
     assert "18:30 ~ 19:00 러닝 (30분, 4.5, 280)" in md
     assert "19:05 ~ 19:20 폼롤러 (15분)" in md
+    assert "## 2026-12-20\n- 20:30 ~ 진행 중 러닝 (30분 경과, 10)" in md
     assert "스쿼트" not in md
     assert "아빠" not in md
 

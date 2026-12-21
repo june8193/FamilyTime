@@ -376,6 +376,39 @@ def test_diet_ai_copy_formats_summary_alcohol_days_optional_calories_and_timelin
     assert res_empty.status_code == 200
     assert "- 기록된 식단이 없습니다." in res_empty.json()["markdown"]
 
+    # 4) Active timer on diet tracker is included in summary and timeline without changing totals
+    fasting_res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={"name": "단식", "supports_timer": True},
+    )
+    assert fasting_res.status_code == 201
+    fasting_id = fasting_res.json()["id"]
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/timers/start",
+            json={
+                "activity_type_id": fasting_id,
+                "started_at": "2026-12-20T21:00:00+09:00",
+                "memo": "야간 단식",
+            },
+        ).status_code
+        == 201
+    )
+    res_active = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={
+            "preset": "last_7d",
+            "now_iso": "2026-12-20T22:00:00+09:00",
+            "tz_offset_minutes": 540,
+        },
+    )
+    assert res_active.status_code == 200
+    md_active = res_active.json()["markdown"]
+    assert "- 식사·간식: 총 3건 (식사 2건 · 간식 1건)" in md_active
+    assert "- 칼로리: 총 700kcal (기록 1일 · 일평균 700kcal)" in md_active
+    assert "- 진행 중: 단식 (21:00~, 1시간 경과)" in md_active
+    assert "- 21:00 ~ 진행 중 단식 (1시간 경과) — 야간 단식" in md_active
+
 
 def test_diet_stats_calendar_returns_daily_entries_for_week_and_month(
     client: TestClient, db_session: Session

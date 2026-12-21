@@ -1021,6 +1021,48 @@ def test_mcp_get_tracker_ai_copy_supports_presets_custom_and_validates_inputs(
             assert err_res["isError"] is True
 
 
+def test_mcp_get_tracker_ai_copy_includes_active_timer(
+    db_session: Session, tmp_path: Path
+) -> None:
+    mom, _, trackers, _general_at = _seed_mcp_four_category_context(db_session)
+    sleep_at = _builtin_activity(db_session, "babycare", "sleep")
+    db_session.add(
+        Entry(
+            tracker_id=trackers["babycare"].id,
+            activity_type_id=sleep_at.id,
+            started_at=datetime(2026, 12, 16, 12, 30, tzinfo=UTC),  # 21:30 KST
+            ended_at=None,
+            details={"sleep_type": "밤잠"},
+            created_by=mom.id,
+            updated_by=mom.id,
+        )
+    )
+    db_session.commit()
+    _, mom_key = create_member_api_key(db_session, mom, "Mom MCP")
+
+    with _create_mcp_test_client(db_session, tmp_path) as client:
+        session_id = _initialize_mcp_session(client, mom_key)
+        res = _call_mcp_tool(
+            client,
+            mom_key,
+            session_id,
+            "get_tracker_ai_copy",
+            arguments={
+                "tracker_id": trackers["babycare"].id,
+                "preset": "last_24h",
+                "now_iso": "2026-12-16T21:30:00Z",  # 2026-12-17 06:30 KST
+                "time_zone": "Asia/Seoul",
+            },
+            request_id=63,
+        )
+        assert res["isError"] is False
+        payload = json.loads(res["content"][0]["text"])
+        md = payload["markdown"]
+        assert "- 진행 중: 수면 (밤잠, 21:30~, 9시간 경과)" in md
+        assert "## 2026-12-16\n- 21:30 ~ 24:00 수면 (밤잠, 2시간 30분)" in md
+        assert "## 2026-12-17\n- 00:00 ~ 진행 중 수면 (밤잠, 6시간 30분 경과)" in md
+
+
 def _seed_admin_and_regular_mcp_keys(
     db_session: Session, tmp_path: Path
 ) -> tuple[Member, str, Member, str, Path]:
