@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [3.2.0] - 2026-12-21
+
+### Added
+- **FamilyTime 원격 MCP 서버(`/mcp`) OAuth 2.1 표준 인증 및 정적 API Key 병행 지원** ([상세 스펙](.backlog/done/mcp-oauth-2-1/spec.md))
+  - `0028_oauth_2_1_tables` Alembic 마이그레이션(`oauth_clients`, `oauth_authorization_codes`, `oauth_grants`, `oauth_tokens`)과 OAuth 2.1 Discovery 메타데이터(`GET /.well-known/oauth-protected-resource`, `GET /.well-known/oauth-authorization-server`), `/mcp` 미인증(`401`) `WWW-Authenticate` 챌린지 헤더 및 `PUBLIC_BASE_URL`·`OAUTH_DCR_TTL_HOURS` 환경 설정 추가
+  - IP rate-limit 및 미사용 클라이언트 자동 정리가 적용된 RFC 7591 동적 클라이언트 등록(`POST /oauth/register`)과 `System Admin` 전용 사전 등록 클라이언트 관리 API(`/api/admin/oauth-clients`, 1회성 `client_secret` 발급) 병행 지원
+  - PKCE `S256`·`redirect_uri` 정확 일치·RFC 8707 `resource` 검증과 안전한 내부 `next` 로그인 복귀(Google OAuth 및 `DEV_AUTH_BYPASS` 호환)·CSRF 보호 권한 동의 화면을 갖춘 `GET/POST /oauth/authorize` 인가 흐름 구현
+  - `POST /oauth/token`(`authorization_code`·`refresh_token`, 1시간 Access Token / 180일 슬라이딩 Refresh Token Rotation 및 재사용 탐지 시 grant 전체 즉시 폐기), `POST /oauth/revoke`(RFC 7009) 및 `/mcp` 정적 API Key(`ft_...`)·OAuth Access Token 병행 인증(실시간 권한 상속, REST `/api/...` 차단) 구현
+  - 본인/관리자 OAuth 연결 관리 API(`/api/oauth-connections`, `/api/admin/oauth-connections`)와 앱 설정 UI(`화면 · 계정` 탭 본인 OAuth 연결 목록·해제, `가족 계정` 탭 `System Admin` 사전 등록 클라이언트 발급·삭제 및 전체 구성원 OAuth 연결 조회·강제 해제) 추가
+
 ## [3.1.0] - 2026-12-21
 
 ### Added
