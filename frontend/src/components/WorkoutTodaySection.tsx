@@ -10,6 +10,7 @@ import {
   getWorkoutQuickLogLabel,
   WORKOUT_GOAL_UNIT_LABEL,
   type WorkoutBenchmarkModalContext,
+  type WorkoutElapsedBadgeState,
   type WorkoutTodayProjection,
 } from '../utils/workoutToday'
 import { ActivityIcon } from './ActivityIcon'
@@ -34,12 +35,28 @@ interface WorkoutTodaySectionProps {
   onOpenSettings: () => void
 }
 
+function WorkoutElapsedBadge({ badge }: { badge: WorkoutElapsedBadgeState | null }) {
+  if (!badge) return null
+  return (
+    <span
+      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+        badge.isRunning
+          ? 'border border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] text-[var(--ft-timer-text)]'
+          : 'bg-[var(--ft-bg-muted)] text-[var(--ft-text-secondary)]'
+      }`}
+    >
+      {badge.label}
+    </span>
+  )
+}
+
 function WorkoutRoutineCardShell({
   routine,
   largeTextMode,
   canEdit,
   isPending,
   badge,
+  elapsedBadge,
   onDeactivate,
   children,
 }: {
@@ -48,6 +65,7 @@ function WorkoutRoutineCardShell({
   canEdit: boolean
   isPending: boolean
   badge?: ReactNode
+  elapsedBadge?: ReactNode
   onDeactivate: () => void
   children: ReactNode
 }) {
@@ -69,6 +87,7 @@ function WorkoutRoutineCardShell({
               {routine.name}
             </h3>
             {badge}
+            {elapsedBadge}
           </div>
           {routine.memo && (
             <p className="mt-0.5 ft-text-xs text-[var(--ft-text-muted)]">{routine.memo}</p>
@@ -256,75 +275,81 @@ export function WorkoutTodaySection({
 
       {projection.activeRegularRoutines.length > 0 && (
         <div className="space-y-2.5">
-          {projection.activeRegularRoutines.map(({ routine, items, allGoalsAchieved }) => (
-            <WorkoutRoutineCardShell
-              key={routine.id}
-              routine={routine}
-              largeTextMode={largeTextMode}
-              canEdit={canEdit}
-              isPending={pendingRoutineIds.has(routine.id)}
-              onDeactivate={() => void runRoutineAction(routine.id, onDeactivateRoutine)}
-              badge={
-                allGoalsAchieved ? (
-                  <span className="rounded-full bg-[var(--ft-accent-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--ft-accent-text)]">
-                    목표 달성
-                  </span>
-                ) : undefined
-              }
-            >
-              <ul className="mt-2.5 space-y-1.5">
-                {items.map((itemProgress) => {
-                  const {
-                    item,
-                    activityType,
-                    activityName,
-                    goalType,
-                    goalValue,
-                    hasGoal,
-                    currentValue,
-                    todayEntryCount,
-                    achieved,
-                  } = itemProgress
-                  const ratio = hasGoal && goalValue ? Math.min(100, Math.round((currentValue / goalValue) * 100)) : 0
-                  const isPendingTimer = activityType
-                    ? (pendingTimerActivityTypeIds?.has(activityType.id) ?? false)
-                    : false
-                  const isPendingQuickLog = activityType
-                    ? pendingQuickLogActivityTypeIds.has(activityType.id)
-                    : false
-                  const isActionPending = isPendingTimer || isPendingQuickLog
-                  const latestTemplate =
-                    canEdit && activityType && !activityType.supports_timer
-                      ? latestByActivity?.[String(activityType.id)]
-                      : undefined
-                  const quickLogLabel = latestTemplate
-                    ? getWorkoutQuickLogLabel(latestTemplate.details)
-                    : null
+          {projection.activeRegularRoutines.map(
+            ({ routine, items, allGoalsAchieved, lastSetElapsedBadge }) => (
+              <WorkoutRoutineCardShell
+                key={routine.id}
+                routine={routine}
+                largeTextMode={largeTextMode}
+                canEdit={canEdit}
+                isPending={pendingRoutineIds.has(routine.id)}
+                onDeactivate={() => void runRoutineAction(routine.id, onDeactivateRoutine)}
+                badge={
+                  allGoalsAchieved ? (
+                    <span className="rounded-full bg-[var(--ft-accent-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--ft-accent-text)]">
+                      목표 달성
+                    </span>
+                  ) : undefined
+                }
+                elapsedBadge={<WorkoutElapsedBadge badge={lastSetElapsedBadge} />}
+              >
+                <ul className="mt-2.5 space-y-1.5">
+                  {items.map((itemProgress) => {
+                    const {
+                      item,
+                      activityType,
+                      activityName,
+                      goalType,
+                      goalValue,
+                      hasGoal,
+                      currentValue,
+                      todayEntryCount,
+                      achieved,
+                      elapsedBadge,
+                    } = itemProgress
+                    const ratio = hasGoal && goalValue ? Math.min(100, Math.round((currentValue / goalValue) * 100)) : 0
+                    const isPendingTimer = activityType
+                      ? (pendingTimerActivityTypeIds?.has(activityType.id) ?? false)
+                      : false
+                    const isPendingQuickLog = activityType
+                      ? pendingQuickLogActivityTypeIds.has(activityType.id)
+                      : false
+                    const isActionPending = isPendingTimer || isPendingQuickLog
+                    const latestTemplate =
+                      canEdit && activityType && !activityType.supports_timer
+                        ? latestByActivity?.[String(activityType.id)]
+                        : undefined
+                    const quickLogLabel = latestTemplate
+                      ? getWorkoutQuickLogLabel(latestTemplate.details)
+                      : null
 
-                  return (
-                    <WorkoutRoutineItemRow
-                      key={item.id}
-                      activityName={activityName}
-                      note={item.note}
-                      largeTextMode={largeTextMode}
-                      rightContent={
-                        hasGoal ? (
-                          <span
-                            className={`font-bold tabular-nums ${
-                              achieved
-                                ? 'text-[var(--ft-accent-text)]'
-                                : 'text-[var(--ft-text-secondary)]'
-                            } ${largeTextMode ? 'text-xs' : 'text-[11px]'}`}
-                          >
-                            {currentValue} / {goalValue}
-                            {WORKOUT_GOAL_UNIT_LABEL[goalType]}
-                          </span>
-                        ) : (
-                          <span className="ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
-                            오늘 {todayEntryCount}건
-                          </span>
-                        )
-                      }
+                    return (
+                      <WorkoutRoutineItemRow
+                        key={item.id}
+                        activityName={activityName}
+                        note={item.note}
+                        largeTextMode={largeTextMode}
+                        rightContent={
+                          <>
+                            <WorkoutElapsedBadge badge={elapsedBadge} />
+                            {hasGoal ? (
+                              <span
+                                className={`font-bold tabular-nums ${
+                                  achieved
+                                    ? 'text-[var(--ft-accent-text)]'
+                                    : 'text-[var(--ft-text-secondary)]'
+                                } ${largeTextMode ? 'text-xs' : 'text-[11px]'}`}
+                              >
+                                {currentValue} / {goalValue}
+                                {WORKOUT_GOAL_UNIT_LABEL[goalType]}
+                              </span>
+                            ) : (
+                              <span className="ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
+                                오늘 {todayEntryCount}건
+                              </span>
+                            )}
+                          </>
+                        }
                       actionsContent={
                         <>
                           {quickLogLabel && activityType && (
@@ -375,45 +400,56 @@ export function WorkoutTodaySection({
 
       {projection.activeBenchmarkRoutines.length > 0 && (
         <div className="space-y-2.5">
-          {projection.activeBenchmarkRoutines.map(({ routine, items }) => (
-            <WorkoutRoutineCardShell
-              key={routine.id}
-              routine={routine}
-              largeTextMode={largeTextMode}
-              canEdit={canEdit}
-              isPending={pendingRoutineIds.has(routine.id)}
-              onDeactivate={() => void runRoutineAction(routine.id, onDeactivateRoutine)}
-              badge={
-                <span className="rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ft-text-secondary)]">
-                  기록 측정
-                </span>
-              }
-            >
-              <ul className="mt-2.5 space-y-1.5">
-                {items.map((benchItem) => {
-                  const { item, activityType, activityName, unit, bestValue, todayValue } = benchItem
-                  return (
-                    <WorkoutRoutineItemRow
-                      key={item.id}
-                      activityName={activityName}
-                      note={item.note}
-                      largeTextMode={largeTextMode}
-                      rightContent={
-                        <>
-                          <span className="rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ft-text-secondary)] tabular-nums">
-                            {bestValue !== null ? `PR ${bestValue}${unit}` : 'PR 없음'}
-                          </span>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                              todayValue !== null
-                                ? 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-                                : 'text-[var(--ft-text-muted)]'
-                            }`}
-                          >
-                            {todayValue !== null ? `오늘 ${todayValue}${unit}` : '오늘 미측정'}
-                          </span>
-                        </>
-                      }
+          {projection.activeBenchmarkRoutines.map(
+            ({ routine, items, lastSetElapsedBadge }) => (
+              <WorkoutRoutineCardShell
+                key={routine.id}
+                routine={routine}
+                largeTextMode={largeTextMode}
+                canEdit={canEdit}
+                isPending={pendingRoutineIds.has(routine.id)}
+                onDeactivate={() => void runRoutineAction(routine.id, onDeactivateRoutine)}
+                badge={
+                  <span className="rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ft-text-secondary)]">
+                    기록 측정
+                  </span>
+                }
+                elapsedBadge={<WorkoutElapsedBadge badge={lastSetElapsedBadge} />}
+              >
+                <ul className="mt-2.5 space-y-1.5">
+                  {items.map((benchItem) => {
+                    const {
+                      item,
+                      activityType,
+                      activityName,
+                      unit,
+                      bestValue,
+                      todayValue,
+                      elapsedBadge,
+                    } = benchItem
+                    return (
+                      <WorkoutRoutineItemRow
+                        key={item.id}
+                        activityName={activityName}
+                        note={item.note}
+                        largeTextMode={largeTextMode}
+                        rightContent={
+                          <>
+                            <WorkoutElapsedBadge badge={elapsedBadge} />
+                            <span className="rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ft-text-secondary)] tabular-nums">
+                              {bestValue !== null ? `PR ${bestValue}${unit}` : 'PR 없음'}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                                todayValue !== null
+                                  ? 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+                                  : 'text-[var(--ft-text-muted)]'
+                              }`}
+                            >
+                              {todayValue !== null ? `오늘 ${todayValue}${unit}` : '오늘 미측정'}
+                            </span>
+                          </>
+                        }
                       actionsContent={
                         <button
                           type="button"

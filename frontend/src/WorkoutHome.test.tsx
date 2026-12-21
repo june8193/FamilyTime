@@ -1240,4 +1240,457 @@ describe('Workout home unified today section', () => {
     expect(within(timeline).getAllByText(/이전 메모/)).toHaveLength(1)
     expect(quickLogBtn).toBeEnabled()
   })
+
+  it('shows last-set elapsed badges on active regular routine header and item rows only for today entries', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 12, 0))
+
+    const routines: WorkoutRoutine[] = [
+      {
+        id: 51,
+        tracker_id: 20,
+        name: '오늘 운동 루틴',
+        routine_type: 'regular',
+        color: 'emerald',
+        memo: null,
+        display_order: 1,
+        activated_date: '2026-12-20',
+        items: [
+          {
+            id: 511,
+            routine_id: 51,
+            activity_type_id: 201,
+            goal_type: 'reps',
+            goal_value: 50,
+            metric_unit: null,
+            note: null,
+            display_order: 1,
+          },
+          {
+            id: 512,
+            routine_id: 51,
+            activity_type_id: 202,
+            goal_type: 'sets',
+            goal_value: 3,
+            metric_unit: null,
+            note: null,
+            display_order: 2,
+          },
+        ],
+        created_by: 1,
+        updated_by: 1,
+        created_at: '2026-12-19T00:00:00Z',
+        updated_at: '2026-12-19T00:00:00Z',
+      },
+      {
+        id: 52,
+        tracker_id: 20,
+        name: '미기록 루틴',
+        routine_type: 'regular',
+        color: 'indigo',
+        memo: null,
+        display_order: 2,
+        activated_date: '2026-12-20',
+        items: [
+          {
+            id: 521,
+            routine_id: 52,
+            activity_type_id: 202,
+            goal_type: 'sets',
+            goal_value: 3,
+            metric_unit: null,
+            note: null,
+            display_order: 1,
+          },
+        ],
+        created_by: 1,
+        updated_by: 1,
+        created_at: '2026-12-19T00:00:00Z',
+        updated_at: '2026-12-19T00:00:00Z',
+      },
+    ]
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [WORKOUT_TRACKER],
+      workoutRoutines: routines,
+      entries: [
+        {
+          id: 991,
+          tracker_id: 20,
+          activity_type_id: 201,
+          activity_type_code: 'pushup',
+          activity_type_name: '푸시업',
+          started_at: new Date(2026, 11, 20, 10, 0, 0).toISOString(),
+          ended_at: null,
+          memo: null,
+          details: { reps: 20 },
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: 1,
+          updated_by_name: '장준',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-20T01:00:00Z',
+          updated_at: '2026-12-20T01:00:00Z',
+        },
+        {
+          id: 992,
+          tracker_id: 20,
+          activity_type_id: 202,
+          activity_type_code: 'bench',
+          activity_type_name: '벤치프레스',
+          started_at: new Date(2026, 11, 19, 10, 0, 0).toISOString(),
+          ended_at: null,
+          memo: null,
+          details: { sets: [{ reps: 10 }] },
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: 1,
+          updated_by_name: '장준',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-19T01:00:00Z',
+          updated_at: '2026-12-19T01:00:00Z',
+        },
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const activeCard = await screen.findByTestId('workout-routine-card-51')
+    expect(within(activeCard).getByText('마지막 세트 12분 전')).toBeInTheDocument()
+    expect(within(getRoutineItemRow(activeCard, '푸시업')).getByText('12분 전')).toBeInTheDocument()
+    expect(within(getRoutineItemRow(activeCard, '벤치프레스')).queryByText(/전$/)).not.toBeInTheDocument()
+
+    const unstartedCard = screen.getByTestId('workout-routine-card-52')
+    expect(within(unstartedCard).queryByText(/마지막 세트/)).not.toBeInTheDocument()
+    expect(within(getRoutineItemRow(unstartedCard, '벤치프레스')).queryByText(/전$/)).not.toBeInTheDocument()
+  })
+
+  it('shows last-set elapsed badges on benchmark routine using ended_at ?? started_at and omits unlogged items', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 20, 0))
+
+    const benchmarkRoutine: WorkoutRoutine = {
+      id: 53,
+      tracker_id: 20,
+      name: '체력 측정 루틴',
+      routine_type: 'benchmark',
+      color: 'amber',
+      memo: null,
+      display_order: 1,
+      activated_date: '2026-12-20',
+      items: [
+        {
+          id: 531,
+          routine_id: 53,
+          activity_type_id: 201,
+          goal_type: null,
+          goal_value: null,
+          metric_unit: '회',
+          note: null,
+          display_order: 1,
+        },
+        {
+          id: 532,
+          routine_id: 53,
+          activity_type_id: 202,
+          goal_type: null,
+          goal_value: null,
+          metric_unit: 'kg',
+          note: null,
+          display_order: 2,
+        },
+      ],
+      created_by: 1,
+      updated_by: 1,
+      created_at: '2026-12-19T00:00:00Z',
+      updated_at: '2026-12-19T00:00:00Z',
+    }
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [WORKOUT_TRACKER],
+      workoutRoutines: [benchmarkRoutine],
+      entries: [
+        {
+          id: 993,
+          tracker_id: 20,
+          activity_type_id: 201,
+          activity_type_code: 'pushup',
+          activity_type_name: '푸시업',
+          started_at: new Date(2026, 11, 20, 10, 0, 0).toISOString(),
+          ended_at: new Date(2026, 11, 20, 10, 15, 0).toISOString(),
+          memo: null,
+          details: { is_benchmark: true, metric_value: 45, unit: '회' },
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: 1,
+          updated_by_name: '장준',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-20T01:00:00Z',
+          updated_at: '2026-12-20T01:00:00Z',
+        },
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const card = await screen.findByTestId('workout-routine-card-53')
+    expect(within(card).getByText('마지막 세트 5분 전')).toBeInTheDocument()
+    expect(within(getRoutineItemRow(card, '푸시업')).getByText('5분 전')).toBeInTheDocument()
+    expect(within(getRoutineItemRow(card, '벤치프레스')).queryByText(/전$/)).not.toBeInTheDocument()
+  })
+
+  it('shows 진행 중 on routine header and item row when an Active Timer is running for that activity', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 10, 0))
+
+    const runningActivity: ActivityTypeItem = {
+      id: 204,
+      tracker_id: 20,
+      category: 'workout',
+      code: 'running',
+      name: '러닝',
+      source_type: 'custom',
+      supports_timer: true,
+      is_active: true,
+      standalone: false,
+      template_fields: { sets: false, reps: false, memo: true },
+      display_order: 3,
+      field_schema: null,
+    }
+
+    const routine: WorkoutRoutine = {
+      id: 54,
+      tracker_id: 20,
+      name: '유산소 루틴',
+      routine_type: 'regular',
+      color: 'emerald',
+      memo: null,
+      display_order: 1,
+      activated_date: '2026-12-20',
+      items: [
+        {
+          id: 541,
+          routine_id: 54,
+          activity_type_id: 204,
+          goal_type: 'minutes',
+          goal_value: 30,
+          metric_unit: null,
+          note: null,
+          display_order: 1,
+        },
+        {
+          id: 542,
+          routine_id: 54,
+          activity_type_id: 201,
+          goal_type: 'reps',
+          goal_value: 50,
+          metric_unit: null,
+          note: null,
+          display_order: 2,
+        },
+      ],
+      created_by: 1,
+      updated_by: 1,
+      created_at: '2026-12-19T00:00:00Z',
+      updated_at: '2026-12-19T00:00:00Z',
+    }
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...WORKOUT_TRACKER, activity_types: [...WORKOUT_ACTIVITIES, runningActivity] }],
+      workoutRoutines: [routine],
+      entries: [
+        {
+          id: 994,
+          tracker_id: 20,
+          activity_type_id: 204,
+          activity_type_code: 'running',
+          activity_type_name: '러닝',
+          started_at: new Date(2026, 11, 20, 10, 5, 0).toISOString(),
+          ended_at: null,
+          memo: null,
+          details: {},
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: 1,
+          updated_by_name: '장준',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-20T01:05:00Z',
+          updated_at: '2026-12-20T01:05:00Z',
+        },
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const card = await screen.findByTestId('workout-routine-card-54')
+    expect(within(card).getByText('마지막 세트 진행 중')).toBeInTheDocument()
+    expect(within(getRoutineItemRow(card, '러닝')).getByText('진행 중')).toBeInTheDocument()
+    expect(within(getRoutineItemRow(card, '푸시업')).queryByText(/전$|진행 중/)).not.toBeInTheDocument()
+  })
+
+  it('updates elapsed badges immediately to 방금 전 on quick-log or + 측정 and refreshes every 60 seconds', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    const routines: WorkoutRoutine[] = [
+      {
+        id: 55,
+        tracker_id: 20,
+        name: '즉시 갱신 루틴',
+        routine_type: 'regular',
+        color: 'emerald',
+        memo: null,
+        display_order: 1,
+        activated_date: '2026-12-20',
+        items: [
+          {
+            id: 551,
+            routine_id: 55,
+            activity_type_id: 201,
+            goal_type: 'sets',
+            goal_value: 3,
+            metric_unit: null,
+            note: null,
+            display_order: 1,
+          },
+        ],
+        created_by: 1,
+        updated_by: 1,
+        created_at: '2026-12-19T00:00:00Z',
+        updated_at: '2026-12-19T00:00:00Z',
+      },
+      {
+        id: 56,
+        tracker_id: 20,
+        name: '측정 갱신 루틴',
+        routine_type: 'benchmark',
+        color: 'amber',
+        memo: null,
+        display_order: 2,
+        activated_date: '2026-12-20',
+        items: [
+          {
+            id: 561,
+            routine_id: 56,
+            activity_type_id: 202,
+            goal_type: null,
+            goal_value: null,
+            metric_unit: 'kg',
+            note: null,
+            display_order: 1,
+          },
+        ],
+        created_by: 1,
+        updated_by: 1,
+        created_at: '2026-12-19T00:00:00Z',
+        updated_at: '2026-12-19T00:00:00Z',
+      },
+    ]
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [WORKOUT_TRACKER],
+      workoutRoutines: routines,
+      entries: [
+        {
+          id: 995,
+          tracker_id: 20,
+          activity_type_id: 201,
+          activity_type_code: 'pushup',
+          activity_type_name: '푸시업',
+          started_at: new Date(2026, 11, 19, 10, 0, 0).toISOString(),
+          ended_at: null,
+          memo: null,
+          details: { reps: 10 },
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: 1,
+          updated_by_name: '장준',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-19T01:00:00Z',
+          updated_at: '2026-12-19T01:00:00Z',
+        },
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const regularCard = await screen.findByTestId('workout-routine-card-55')
+    const benchmarkCard = screen.getByTestId('workout-routine-card-56')
+    expect(within(regularCard).queryByText(/마지막 세트/)).not.toBeInTheDocument()
+    expect(within(benchmarkCard).queryByText(/마지막 세트/)).not.toBeInTheDocument()
+
+    // One-tap quick log -> immediately shows 방금 전
+    await user.click(within(getRoutineItemRow(regularCard, '푸시업')).getByRole('button', { name: '⚡ 10회' }))
+    await waitFor(() => {
+      expect(within(regularCard).getByText('마지막 세트 방금 전')).toBeInTheDocument()
+      expect(within(getRoutineItemRow(regularCard, '푸시업')).getByText('방금 전')).toBeInTheDocument()
+    })
+
+    // Advance 120 seconds (two 60s interval ticks) -> updates to 1분 전
+    await vi.advanceTimersByTimeAsync(120_000)
+    await waitFor(() => {
+      expect(within(regularCard).getByText('마지막 세트 1분 전')).toBeInTheDocument()
+      expect(within(getRoutineItemRow(regularCard, '푸시업')).getByText('1분 전')).toBeInTheDocument()
+    })
+
+    // Log benchmark item -> immediately shows 방금 전
+    await user.click(within(getRoutineItemRow(benchmarkCard, '벤치프레스')).getByRole('button', { name: '+ 측정' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('측정값 (kg)'), '80')
+    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(within(benchmarkCard).getByText('마지막 세트 방금 전')).toBeInTheDocument()
+      expect(within(getRoutineItemRow(benchmarkCard, '벤치프레스')).getByText('방금 전')).toBeInTheDocument()
+    })
+
+    // Advance another 120 seconds -> regular is 3분 전, benchmark is 2분 전
+    await vi.advanceTimersByTimeAsync(120_000)
+    await waitFor(() => {
+      expect(within(regularCard).getByText('마지막 세트 3분 전')).toBeInTheDocument()
+      expect(within(getRoutineItemRow(regularCard, '푸시업')).getByText('3분 전')).toBeInTheDocument()
+      expect(within(benchmarkCard).getByText('마지막 세트 2분 전')).toBeInTheDocument()
+      expect(within(getRoutineItemRow(benchmarkCard, '벤치프레스')).getByText('2분 전')).toBeInTheDocument()
+    })
+  })
 })

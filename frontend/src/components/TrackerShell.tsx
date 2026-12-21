@@ -291,9 +291,10 @@ export function TrackerShell({
         routines: workoutRoutines,
         activityTypes: orderedActivityTypes,
         entries,
+        activeTimers,
         nowMs,
       }),
-    [workoutRoutines, orderedActivityTypes, entries, nowMs],
+    [workoutRoutines, orderedActivityTypes, entries, activeTimers, nowMs],
   )
   const dietTodaySummary = useMemo(
     () =>

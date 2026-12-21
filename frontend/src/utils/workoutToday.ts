@@ -6,8 +6,13 @@ import type {
   WorkoutRoutineGoalType,
   WorkoutRoutineItem,
 } from '../types/tracker'
-import { getLocalDateKey } from './babycare'
+import { formatElapsedSince, getLocalDateKey } from './babycare'
 import { toLocalDateKey } from './routineRules'
+
+export interface WorkoutElapsedBadgeState {
+  label: string
+  isRunning: boolean
+}
 
 export interface WorkoutRegularItemProgress {
   item: WorkoutRoutineItem
@@ -19,6 +24,7 @@ export interface WorkoutRegularItemProgress {
   currentValue: number
   todayEntryCount: number
   achieved: boolean
+  elapsedBadge: WorkoutElapsedBadgeState | null
 }
 
 export interface WorkoutBenchmarkModalContext {
@@ -34,17 +40,20 @@ export interface WorkoutBenchmarkItemSummary {
   unit: WorkoutBenchmarkUnit
   bestValue: number | null
   todayValue: number | null
+  elapsedBadge: WorkoutElapsedBadgeState | null
 }
 
 export interface ActiveRegularRoutineCard {
   routine: WorkoutRoutine
   items: WorkoutRegularItemProgress[]
   allGoalsAchieved: boolean
+  lastSetElapsedBadge: WorkoutElapsedBadgeState | null
 }
 
 export interface ActiveBenchmarkRoutineCard {
   routine: WorkoutRoutine
   items: WorkoutBenchmarkItemSummary[]
+  lastSetElapsedBadge: WorkoutElapsedBadgeState | null
 }
 
 export interface WorkoutTodayProjection {
@@ -154,6 +163,72 @@ function resolveActivityName(activityType: ActivityTypeItem | null, activityType
   return activityType?.name ?? `활동 #${activityTypeId}`
 }
 
+interface ActivityElapsedInfo {
+  elapsedBadge: WorkoutElapsedBadgeState | null
+  latestIso: string | null
+  latestMs: number | null
+}
+
+function resolveActivityElapsedInfo(
+  todayEntries: readonly EntryItem[],
+  isTimerRunning: boolean,
+  nowMs: number,
+): ActivityElapsedInfo {
+  if (isTimerRunning) {
+    return {
+      elapsedBadge: { label: '진행 중', isRunning: true },
+      latestIso: null,
+      latestMs: null,
+    }
+  }
+  let latestMs = -1
+  let latestIso: string | null = null
+  for (const entry of todayEntries) {
+    const iso = entry.ended_at ?? entry.started_at
+    const ms = new Date(iso).getTime()
+    if (!Number.isNaN(ms) && ms > latestMs) {
+      latestMs = ms
+      latestIso = iso
+    }
+  }
+  if (latestIso === null) {
+    return {
+      elapsedBadge: null,
+      latestIso: null,
+      latestMs: null,
+    }
+  }
+  return {
+    elapsedBadge: { label: formatElapsedSince(latestIso, nowMs), isRunning: false },
+    latestIso,
+    latestMs,
+  }
+}
+
+function resolveRoutineLastSetBadge(
+  elapsedInfos: readonly ActivityElapsedInfo[],
+  nowMs: number,
+): WorkoutElapsedBadgeState | null {
+  if (elapsedInfos.some((info) => info.elapsedBadge?.isRunning)) {
+    return { label: '마지막 세트 진행 중', isRunning: true }
+  }
+  let latestMs = -1
+  let latestIso: string | null = null
+  for (const info of elapsedInfos) {
+    if (info.latestIso !== null && info.latestMs !== null && info.latestMs > latestMs) {
+      latestMs = info.latestMs
+      latestIso = info.latestIso
+    }
+  }
+  if (latestIso === null) {
+    return null
+  }
+  return {
+    label: `마지막 세트 ${formatElapsedSince(latestIso, nowMs)}`,
+    isRunning: false,
+  }
+}
+
 /** Formats the one-tap quick-log button label from the previous Entry's details. */
 export function getWorkoutQuickLogLabel(details: Record<string, unknown>): string {
   if (typeof details.reps === 'number' && Number.isFinite(details.reps) && details.reps > 0) {
@@ -170,16 +245,21 @@ export function projectWorkoutToday({
   routines,
   activityTypes,
   entries,
+  activeTimers = [],
   nowMs,
 }: {
   routines: readonly WorkoutRoutine[]
   activityTypes: readonly ActivityTypeItem[]
   entries: readonly EntryItem[]
+  activeTimers?: readonly EntryItem[]
   nowMs: number
 }): WorkoutTodayProjection {
   const todayKey = toLocalDateKey(nowMs)
   const activityById = new Map(activityTypes.map((a) => [a.id, a]))
   const activeEntries = entries.filter((e) => e.deleted_at === null)
+  const runningActivityTypeIds = new Set(
+    activeTimers.filter((t) => t.deleted_at === null).map((t) => t.activity_type_id),
+  )
   const todayEntriesByActivityId = new Map<number, EntryItem[]>()
   const allEntriesByActivityId = new Map<number, EntryItem[]>()
 
@@ -203,10 +283,12 @@ export function projectWorkoutToday({
 
     const orderedItems = routine.items.toSorted((a, b) => a.display_order - b.display_order || a.id - b.id)
     if (routine.routine_type === 'benchmark') {
+      const elapsedInfos: ActivityElapsedInfo[] = []
       const items: WorkoutBenchmarkItemSummary[] = orderedItems.map((item) => {
         const activityType = activityById.get(item.activity_type_id) ?? null
         const unit: WorkoutBenchmarkUnit = item.metric_unit ?? '회'
         const activityEntries = allEntriesByActivityId.get(item.activity_type_id) ?? []
+        const todayEntries = todayEntriesByActivityId.get(item.activity_type_id) ?? []
         let bestValue: number | null = null
         let todayValue: number | null = null
 
@@ -223,6 +305,13 @@ export function projectWorkoutToday({
           }
         }
 
+        const elapsedInfo = resolveActivityElapsedInfo(
+          todayEntries,
+          runningActivityTypeIds.has(item.activity_type_id),
+          nowMs,
+        )
+        elapsedInfos.push(elapsedInfo)
+
         return {
           item,
           activityType,
@@ -230,10 +319,13 @@ export function projectWorkoutToday({
           unit,
           bestValue,
           todayValue,
+          elapsedBadge: elapsedInfo.elapsedBadge,
         }
       })
-      activeBenchmarkRoutines.push({ routine, items })
+      const lastSetElapsedBadge = resolveRoutineLastSetBadge(elapsedInfos, nowMs)
+      activeBenchmarkRoutines.push({ routine, items, lastSetElapsedBadge })
     } else {
+      const elapsedInfos: ActivityElapsedInfo[] = []
       const items: WorkoutRegularItemProgress[] = orderedItems.map((item) => {
         const activityType = activityById.get(item.activity_type_id) ?? null
         const goalType: WorkoutRoutineGoalType = item.goal_type ?? 'none'
@@ -242,6 +334,12 @@ export function projectWorkoutToday({
         const todayEntries = todayEntriesByActivityId.get(item.activity_type_id) ?? []
         const currentValue = computeRegularItemCurrentValue(goalType, todayEntries)
         const achieved = hasGoal && currentValue >= goalValue
+        const elapsedInfo = resolveActivityElapsedInfo(
+          todayEntries,
+          runningActivityTypeIds.has(item.activity_type_id),
+          nowMs,
+        )
+        elapsedInfos.push(elapsedInfo)
 
         return {
           item,
@@ -253,11 +351,18 @@ export function projectWorkoutToday({
           currentValue,
           todayEntryCount: todayEntries.length,
           achieved,
+          elapsedBadge: elapsedInfo.elapsedBadge,
         }
       })
       const goalItems = items.filter((i) => i.hasGoal)
       const allGoalsAchieved = goalItems.length > 0 && goalItems.every((i) => i.achieved)
-      activeRegularRoutines.push({ routine, items, allGoalsAchieved })
+      const lastSetElapsedBadge = resolveRoutineLastSetBadge(elapsedInfos, nowMs)
+      activeRegularRoutines.push({
+        routine,
+        items,
+        allGoalsAchieved,
+        lastSetElapsedBadge,
+      })
     }
   }
 
