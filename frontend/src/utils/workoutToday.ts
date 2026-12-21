@@ -154,6 +154,17 @@ function resolveActivityName(activityType: ActivityTypeItem | null, activityType
   return activityType?.name ?? `활동 #${activityTypeId}`
 }
 
+/** Formats the one-tap quick-log button label from the previous Entry's details. */
+export function getWorkoutQuickLogLabel(details: Record<string, unknown>): string {
+  if (typeof details.reps === 'number' && Number.isFinite(details.reps) && details.reps > 0) {
+    return `⚡ ${details.reps}회`
+  }
+  if (Array.isArray(details.sets) && details.sets.length > 0) {
+    return `⚡ ${details.sets.length}세트`
+  }
+  return '⚡ 직전 기록'
+}
+
 /** Projects standby/active workout routines, standalone quick-log activities, progress, and PRs for today. */
 export function projectWorkoutToday({
   routines,

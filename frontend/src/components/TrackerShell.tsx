@@ -441,6 +441,26 @@ export function TrackerShell({
     void store.createDirectEntry(activityType)
   }
 
+  const handleQuickLogWorkoutActivity = async (activityType: ActivityTypeItem): Promise<void> => {
+    const latest = store.getSnapshot().prefill.latest_by_activity?.[String(activityType.id)]
+    if (!latest) return
+    const details = structuredClone(latest.details)
+    const confirmed = await confirmRestrictedAction(activityType, details)
+    if (!confirmed) return
+    const errorMessage = await store.createEntry({
+      activity_type_id: activityType.id,
+      started_at: new Date().toISOString(),
+      ended_at: null,
+      memo: null,
+      details,
+    })
+    if (errorMessage === null) {
+      toastController.showToast(`${activityType.name} 기록이 저장되었습니다.`, 'status')
+    } else {
+      toastController.showToast(errorMessage, 'alert')
+    }
+  }
+
   const resolvedActivityTypes =
     allActivityTypes.length > 0 ? allActivityTypes : (activeTracker?.activity_types ?? [])
 
@@ -724,11 +744,13 @@ export function TrackerShell({
                       myRole={activeTracker.my_role}
                       largeTextMode={largeTextMode}
                       pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
+                      latestByActivity={prefill.latest_by_activity}
                       onActivateRoutine={(routineId) =>
                         store.activateWorkoutRoutine(routineId, workoutTodayProjection.todayKey)
                       }
                       onDeactivateRoutine={(routineId) => store.deactivateWorkoutRoutine(routineId)}
                       onSelectActivityType={(activityType) => void handleSelectActivityType(activityType)}
+                      onQuickLogActivityType={handleQuickLogWorkoutActivity}
                       onSelectBenchmarkItem={(selection) => {
                         setQuickEntryBenchmarkContext(selection.context)
                         setQuickEntryActivityType(selection.activityType)

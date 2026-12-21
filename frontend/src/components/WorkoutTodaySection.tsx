@@ -1,7 +1,13 @@
 import { useState, type ReactNode } from 'react'
-import type { ActivityTypeItem, TrackerRole, WorkoutRoutine } from '../types/tracker'
+import type {
+  ActivityTypeItem,
+  LatestEntryTemplate,
+  TrackerRole,
+  WorkoutRoutine,
+} from '../types/tracker'
 import { isActivityColorKey, resolveActivityTypeColor } from '../utils/activityColor'
 import {
+  getWorkoutQuickLogLabel,
   WORKOUT_GOAL_UNIT_LABEL,
   type WorkoutBenchmarkModalContext,
   type WorkoutTodayProjection,
@@ -19,9 +25,11 @@ interface WorkoutTodaySectionProps {
   myRole: TrackerRole
   largeTextMode: boolean
   pendingTimerActivityTypeIds?: ReadonlySet<number>
+  latestByActivity?: Record<string, LatestEntryTemplate>
   onActivateRoutine: (routineId: number) => Promise<unknown> | void
   onDeactivateRoutine: (routineId: number) => Promise<unknown> | void
   onSelectActivityType: (activityType: ActivityTypeItem) => void
+  onQuickLogActivityType?: (activityType: ActivityTypeItem) => Promise<unknown> | void
   onSelectBenchmarkItem: (selection: WorkoutBenchmarkSelection) => void
   onOpenSettings: () => void
 }
@@ -83,48 +91,65 @@ function WorkoutRoutineCardShell({
   )
 }
 
-function WorkoutRoutineItemButton({
+function WorkoutRoutineItemRow({
   activityName,
   note,
   largeTextMode,
-  disabled,
-  onClick,
   rightContent,
+  actionsContent,
   footerContent,
 }: {
   activityName: string
   note: string | null
   largeTextMode: boolean
-  disabled: boolean
-  onClick: () => void
   rightContent: ReactNode
+  actionsContent: ReactNode
   footerContent?: ReactNode
 }) {
   return (
-    <li>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={onClick}
-        className="w-full rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-3 py-2 text-left transition hover:border-[var(--ft-accent)] disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
-            <span
-              className={`font-semibold text-[var(--ft-text-primary)] ${
-                largeTextMode ? 'text-sm' : 'text-xs'
-              }`}
-            >
-              {activityName}
-            </span>
-            {note && <span className="ml-1.5 ft-text-xs text-[var(--ft-text-muted)]">{note}</span>}
-          </div>
-          {rightContent}
+    <li className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <span
+            className={`font-semibold text-[var(--ft-text-primary)] ${
+              largeTextMode ? 'text-sm' : 'text-xs'
+            }`}
+          >
+            {activityName}
+          </span>
+          {note && <span className="ml-1.5 ft-text-xs text-[var(--ft-text-muted)]">{note}</span>}
         </div>
-        {footerContent}
-      </button>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          {rightContent}
+          {actionsContent}
+        </div>
+      </div>
+      {footerContent}
     </li>
   )
+}
+
+const ROUTINE_ITEM_ACTION_BUTTON_CLASS =
+  'shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2 py-1 font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)] disabled:cursor-not-allowed disabled:opacity-60'
+
+function usePendingIds() {
+  const [pendingIds, setPendingIds] = useState<ReadonlySet<number>>(() => new Set())
+
+  const runWithPending = async (id: number, action: () => Promise<unknown> | void) => {
+    if (pendingIds.has(id)) return
+    setPendingIds((prev) => new Set(prev).add(id))
+    try {
+      await action()
+    } finally {
+      setPendingIds((prev) => {
+        const next = new Set(prev)
+        next.delete(id)
+        return next
+      })
+    }
+  }
+
+  return { pendingIds, runWithPending }
 }
 
 export function WorkoutTodaySection({
@@ -132,26 +157,25 @@ export function WorkoutTodaySection({
   myRole,
   largeTextMode,
   pendingTimerActivityTypeIds,
+  latestByActivity,
   onActivateRoutine,
   onDeactivateRoutine,
   onSelectActivityType,
+  onQuickLogActivityType,
   onSelectBenchmarkItem,
   onOpenSettings,
 }: WorkoutTodaySectionProps) {
-  const [pendingRoutineIds, setPendingRoutineIds] = useState<ReadonlySet<number>>(() => new Set())
+  const { pendingIds: pendingRoutineIds, runWithPending: runRoutineWithPending } = usePendingIds()
+  const { pendingIds: pendingQuickLogActivityTypeIds, runWithPending: runQuickLogWithPending } =
+    usePendingIds()
   const canEdit = myRole !== 'Viewer'
 
-  const runRoutineAction = async (routineId: number, action: (id: number) => Promise<unknown> | void) => {
-    setPendingRoutineIds((prev) => new Set(prev).add(routineId))
-    try {
-      await action(routineId)
-    } finally {
-      setPendingRoutineIds((prev) => {
-        const next = new Set(prev)
-        next.delete(routineId)
-        return next
-      })
-    }
+  const runRoutineAction = (routineId: number, action: (id: number) => Promise<unknown> | void) =>
+    runRoutineWithPending(routineId, () => action(routineId))
+
+  const runQuickLogAction = (activityType: ActivityTypeItem) => {
+    if (!onQuickLogActivityType) return Promise.resolve()
+    return runQuickLogWithPending(activityType.id, () => onQuickLogActivityType(activityType))
   }
 
   const visibleStandbyRoutines = canEdit ? projection.standbyRoutines : []
@@ -265,36 +289,70 @@ export function WorkoutTodaySection({
                   const isPendingTimer = activityType
                     ? (pendingTimerActivityTypeIds?.has(activityType.id) ?? false)
                     : false
+                  const isPendingQuickLog = activityType
+                    ? pendingQuickLogActivityTypeIds.has(activityType.id)
+                    : false
+                  const isActionPending = isPendingTimer || isPendingQuickLog
+                  const latestTemplate =
+                    canEdit && activityType && !activityType.supports_timer
+                      ? latestByActivity?.[String(activityType.id)]
+                      : undefined
+                  const quickLogLabel = latestTemplate
+                    ? getWorkoutQuickLogLabel(latestTemplate.details)
+                    : null
 
                   return (
-                    <WorkoutRoutineItemButton
+                    <WorkoutRoutineItemRow
                       key={item.id}
                       activityName={activityName}
                       note={item.note}
                       largeTextMode={largeTextMode}
-                      disabled={!canEdit || !activityType || isPendingTimer}
-                      onClick={() => {
-                        if (activityType) onSelectActivityType(activityType)
-                      }}
                       rightContent={
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          {hasGoal ? (
-                            <span
-                              className={`font-bold tabular-nums ${
-                                achieved
-                                  ? 'text-[var(--ft-accent-text)]'
-                                  : 'text-[var(--ft-text-secondary)]'
-                              } ${largeTextMode ? 'text-xs' : 'text-[11px]'}`}
+                        hasGoal ? (
+                          <span
+                            className={`font-bold tabular-nums ${
+                              achieved
+                                ? 'text-[var(--ft-accent-text)]'
+                                : 'text-[var(--ft-text-secondary)]'
+                            } ${largeTextMode ? 'text-xs' : 'text-[11px]'}`}
+                          >
+                            {currentValue} / {goalValue}
+                            {WORKOUT_GOAL_UNIT_LABEL[goalType]}
+                          </span>
+                        ) : (
+                          <span className="ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
+                            오늘 {todayEntryCount}건
+                          </span>
+                        )
+                      }
+                      actionsContent={
+                        <>
+                          {quickLogLabel && activityType && (
+                            <button
+                              type="button"
+                              disabled={isActionPending}
+                              aria-busy={isPendingQuickLog || undefined}
+                              onClick={() => void runQuickLogAction(activityType)}
+                              className={`shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] px-2 py-1 font-bold text-[var(--ft-accent-text)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 ${
+                                largeTextMode ? 'text-xs' : 'text-[11px]'
+                              }`}
                             >
-                              {currentValue} / {goalValue}
-                              {WORKOUT_GOAL_UNIT_LABEL[goalType]}
-                            </span>
-                          ) : (
-                            <span className="ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
-                              오늘 {todayEntryCount}건
-                            </span>
+                              {quickLogLabel}
+                            </button>
                           )}
-                        </div>
+                          <button
+                            type="button"
+                            disabled={!canEdit || !activityType || isActionPending}
+                            onClick={() => {
+                              if (activityType) onSelectActivityType(activityType)
+                            }}
+                            className={`${ROUTINE_ITEM_ACTION_BUTTON_CLASS} ${
+                              largeTextMode ? 'text-xs' : 'text-[11px]'
+                            }`}
+                          >
+                            + 기록
+                          </button>
+                        </>
                       }
                       footerContent={
                         hasGoal ? (
@@ -335,26 +393,13 @@ export function WorkoutTodaySection({
                 {items.map((benchItem) => {
                   const { item, activityType, activityName, unit, bestValue, todayValue } = benchItem
                   return (
-                    <WorkoutRoutineItemButton
+                    <WorkoutRoutineItemRow
                       key={item.id}
                       activityName={activityName}
                       note={item.note}
                       largeTextMode={largeTextMode}
-                      disabled={!canEdit || !activityType}
-                      onClick={() => {
-                        if (activityType) {
-                          onSelectBenchmarkItem({
-                            activityType,
-                            context: {
-                              unit,
-                              previousPr: bestValue,
-                              todayValue,
-                            },
-                          })
-                        }
-                      }}
                       rightContent={
-                        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                        <>
                           <span className="rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ft-text-secondary)] tabular-nums">
                             {bestValue !== null ? `PR ${bestValue}${unit}` : 'PR 없음'}
                           </span>
@@ -367,7 +412,30 @@ export function WorkoutTodaySection({
                           >
                             {todayValue !== null ? `오늘 ${todayValue}${unit}` : '오늘 미측정'}
                           </span>
-                        </div>
+                        </>
+                      }
+                      actionsContent={
+                        <button
+                          type="button"
+                          disabled={!canEdit || !activityType}
+                          onClick={() => {
+                            if (activityType) {
+                              onSelectBenchmarkItem({
+                                activityType,
+                                context: {
+                                  unit,
+                                  previousPr: bestValue,
+                                  todayValue,
+                                },
+                              })
+                            }
+                          }}
+                          className={`${ROUTINE_ITEM_ACTION_BUTTON_CLASS} ${
+                            largeTextMode ? 'text-xs' : 'text-[11px]'
+                          }`}
+                        >
+                          + 측정
+                        </button>
                       }
                     />
                   )
