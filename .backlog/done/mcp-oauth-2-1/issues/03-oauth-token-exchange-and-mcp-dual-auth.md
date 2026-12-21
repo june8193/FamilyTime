@@ -6,7 +6,7 @@
 
 **Blocked by:** 02-oauth-authorization-and-consent-flow
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `POST /oauth/token`의 `authorization_code` grant가 1회용 `code` 만료·중복 사용·PKCE `code_verifier`(S256)·`redirect_uri`·(기밀 클라이언트의 경우) `client_secret`을 검증하고 Access Token(1시간)과 Refresh Token(180일 슬라이딩)을 발급한다.
 - [ ] `POST /oauth/token`의 `refresh_token` grant가 Refresh Token Rotation과 180일 슬라이딩 만료 연장을 수행하며, 이미 교체된 이전 Refresh Token 재사용이 탐지되면 해당 연결(grant) 전체를 즉시 폐기한다.

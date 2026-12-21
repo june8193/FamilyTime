@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-oauth-discovery-and-client-registration
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `GET /oauth/authorize`가 등록된 `client_id`, 정확히 일치하는 `redirect_uri`, `response_type=code`, PKCE `code_challenge_method=S256`, 선택적 `resource` 파라미터를 검증하고 유효하지 않은 요청을 거부한다.
 - [ ] 미로그인 상태에서 `/oauth/authorize` 접근 시 기존 Google OAuth 로그인(및 로컬 개발 우회 설정 시 해당 흐름)으로 리디렉션한 뒤 안전한 내부 상대 경로(`next`)로만 자동 복귀하며, 외부 URL·프로토콜 상대 URL 등 오픈 리디렉트 시도는 차단한다.
