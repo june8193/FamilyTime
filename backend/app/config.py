@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     google_client_id: str = ""
     google_client_secret: str = ""
     google_redirect_uri: str = "http://localhost:8101/auth/google/callback"
+    public_base_url: str = ""
+    oauth_dcr_ttl_hours: int = Field(default=24, ge=1)
     session_cookie_name: str = "familytime_session"
     session_ttl_days: int = 180
     session_cookie_secure: bool = True

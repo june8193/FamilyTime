@@ -54,6 +54,9 @@ class Member(Base):
     api_keys: Mapped[list["MemberApiKey"]] = relationship(
         back_populates="member", cascade="all, delete-orphan"
     )
+    oauth_grants: Mapped[list["OAuthGrant"]] = relationship(
+        back_populates="member", cascade="all, delete-orphan"
+    )
 
 
 class AuthSession(Base):
@@ -534,3 +537,103 @@ class WorkoutRoutineItem(Base):
 
     routine: Mapped[WorkoutRoutine] = relationship(back_populates="items")
     activity_type: Mapped[ActivityType] = relationship()
+
+
+class OAuthClient(Base):
+    """Registered OAuth 2.1 client (dynamic DCR or System Admin pre-registered)."""
+
+    __tablename__ = "oauth_clients"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    client_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    client_secret_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    client_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    redirect_uris: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    registration_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    token_endpoint_auth_method: Mapped[str] = mapped_column(
+        String(64), default="none", nullable=False
+    )
+    created_by_member_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("members.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), index=True, nullable=True
+    )
+
+    authorization_codes: Mapped[list["OAuthAuthorizationCode"]] = relationship(
+        back_populates="client", cascade="all, delete-orphan"
+    )
+    grants: Mapped[list["OAuthGrant"]] = relationship(
+        back_populates="client", cascade="all, delete-orphan"
+    )
+
+
+class OAuthAuthorizationCode(Base):
+    """One-time PKCE authorization code (SHA-256 hashed)."""
+
+    __tablename__ = "oauth_authorization_codes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    client_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("oauth_clients.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    member_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("members.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    redirect_uri: Mapped[str] = mapped_column(String(2048), nullable=False)
+    code_challenge: Mapped[str] = mapped_column(String(128), nullable=False)
+    code_challenge_method: Mapped[str] = mapped_column(String(16), default="S256", nullable=False)
+    scope: Mapped[str] = mapped_column(String(256), default="", nullable=False)
+    resource: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    client: Mapped[OAuthClient] = relationship(back_populates="authorization_codes")
+    member: Mapped[Member] = relationship()
+
+
+class OAuthGrant(Base):
+    """Approved OAuth 2.1 connection/grant for a Member and OAuthClient."""
+
+    __tablename__ = "oauth_grants"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    member_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("members.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    client_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("oauth_clients.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    scope: Mapped[str] = mapped_column(String(256), default="", nullable=False)
+    resource: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    member: Mapped[Member] = relationship(back_populates="oauth_grants")
+    client: Mapped[OAuthClient] = relationship(back_populates="grants")
+    tokens: Mapped[list["OAuthToken"]] = relationship(
+        back_populates="grant", cascade="all, delete-orphan"
+    )
+
+
+class OAuthToken(Base):
+    """Opaque OAuth 2.1 access or refresh token (SHA-256 hashed)."""
+
+    __tablename__ = "oauth_tokens"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    grant_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("oauth_grants.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    token_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    grant: Mapped[OAuthGrant] = relationship(back_populates="tokens")

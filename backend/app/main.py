@@ -37,6 +37,7 @@ from app.mcp import McpStreamableHttpEndpoint, create_mcp_server
 from app.migrations import run_startup_migrations_with_backup
 from app.models import Member
 from app.notices import notices_router
+from app.oauth import oauth_admin_router, oauth_discovery_router, oauth_router
 from app.presets import presets_router
 from app.routine_rules import routine_rules_router
 from app.stats import stats_router
@@ -89,7 +90,9 @@ def _register_spa_routes(app: FastAPI, dist_dir: Path) -> None:
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def serve_spa(full_path: str) -> FileResponse:
-        if full_path in ("api", "auth", "mcp") or full_path.startswith(("api/", "auth/", "mcp/")):
+        if full_path in ("api", "auth", "mcp", "oauth", ".well-known") or full_path.startswith(
+            ("api/", "auth/", "mcp/", "oauth/", ".well-known/")
+        ):
             raise HTTPException(status_code=404, detail="Not Found")
 
         if full_path:
@@ -177,6 +180,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         max_requests=resolved_settings.auth_rate_limit_max_requests,
         window_seconds=resolved_settings.auth_rate_limit_window_seconds,
     )
+    oauth_rate_limiter = IpRateLimiter(
+        max_requests=resolved_settings.auth_rate_limit_max_requests,
+        window_seconds=resolved_settings.auth_rate_limit_window_seconds,
+    )
     mcp_auth_rate_limiter = IpRateLimiter(
         max_requests=resolved_settings.auth_rate_limit_max_requests,
         window_seconds=resolved_settings.auth_rate_limit_window_seconds,
@@ -209,6 +216,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 rate_limiter,
                 resolved_settings.auth_rate_limit_window_seconds,
                 "Too many authentication requests",
+            )
+        elif request.url.path.startswith("/oauth/"):
+            limited = _enforce_ip_rate_limit(
+                request,
+                oauth_rate_limiter,
+                resolved_settings.auth_rate_limit_window_seconds,
+                "Too many OAuth requests",
             )
         elif request.url.path == "/api/client-errors" and request.method == "POST":
             limited = _enforce_ip_rate_limit(
@@ -296,6 +310,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok", "database": "ok"}
 
     app.include_router(auth_router)
+    app.include_router(oauth_discovery_router)
+    app.include_router(oauth_router)
+    app.include_router(oauth_admin_router)
     app.include_router(api_keys_router)
     app.include_router(admin_router)
     app.include_router(logging_admin_router)
