@@ -94,6 +94,8 @@ def extract_sets_and_reps(details: dict[str, Any]) -> tuple[int, int, float]:
             set_reps += reps
             volume += weight * reps
     top_reps = to_non_negative_int(details.get("reps"))
+    if set_count == 0 and top_reps > 0:
+        set_count = 1
     total_reps = set_reps if set_reps > 0 else top_reps
     return set_count, total_reps, round(volume, 2)
 
@@ -194,11 +196,12 @@ def _accumulate_activity_summary(
 ) -> None:
     key = _entry_activity_key(entry)
     acc = activity_map.setdefault(key, _WorkoutActivityAcc(key=key))
-    set_count, total_reps, volume_kg = extract_sets_and_reps(entry.details)
     acc.count += 1
-    acc.total_sets += set_count
-    acc.total_reps += total_reps
-    acc.total_volume_kg = round(acc.total_volume_kg + volume_kg, 2)
+    if not is_benchmark_entry(entry.code, entry.details):
+        set_count, total_reps, volume_kg = extract_sets_and_reps(entry.details)
+        acc.total_sets += set_count
+        acc.total_reps += total_reps
+        acc.total_volume_kg = round(acc.total_volume_kg + volume_kg, 2)
     acc.total_duration_minutes += elapsed_minutes(entry.start_local, entry.end_local)
 
 

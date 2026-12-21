@@ -86,7 +86,10 @@ function getEntryRepsCount(entry: EntryItem): number {
 }
 
 function getEntrySetsCount(entry: EntryItem): number {
-  return Array.isArray(entry.details.sets) ? entry.details.sets.length : 0
+  if (Array.isArray(entry.details.sets) && entry.details.sets.length > 0) {
+    return entry.details.sets.length
+  }
+  return 1
 }
 
 function getEntryMinutesCount(entry: EntryItem): number {

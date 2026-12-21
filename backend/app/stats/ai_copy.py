@@ -304,7 +304,7 @@ def _format_custom_workout_bullet(entry: WindowEntry) -> str:
     meta = []
     if duration_min > 0:
         meta.append(format_duration_ko(duration_min))
-    if set_count > 0:
+    if set_strs:
         meta.append(f"{set_count}세트")
         if volume_kg > 0:
             meta.append(f"총 {_format_number_clean(volume_kg)}kg")

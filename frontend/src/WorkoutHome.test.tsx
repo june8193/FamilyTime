@@ -618,4 +618,114 @@ describe('Workout home unified today section', () => {
     expect(within(activeCard).getByText('0 / 30회')).toBeInTheDocument()
     expect(within(activeCard).getByRole('button', { name: /푸시업/ })).toBeDisabled()
   })
+
+  it('counts reps-only entry as 1 set toward goal_type sets while keeping sets-array length accumulation', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    const routines: WorkoutRoutine[] = [
+      {
+        id: 12,
+        tracker_id: 20,
+        name: 'GTG 세트 루틴',
+        routine_type: 'regular',
+        color: 'emerald',
+        memo: null,
+        display_order: 1,
+        activated_date: '2026-12-20',
+        items: [
+          {
+            id: 121,
+            routine_id: 12,
+            activity_type_id: 201,
+            goal_type: 'sets',
+            goal_value: 2,
+            metric_unit: null,
+            note: null,
+            display_order: 1,
+          },
+          {
+            id: 122,
+            routine_id: 12,
+            activity_type_id: 202,
+            goal_type: 'sets',
+            goal_value: 3,
+            metric_unit: null,
+            note: null,
+            display_order: 2,
+          },
+        ],
+        created_by: 1,
+        updated_by: 1,
+        created_at: '2026-12-19T00:00:00Z',
+        updated_at: '2026-12-19T00:00:00Z',
+      },
+    ]
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [WORKOUT_TRACKER],
+      workoutRoutines: routines,
+      entries: [
+        {
+          id: 910,
+          tracker_id: 20,
+          activity_type_id: 202,
+          activity_type_code: 'squat',
+          activity_type_name: '스쿼트',
+          started_at: new Date(2026, 11, 20, 9, 0, 0).toISOString(),
+          ended_at: new Date(2026, 11, 20, 9, 0, 0).toISOString(),
+          memo: null,
+          details: { sets: [{ reps: 10 }, { reps: 10 }, { reps: 10 }] },
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: 1,
+          updated_by_name: '장준',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-20T00:00:00Z',
+          updated_at: '2026-12-20T00:00:00Z',
+        },
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const card = await screen.findByTestId('workout-routine-card-12')
+    expect(within(card).getByText('0 / 2세트')).toBeInTheDocument()
+    expect(within(card).getByText('3 / 3세트')).toBeInTheDocument()
+    expect(within(card).queryByText('목표 달성')).not.toBeInTheDocument()
+
+    // First reps-only entry (10회 -> +1세트)
+    await user.click(within(card).getByRole('button', { name: /푸시업/ }))
+    let dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('횟수 (회, 선택)'), '10')
+    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(within(card).getByText('1 / 2세트')).toBeInTheDocument()
+      expect(within(card).queryByText('목표 달성')).not.toBeInTheDocument()
+    })
+
+    // Second reps-only entry (12회 -> +1세트, reaches 2 / 2세트 & 목표 달성)
+    await user.click(within(card).getByRole('button', { name: /푸시업/ }))
+    dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('횟수 (회, 선택)'), '12')
+    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(within(card).getByText('2 / 2세트')).toBeInTheDocument()
+      expect(within(card).getByText('목표 달성')).toBeInTheDocument()
+    })
+  })
 })

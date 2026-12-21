@@ -767,12 +767,16 @@ def test_workout_stats_calendar_custom_activities_streak_and_consolidated_prs(
     assert workout["kpi"]["active_days"] == 4
     assert workout["kpi"]["streak_days"] == 3
     assert workout["kpi"]["total_workouts"] == 5
+    assert workout["kpi"]["total_sets"] == 4
 
     # Daily calendar summaries
     daily_by_date = {d["date"]: d for d in workout["daily"]}
     assert daily_by_date["2026-12-15"]["workout_count"] == 0
     assert daily_by_date["2026-12-15"]["activities"] == []
     assert daily_by_date["2026-12-15"]["entries"] == []
+    assert daily_by_date["2026-12-16"]["total_sets"] == 3
+    assert daily_by_date["2026-12-17"]["total_sets"] == 1
+    assert daily_by_date["2026-12-18"]["total_sets"] == 0
 
     day17 = daily_by_date["2026-12-17"]
     assert day17["workout_count"] == 2
@@ -786,11 +790,11 @@ def test_workout_stats_calendar_custom_activities_streak_and_consolidated_prs(
     assert day17["entries"][1]["name"] == "수영"
     assert day17["entries"][1]["duration_minutes"] == 30
 
-    # Custom activity breakdown
+    # Custom activity breakdown: 3 sets on 12-16 + 1 reps-only set on 12-17 + 0 for benchmark on 12-18
     by_act = {item["name"]: item for item in workout["by_activity_type"]}
     assert by_act["푸시업"]["count"] == 3
     assert by_act["푸시업"]["color"] == "rose"
-    assert by_act["푸시업"]["total_sets"] == 3
+    assert by_act["푸시업"]["total_sets"] == 4
     assert by_act["푸시업"]["total_reps"] == 65
     assert by_act["푸시업"]["share_pct"] == 60.0
     assert by_act["수영"]["count"] == 2
@@ -876,3 +880,97 @@ def test_workout_ai_copy_formats_custom_activities_and_routine_benchmarks(
     assert "07:00 ~ 07:40 수영 (40분, 20) — 자유형" in md
     assert "is_benchmark" not in md
     assert "'weight_kg'" not in md
+
+
+def test_workout_stats_and_ai_copy_count_reps_entry_as_one_set(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, _viewer, _outsider = _setup_workout_tracker(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+    pushup_id, swim_id = _create_custom_pushup_and_swim(client, tracker_id)
+
+    # 12-18: reps-only entry (10회 -> 1세트)
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": pushup_id,
+                "started_at": "2026-12-18T08:00:00+09:00",
+                "ended_at": "2026-12-18T08:05:00+09:00",
+                "details": {"reps": 10},
+            },
+        ).status_code
+        == 201
+    )
+    # 12-18: memo/cardio-only entry (no sets, no reps -> 0세트)
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": swim_id,
+                "started_at": "2026-12-18T19:00:00+09:00",
+                "ended_at": "2026-12-18T19:30:00+09:00",
+                "details": {"laps": 15},
+                "memo": "자유형",
+            },
+        ).status_code
+        == 201
+    )
+    # 12-19: sets-array entry (2세트) + benchmark entry (0세트)
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": pushup_id,
+                "started_at": "2026-12-19T08:00:00+09:00",
+                "ended_at": "2026-12-19T08:10:00+09:00",
+                "details": {"sets": [{"reps": 12}, {"reps": 12}]},
+            },
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["benchmark"],
+                "started_at": "2026-12-19T09:00:00+09:00",
+                "ended_at": "2026-12-19T09:00:00+09:00",
+                "details": {"exercise_name": "푸시업", "metric_value": 40, "unit": "회"},
+            },
+        ).status_code
+        == 201
+    )
+
+    stats_res = client.get(
+        f"/api/trackers/{tracker_id}/stats",
+        params={"start_date": "2026-12-14", "end_date": "2026-12-20", "time_zone": "Asia/Seoul"},
+    )
+    assert stats_res.status_code == 200
+    workout = stats_res.json()["workout"]
+    assert workout["kpi"]["total_sets"] == 3
+    assert workout["weekly"][0]["total_sets"] == 3
+    daily_by_date = {d["date"]: d for d in workout["daily"]}
+    assert daily_by_date["2026-12-18"]["total_sets"] == 1
+    assert daily_by_date["2026-12-19"]["total_sets"] == 2
+    by_act = {item["name"]: item for item in workout["by_activity_type"]}
+    assert by_act["푸시업"]["total_sets"] == 3
+    assert by_act["수영"]["total_sets"] == 0
+    assert by_act["기록 측정"]["total_sets"] == 0
+
+    ai_res = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={
+            "preset": "last_7d",
+            "now_iso": "2026-12-20T21:00:00+09:00",
+            "time_zone": "Asia/Seoul",
+        },
+    )
+    assert ai_res.status_code == 200
+    md = ai_res.json()["markdown"]
+    assert "- 푸시업: 2회 · 3세트" in md
+    assert "- 수영: 1회 · 30분" in md
+    assert "08:00 푸시업 (10회)" in md
+    assert "08:00 푸시업 (2세트): 맨몸×12회, 맨몸×12회" in md
