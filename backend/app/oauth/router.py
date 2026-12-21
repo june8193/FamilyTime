@@ -18,13 +18,18 @@ from app.oauth.service import (
     OAUTH_CSRF_TTL_SECONDS,
     OAUTH_SCOPES_SUPPORTED,
     AuthorizeValidationError,
+    OAuthTokenError,
     ValidatedAuthorizeRequest,
+    authenticate_oauth_client,
     build_authorize_redirect_url,
     create_authorization_code,
     create_preregistered_client,
     delete_preregistered_client,
+    exchange_authorization_code,
     list_preregistered_clients,
     register_dcr_client,
+    revoke_oauth_token,
+    rotate_refresh_token,
     sign_consent_csrf_token,
     validate_authorize_params,
     validate_redirect_uris,
@@ -108,10 +113,27 @@ class DcrRegisterRequest(BaseModel):
     scope: str = "mcp:read"
 
 
-def _oauth_error(error: str, description: str) -> JSONResponse:
+def _oauth_error(
+    error: str,
+    description: str,
+    *,
+    status_code: int = status.HTTP_400_BAD_REQUEST,
+    headers: dict[str, str] | None = None,
+) -> JSONResponse:
     return JSONResponse(
-        status_code=status.HTTP_400_BAD_REQUEST,
+        status_code=status_code,
         content={"error": error, "error_description": description},
+        headers=headers,
+    )
+
+
+def _token_error_response(exc: OAuthTokenError) -> JSONResponse:
+    headers = {"WWW-Authenticate": "Basic"} if exc.include_www_authenticate_basic else None
+    return _oauth_error(
+        exc.error,
+        exc.description,
+        status_code=exc.status_code,
+        headers=headers,
     )
 
 
@@ -324,6 +346,93 @@ def authorize_post(
     redirect = RedirectResponse(url=target_url, status_code=status.HTTP_302_FOUND)
     redirect.delete_cookie(key=OAUTH_CSRF_COOKIE, path="/oauth/authorize")
     return redirect
+
+
+@oauth_router.post("/token")
+def token_endpoint(
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    grant_type: Annotated[str, Form()] = "",
+    code: Annotated[str, Form()] = "",
+    redirect_uri: Annotated[str, Form()] = "",
+    refresh_token: Annotated[str, Form()] = "",
+    client_id: Annotated[str | None, Form()] = None,
+    client_secret: Annotated[str | None, Form()] = None,
+    code_verifier: Annotated[str, Form()] = "",
+) -> JSONResponse:
+    """OAuth 2.1 token endpoint supporting authorization_code and refresh_token grants."""
+    try:
+        client = authenticate_oauth_client(
+            db,
+            client_id=client_id,
+            client_secret=client_secret,
+            authorization=request.headers.get("authorization"),
+        )
+        if grant_type == "authorization_code":
+            token_pair = exchange_authorization_code(
+                db,
+                client=client,
+                code=code,
+                redirect_uri=redirect_uri,
+                code_verifier=code_verifier,
+            )
+        elif grant_type == "refresh_token":
+            token_pair = rotate_refresh_token(
+                db,
+                client=client,
+                refresh_token=refresh_token,
+            )
+        else:
+            raise OAuthTokenError(
+                "unsupported_grant_type",
+                "grant_type must be authorization_code or refresh_token",
+            )
+    except OAuthTokenError as exc:
+        return _token_error_response(exc)
+
+    return JSONResponse(
+        status_code=status.HTTP_200_OK,
+        content={
+            "access_token": token_pair.access_token,
+            "token_type": token_pair.token_type,
+            "expires_in": token_pair.expires_in,
+            "refresh_token": token_pair.refresh_token,
+            "scope": token_pair.scope,
+        },
+        headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
+    )
+
+
+@oauth_router.post("/revoke")
+def revoke_endpoint(
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    token: Annotated[str, Form()] = "",
+    token_type_hint: Annotated[str | None, Form()] = None,
+    client_id: Annotated[str | None, Form()] = None,
+    client_secret: Annotated[str | None, Form()] = None,
+) -> Response:
+    """RFC 7009 OAuth 2.1 token revocation endpoint."""
+    authorization = request.headers.get("authorization")
+    try:
+        client = None
+        if authorization or client_id or client_secret:
+            client = authenticate_oauth_client(
+                db,
+                client_id=client_id,
+                client_secret=client_secret,
+                authorization=authorization,
+            )
+        revoke_oauth_token(
+            db,
+            token=token,
+            token_type_hint=token_type_hint,
+            client=client,
+        )
+    except OAuthTokenError as exc:
+        return _token_error_response(exc)
+
+    return Response(status_code=status.HTTP_200_OK)
 
 
 @oauth_router.post("/register", status_code=status.HTTP_201_CREATED)

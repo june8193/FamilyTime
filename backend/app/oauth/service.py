@@ -1,25 +1,37 @@
+import base64
 import hashlib
 import hmac
 import re
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
-from sqlalchemy import delete, exists, select
+from sqlalchemy import delete, exists, select, update
 from sqlalchemy.orm import Session
 
 from app.auth.oauth import sign_signed_payload, verify_signed_payload
-from app.models import Member, OAuthAuthorizationCode, OAuthClient, OAuthGrant, ensure_utc, utcnow
+from app.models import (
+    Member,
+    OAuthAuthorizationCode,
+    OAuthClient,
+    OAuthGrant,
+    OAuthToken,
+    ensure_utc,
+    utcnow,
+)
 
 OAUTH_SCOPES_SUPPORTED = ("mcp:read",)
 OAUTH_CSRF_TTL_SECONDS = 600
 OAUTH_AUTH_CODE_TTL_MINUTES = 5
+OAUTH_ACCESS_TOKEN_TTL_SECONDS = 3600
+OAUTH_REFRESH_TOKEN_TTL_DAYS = 180
 ALLOWED_TOKEN_ENDPOINT_AUTH_METHODS = frozenset(
     {"none", "client_secret_post", "client_secret_basic"}
 )
 ALLOWED_LOCAL_HTTP_HOSTS = frozenset({"localhost", "127.0.0.1"})
 _PKCE_CHALLENGE_RE = re.compile(r"^[A-Za-z0-9_-]{43,128}$")
+_PKCE_VERIFIER_RE = re.compile(r"^[A-Za-z0-9\-._~]{43,128}$")
 
 
 class AuthorizeValidationError(ValueError):
@@ -315,4 +327,336 @@ def build_authorize_redirect_url(redirect_uri: str, params: dict[str, str]) -> s
     return urlunsplit(
         (parsed.scheme, parsed.netloc, parsed.path, urlencode(merged_query), parsed.fragment)
     )
+
+
+class OAuthTokenError(ValueError):
+    """OAuth 2.1 token or revocation endpoint error."""
+
+    def __init__(
+        self,
+        error: str,
+        description: str,
+        *,
+        status_code: int = 400,
+        include_www_authenticate_basic: bool = False,
+    ) -> None:
+        super().__init__(description)
+        self.error = error
+        self.description = description
+        self.status_code = status_code
+        self.include_www_authenticate_basic = include_www_authenticate_basic
+
+
+@dataclass(frozen=True)
+class TokenPairResult:
+    """Issued OAuth 2.1 access and refresh token response payload."""
+
+    access_token: str
+    token_type: str
+    expires_in: int
+    refresh_token: str
+    scope: str
+
+
+def _parse_basic_client_credentials(authorization: str | None) -> tuple[str, str] | None:
+    if not authorization:
+        return None
+    scheme, sep, encoded = authorization.strip().partition(" ")
+    if not sep or scheme.lower() != "basic":
+        return None
+    try:
+        decoded = base64.b64decode(encoded.strip(), validate=True).decode("utf-8")
+    except Exception as exc:
+        raise OAuthTokenError(
+            "invalid_client",
+            "Malformed Basic authorization header",
+            status_code=401,
+            include_www_authenticate_basic=True,
+        ) from exc
+    if ":" not in decoded:
+        raise OAuthTokenError(
+            "invalid_client",
+            "Malformed Basic authorization credentials",
+            status_code=401,
+            include_www_authenticate_basic=True,
+        )
+    raw_id, raw_secret = decoded.split(":", 1)
+    return unquote(raw_id), unquote(raw_secret)
+
+
+def authenticate_oauth_client(
+    db: Session,
+    *,
+    client_id: str | None,
+    client_secret: str | None,
+    authorization: str | None,
+) -> OAuthClient:
+    """Authenticate an OAuth 2.1 client using none, client_secret_post, or client_secret_basic."""
+    basic_creds = _parse_basic_client_credentials(authorization)
+    form_client_id = (client_id or "").strip()
+
+    if basic_creds is not None and form_client_id and basic_creds[0] != form_client_id:
+        raise OAuthTokenError(
+            "invalid_client",
+            "Conflicting client_id in header and body",
+            status_code=401,
+            include_www_authenticate_basic=True,
+        )
+
+    effective_client_id = basic_creds[0] if basic_creds is not None else form_client_id
+    client = get_active_oauth_client(db, effective_client_id)
+    if client is None:
+        raise OAuthTokenError(
+            "invalid_client",
+            "Unknown or expired client_id",
+            status_code=401,
+            include_www_authenticate_basic=basic_creds is not None,
+        )
+
+    if client.token_endpoint_auth_method == "none":
+        if basic_creds is not None or client_secret:
+            raise OAuthTokenError(
+                "invalid_client",
+                "Public client must not send client_secret",
+                status_code=401,
+                include_www_authenticate_basic=basic_creds is not None,
+            )
+        return client
+
+    if client.token_endpoint_auth_method == "client_secret_basic" and basic_creds is None:
+        raise OAuthTokenError(
+            "invalid_client",
+            "Client requires HTTP Basic authentication",
+            status_code=401,
+            include_www_authenticate_basic=True,
+        )
+
+    presented_secret = basic_creds[1] if basic_creds is not None else (client_secret or "")
+    if (
+        not presented_secret
+        or client.client_secret_hash is None
+        or not hmac.compare_digest(hash_oauth_secret(presented_secret), client.client_secret_hash)
+    ):
+        raise OAuthTokenError(
+            "invalid_client",
+            "Invalid client credentials",
+            status_code=401,
+            include_www_authenticate_basic=basic_creds is not None,
+        )
+    return client
+
+
+def _compute_pkce_s256(code_verifier: str) -> str:
+    digest = hashlib.sha256(code_verifier.encode("ascii")).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+
+
+def _issue_token_pair(db: Session, grant: OAuthGrant, now: datetime) -> TokenPairResult:
+    raw_access = f"oat_{secrets.token_urlsafe(32)}"
+    raw_refresh = f"ort_{secrets.token_urlsafe(32)}"
+    db.add(
+        OAuthToken(
+            grant_id=grant.id,
+            token_type="access",
+            token_hash=hash_oauth_secret(raw_access),
+            expires_at=now + timedelta(seconds=OAUTH_ACCESS_TOKEN_TTL_SECONDS),
+            created_at=now,
+        )
+    )
+    db.add(
+        OAuthToken(
+            grant_id=grant.id,
+            token_type="refresh",
+            token_hash=hash_oauth_secret(raw_refresh),
+            expires_at=now + timedelta(days=OAUTH_REFRESH_TOKEN_TTL_DAYS),
+            created_at=now,
+        )
+    )
+    return TokenPairResult(
+        access_token=raw_access,
+        token_type="Bearer",
+        expires_in=OAUTH_ACCESS_TOKEN_TTL_SECONDS,
+        refresh_token=raw_refresh,
+        scope=grant.scope,
+    )
+
+
+def exchange_authorization_code(
+    db: Session,
+    *,
+    client: OAuthClient,
+    code: str,
+    redirect_uri: str,
+    code_verifier: str,
+) -> TokenPairResult:
+    """Exchange a one-time PKCE authorization code for an access/refresh token pair."""
+    if not code or not redirect_uri or not code_verifier:
+        raise OAuthTokenError("invalid_request", "Missing required authorization_code parameters")
+    if not _PKCE_VERIFIER_RE.fullmatch(code_verifier):
+        raise OAuthTokenError("invalid_grant", "Invalid PKCE code_verifier format")
+
+    now = utcnow()
+    auth_code = db.scalar(
+        select(OAuthAuthorizationCode).where(
+            OAuthAuthorizationCode.code_hash == hash_oauth_secret(code)
+        )
+    )
+    if auth_code is None:
+        raise OAuthTokenError("invalid_grant", "Invalid authorization code")
+    if auth_code.used_at is not None:
+        raise OAuthTokenError("invalid_grant", "Authorization code has already been used")
+    if auth_code.client_id != client.id:
+        raise OAuthTokenError("invalid_grant", "Authorization code does not belong to client")
+    if ensure_utc(auth_code.expires_at) <= now:
+        raise OAuthTokenError("invalid_grant", "Authorization code has expired")
+    if redirect_uri != auth_code.redirect_uri:
+        raise OAuthTokenError("invalid_grant", "redirect_uri does not match authorization request")
+
+    computed_challenge = _compute_pkce_s256(code_verifier)
+    if not hmac.compare_digest(computed_challenge, auth_code.code_challenge):
+        raise OAuthTokenError("invalid_grant", "PKCE code_verifier verification failed")
+
+    member = auth_code.member
+    if member is None or not member.is_active:
+        raise OAuthTokenError("invalid_grant", "Approving Member is inactive")
+
+    auth_code.used_at = now
+    grant = OAuthGrant(
+        member_id=member.id,
+        client_id=client.id,
+        scope=auth_code.scope,
+        resource=auth_code.resource,
+        created_at=now,
+        last_used_at=now,
+    )
+    db.add(grant)
+    db.flush()
+
+    result = _issue_token_pair(db, grant, now)
+    db.commit()
+    return result
+
+
+def revoke_oauth_grant(db: Session, grant_id: int, now: datetime | None = None) -> None:
+    """Revoke an OAuthGrant and all of its non-revoked tokens immediately."""
+    current = now or utcnow()
+    db.execute(
+        update(OAuthGrant)
+        .where(OAuthGrant.id == grant_id, OAuthGrant.revoked_at.is_(None))
+        .values(revoked_at=current)
+    )
+    db.execute(
+        update(OAuthToken)
+        .where(OAuthToken.grant_id == grant_id, OAuthToken.revoked_at.is_(None))
+        .values(revoked_at=current)
+    )
+
+
+def rotate_refresh_token(
+    db: Session,
+    *,
+    client: OAuthClient,
+    refresh_token: str,
+) -> TokenPairResult:
+    """Rotate a refresh token with 180-day sliding expiry and reuse detection."""
+    if not refresh_token:
+        raise OAuthTokenError("invalid_request", "Missing refresh_token")
+
+    now = utcnow()
+    token_row = db.scalar(
+        select(OAuthToken).where(
+            OAuthToken.token_hash == hash_oauth_secret(refresh_token),
+            OAuthToken.token_type == "refresh",
+        )
+    )
+    if token_row is None:
+        raise OAuthTokenError("invalid_grant", "Invalid refresh_token")
+
+    grant = token_row.grant
+    if grant.client_id != client.id:
+        raise OAuthTokenError("invalid_grant", "refresh_token does not belong to client")
+
+    if token_row.rotated_at is not None:
+        revoke_oauth_grant(db, grant.id, now=now)
+        db.commit()
+        raise OAuthTokenError(
+            "invalid_grant", "Refresh token reuse detected; grant revoked"
+        )
+
+    if (
+        token_row.revoked_at is not None
+        or grant.revoked_at is not None
+        or ensure_utc(token_row.expires_at) <= now
+    ):
+        raise OAuthTokenError("invalid_grant", "Refresh token is expired or revoked")
+
+    member = grant.member
+    if member is None or not member.is_active:
+        raise OAuthTokenError("invalid_grant", "Approving Member is inactive")
+
+    token_row.rotated_at = now
+    grant.last_used_at = now
+    result = _issue_token_pair(db, grant, now)
+    db.commit()
+    return result
+
+
+def revoke_oauth_token(
+    db: Session,
+    *,
+    token: str,
+    token_type_hint: str | None = None,
+    client: OAuthClient | None = None,
+) -> None:
+    """RFC 7009 token revocation: revoke the token's grant and all associated tokens."""
+    if not token:
+        raise OAuthTokenError("invalid_request", "Missing token")
+
+    token_hash = hash_oauth_secret(token)
+    query = select(OAuthToken).where(OAuthToken.token_hash == token_hash)
+    if token_type_hint in ("access_token", "refresh_token"):
+        mapped_type = "access" if token_type_hint == "access_token" else "refresh"
+        token_row = db.scalar(query.where(OAuthToken.token_type == mapped_type))
+        if token_row is None:
+            token_row = db.scalar(query)
+    else:
+        token_row = db.scalar(query)
+
+    if token_row is None:
+        return
+
+    if client is not None and token_row.grant.client_id != client.id:
+        return
+
+    revoke_oauth_grant(db, token_row.grant_id)
+    db.commit()
+
+
+def authenticate_oauth_access_token(db: Session, token: str) -> Member | None:
+    """Authenticate an opaque OAuth 2.1 access token for /mcp and update grant last_used_at."""
+    if not token:
+        return None
+    now = utcnow()
+    token_row = db.scalar(
+        select(OAuthToken).where(
+            OAuthToken.token_hash == hash_oauth_secret(token),
+            OAuthToken.token_type == "access",
+        )
+    )
+    if token_row is None:
+        return None
+    if token_row.revoked_at is not None or ensure_utc(token_row.expires_at) <= now:
+        return None
+
+    grant = token_row.grant
+    if grant.revoked_at is not None:
+        return None
+
+    member = grant.member
+    if member is None or not member.is_active:
+        return None
+
+    grant.last_used_at = now
+    db.commit()
+    return member
 
