@@ -1,18 +1,18 @@
-import { useApiKeyCollection } from '../hooks/useApiKeyCollection'
+import { useRevocableCollection } from '../hooks/useRevocableCollection'
 import type { AdminApiKey } from '../types/apiKeys'
 import { ApiKeyListItem } from './ApiKeyListItem'
 import { RevokeApiKeyDialog } from './RevokeApiKeyDialog'
 
 export function AdminApiKeysSection() {
   const {
-    keys,
+    items: keys,
     loading,
     error,
     revokeTarget,
     setRevokeTarget,
     revoking,
     confirmRevoke,
-  } = useApiKeyCollection<AdminApiKey>({
+  } = useRevocableCollection<AdminApiKey>({
     listUrl: '/api/admin/api-keys',
     revokeUrl: (id) => `/api/admin/api-keys/${id}/revoke`,
     fetchErrorMessage: '전체 API 키 목록을 불러오지 못했습니다.',

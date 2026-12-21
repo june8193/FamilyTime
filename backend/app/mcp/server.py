@@ -6,10 +6,12 @@ from starlette.types import Receive, Scope, Send
 
 from app.auth.api_keys import authenticate_mcp_authorization_header
 from app.auth.rate_limit import IpRateLimiter, extract_client_ip
+from app.config import get_settings_from_app
 from app.mcp.context import open_app_db_session
 from app.mcp.tools_entries import register_entry_tools
 from app.mcp.tools_logs import register_log_tools
 from app.mcp.tools_trackers import register_tracker_tools
+from app.oauth.router import resolve_public_base_url
 
 
 def create_mcp_server() -> MCPServer:
@@ -76,10 +78,15 @@ class McpStreamableHttpEndpoint:
             if not self._auth_rate_limiter.allow(client_ip):
                 response = self._rate_limited_response()
             else:
+                base_url = resolve_public_base_url(request, get_settings_from_app(request))
                 response = JSONResponse(
                     status_code=401,
-                    content={"detail": "Invalid or missing Bearer API key"},
-                    headers={"WWW-Authenticate": "Bearer"},
+                    content={"detail": "Invalid or missing Bearer token"},
+                    headers={
+                        "WWW-Authenticate": (
+                            f'Bearer resource_metadata="{base_url}/.well-known/oauth-protected-resource"'
+                        )
+                    },
                 )
             await response(scope, receive, send)
             return

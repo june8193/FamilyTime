@@ -789,7 +789,7 @@ def test_alembic_migration_0027_removes_workout_builtin_types_and_references(tmp
     finally:
         conn.close()
 
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "0027_remove_workout_builtin_types")
 
     conn = sqlite3.connect(str(db_file))
     try:
@@ -832,4 +832,4 @@ def test_alembic_migration_0027_removes_workout_builtin_types_and_references(tmp
     finally:
         conn.close()
 
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "0027_remove_workout_builtin_types")

@@ -6,7 +6,7 @@
 
 **Blocked by:** 03-oauth-token-exchange-and-mcp-dual-auth
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 로그인한 `Member`가 본인 OAuth 연결 목록(클라이언트명, 생성일, `last_used_at`, 폐기 여부)을 조회하고 특정 연결을 즉시 해제하는 API가 제공되며, 타 `Member`의 연결은 조회·해제할 수 없다.
 - [ ] `System Admin` 전용으로 전체 `Member`의 OAuth 연결 목록을 조회하고 임의의 연결을 강제 해제하는 API가 제공되며, 비관리자 호출은 403으로 거부된다.

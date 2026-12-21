@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
-import { useApiKeyCollection } from '../hooks/useApiKeyCollection'
+import { useRevocableCollection } from '../hooks/useRevocableCollection'
 import type { CreatedMemberApiKey, MemberApiKey } from '../types/apiKeys'
 import { readErrorDetail } from '../utils/api'
 import { buildMcpConfigSnippet, copyTextToClipboard } from '../utils/apiKeys'
@@ -16,8 +16,8 @@ export function MemberApiKeysSection() {
   useAccessibleFormValidation(formRef)
 
   const {
-    keys,
-    setKeys,
+    items: keys,
+    setItems: setKeys,
     loading,
     error,
     setError,
@@ -25,7 +25,7 @@ export function MemberApiKeysSection() {
     setRevokeTarget,
     revoking,
     confirmRevoke,
-  } = useApiKeyCollection<MemberApiKey>({
+  } = useRevocableCollection<MemberApiKey>({
     listUrl: '/api/api-keys',
     revokeUrl: (id) => `/api/api-keys/${id}/revoke`,
     fetchErrorMessage: 'API 키 목록을 불러오지 못했습니다.',

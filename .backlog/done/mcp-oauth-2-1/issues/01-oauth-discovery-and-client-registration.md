@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] OAuth 클라이언트, 인가 코드, 토큰/연결 저장을 위한 DB 모델 및 Alembic 마이그레이션이 추가되고 `client_secret`은 SHA-256 해시로만 저장된다.
 - [ ] `PUBLIC_BASE_URL` 설정(미설정 시 `google_redirect_uri` origin 또는 프록시 헤더 fallback) 기반으로 `GET /.well-known/oauth-protected-resource` (RFC 9728)와 `GET /.well-known/oauth-authorization-server` (RFC 8414)가 올바른 메타데이터를 반환하며, SPA fallback이 `/.well-known`과 `/oauth` 경로를 가로채지 않는다.

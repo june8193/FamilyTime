@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Member, MemberApiKey, utcnow
+from app.oauth.service import authenticate_oauth_access_token
 
 API_KEY_PREFIX = "ft_"
 API_KEY_PREFIX_LENGTH = 11
@@ -72,12 +73,14 @@ def revoke_api_key(db: Session, api_key: MemberApiKey) -> MemberApiKey:
 
 
 def authenticate_mcp_bearer_token(db: Session, token: str | None) -> Member | None:
-    """Authenticate an /mcp Bearer API key and update last_used_at if active."""
+    """Authenticate an /mcp Bearer token (ft_ API key or OAuth access token) and update last_used_at."""
     if not token:
         return None
     stripped = token.strip()
-    if not stripped.startswith(API_KEY_PREFIX):
+    if not stripped:
         return None
+    if not stripped.startswith(API_KEY_PREFIX):
+        return authenticate_oauth_access_token(db, stripped)
 
     key_hash = hash_api_key(stripped)
     row = db.execute(
