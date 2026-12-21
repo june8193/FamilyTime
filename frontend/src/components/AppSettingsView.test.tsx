@@ -954,4 +954,281 @@ describe('AppSettingsView', () => {
     expect(await within(momRow).findByText('폐기됨')).toBeInTheDocument()
     expect(within(momRow).queryByRole('button', { name: '강제 폐기' })).not.toBeInTheDocument()
   })
+
+  it('lists member OAuth connections with last_used_at and revokes connection in 화면 · 계정 tab', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url === '/api/api-keys') {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url === '/api/oauth-connections' && (!init?.method || init.method === 'GET')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 71,
+              client_id: 'dcr-gemini-1',
+              client_name: 'Gemini App',
+              registration_type: 'dcr',
+              scope: 'mcp:read',
+              created_at: '2026-12-18T09:00:00Z',
+              last_used_at: '2026-12-20T05:30:00Z',
+              revoked_at: null,
+            },
+            {
+              id: 72,
+              client_id: 'ft_app_manual',
+              client_name: 'Custom Client',
+              registration_type: 'pre_registered',
+              scope: 'mcp:read',
+              created_at: '2026-12-15T09:00:00Z',
+              last_used_at: null,
+              revoked_at: '2026-12-16T10:00:00Z',
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/oauth-connections/71/revoke' && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            id: 71,
+            client_id: 'dcr-gemini-1',
+            client_name: 'Gemini App',
+            registration_type: 'dcr',
+            scope: 'mcp:read',
+            created_at: '2026-12-18T09:00:00Z',
+            last_used_at: '2026-12-20T05:30:00Z',
+            revoked_at: '2026-12-20T06:00:00Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({}), { status: 404 })
+    })
+
+    renderAppSettings({ member: REGULAR_MEMBER, initialSubTab: 'general' })
+
+    const view = screen.getByTestId('app-settings-view')
+    expect(await within(view).findByRole('heading', { name: 'OAuth 연결 앱' })).toBeInTheDocument()
+
+    const activeRow = await within(view).findByTestId('member-oauth-connection-71')
+    expect(within(activeRow).getByText('Gemini App')).toBeInTheDocument()
+    expect(within(activeRow).getByText('활성')).toBeInTheDocument()
+    expect(within(activeRow).getByText(/마지막 사용:/)).toBeInTheDocument()
+    expect(within(activeRow).queryByText(/마지막 사용: 미사용/)).not.toBeInTheDocument()
+
+    const revokedRow = within(view).getByTestId('member-oauth-connection-72')
+    expect(within(revokedRow).getByText('Custom Client')).toBeInTheDocument()
+    expect(within(revokedRow).getByText('폐기됨')).toBeInTheDocument()
+    expect(within(revokedRow).getByText(/마지막 사용: 미사용/)).toBeInTheDocument()
+    expect(within(revokedRow).queryByRole('button', { name: '연결 해제' })).not.toBeInTheDocument()
+
+    await user.click(within(activeRow).getByRole('button', { name: '연결 해제' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText(/Gemini App/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: '연결 해제 확인' }))
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/oauth-connections/71/revoke',
+      expect.objectContaining({ method: 'POST', credentials: 'include' }),
+    )
+    expect(await within(activeRow).findByText('폐기됨')).toBeInTheDocument()
+    expect(within(activeRow).queryByRole('button', { name: '연결 해제' })).not.toBeInTheDocument()
+  })
+
+  it('manages pre-registered OAuth clients and all members OAuth connections in 가족 계정 tab for System Admin only', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url === '/api/api-keys' || url === '/api/oauth-connections' || url === '/api/admin/members' || url === '/api/admin/api-keys') {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url === '/api/admin/oauth-clients' && (!init?.method || init.method === 'GET')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 10,
+              client_id: 'ft_app_existing',
+              client_name: '기존 수동 앱',
+              redirect_uris: ['https://app.example.com/callback'],
+              created_by_member_id: 1,
+              created_at: '2026-12-18T09:00:00Z',
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/admin/oauth-clients' && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            id: 11,
+            client_id: 'ft_app_newclient',
+            client_secret: 'ft_sec_onetime_secret_value',
+            client_name: '사전 등록 테스트 앱',
+            redirect_uris: ['https://client.example.com/cb'],
+            created_by_member_id: 1,
+            created_at: '2026-12-20T07:00:00Z',
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/admin/oauth-clients/10' && init?.method === 'DELETE') {
+        return new Response(null, { status: 204 })
+      }
+      if (url === '/api/admin/oauth-connections' && (!init?.method || init.method === 'GET')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 81,
+              member_id: 2,
+              member_email: 'mom@family.org',
+              member_display_name: '엄마',
+              member_is_active: true,
+              client_id: 'dcr-gemini-1',
+              client_name: 'Gemini 엄마',
+              registration_type: 'dcr',
+              scope: 'mcp:read',
+              created_at: '2026-12-18T09:00:00Z',
+              last_used_at: '2026-12-19T12:00:00Z',
+              revoked_at: null,
+            },
+            {
+              id: 82,
+              member_id: 3,
+              member_email: 'guest@family.org',
+              member_display_name: '손님',
+              member_is_active: false,
+              client_id: 'ft_app_existing',
+              client_name: '기존 수동 앱',
+              registration_type: 'pre_registered',
+              scope: 'mcp:read',
+              created_at: '2026-12-10T09:00:00Z',
+              last_used_at: null,
+              revoked_at: '2026-12-12T09:00:00Z',
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/admin/oauth-connections/81/revoke' && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            id: 81,
+            member_id: 2,
+            member_email: 'mom@family.org',
+            member_display_name: '엄마',
+            member_is_active: true,
+            client_id: 'dcr-gemini-1',
+            client_name: 'Gemini 엄마',
+            registration_type: 'dcr',
+            scope: 'mcp:read',
+            created_at: '2026-12-18T09:00:00Z',
+            last_used_at: '2026-12-19T12:00:00Z',
+            revoked_at: '2026-12-20T07:05:00Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({}), { status: 404 })
+    })
+
+    // Non-admin member cannot see admin OAuth sections even when initialSubTab='family'
+    const { unmount } = renderAppSettings({
+      member: REGULAR_MEMBER,
+      initialSubTab: 'family',
+    })
+    expect(screen.queryByRole('heading', { name: '사전 등록 OAuth 클라이언트' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '전체 OAuth 연결 관리' })).not.toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/admin/oauth-clients', expect.anything())
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/admin/oauth-connections', expect.anything())
+    unmount()
+
+    // System Admin sees both sections and can create/delete clients and force-revoke connections
+    renderAppSettings({
+      member: ADMIN_MEMBER,
+      initialSubTab: 'family',
+    })
+    const view = screen.getByTestId('app-settings-view')
+    expect(
+      await within(view).findByRole('heading', { name: '사전 등록 OAuth 클라이언트' }),
+    ).toBeInTheDocument()
+    expect(
+      await within(view).findByRole('heading', { name: '전체 OAuth 연결 관리' }),
+    ).toBeInTheDocument()
+
+    // Issue pre-registered OAuth client
+    await user.type(within(view).getByLabelText('클라이언트 이름'), '사전 등록 테스트 앱')
+    await user.type(
+      within(view).getByLabelText('허용 Redirect URI'),
+      'https://client.example.com/cb',
+    )
+    await user.click(within(view).getByRole('button', { name: '클라이언트 발급' }))
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/admin/oauth-clients',
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+        body: JSON.stringify({
+          client_name: '사전 등록 테스트 앱',
+          redirect_uris: ['https://client.example.com/cb'],
+        }),
+      }),
+    )
+
+    const secretPanel = await within(view).findByTestId('one-time-oauth-secret-panel')
+    expect(within(secretPanel).getByText('ft_app_newclient')).toBeInTheDocument()
+    expect(within(secretPanel).getByText('ft_sec_onetime_secret_value')).toBeInTheDocument()
+    await user.click(within(secretPanel).getByRole('button', { name: 'Secret 복사' }))
+    expect(writeText).toHaveBeenCalledWith('ft_sec_onetime_secret_value')
+
+    await user.click(within(secretPanel).getByRole('button', { name: '닫기' }))
+    expect(within(view).queryByTestId('one-time-oauth-secret-panel')).not.toBeInTheDocument()
+
+    // Delete existing pre-registered client
+    const existingClientRow = await within(view).findByTestId('admin-oauth-client-10')
+    expect(within(existingClientRow).getByText('기존 수동 앱')).toBeInTheDocument()
+    await user.click(within(existingClientRow).getByRole('button', { name: '삭제' }))
+    const deleteDialog = screen.getByRole('dialog')
+    await user.click(within(deleteDialog).getByRole('button', { name: '삭제 확인' }))
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/admin/oauth-clients/10',
+      expect.objectContaining({ method: 'DELETE', credentials: 'include' }),
+    )
+    expect(within(view).queryByTestId('admin-oauth-client-10')).not.toBeInTheDocument()
+
+    // Force-revoke an active OAuth connection
+    const momConnRow = await within(view).findByTestId('admin-oauth-connection-81')
+    expect(within(momConnRow).getByText('Gemini 엄마')).toBeInTheDocument()
+    expect(within(momConnRow).getByText('엄마')).toBeInTheDocument()
+    expect(within(momConnRow).getByText('mom@family.org')).toBeInTheDocument()
+    expect(within(momConnRow).getByText('활성')).toBeInTheDocument()
+
+    const guestConnRow = within(view).getByTestId('admin-oauth-connection-82')
+    expect(within(guestConnRow).getByText('비활성 계정')).toBeInTheDocument()
+    expect(within(guestConnRow).getByText('폐기됨')).toBeInTheDocument()
+
+    await user.click(within(momConnRow).getByRole('button', { name: '강제 해제' }))
+    const revokeDialog = screen.getByRole('dialog')
+    await user.click(within(revokeDialog).getByRole('button', { name: '강제 해제' }))
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/admin/oauth-connections/81/revoke',
+      expect.objectContaining({ method: 'POST', credentials: 'include' }),
+    )
+    expect(await within(momConnRow).findByText('폐기됨')).toBeInTheDocument()
+    expect(within(momConnRow).queryByRole('button', { name: '강제 해제' })).not.toBeInTheDocument()
+  })
 })

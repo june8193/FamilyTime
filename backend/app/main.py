@@ -37,7 +37,13 @@ from app.mcp import McpStreamableHttpEndpoint, create_mcp_server
 from app.migrations import run_startup_migrations_with_backup
 from app.models import Member
 from app.notices import notices_router
-from app.oauth import oauth_admin_router, oauth_discovery_router, oauth_router
+from app.oauth import (
+    oauth_admin_connections_router,
+    oauth_admin_router,
+    oauth_connections_router,
+    oauth_discovery_router,
+    oauth_router,
+)
 from app.presets import presets_router
 from app.routine_rules import routine_rules_router
 from app.stats import stats_router
@@ -313,6 +319,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(oauth_discovery_router)
     app.include_router(oauth_router)
     app.include_router(oauth_admin_router)
+    app.include_router(oauth_admin_connections_router)
+    app.include_router(oauth_connections_router)
     app.include_router(api_keys_router)
     app.include_router(admin_router)
     app.include_router(logging_admin_router)

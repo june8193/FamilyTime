@@ -552,6 +552,72 @@ def revoke_oauth_grant(db: Session, grant_id: int, now: datetime | None = None) 
     )
 
 
+def list_member_oauth_grants(
+    db: Session, member_id: int
+) -> list[tuple[OAuthGrant, OAuthClient]]:
+    """List OAuthGrants for a specific Member paired with their OAuthClient, newest first."""
+    return list(
+        db.execute(
+            select(OAuthGrant, OAuthClient)
+            .join(OAuthClient, OAuthGrant.client_id == OAuthClient.id)
+            .where(OAuthGrant.member_id == member_id)
+            .order_by(OAuthGrant.created_at.desc(), OAuthGrant.id.desc())
+        ).all()
+    )
+
+
+def _commit_grant_revocation(db: Session, grant: OAuthGrant) -> OAuthGrant:
+    revoke_oauth_grant(db, grant.id)
+    db.commit()
+    db.refresh(grant)
+    return grant
+
+
+def revoke_member_oauth_grant(
+    db: Session, member_id: int, grant_id: int
+) -> tuple[OAuthGrant, OAuthClient] | None:
+    """Revoke a Member's own OAuthGrant immediately; return None if not owned or missing."""
+    row = db.execute(
+        select(OAuthGrant, OAuthClient)
+        .join(OAuthClient, OAuthGrant.client_id == OAuthClient.id)
+        .where(OAuthGrant.id == grant_id, OAuthGrant.member_id == member_id)
+    ).first()
+    if row is None:
+        return None
+    grant, client = row
+    return _commit_grant_revocation(db, grant), client
+
+
+def list_all_oauth_grants(
+    db: Session,
+) -> list[tuple[OAuthGrant, OAuthClient, Member]]:
+    """List all OAuthGrants across all Members for System Admin overview."""
+    return list(
+        db.execute(
+            select(OAuthGrant, OAuthClient, Member)
+            .join(OAuthClient, OAuthGrant.client_id == OAuthClient.id)
+            .join(Member, OAuthGrant.member_id == Member.id)
+            .order_by(OAuthGrant.created_at.desc(), OAuthGrant.id.desc())
+        ).all()
+    )
+
+
+def admin_revoke_oauth_grant(
+    db: Session, grant_id: int
+) -> tuple[OAuthGrant, OAuthClient, Member] | None:
+    """Force-revoke any Member's OAuthGrant by primary key; return None if missing."""
+    row = db.execute(
+        select(OAuthGrant, OAuthClient, Member)
+        .join(OAuthClient, OAuthGrant.client_id == OAuthClient.id)
+        .join(Member, OAuthGrant.member_id == Member.id)
+        .where(OAuthGrant.id == grant_id)
+    ).first()
+    if row is None:
+        return None
+    grant, client, member = row
+    return _commit_grant_revocation(db, grant), client, member
+
+
 def rotate_refresh_token(
     db: Session,
     *,

@@ -16,6 +16,8 @@ import type { OsScheme, ThemePreference } from '../hooks/useThemePreference'
 import type { MemberProfile } from '../types/tracker'
 import type { AppMetadata } from '../utils/appMetadata'
 import { AdminApiKeysSection } from './AdminApiKeysSection'
+import { AdminOAuthClientsSection } from './AdminOAuthClientsSection'
+import { AdminOAuthConnectionsSection } from './AdminOAuthConnectionsSection'
 import { AdminSystemLogsPanel } from './AdminSystemLogsPanel'
 import { AdminWhitelistPanel } from './AdminWhitelistPanel'
 import { AppSettingsAboutSection } from './AppSettingsAboutSection'
@@ -186,6 +188,8 @@ export function AppSettingsView({
           <>
             <AdminWhitelistPanel />
             <AdminApiKeysSection />
+            <AdminOAuthClientsSection />
+            <AdminOAuthConnectionsSection />
           </>
         )}
 

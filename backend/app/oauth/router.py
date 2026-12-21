@@ -12,7 +12,7 @@ from app.auth.oauth import sanitize_next_path
 from app.auth.sessions import get_current_member, get_optional_member, require_system_admin
 from app.config import Settings, get_settings_from_app
 from app.db import get_db
-from app.models import Member, OAuthClient
+from app.models import Member, OAuthClient, OAuthGrant
 from app.oauth.service import (
     ALLOWED_TOKEN_ENDPOINT_AUTH_METHODS,
     OAUTH_CSRF_TTL_SECONDS,
@@ -20,14 +20,18 @@ from app.oauth.service import (
     AuthorizeValidationError,
     OAuthTokenError,
     ValidatedAuthorizeRequest,
+    admin_revoke_oauth_grant,
     authenticate_oauth_client,
     build_authorize_redirect_url,
     create_authorization_code,
     create_preregistered_client,
     delete_preregistered_client,
     exchange_authorization_code,
+    list_all_oauth_grants,
+    list_member_oauth_grants,
     list_preregistered_clients,
     register_dcr_client,
+    revoke_member_oauth_grant,
     revoke_oauth_token,
     rotate_refresh_token,
     sign_consent_csrf_token,
@@ -41,6 +45,10 @@ OAUTH_CSRF_COOKIE = "familytime_oauth_csrf"
 oauth_discovery_router = APIRouter(tags=["oauth-discovery"])
 oauth_router = APIRouter(prefix="/oauth", tags=["oauth"])
 oauth_admin_router = APIRouter(prefix="/api/admin/oauth-clients", tags=["admin-oauth-clients"])
+oauth_connections_router = APIRouter(prefix="/api/oauth-connections", tags=["oauth-connections"])
+oauth_admin_connections_router = APIRouter(
+    prefix="/api/admin/oauth-connections", tags=["admin-oauth-connections"]
+)
 
 
 def resolve_public_base_url(request: Request, settings: Settings) -> str:
@@ -576,4 +584,118 @@ def delete_admin_oauth_client(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="OAuth client not found",
         )
+
+
+class MemberOAuthConnectionResponse(BaseModel):
+    """OAuth connection metadata visible to the owning Member."""
+
+    id: int
+    client_id: str
+    client_name: str
+    registration_type: str
+    scope: str
+    created_at: datetime
+    last_used_at: datetime | None
+    revoked_at: datetime | None
+
+
+def _to_member_connection_response(
+    grant: OAuthGrant, client: OAuthClient
+) -> MemberOAuthConnectionResponse:
+    return MemberOAuthConnectionResponse(
+        id=grant.id,
+        client_id=client.client_id,
+        client_name=client.client_name,
+        registration_type=client.registration_type,
+        scope=grant.scope,
+        created_at=grant.created_at,
+        last_used_at=grant.last_used_at,
+        revoked_at=grant.revoked_at,
+    )
+
+
+@oauth_connections_router.get("", response_model=list[MemberOAuthConnectionResponse])
+def list_my_oauth_connections(
+    member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[MemberOAuthConnectionResponse]:
+    """List all OAuth connections approved by the current Member."""
+    rows = list_member_oauth_grants(db, member.id)
+    return [_to_member_connection_response(grant, client) for grant, client in rows]
+
+
+@oauth_connections_router.post(
+    "/{grant_id}/revoke", response_model=MemberOAuthConnectionResponse
+)
+def revoke_my_oauth_connection(
+    grant_id: int,
+    member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+) -> MemberOAuthConnectionResponse:
+    """Immediately revoke an OAuth connection owned by the current Member."""
+    row = revoke_member_oauth_grant(db, member.id, grant_id)
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="OAuth connection not found",
+        )
+    grant, client = row
+    return _to_member_connection_response(grant, client)
+
+
+class AdminOAuthConnectionResponse(MemberOAuthConnectionResponse):
+    """OAuth connection metadata for System Admin overview and force-revocation."""
+
+    member_id: int
+    member_email: str
+    member_display_name: str
+    member_is_active: bool
+
+
+def _to_admin_connection_response(
+    grant: OAuthGrant, client: OAuthClient, member: Member
+) -> AdminOAuthConnectionResponse:
+    return AdminOAuthConnectionResponse(
+        id=grant.id,
+        client_id=client.client_id,
+        client_name=client.client_name,
+        registration_type=client.registration_type,
+        scope=grant.scope,
+        created_at=grant.created_at,
+        last_used_at=grant.last_used_at,
+        revoked_at=grant.revoked_at,
+        member_id=member.id,
+        member_email=member.email,
+        member_display_name=member.display_name,
+        member_is_active=member.is_active,
+    )
+
+
+@oauth_admin_connections_router.get("", response_model=list[AdminOAuthConnectionResponse])
+def admin_list_oauth_connections(
+    _admin: Annotated[Member, Depends(require_system_admin)],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[AdminOAuthConnectionResponse]:
+    """List all OAuth connections across all family Members."""
+    rows = list_all_oauth_grants(db)
+    return [_to_admin_connection_response(grant, client, member) for grant, client, member in rows]
+
+
+@oauth_admin_connections_router.post(
+    "/{grant_id}/revoke", response_model=AdminOAuthConnectionResponse
+)
+def admin_revoke_oauth_connection(
+    grant_id: int,
+    _admin: Annotated[Member, Depends(require_system_admin)],
+    db: Annotated[Session, Depends(get_db)],
+) -> AdminOAuthConnectionResponse:
+    """Force-revoke any Member's OAuth connection."""
+    row = admin_revoke_oauth_grant(db, grant_id)
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="OAuth connection not found",
+        )
+    grant, client, member = row
+    return _to_admin_connection_response(grant, client, member)
 

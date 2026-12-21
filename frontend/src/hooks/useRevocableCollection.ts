@@ -1,22 +1,21 @@
 import { useEffect, useState } from 'react'
-import type { MemberApiKey } from '../types/apiKeys'
 import { readErrorDetail } from '../utils/api'
 import { postRevokeApiKey } from '../utils/apiKeys'
 
-interface UseApiKeyCollectionOptions {
+interface UseRevocableCollectionOptions {
   listUrl: string
   revokeUrl: (id: number) => string
   fetchErrorMessage: string
   revokeErrorMessage: string
 }
 
-export function useApiKeyCollection<T extends MemberApiKey>({
+export function useRevocableCollection<T extends { id: number }>({
   listUrl,
   revokeUrl,
   fetchErrorMessage,
   revokeErrorMessage,
-}: UseApiKeyCollectionOptions) {
-  const [keys, setKeys] = useState<T[]>([])
+}: UseRevocableCollectionOptions) {
+  const [items, setItems] = useState<T[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [revokeTarget, setRevokeTarget] = useState<T | null>(null)
@@ -25,7 +24,7 @@ export function useApiKeyCollection<T extends MemberApiKey>({
   useEffect(() => {
     let cancelled = false
 
-    async function fetchKeys() {
+    async function fetchItems() {
       try {
         const res = await fetch(listUrl, { credentials: 'include' })
         if (cancelled) return
@@ -34,7 +33,7 @@ export function useApiKeyCollection<T extends MemberApiKey>({
           return
         }
         const data: unknown = await res.json()
-        setKeys(Array.isArray(data) ? (data as T[]) : [])
+        setItems(Array.isArray(data) ? (data as T[]) : [])
       } catch {
         if (!cancelled) {
           setError(fetchErrorMessage)
@@ -46,7 +45,7 @@ export function useApiKeyCollection<T extends MemberApiKey>({
       }
     }
 
-    void fetchKeys()
+    void fetchItems()
     return () => {
       cancelled = true
     }
@@ -63,13 +62,13 @@ export function useApiKeyCollection<T extends MemberApiKey>({
       setError(result.error)
       return
     }
-    setKeys((prev) => prev.map((k) => (k.id === targetId ? result.data : k)))
+    setItems((prev) => prev.map((item) => (item.id === targetId ? result.data : item)))
     setRevokeTarget(null)
   }
 
   return {
-    keys,
-    setKeys,
+    items,
+    setItems,
     loading,
     error,
     setError,
