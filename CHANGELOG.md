@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [3.3.0] - 2026-12-21
+
+### Added
+- **전 카테고리 AI 복사(HTTP API · MCP) 진행 중 타이머(`Active Timer`) 포함** ([상세 스펙](.backlog/done/ai-copy-active-timer-and-workout-elapsed/spec.md))
+  - `babycare` · `workout` · `diet` · `general` 전 카테고리의 AI 복사 생성 시 조회 기간(`[window_start, window_end)`)과 겹치는 진행 중 `Active Timer`(`ended_at IS NULL`)를 함께 조회해 반영하고, MCP `get_tracker_ai_copy` 도구에도 동일하게 적용
+  - `## 요약` 섹션의 기존 집계 합계는 완료된 `Entry` 기준을 유지하면서 하단에 별도 `진행 중` 항목(시작 시각 및 경과 시간)을 표시하고, 일별 타임라인에 `HH:MM ~ 진행 중` 형식으로 시간순 출력(자정 걸침 `sleep` 분할 및 과거 `custom` 미겹침 구간 제외 포함)
+- **운동(`workout`) 루틴 카드 · 종목 행 마지막 세트 경과 시간 배지 추가** ([상세 스펙](.backlog/done/ai-copy-active-timer-and-workout-elapsed/spec.md))
+  - `오늘의 운동`에서 오늘 기록이 있는 일반 운동 및 기록 측정(`benchmark`) 루틴 카드 헤더(`마지막 세트 N분 전` / `방금 전` / `진행 중`)와 각 운동 종목 행(`N분 전` / `방금 전` / `진행 중`)에 `ended_at ?? started_at` 기준 1분 단위 경과 시간 배지 표시(오늘 기록이 없는 항목·과거 기록은 미노출)
+  - 빠른 기록(`⚡`) 및 `+ 기록`/`+ 측정` 저장 직후 즉시 `방금 전`으로 갱신하고, 화면이 열려 있는 동안 60초 주기로 자동 갱신
+
 ## [3.2.0] - 2026-12-21
 
 ### Added
