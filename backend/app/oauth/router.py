@@ -1,26 +1,37 @@
+import html
 from datetime import datetime
 from typing import Annotated
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.orm import Session
 
-from app.auth.sessions import require_system_admin
+from app.auth.oauth import sanitize_next_path
+from app.auth.sessions import get_current_member, get_optional_member, require_system_admin
 from app.config import Settings, get_settings_from_app
 from app.db import get_db
 from app.models import Member, OAuthClient
 from app.oauth.service import (
     ALLOWED_TOKEN_ENDPOINT_AUTH_METHODS,
+    OAUTH_CSRF_TTL_SECONDS,
+    OAUTH_SCOPES_SUPPORTED,
+    AuthorizeValidationError,
+    ValidatedAuthorizeRequest,
+    build_authorize_redirect_url,
+    create_authorization_code,
     create_preregistered_client,
     delete_preregistered_client,
     list_preregistered_clients,
     register_dcr_client,
+    sign_consent_csrf_token,
+    validate_authorize_params,
     validate_redirect_uris,
+    verify_consent_csrf_token,
 )
 
-OAUTH_SCOPES_SUPPORTED = ["mcp:read"]
+OAUTH_CSRF_COOKIE = "familytime_oauth_csrf"
 
 oauth_discovery_router = APIRouter(tags=["oauth-discovery"])
 oauth_router = APIRouter(prefix="/oauth", tags=["oauth"])
@@ -97,11 +108,222 @@ class DcrRegisterRequest(BaseModel):
     scope: str = "mcp:read"
 
 
-def _dcr_error(error: str, description: str) -> JSONResponse:
+def _oauth_error(error: str, description: str) -> JSONResponse:
     return JSONResponse(
         status_code=status.HTTP_400_BAD_REQUEST,
         content={"error": error, "error_description": description},
     )
+
+
+def _validate_authorize_or_error(
+    request: Request,
+    db: Session,
+    *,
+    client_id: str,
+    redirect_uri: str,
+    response_type: str,
+    code_challenge: str,
+    code_challenge_method: str,
+    scope: str | None,
+    resource: str | None,
+    state: str | None,
+) -> tuple[Settings, ValidatedAuthorizeRequest | JSONResponse]:
+    settings = get_settings_from_app(request)
+    base_url = resolve_public_base_url(request, settings)
+    try:
+        validated = validate_authorize_params(
+            db,
+            client_id=client_id,
+            redirect_uri=redirect_uri,
+            response_type=response_type,
+            code_challenge=code_challenge,
+            code_challenge_method=code_challenge_method,
+            scope=scope,
+            resource=resource,
+            state=state,
+            expected_resource=f"{base_url}/mcp",
+        )
+    except AuthorizeValidationError as exc:
+        return settings, _oauth_error(exc.error, exc.description)
+    return settings, validated
+
+
+def _render_consent_html(
+    *,
+    validated: ValidatedAuthorizeRequest,
+    member: Member,
+    csrf_token: str,
+) -> str:
+    client_name = html.escape(validated.client.client_name)
+    redirect_host = html.escape(urlsplit(validated.redirect_uri).netloc)
+    member_label = html.escape(f"{member.display_name} ({member.email})")
+    scope_text = html.escape(validated.scope)
+
+    hidden_fields = "\n".join(
+        f'<input type="hidden" name="{name}" value="{html.escape(val, quote=True)}" />'
+        for name, val in (
+            ("csrf_token", csrf_token),
+            ("client_id", validated.client.client_id),
+            ("redirect_uri", validated.redirect_uri),
+            ("response_type", "code"),
+            ("code_challenge", validated.code_challenge),
+            ("code_challenge_method", "S256"),
+            ("scope", validated.scope),
+            ("state", validated.state or ""),
+            ("resource", validated.resource or ""),
+        )
+    )
+    return (
+        '<!doctype html><html lang="ko"><head><meta charset="utf-8" />'
+        '<meta name="viewport" content="width=device-width, initial-scale=1" />'
+        "<title>MCP 접근 권한 동의 - FamilyTime</title></head>"
+        '<body style="font-family:system-ui,sans-serif;display:flex;min-height:100vh;'
+        'align-items:center;justify-content:center;background:#f8fafc;color:#0f172a;margin:0;padding:1rem;">'
+        '<main style="max-width:28rem;width:100%;padding:2rem;background:#fff;'
+        'border:1px solid #e2e8f0;border-radius:1rem;box-shadow:0 4px 16px rgba(15,23,42,0.06);">'
+        '<h1 style="font-size:1.2rem;margin:0 0 0.75rem;">FamilyTime MCP 연결 요청</h1>'
+        f'<p style="margin:0 0 1rem;color:#334155;"><strong>{client_name}</strong> 앱이 '
+        f"<strong>{member_label}</strong> 계정의 FamilyTime MCP 데이터에 접근하려고 합니다.</p>"
+        '<div style="background:#f1f5f9;border-radius:0.75rem;padding:1rem;margin-bottom:1rem;font-size:0.9rem;">'
+        f'<div style="margin-bottom:0.5rem;"><strong>리디렉션 대상:</strong> <code>{redirect_host}</code></div>'
+        f'<div style="margin-bottom:0.5rem;"><strong>요청 권한 범위:</strong> <code>{scope_text}</code></div>'
+        '<div style="color:#475569;">허용된 트래커의 기록·타이머·통계·운영 로그를 읽기 전용으로 조회합니다.</div>'
+        "</div>"
+        '<form method="post" action="/oauth/authorize">'
+        f"{hidden_fields}"
+        '<div style="display:flex;gap:0.75rem;">'
+        '<button type="submit" name="decision" value="deny" '
+        'style="flex:1;padding:0.7rem 1rem;border:1px solid #cbd5e1;border-radius:0.5rem;'
+        'background:#fff;color:#334155;font-weight:600;cursor:pointer;">거절</button>'
+        '<button type="submit" name="decision" value="approve" '
+        'style="flex:1;padding:0.7rem 1rem;border:none;border-radius:0.5rem;'
+        'background:#0f172a;color:#fff;font-weight:600;cursor:pointer;">승인</button>'
+        "</div></form></main></body></html>"
+    )
+
+
+@oauth_router.get("/authorize")
+def authorize_get(
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    client_id: str = "",
+    redirect_uri: str = "",
+    response_type: str = "",
+    code_challenge: str = "",
+    code_challenge_method: str = "",
+    scope: str | None = None,
+    state: str | None = None,
+    resource: str | None = None,
+) -> Response:
+    """Validate OAuth 2.1 authorization request and render consent screen."""
+    settings, validated_or_err = _validate_authorize_or_error(
+        request,
+        db,
+        client_id=client_id,
+        redirect_uri=redirect_uri,
+        response_type=response_type,
+        code_challenge=code_challenge,
+        code_challenge_method=code_challenge_method,
+        scope=scope,
+        resource=resource,
+        state=state,
+    )
+    if isinstance(validated_or_err, JSONResponse):
+        return validated_or_err
+    validated = validated_or_err
+
+    member = get_optional_member(request, db, settings)
+    if member is None:
+        raw_next = f"/oauth/authorize?{request.url.query}" if request.url.query else "/oauth/authorize"
+        safe_next = sanitize_next_path(raw_next)
+        login_path = (
+            "/auth/dev/login"
+            if settings.app_env == "development" and settings.dev_auth_bypass
+            else "/auth/google/login"
+        )
+        return RedirectResponse(
+            url=f"{login_path}?{urlencode({'next': safe_next})}",
+            status_code=status.HTTP_302_FOUND,
+        )
+
+    csrf_token = sign_consent_csrf_token(
+        member_id=member.id,
+        secret=request.app.state.oauth_state_secret,
+    )
+    response = HTMLResponse(
+        content=_render_consent_html(validated=validated, member=member, csrf_token=csrf_token),
+        status_code=status.HTTP_200_OK,
+        headers={"Cache-Control": "no-store"},
+    )
+    response.set_cookie(
+        key=OAUTH_CSRF_COOKIE,
+        value=csrf_token,
+        max_age=OAUTH_CSRF_TTL_SECONDS,
+        httponly=True,
+        secure=settings.session_cookie_secure,
+        samesite="lax",
+        path="/oauth/authorize",
+    )
+    return response
+
+
+@oauth_router.post("/authorize")
+def authorize_post(
+    request: Request,
+    member: Annotated[Member, Depends(get_current_member)],
+    db: Annotated[Session, Depends(get_db)],
+    csrf_token: Annotated[str, Form()] = "",
+    decision: Annotated[str, Form()] = "",
+    client_id: Annotated[str, Form()] = "",
+    redirect_uri: Annotated[str, Form()] = "",
+    response_type: Annotated[str, Form()] = "",
+    code_challenge: Annotated[str, Form()] = "",
+    code_challenge_method: Annotated[str, Form()] = "",
+    scope: Annotated[str | None, Form()] = None,
+    state: Annotated[str | None, Form()] = None,
+    resource: Annotated[str | None, Form()] = None,
+) -> Response:
+    """Handle OAuth 2.1 consent approval or denial with CSRF verification."""
+    if not verify_consent_csrf_token(
+        form_token=csrf_token,
+        cookie_token=request.cookies.get(OAUTH_CSRF_COOKIE),
+        member_id=member.id,
+        secret=request.app.state.oauth_state_secret,
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid CSRF token")
+
+    _, validated_or_err = _validate_authorize_or_error(
+        request,
+        db,
+        client_id=client_id,
+        redirect_uri=redirect_uri,
+        response_type=response_type,
+        code_challenge=code_challenge,
+        code_challenge_method=code_challenge_method,
+        scope=scope,
+        resource=resource,
+        state=state,
+    )
+    if isinstance(validated_or_err, JSONResponse):
+        return validated_or_err
+    validated = validated_or_err
+
+    if decision not in ("approve", "deny"):
+        return _oauth_error("invalid_request", "Unsupported consent decision")
+
+    if decision == "deny":
+        redirect_params: dict[str, str] = {"error": "access_denied"}
+    else:
+        raw_code = create_authorization_code(db, validated=validated, member=member)
+        redirect_params = {"code": raw_code}
+
+    if validated.state:
+        redirect_params["state"] = validated.state
+
+    target_url = build_authorize_redirect_url(validated.redirect_uri, redirect_params)
+    redirect = RedirectResponse(url=target_url, status_code=status.HTTP_302_FOUND)
+    redirect.delete_cookie(key=OAUTH_CSRF_COOKIE, path="/oauth/authorize")
+    return redirect
 
 
 @oauth_router.post("/register", status_code=status.HTTP_201_CREATED)
@@ -113,13 +335,13 @@ def register_dynamic_client(
     """RFC 7591 Dynamic Client Registration endpoint."""
     client_name = payload.client_name.strip()
     if not client_name or len(client_name) > 120:
-        return _dcr_error(
+        return _oauth_error(
             "invalid_client_metadata",
             "client_name must be between 1 and 120 characters",
         )
 
     if payload.token_endpoint_auth_method not in ALLOWED_TOKEN_ENDPOINT_AUTH_METHODS:
-        return _dcr_error(
+        return _oauth_error(
             "invalid_client_metadata",
             "Unsupported token_endpoint_auth_method",
         )
@@ -127,7 +349,7 @@ def register_dynamic_client(
     try:
         validated_uris = validate_redirect_uris(payload.redirect_uris)
     except ValueError as exc:
-        return _dcr_error("invalid_redirect_uri", str(exc))
+        return _oauth_error("invalid_redirect_uri", str(exc))
 
     settings = get_settings_from_app(request)
     client, raw_secret = register_dcr_client(

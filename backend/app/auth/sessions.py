@@ -116,12 +116,12 @@ def require_system_admin(
     return member
 
 
-def get_optional_member_id(
+def get_optional_member(
     request: Request,
-    db: Annotated[Session, Depends(get_db)],
-    settings: Annotated[Settings, Depends(get_settings_from_app)],
-) -> int | None:
-    """Return the active Member ID from the session cookie if valid, else None."""
+    db: Session,
+    settings: Settings,
+) -> Member | None:
+    """Return the active Member from the session cookie if valid, else None."""
     auth_session = _load_session_by_cookie(request, db, settings)
     if auth_session is None or ensure_utc(auth_session.expires_at) <= utcnow():
         return None
@@ -129,4 +129,14 @@ def get_optional_member_id(
     if member is None or not member.is_active:
         return None
     request.state.member_id = member.id
-    return member.id
+    return member
+
+
+def get_optional_member_id(
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings_from_app)],
+) -> int | None:
+    """Return the active Member ID from the session cookie if valid, else None."""
+    member = get_optional_member(request, db, settings)
+    return member.id if member is not None else None

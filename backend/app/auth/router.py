@@ -12,8 +12,9 @@ from app.auth.oauth import (
     build_google_auth_url,
     generate_pkce_pair,
     get_google_oauth_client,
+    sanitize_next_path,
     sign_oauth_state,
-    verify_oauth_state,
+    verify_oauth_state_payload,
 )
 from app.auth.rate_limit import extract_client_ip
 from app.auth.sessions import (
@@ -52,6 +53,7 @@ auth_router = APIRouter()
 def google_login(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings_from_app)],
+    next: str | None = None,
 ) -> RedirectResponse:
     """Start Google OAuth 2.0 Authorization Code + PKCE redirect flow."""
     state = secrets.token_urlsafe(32)
@@ -60,6 +62,7 @@ def google_login(
         state=state,
         code_verifier=code_verifier,
         secret=request.app.state.oauth_state_secret,
+        next_path=sanitize_next_path(next),
     )
     auth_url = build_google_auth_url(
         client_id=settings.google_client_id,
@@ -94,13 +97,14 @@ def google_callback(
     if not code or not state or not cookie_token:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid OAuth state")
 
-    code_verifier = verify_oauth_state(
+    state_payload = verify_oauth_state_payload(
         token=cookie_token,
         expected_state=state,
         secret=request.app.state.oauth_state_secret,
     )
-    if code_verifier is None:
+    if state_payload is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid OAuth state")
+    code_verifier, next_path = state_payload
 
     user_info = oauth_client.exchange_code_for_userinfo(
         code=code,
@@ -128,7 +132,7 @@ def google_callback(
         return blocked
 
     auth_session = create_db_session(db, member, ttl_days=settings.session_ttl_days)
-    redirect = RedirectResponse(url="/", status_code=status.HTTP_302_FOUND)
+    redirect = RedirectResponse(url=sanitize_next_path(next_path), status_code=status.HTTP_302_FOUND)
     redirect.delete_cookie(key=OAUTH_STATE_COOKIE, path="/auth/google")
     set_session_cookie(redirect, auth_session.id, settings)
     return redirect
