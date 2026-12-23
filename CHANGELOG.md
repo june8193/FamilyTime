@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [3.5.0] - 2026-12-23
+
+### Added
+- **전체 MCP 도구 파라미터 설명(`description`) 추가**: `backend/app/mcp/`의 9개 MCP 도구(`context.py`, `tools_trackers.py`, `tools_entries.py`, `tools_logs.py`) 모든 입력 파라미터에 `Field(description=...)` 메타데이터를 추가하고, `test_mcp_all_tool_parameters_have_descriptions` 단위 테스트로 누락 여부를 검증
+
 ## [3.4.1] - 2026-12-23
 
 ### Changed
