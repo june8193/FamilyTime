@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [3.4.0] - 2026-12-23
+
+### Added
+- **운동(`workout`) 부위별 세트 목표 및 부위 관리** ([상세 스펙](.backlog/done/muscle-group-set-targets/spec.md))
+  - `0029_workout_muscle_groups`·`0030_workout_routine_item_muscle_group` Alembic 마이그레이션으로 트래커별 `WorkoutMuscleGroup` 테이블, 기본 7종 시드(`가슴`, `등`, `하체`, `어깨`, `팔`, `코어`, `유산소`), `activity_types.muscle_group_id` 및 `workout_routine_items.muscle_group_id` 추가
+  - 운동 부위 CRUD·순서 변경 API 및 설정 UI(`TrackerMuscleGroupsSection`), 운동 `Activity Type` 단일 부위 지정 및 삭제 시 `SET NULL`/루틴 항목 정리 불변식 지원
+  - 일반 운동(`regular`) 루틴에서 특정 활동과 운동 부위 목표(기본 `sets`) 혼용 지원(`activity_type_id` / `muscle_group_id` XOR 검증) 및 루틴 모달 개편
+  - `오늘의 운동` 부위 목표 카드(디폴트 빈 상태 `0 / N세트` + `+ 활동 추가` 인라인 피커, 0세트 대기 `localStorage` 유지/제거, 1세트 이상 기록 시 DB 합산 전환) 추가
+  - 운동 통계 응답(`by_muscle_group`)·`WorkoutStatsSection` 부위별 세트 분포 시각화 및 `AI 운동 복사` 부위 표기·부위별 세트 합계 통합
+- **식단(`diet`) 음주 주종 다중 선택 및 트래커별 자유 관리** ([상세 스펙](.backlog/done/diet-tracker-alcohol-options/spec.md))
+  - `0031_tracker_activity_core_field_options` Alembic 마이그레이션(`tracker_activity_overrides.core_field_options`) 및 `multi_select` 필드 타입(`MultiSelectChipField`) 추가
+  - 음주(`alcohol`) `drink_type`을 다중 선택 칩으로 전환하고 기록 모달 내 인라인 주종 추가·삭제, 설정 화면(`활동 유형 관리`) 주종 편집 및 `기본 주종 복원` 지원(레거시 단일 문자열 `drink_type` 및 삭제된 과거 주종 하위 호환 유지)
+  - 루틴 규칙에서 트래커별 현재 주종 목록 기반 필터 검증 및 OR 교집합 매칭 지원
+
+### Removed
+- **음주(`alcohol`) 세부 색상(`subtype_colors`) 및 식단 통계 주종별 분포(`drink_types`) 제거** ([상세 스펙](.backlog/done/diet-tracker-alcohol-options/spec.md))
+  - 음주 활동의 `subtype_colors` 및 추천 서브타입 색상 프리셋을 제거하고 대표색 1개만 사용하도록 단순화
+  - 식단 통계 응답·`DietStatsSection`의 `주종별 분포`(`drink_types`) 집계·차트와 `AI 식단 복사` 상단 요약의 `- 주종: ...` 줄을 제거(개별 음주 Entry 불릿의 주종 표기는 유지)
+
 ## [3.3.0] - 2026-12-21
 
 ### Added
