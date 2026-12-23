@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta, tzinfo
 from typing import Any
 
 from app.activity_types import ResolvedActivityType
-from app.models import ActivityType, Entry, ensure_utc
+from app.models import ActivityType, Entry, WorkoutMuscleGroup, ensure_utc
 from app.stats.aggregator import (
     WindowAggregationResult,
     WindowEntry,
@@ -20,6 +20,7 @@ from app.stats.schemas import (
     WorkoutDayActivityItem,
     WorkoutDayEntryItem,
     WorkoutKpiSummary,
+    WorkoutMuscleGroupSummaryItem,
     WorkoutStatsPayload,
     WorkoutWeeklyItem,
 )
@@ -137,6 +138,17 @@ class _WorkoutActivityAcc:
 
 
 @dataclass
+class _MuscleGroupAcc:
+    muscle_group_id: int | None
+    name: str
+    color: str | None
+    display_order: int
+    workout_count: int = 0
+    total_sets: int = 0
+    total_volume_kg: float = 0.0
+
+
+@dataclass
 class _WeekAcc:
     week_start: date
     active_days: int = 0
@@ -205,6 +217,29 @@ def _accumulate_activity_summary(
     acc.total_duration_minutes += elapsed_minutes(entry.start_local, entry.end_local)
 
 
+def _accumulate_muscle_group_summary(
+    mg_map: dict[int | None, _MuscleGroupAcc],
+    entry: WindowEntry,
+    group_by_id: dict[int, WorkoutMuscleGroup],
+) -> None:
+    group = group_by_id.get(entry.muscle_group_id) if entry.muscle_group_id is not None else None
+    bucket_id = group.id if group is not None else None
+    acc = mg_map.get(bucket_id)
+    if acc is None:
+        acc = _MuscleGroupAcc(
+            muscle_group_id=bucket_id,
+            name=group.name if group is not None else "미지정",
+            color=group.color if group is not None else None,
+            display_order=group.display_order if group is not None else 10**9,
+        )
+        mg_map[bucket_id] = acc
+    acc.workout_count += 1
+    if not is_benchmark_entry(entry.code, entry.details):
+        set_count, _total_reps, volume_kg = extract_sets_and_reps(entry.details)
+        acc.total_sets += set_count
+        acc.total_volume_kg = round(acc.total_volume_kg + volume_kg, 2)
+
+
 def _compute_max_streak(day_accs: Sequence[_WorkoutDayAcc]) -> int:
     best = 0
     current = 0
@@ -222,6 +257,7 @@ def _finalize_workout_payload(
     end_date: date,
     day_map: dict[date, _WorkoutDayAcc],
     activity_map: dict[_ActivityKey, _WorkoutActivityAcc],
+    mg_map: dict[int | None, _MuscleGroupAcc] | None = None,
 ) -> WorkoutStatsPayload:
     daily_items: list[WorkoutDailyItem] = []
     week_map: dict[date, _WeekAcc] = {}
@@ -297,6 +333,28 @@ def _finalize_workout_payload(
         )
     ]
 
+    by_muscle_group = [
+        WorkoutMuscleGroupSummaryItem(
+            muscle_group_id=acc.muscle_group_id,
+            name=acc.name,
+            color=acc.color,
+            workout_count=acc.workout_count,
+            total_sets=acc.total_sets,
+            total_volume_kg=acc.total_volume_kg,
+            share_pct=round((acc.total_sets / total_sets) * 100.0, 1) if total_sets > 0 else 0.0,
+        )
+        for acc in sorted(
+            (mg_map or {}).values(),
+            key=lambda item: (
+                -item.total_sets,
+                -item.workout_count,
+                -item.total_volume_kg,
+                item.display_order,
+                item.name,
+            ),
+        )
+    ]
+
     return WorkoutStatsPayload(
         kpi=WorkoutKpiSummary(
             active_days=active_days,
@@ -309,6 +367,7 @@ def _finalize_workout_payload(
         weekly=weekly_items,
         daily=daily_items,
         by_activity_type=by_activity_type,
+        by_muscle_group=by_muscle_group,
     )
 
 
@@ -384,21 +443,25 @@ def summarize_workout_benchmarks(
 def summarize_workout_window(
     agg: WindowAggregationResult,
     benchmarks: list[WorkoutBenchmarkItem] | None = None,
+    muscle_groups: Sequence[WorkoutMuscleGroup] = (),
 ) -> WorkoutStatsPayload:
     """Build WorkoutStatsPayload from an existing WindowAggregationResult."""
     day_map: dict[date, _WorkoutDayAcc] = {}
     activity_map: dict[_ActivityKey, _WorkoutActivityAcc] = {}
+    mg_map: dict[int | None, _MuscleGroupAcc] = {}
+    group_by_id = {g.id: g for g in muscle_groups}
     for d in agg.daily:
         acc = _WorkoutDayAcc(day=d.day)
         ordered_entries = sorted(d.entries, key=lambda e: (e.start_local, e.entry_id))
         for entry in ordered_entries:
             _accumulate_workout_entry(acc, entry.code, entry.details)
             _accumulate_activity_summary(activity_map, entry)
+            _accumulate_muscle_group_summary(mg_map, entry, group_by_id)
         acc.activities = _summarize_day_activities(ordered_entries)
         acc.entries = [_build_day_entry_item(entry) for entry in ordered_entries]
         day_map[d.day] = acc
     payload = _finalize_workout_payload(
-        agg.start_date, agg.end_date, day_map, activity_map
+        agg.start_date, agg.end_date, day_map, activity_map, mg_map
     )
     if benchmarks is not None:
         payload.benchmarks = benchmarks
@@ -412,6 +475,7 @@ def compute_workout_stats(
     end_date: date,
     tz: tzinfo,
     benchmark_rows: Sequence[tuple[Entry, ActivityType | ResolvedActivityType]] | None = None,
+    muscle_groups: Sequence[WorkoutMuscleGroup] = (),
 ) -> TrackerStatsResponse:
     """Aggregate completed, non-deleted Entries into workout KPIs, trends, distributions, and PRs."""
     validate_date_range(start_date, end_date)
@@ -420,7 +484,9 @@ def compute_workout_stats(
         benchmark_rows if benchmark_rows is not None else rows,
         tz,
     )
-    payload = summarize_workout_window(agg, benchmarks=benchmarks)
+    payload = summarize_workout_window(
+        agg, benchmarks=benchmarks, muscle_groups=muscle_groups
+    )
     num_days = (end_date - start_date).days + 1
     return TrackerStatsResponse(
         tracker_id=tracker_id,

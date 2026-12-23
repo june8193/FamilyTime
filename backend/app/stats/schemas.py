@@ -144,6 +144,18 @@ class WorkoutActivitySummaryItem(WorkoutActivityRef):
     share_pct: float
 
 
+class WorkoutMuscleGroupSummaryItem(BaseModel):
+    """Period summary for a WorkoutMuscleGroup (or unassigned bucket)."""
+
+    muscle_group_id: int | None = None
+    name: str
+    color: str | None = None
+    workout_count: int
+    total_sets: int
+    total_volume_kg: float
+    share_pct: float
+
+
 class WorkoutBenchmarkItem(BaseModel):
     """All-time PR and latest measurement summary for a (exercise_name, unit) pair."""
 
@@ -165,6 +177,7 @@ class WorkoutStatsPayload(BaseModel):
     weekly: list[WorkoutWeeklyItem]
     daily: list[WorkoutDailyItem]
     by_activity_type: list[WorkoutActivitySummaryItem] = Field(default_factory=list)
+    by_muscle_group: list[WorkoutMuscleGroupSummaryItem] = Field(default_factory=list)
     benchmarks: list[WorkoutBenchmarkItem] = Field(default_factory=list)
 
 

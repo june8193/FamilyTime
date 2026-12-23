@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from typing import Any
 
 from app.activity_types import ResolvedActivityType, extract_extra_details
-from app.models import ActivityType, Entry, ensure_utc
+from app.models import ActivityType, Entry, WorkoutMuscleGroup, ensure_utc
 from app.stats.aggregator import (
     NIGHT_SLEEP_VALUES,
     SleepSegment,
@@ -305,9 +305,25 @@ def _format_benchmark_title_and_meta(
     return title, meta
 
 
-def _format_benchmark_bullet(entry: WindowEntry) -> str:
+def _format_activity_name_with_muscle_group(
+    name: str,
+    muscle_group_id: int | None,
+    mg_names: dict[int, str],
+) -> str:
+    if muscle_group_id is not None and muscle_group_id in mg_names:
+        return f"{name} [{mg_names[muscle_group_id]}]"
+    return name
+
+
+def _format_benchmark_bullet(
+    entry: WindowEntry,
+    mg_names: dict[int, str] | None = None,
+) -> str:
     time_part, _ = _format_entry_time_part(entry)
-    title, meta = _format_benchmark_title_and_meta(entry.code, entry.name, entry.details)
+    display_name = _format_activity_name_with_muscle_group(
+        entry.name, entry.muscle_group_id, mg_names or {}
+    )
+    title, meta = _format_benchmark_title_and_meta(entry.code, display_name, entry.details)
     suffix = f" ({', '.join(meta)})" if meta else ""
     return f"{time_part} {title}{suffix}"
 
@@ -348,11 +364,17 @@ def _format_workout_body(
     return f"{time_part} {name}{suffix}{sets_detail}"
 
 
-def _format_custom_workout_bullet(entry: WindowEntry) -> str:
+def _format_custom_workout_bullet(
+    entry: WindowEntry,
+    mg_names: dict[int, str] | None = None,
+) -> str:
     time_part, duration_min = _format_entry_time_part(entry)
     initial_meta = [format_duration_ko(duration_min)] if duration_min > 0 else []
+    display_name = _format_activity_name_with_muscle_group(
+        entry.name, entry.muscle_group_id, mg_names or {}
+    )
     return _format_workout_body(
-        time_part, entry.code, entry.name, entry.details, initial_meta
+        time_part, entry.code, display_name, entry.details, initial_meta
     )
 
 
@@ -405,8 +427,10 @@ def _build_active_timer_summary_lines(
     active_rows: Sequence[tuple[Entry, ActivityType | ResolvedActivityType]],
     tz: tzinfo,
     effective_end_local: datetime,
+    mg_names: dict[int, str] | None = None,
 ) -> list[str]:
     summary_lines: list[str] = []
+    resolved_mg_names = mg_names or {}
     for entry, activity_type in active_rows:
         start_local = ensure_utc(entry.started_at).astimezone(tz)
         duration_min = elapsed_minutes(start_local, effective_end_local)
@@ -417,7 +441,12 @@ def _build_active_timer_summary_lines(
         elif activity_type.code == "breastfeeding" and details.get("side"):
             meta.append(str(details["side"]))
         meta.extend([f"{start_local.strftime('%H:%M')}~", f"{format_duration_ko(duration_min)} 경과"])
-        summary_lines.append(f"- 진행 중: {activity_type.name} ({', '.join(meta)})")
+        display_name = _format_activity_name_with_muscle_group(
+            activity_type.name,
+            getattr(activity_type, "muscle_group_id", None),
+            resolved_mg_names,
+        )
+        summary_lines.append(f"- 진행 중: {display_name} ({', '.join(meta)})")
     return summary_lines
 
 
@@ -427,6 +456,7 @@ def _format_active_non_sleep_bullet(
     start_local: datetime,
     duration_min: int,
     category: str,
+    mg_names: dict[int, str] | None = None,
 ) -> str:
     details = entry.details or {}
     code = activity_type.code
@@ -434,8 +464,13 @@ def _format_active_non_sleep_bullet(
     elapsed_str = f"{format_duration_ko(duration_min)} 경과"
 
     if category == "workout":
+        display_name = _format_activity_name_with_muscle_group(
+            activity_type.name,
+            getattr(activity_type, "muscle_group_id", None),
+            mg_names or {},
+        )
         return _format_workout_body(
-            time_part, code, activity_type.name, details, [elapsed_str]
+            time_part, code, display_name, details, [elapsed_str]
         )
 
     if category == "diet":
@@ -482,6 +517,7 @@ def _build_active_timer_daily_bullets(
     effective_end_local: datetime,
     now_utc: datetime,
     category: str,
+    mg_names: dict[int, str] | None = None,
 ) -> dict[date, list[tuple[int, str]]]:
     tz = window.start_local.tzinfo
     win_start_utc = window.start_local.astimezone(UTC)
@@ -538,7 +574,7 @@ def _build_active_timer_daily_bullets(
 
         duration_min = elapsed_minutes(start_local, effective_end_local)
         body = _format_active_non_sleep_bullet(
-            entry, activity_type, start_local, duration_min, category
+            entry, activity_type, start_local, duration_min, category, mg_names=mg_names
         )
         bullet = f"- {body} — {memo_clean}" if memo_clean else f"- {body}"
         start_min = start_local.hour * 60 + start_local.minute
@@ -620,14 +656,30 @@ def _build_workout_ai_copy_markdown(
     agg: WindowAggregationResult,
     window: AiCopyWindow,
     active_section: ActiveTimerCopySection = _EMPTY_ACTIVE_SECTION,
+    muscle_groups: Sequence[WorkoutMuscleGroup] = (),
 ) -> str:
-    payload = summarize_workout_window(agg)
+    payload = summarize_workout_window(agg, muscle_groups=muscle_groups)
     kpi = payload.kpi
+    mg_names = {g.id: g.name for g in muscle_groups}
+    act_mg_name: dict[int, str] = {}
+    for day in agg.daily:
+        for entry in day.entries:
+            if entry.muscle_group_id is not None and entry.muscle_group_id in mg_names:
+                act_mg_name[entry.activity_type_id] = mg_names[entry.muscle_group_id]
 
     summary_lines = [
         f"- 운동 일수: {kpi.active_days}일 (주 {kpi.weekly_frequency}회)",
         f"- 총 기록: {kpi.total_workouts}건",
     ]
+    if payload.by_muscle_group:
+        mg_parts: list[str] = []
+        for mg in payload.by_muscle_group:
+            mg_text = f"{mg.name} {mg.total_sets}세트"
+            if mg.total_volume_kg > 0:
+                mg_text = f"{mg_text} (총 {_format_number_clean(mg.total_volume_kg)}kg)"
+            mg_parts.append(mg_text)
+        summary_lines.append(f"- 부위별 세트: {', '.join(mg_parts)}")
+
     for item in payload.by_activity_type:
         parts = [f"{item.count}회"]
         if item.total_sets > 0:
@@ -636,7 +688,8 @@ def _build_workout_ai_copy_markdown(
             parts.append(f"총 {_format_number_clean(item.total_volume_kg)}kg")
         if item.total_duration_minutes > 0:
             parts.append(format_duration_ko(item.total_duration_minutes))
-        summary_lines.append(f"- {item.name}: {' · '.join(parts)}")
+        mg_tag = f" [{act_mg_name[item.activity_type_id]}]" if item.activity_type_id in act_mg_name else ""
+        summary_lines.append(f"- {item.name}{mg_tag}: {' · '.join(parts)}")
     benchmark_count = sum(
         1
         for day in agg.daily
@@ -657,9 +710,9 @@ def _build_workout_ai_copy_markdown(
     _append_chronological_entry_bullets(
         lines,
         agg,
-        _WORKOUT_BULLET_FORMATTERS,
+        {"benchmark": lambda e: _format_benchmark_bullet(e, mg_names)},
         "- 기록된 운동이 없습니다.",
-        default_formatter=_format_custom_workout_bullet,
+        default_formatter=lambda e: _format_custom_workout_bullet(e, mg_names),
         active_bullets_by_day=active_section.bullets_by_day,
     )
     return "\n".join(lines)
@@ -738,6 +791,7 @@ def build_ai_copy_markdown(
     alcohol_summary: DietAlcoholSummary | None = None,
     active_rows: Sequence[tuple[Entry, ActivityType | ResolvedActivityType]] = (),
     now_utc: datetime | None = None,
+    muscle_groups: Sequence[WorkoutMuscleGroup] = (),
 ) -> str:
     """Build structured Markdown for AI consultation, including overlapping Active Timers."""
     agg = aggregate_window_metrics(rows, window.start_local, window.end_local)
@@ -745,14 +799,15 @@ def build_ai_copy_markdown(
     resolved_now_utc = ensure_utc(now_utc) if now_utc is not None else datetime.now(UTC)
     effective_end_utc = min(resolved_now_utc, window.end_local.astimezone(UTC))
     effective_end_local = effective_end_utc.astimezone(tz)
+    mg_names = {g.id: g.name for g in muscle_groups}
     active_summary_lines = (
-        _build_active_timer_summary_lines(active_rows, tz, effective_end_local)
+        _build_active_timer_summary_lines(active_rows, tz, effective_end_local, mg_names)
         if active_rows and effective_end_utc > window.start_local.astimezone(UTC)
         else []
     )
     active_bullets_by_day = (
         _build_active_timer_daily_bullets(
-            active_rows, window, effective_end_local, resolved_now_utc, category
+            active_rows, window, effective_end_local, resolved_now_utc, category, mg_names
         )
         if active_rows
         else {}
@@ -761,6 +816,15 @@ def build_ai_copy_markdown(
         summary_lines=active_summary_lines,
         bullets_by_day=active_bullets_by_day,
     )
+
+    if category == "workout":
+        return _build_workout_ai_copy_markdown(
+            tracker_name,
+            agg,
+            window,
+            active_section,
+            muscle_groups=muscle_groups,
+        )
 
     if category == "diet":
         return _build_diet_ai_copy_markdown(

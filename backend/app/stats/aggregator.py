@@ -146,6 +146,7 @@ class WindowEntry:
     entry_id: int = 0
     activity_type_id: int = 0
     color: str | None = None
+    muscle_group_id: int | None = None
 
 
 @dataclass
@@ -314,6 +315,7 @@ def aggregate_window_metrics(
                 entry_id=entry.id,
                 activity_type_id=activity_type.id,
                 color=getattr(activity_type, "color", None),
+                muscle_group_id=getattr(activity_type, "muscle_group_id", None),
             )
         )
 

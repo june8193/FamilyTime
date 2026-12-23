@@ -976,3 +976,286 @@ def test_workout_stats_and_ai_copy_count_reps_entry_as_one_set(
     assert "- 수영: 1회 · 30분" in md
     assert "08:00 푸시업 (10회)" in md
     assert "08:00 푸시업 (2세트): 맨몸×12회, 맨몸×12회" in md
+
+
+def test_workout_stats_aggregates_by_muscle_group_with_unassigned_and_exclusions(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, _viewer, _outsider = _setup_workout_tracker(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    groups_res = client.get(f"/api/trackers/{tracker_id}/muscle-groups")
+    assert groups_res.status_code == 200
+    groups_by_name = {g["name"]: g for g in groups_res.json()}
+    chest = groups_by_name["가슴"]
+    back = groups_by_name["등"]
+
+    # Create a second chest exercise (푸시업) and assign custom_bench -> 가슴, custom_pullup -> 등
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/activity-types/{activity_map['custom_bench']}",
+            json={"muscle_group_id": chest["id"]},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/activity-types/{activity_map['custom_pullup']}",
+            json={"muscle_group_id": back["id"]},
+        ).status_code
+        == 200
+    )
+    pushup_res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={
+            "name": "푸시업",
+            "supports_timer": False,
+            "color": "rose",
+            "template_fields": {"sets": True, "reps": True, "memo": True},
+            "muscle_group_id": chest["id"],
+        },
+    )
+    assert pushup_res.status_code == 201
+    pushup_id = pushup_res.json()["id"]
+
+    # 12-16: 벤치프레스 (가슴) 2 sets, 1000kg
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["custom_bench"],
+                "started_at": "2026-12-16T07:00:00+09:00",
+                "ended_at": "2026-12-16T07:30:00+09:00",
+                "details": {
+                    "sets": [
+                        {"weight_kg": 50, "reps": 10},
+                        {"weight_kg": 50, "reps": 10},
+                    ]
+                },
+            },
+        ).status_code
+        == 201
+    )
+    # 12-16: 푸시업 (가슴) 2 sets, 0kg
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": pushup_id,
+                "started_at": "2026-12-16T07:35:00+09:00",
+                "ended_at": "2026-12-16T07:35:00+09:00",
+                "details": {"sets": [{"reps": 15}, {"reps": 15}]},
+            },
+        ).status_code
+        == 201
+    )
+    # 12-17: 풀업 (등) 1 set, 0kg
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["custom_pullup"],
+                "started_at": "2026-12-17T18:00:00+09:00",
+                "ended_at": "2026-12-17T18:20:00+09:00",
+                "details": {"sets": [{"reps": 10}]},
+            },
+        ).status_code
+        == 201
+    )
+    # 12-17: 러닝 (미지정) 0 sets, 0kg
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["custom_running"],
+                "started_at": "2026-12-17T18:30:00+09:00",
+                "ended_at": "2026-12-17T19:00:00+09:00",
+                "details": {"distance_km": 5},
+            },
+        ).status_code
+        == 201
+    )
+    # 12-18: Benchmark on 가슴 (counted in workout_count, excluded from total_sets / total_volume_kg)
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": pushup_id,
+                "started_at": "2026-12-18T08:00:00+09:00",
+                "ended_at": "2026-12-18T08:00:00+09:00",
+                "details": {"is_benchmark": True, "metric_value": 40, "unit": "회"},
+            },
+        ).status_code
+        == 201
+    )
+    # Soft-deleted & active timer (must be excluded completely)
+    del_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": activity_map["custom_pullup"],
+            "started_at": "2026-12-18T10:00:00+09:00",
+            "ended_at": "2026-12-18T10:15:00+09:00",
+            "details": {"sets": [{"reps": 10}, {"reps": 10}]},
+        },
+    )
+    assert del_res.status_code == 201
+    assert (
+        client.delete(f"/api/trackers/{tracker_id}/entries/{del_res.json()['id']}").status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/timers/start",
+            json={
+                "activity_type_id": activity_map["custom_bench"],
+                "started_at": "2026-12-18T12:00:00+09:00",
+                "details": {"sets": [{"weight_kg": 80, "reps": 5}]},
+            },
+        ).status_code
+        == 201
+    )
+
+    res = client.get(
+        f"/api/trackers/{tracker_id}/stats",
+        params={"start_date": "2026-12-14", "end_date": "2026-12-20", "time_zone": "Asia/Seoul"},
+    )
+    assert res.status_code == 200
+    workout = res.json()["workout"]
+    assert workout["kpi"]["total_workouts"] == 5
+    assert workout["kpi"]["total_sets"] == 5
+    assert workout["kpi"]["total_volume_kg"] == 1000.0
+
+    by_mg = workout["by_muscle_group"]
+    assert [item["name"] for item in by_mg] == ["가슴", "등", "미지정"]
+
+    chest_item, back_item, unassigned_item = by_mg
+    assert chest_item == {
+        "muscle_group_id": chest["id"],
+        "name": "가슴",
+        "color": chest["color"],
+        "workout_count": 3,
+        "total_sets": 4,
+        "total_volume_kg": 1000.0,
+        "share_pct": 80.0,
+    }
+    assert back_item == {
+        "muscle_group_id": back["id"],
+        "name": "등",
+        "color": back["color"],
+        "workout_count": 1,
+        "total_sets": 1,
+        "total_volume_kg": 0.0,
+        "share_pct": 20.0,
+    }
+    assert unassigned_item == {
+        "muscle_group_id": None,
+        "name": "미지정",
+        "color": None,
+        "workout_count": 1,
+        "total_sets": 0,
+        "total_volume_kg": 0.0,
+        "share_pct": 0.0,
+    }
+
+
+def test_workout_ai_copy_includes_muscle_group_summary_and_activity_tags(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, _viewer, _outsider = _setup_workout_tracker(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    groups_res = client.get(f"/api/trackers/{tracker_id}/muscle-groups")
+    assert groups_res.status_code == 200
+    groups_by_name = {g["name"]: g for g in groups_res.json()}
+
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/activity-types/{activity_map['custom_bench']}",
+            json={"muscle_group_id": groups_by_name["가슴"]["id"]},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/activity-types/{activity_map['custom_pullup']}",
+            json={"muscle_group_id": groups_by_name["등"]["id"]},
+        ).status_code
+        == 200
+    )
+
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["custom_bench"],
+                "started_at": "2026-12-18T07:00:00+09:00",
+                "ended_at": "2026-12-18T07:45:00+09:00",
+                "details": {
+                    "sets": [
+                        {"weight_kg": 60, "reps": 10},
+                        {"weight_kg": 70, "reps": 8},
+                    ]
+                },
+            },
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["custom_pullup"],
+                "started_at": "2026-12-19T18:00:00+09:00",
+                "ended_at": "2026-12-19T18:20:00+09:00",
+                "details": {"sets": [{"reps": 12}]},
+            },
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": activity_map["custom_running"],
+                "started_at": "2026-12-19T18:30:00+09:00",
+                "ended_at": "2026-12-19T19:00:00+09:00",
+                "details": {"distance_km": 4.5},
+            },
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/timers/start",
+            json={
+                "activity_type_id": activity_map["custom_bench"],
+                "started_at": "2026-12-20T20:30:00+09:00",
+                "details": {"sets": [{"weight_kg": 60, "reps": 8}]},
+            },
+        ).status_code
+        == 201
+    )
+
+    res = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={
+            "preset": "last_7d",
+            "now_iso": "2026-12-20T21:00:00+09:00",
+            "time_zone": "Asia/Seoul",
+        },
+    )
+    assert res.status_code == 200
+    md = res.json()["markdown"]
+    assert "- 부위별 세트: 가슴 2세트 (총 1,160kg), 등 1세트, 미지정 0세트" in md
+    assert "- 벤치프레스 [가슴]: 1회 · 2세트 · 총 1,160kg · 45분" in md
+    assert "- 풀업 [등]: 1회 · 1세트 · 20분" in md
+    assert "- 러닝: 1회 · 30분" in md
+    assert "- 진행 중: 벤치프레스 [가슴] (20:30~, 30분 경과)" in md
+    assert "07:00 ~ 07:45 벤치프레스 [가슴] (45분, 2세트, 총 1,160kg): 60kg×10회, 70kg×8회" in md
+    assert "18:00 ~ 18:20 풀업 [등] (20분, 1세트): 맨몸×12회" in md
+    assert "18:30 ~ 19:00 러닝 (30분, 4.5)" in md
+    assert "20:30 ~ 진행 중 벤치프레스 [가슴] (30분 경과, 1세트, 총 480kg): 60kg×8회" in md

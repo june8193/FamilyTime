@@ -5,7 +5,7 @@ import type {
   WorkoutStatsPayload,
 } from '../types/stats'
 import type { ActivityTypeItem } from '../types/tracker'
-import { buildActivityColorResolver } from '../utils/activityColor'
+import { buildActivityColorResolver, isActivityColorKey } from '../utils/activityColor'
 import { extractClockHhMm, formatMinutesAsDuration } from '../utils/stats'
 import { EDGE_CARD_SECTION_CLASS, EDGE_STRIP_SECTION_CLASS } from './layoutStyles'
 import { StatsCalendarPanel } from './StatsCalendarPanel'
@@ -105,6 +105,7 @@ export function WorkoutStatsSection({
   onOpenAiCopy?: () => void
 }) {
   const activityBreakdown = workout.by_activity_type ?? []
+  const muscleGroupBreakdown = workout.by_muscle_group ?? []
   const resolveColorKey = useMemo(
     () => buildActivityColorResolver(activityTypes),
     [activityTypes],
@@ -193,6 +194,57 @@ export function WorkoutStatsSection({
             </p>
           </div>
         </div>
+      </div>
+
+      {/* 3.5 부위별 세트 분포 */}
+      <div className={STATS_SECTION_CLASS} data-testid="workout-muscle-group-summary">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">부위별 세트 분포</h3>
+          <span className="ft-text-xs text-[var(--ft-text-muted)]">기간 내 부위별 세트 비중</span>
+        </div>
+        {muscleGroupBreakdown.length === 0 ? (
+          <p className="text-xs text-[var(--ft-text-muted)]">기록된 부위별 세트가 없습니다.</p>
+        ) : (
+          <ul className="space-y-2.5">
+            {muscleGroupBreakdown.map((item) => {
+              const colorKey = isActivityColorKey(item.color) ? item.color : 'slate'
+              const metricParts = [`${item.total_sets}세트`]
+              if (item.total_volume_kg > 0) {
+                metricParts.push(`${item.total_volume_kg.toLocaleString('ko-KR')}kg`)
+              }
+              return (
+                <li
+                  key={item.muscle_group_id !== null ? `mg-${item.muscle_group_id}` : 'mg-unassigned'}
+                  className="space-y-1 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex min-w-0 items-center gap-1.5 font-semibold text-[var(--ft-text-primary)]">
+                      <span
+                        data-activity-color={colorKey}
+                        aria-hidden="true"
+                        className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--ft-at-bar)]"
+                      />
+                      <span className="truncate">{item.name}</span>
+                    </span>
+                    <span className="shrink-0 ft-text-xs font-medium text-[var(--ft-text-secondary)] tabular-nums">
+                      {metricParts.join(' · ')} ({item.share_pct}%)
+                    </span>
+                  </div>
+                  <div
+                    aria-hidden="true"
+                    className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--ft-bg-muted)]"
+                  >
+                    <div
+                      data-activity-color={colorKey}
+                      className="rounded-full bg-[var(--ft-at-bar)]"
+                      style={{ width: `${Math.min(100, item.share_pct)}%` }}
+                    />
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
       </div>
 
       {/* 4. 활동별 요약 */}

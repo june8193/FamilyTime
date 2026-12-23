@@ -484,4 +484,84 @@ describe('Workout tracker calendar summary, stats dashboard, and AI copy', () =>
     expect(within(updatedTodayCard).getByText('1건')).toBeInTheDocument()
     expect(within(updatedTodayCard).getByText('1종')).toBeInTheDocument()
   })
+
+  it('renders muscle-group set distribution bars, set counts, volume, and share percentage', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-20T12:00:00+09:00'))
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [WORKOUT_TRACKER],
+    })
+    const baseStats = makeWorkoutStatsResponse()
+    const statsWithMuscleGroups = {
+      ...baseStats,
+      workout: {
+        ...baseStats.workout!,
+        by_muscle_group: [
+          {
+            muscle_group_id: 1,
+            name: '가슴',
+            color: 'rose',
+            workout_count: 2,
+            total_sets: 8,
+            total_volume_kg: 1200,
+            share_pct: 80,
+          },
+          {
+            muscle_group_id: 2,
+            name: '등',
+            color: 'indigo',
+            workout_count: 1,
+            total_sets: 2,
+            total_volume_kg: 0,
+            share_pct: 20,
+          },
+          {
+            muscle_group_id: null,
+            name: '미지정',
+            color: null,
+            workout_count: 1,
+            total_sets: 0,
+            total_volume_kg: 0,
+            share_pct: 0,
+          },
+        ],
+      },
+    }
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/trackers/200/stats?')) {
+        return jsonResponse(statsWithMuscleGroups)
+      }
+      return jsonResponse({ detail: 'Not found' }, 404)
+    })
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(
+      <TrackerShell
+        member={{ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false }}
+        isAdminRoute={false}
+        onLogout={vi.fn().mockResolvedValue(undefined)}
+        transport={transport}
+      />,
+    )
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(within(sidebar).getByRole('button', { name: '요약·통계' }))
+
+    const mgSection = await screen.findByTestId('workout-muscle-group-summary')
+    expect(within(mgSection).getByText('부위별 세트 분포')).toBeInTheDocument()
+    expect(within(mgSection).getByText('가슴')).toBeInTheDocument()
+    expect(within(mgSection).getByText('8세트 · 1,200kg (80%)')).toBeInTheDocument()
+    expect(within(mgSection).getByText('등')).toBeInTheDocument()
+    expect(within(mgSection).getByText('2세트 (20%)')).toBeInTheDocument()
+    expect(within(mgSection).getByText('미지정')).toBeInTheDocument()
+    expect(within(mgSection).getByText('0세트 (0%)')).toBeInTheDocument()
+
+    const bars = mgSection.querySelectorAll<HTMLElement>('[data-activity-color="rose"]')
+    expect(bars.length).toBeGreaterThanOrEqual(2)
+    expect(Array.from(bars).some((el) => el.style.width === '80%')).toBe(true)
+    expect(mgSection.querySelector('[data-activity-color="slate"]')).toBeInTheDocument()
+  })
 })

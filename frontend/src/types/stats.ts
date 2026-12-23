@@ -118,6 +118,16 @@ export interface WorkoutActivitySummaryItem extends WorkoutActivityRef {
   share_pct: number
 }
 
+export interface WorkoutMuscleGroupSummaryItem {
+  muscle_group_id: number | null
+  name: string
+  color?: string | null
+  workout_count: number
+  total_sets: number
+  total_volume_kg: number
+  share_pct: number
+}
+
 export interface WorkoutBenchmarkItem {
   exercise_name: string
   unit: string
@@ -135,6 +145,7 @@ export interface WorkoutStatsPayload {
   weekly: WorkoutWeeklyItem[]
   daily: WorkoutDailyItem[]
   by_activity_type?: WorkoutActivitySummaryItem[]
+  by_muscle_group?: WorkoutMuscleGroupSummaryItem[]
   benchmarks?: WorkoutBenchmarkItem[]
 }
 

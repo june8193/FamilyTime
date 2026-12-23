@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.activity_types import ResolvedActivityType, resolve_entry_activity_types
-from app.models import ActivityType, Entry, Tracker, ensure_utc
+from app.models import ActivityType, Entry, Tracker, WorkoutMuscleGroup, ensure_utc
 from app.stats.aggregator import resolve_tz, utc_window_for_local_dates
 from app.stats.ai_copy import build_ai_copy_markdown, resolve_ai_copy_window
 from app.stats.diet import compute_diet_stats, six_months_window_start, summarize_alcohol_anchor
@@ -86,6 +86,17 @@ def fetch_active_timers_for_window(
     return resolve_entry_activity_types(db, tracker_id, [(entry, at) for entry, at in rows])
 
 
+def _fetch_workout_muscle_groups(db: Session, tracker_id: int) -> list[WorkoutMuscleGroup]:
+    """Fetch WorkoutMuscleGroup rows for a workout Tracker ordered by display_order."""
+    return list(
+        db.scalars(
+            select(WorkoutMuscleGroup)
+            .where(WorkoutMuscleGroup.tracker_id == tracker_id)
+            .order_by(WorkoutMuscleGroup.display_order.asc(), WorkoutMuscleGroup.id.asc())
+        )
+    )
+
+
 def compute_tracker_stats_for_tracker(
     db: Session,
     tracker: Tracker,
@@ -116,6 +127,7 @@ def compute_tracker_stats_for_tracker(
     extra_kwargs: dict[str, Any] = {}
     if tracker.category == "workout":
         extra_kwargs["benchmark_rows"] = fetch_completed_entries(db, tracker.id)
+        extra_kwargs["muscle_groups"] = _fetch_workout_muscle_groups(db, tracker.id)
     compute_fn = _STATS_COMPUTERS.get(tracker.category, compute_tracker_stats)
     return compute_fn(
         tracker_id=tracker.id,
@@ -180,6 +192,11 @@ def generate_tracker_ai_copy(
     active_rows = fetch_active_timers_for_window(
         db, tracker.id, win_start_utc, effective_end_utc
     )
+    muscle_groups = (
+        _fetch_workout_muscle_groups(db, tracker.id)
+        if tracker.category == "workout"
+        else ()
+    )
     markdown = build_ai_copy_markdown(
         tracker_name=tracker.name,
         birth_date=tracker.birth_date,
@@ -189,6 +206,7 @@ def generate_tracker_ai_copy(
         alcohol_summary=alcohol_summary,
         active_rows=active_rows,
         now_utc=now_utc,
+        muscle_groups=muscle_groups,
     )
     return AiCopyResponse(
         tracker_id=tracker.id,
