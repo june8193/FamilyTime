@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [3.4.1] - 2026-12-23
+
+### Changed
+- **GitHub Actions 배포 워크플로우 Tailscale 의존성 제거**: `.github/workflows/deploy.yml`의 `Reload PM2 & Verify Health` 단계에서 `tailscale funnel status` 확인을 제거하고, 관련 운영 테스트(`test_ops_config_and_release_skill.py`) 및 MCP 서버 주석을 함께 정리
+- **런타임 로그 설정 파일 Git 무시 처리**: `.gitignore`에 `data/logging_config.json`을 추가하여 런타임 생성 설정 파일이 미추적 파일로 남지 않도록 보완
+
 ## [3.4.0] - 2026-12-23
 
 ### Added

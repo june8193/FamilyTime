@@ -44,7 +44,7 @@ jobs:
           (cd frontend && pnpm test)
           (cd backend && uv run pytest)
 
-      - name: Reload PM2 & Verify Health / Tailscale Funnel
+      - name: Reload PM2 & Verify Health
         env:
           CI: "true"
         run: |
@@ -63,5 +63,3 @@ jobs:
             echo "Health check failed on http://127.0.0.1:8100/api/health"
             exit 1
           fi
-
-          tailscale funnel status
