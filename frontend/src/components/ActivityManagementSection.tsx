@@ -6,6 +6,7 @@ import type {
   ActivityTypeItem,
   CustomFieldDefinition,
   CustomFieldType,
+  WorkoutMuscleGroup,
   WorkoutTemplateFields,
 } from '../types/tracker'
 import {
@@ -472,9 +473,51 @@ function WorkoutTemplateOptions({
   )
 }
 
+interface MuscleGroupSelectProps {
+  id: string
+  muscleGroups: WorkoutMuscleGroup[]
+  value: number | null
+  disabled: boolean
+  onChange: (value: number | null) => void
+}
+
+function MuscleGroupSelect({
+  id,
+  muscleGroups,
+  value,
+  disabled,
+  onChange,
+}: MuscleGroupSelectProps) {
+  return (
+    <div>
+      <label
+        htmlFor={id}
+        className="block text-xs font-medium text-[var(--ft-text-secondary)]"
+      >
+        운동 부위
+      </label>
+      <select
+        id={id}
+        disabled={disabled}
+        value={value === null ? '' : String(value)}
+        onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
+        className="mt-1 w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs text-[var(--ft-text-primary)]"
+      >
+        <option value="">미지정</option>
+        {muscleGroups.map((g) => (
+          <option key={g.id} value={g.id}>
+            {g.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
 interface ActivityAccordionItemProps {
   activityType: ActivityTypeItem
   isWorkout: boolean
+  muscleGroups: WorkoutMuscleGroup[]
   store: TrackerLiveStore
   bulkSaving: boolean
   makeUid: () => string
@@ -484,6 +527,7 @@ interface ActivityAccordionItemProps {
 function ActivityAccordionItem({
   activityType,
   isWorkout,
+  muscleGroups,
   store,
   bulkSaving,
   makeUid,
@@ -492,6 +536,10 @@ function ActivityAccordionItem({
   const isBuiltIn = activityType.source_type === 'built-in'
   const currentlyActive = activityType.is_active !== false
   const effectiveColor = resolveActivityTypeColor(activityType)
+  const assignedMuscleGroup =
+    isWorkout && activityType.muscle_group_id
+      ? muscleGroups.find((g) => g.id === activityType.muscle_group_id) ?? null
+      : null
   const formResetKey = JSON.stringify([
     activityType.name,
     activityType.supports_timer,
@@ -500,6 +548,7 @@ function ActivityAccordionItem({
     activityType.template_fields ?? null,
     activityType.color ?? null,
     activityType.subtype_colors ?? null,
+    activityType.muscle_group_id ?? null,
     activityType.field_schema ?? null,
   ])
 
@@ -529,6 +578,11 @@ function ActivityAccordionItem({
         <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ft-text-muted)]">
           {isBuiltIn ? '기본' : '커스텀'}
         </span>
+        {assignedMuscleGroup && (
+          <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ft-text-secondary)]">
+            {assignedMuscleGroup.name}
+          </span>
+        )}
         {!currentlyActive && (
           <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ft-warn-text)]">
             숨김
@@ -543,6 +597,7 @@ function ActivityAccordionItem({
         key={formResetKey}
         activityType={activityType}
         isWorkout={isWorkout}
+        muscleGroups={muscleGroups}
         store={store}
         bulkSaving={bulkSaving}
         makeUid={makeUid}
@@ -555,6 +610,7 @@ function ActivityAccordionItem({
 function ActivityAccordionForm({
   activityType,
   isWorkout,
+  muscleGroups,
   store,
   bulkSaving,
   makeUid,
@@ -583,6 +639,9 @@ function ActivityAccordionForm({
   const [standalone, setStandalone] = useState(Boolean(activityType.standalone))
   const [templateFields, setTemplateFields] = useState<WorkoutTemplateFields>(() =>
     resolveInitialTemplateFields(activityType),
+  )
+  const [muscleGroupId, setMuscleGroupId] = useState<number | null>(
+    activityType.muscle_group_id ?? null,
   )
   const [repColor, setRepColor] = useState<ActivityColorKey | null>(initialSelectedRepColor)
   const [subtypeColors, setSubtypeColors] = useState<Record<string, ActivityColorKey | null>>(() => {
@@ -620,6 +679,7 @@ function ActivityAccordionForm({
       if (isWorkout && !isBuiltIn) {
         payload.standalone = standalone
         payload.template_fields = templateFields
+        payload.muscle_group_id = muscleGroupId
       }
       if (isBuiltIn && subtypeOptions.length > 0) {
         const cleanedSubtypes: Record<string, string | null> = {}
@@ -671,14 +731,23 @@ function ActivityAccordionForm({
       />
 
       {isWorkout && !isBuiltIn && (
-        <WorkoutTemplateOptions
-          idPrefix={itemPrefix}
-          templateFields={templateFields}
-          standalone={standalone}
-          disabled={isBusy}
-          onTemplateFieldsChange={setTemplateFields}
-          onStandaloneChange={setStandalone}
-        />
+        <>
+          <MuscleGroupSelect
+            id={`${itemPrefix}-muscle-group`}
+            muscleGroups={muscleGroups}
+            value={muscleGroupId}
+            disabled={isBusy}
+            onChange={setMuscleGroupId}
+          />
+          <WorkoutTemplateOptions
+            idPrefix={itemPrefix}
+            templateFields={templateFields}
+            standalone={standalone}
+            disabled={isBusy}
+            onTemplateFieldsChange={setTemplateFields}
+            onStandaloneChange={setStandalone}
+          />
+        </>
       )}
 
       <ColorSwatchPicker
@@ -777,7 +846,7 @@ export function ActivityManagementSection({
   const createFormRef = useRef<HTMLFormElement>(null)
   useAccessibleFormValidation(createFormRef)
 
-  const { allActivityTypes, activeTracker } = useSyncExternalStore(
+  const { allActivityTypes, activeTracker, muscleGroups } = useSyncExternalStore(
     store.subscribe,
     store.getSnapshot,
   )
@@ -790,6 +859,7 @@ export function ActivityManagementSection({
   const [newTemplateFields, setNewTemplateFields] = useState<WorkoutTemplateFields>({
     ...DEFAULT_WORKOUT_TEMPLATE_FIELDS,
   })
+  const [newMuscleGroupId, setNewMuscleGroupId] = useState<number | null>(null)
   const [newColor, setNewColor] = useState<ActivityColorKey | null>(null)
   const [newFields, setNewFields] = useState<DraftField[]>([])
   const [creating, setCreating] = useState(false)
@@ -803,6 +873,7 @@ export function ActivityManagementSection({
     setNewCopyPrevious(isWorkout)
     setNewStandalone(false)
     setNewTemplateFields({ ...DEFAULT_WORKOUT_TEMPLATE_FIELDS })
+    setNewMuscleGroupId(null)
     setNewColor(null)
     setNewFields([])
     setCreateOpen(false)
@@ -821,6 +892,7 @@ export function ActivityManagementSection({
           ? {
               standalone: newStandalone,
               template_fields: newTemplateFields,
+              muscle_group_id: newMuscleGroupId,
             }
           : {}),
         color: newColor,
@@ -936,14 +1008,23 @@ export function ActivityManagementSection({
           />
 
           {isWorkout && (
-            <WorkoutTemplateOptions
-              idPrefix={`${idPrefix}-new`}
-              templateFields={newTemplateFields}
-              standalone={newStandalone}
-              disabled={creating}
-              onTemplateFieldsChange={setNewTemplateFields}
-              onStandaloneChange={setNewStandalone}
-            />
+            <>
+              <MuscleGroupSelect
+                id={`${idPrefix}-new-muscle-group`}
+                muscleGroups={muscleGroups}
+                value={newMuscleGroupId}
+                disabled={creating}
+                onChange={setNewMuscleGroupId}
+              />
+              <WorkoutTemplateOptions
+                idPrefix={`${idPrefix}-new`}
+                templateFields={newTemplateFields}
+                standalone={newStandalone}
+                disabled={creating}
+                onTemplateFieldsChange={setNewTemplateFields}
+                onStandaloneChange={setNewStandalone}
+              />
+            </>
           )}
 
           <ColorSwatchPicker
@@ -990,6 +1071,7 @@ export function ActivityManagementSection({
             key={activityType.id}
             activityType={activityType}
             isWorkout={isWorkout}
+            muscleGroups={muscleGroups}
             store={store}
             bulkSaving={bulkSaving}
             makeUid={makeUid}

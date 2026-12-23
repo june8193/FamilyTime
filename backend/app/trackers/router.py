@@ -33,6 +33,7 @@ from app.models import (
     TrackerCategory,
     TrackerMembership,
     TrackerRole,
+    WorkoutMuscleGroup,
 )
 from app.trackers.rbac import EDITOR_TRACKER_ROLES, OWNER_TRACKER_ROLES, get_tracker_access
 from app.trackers.schemas import (
@@ -52,6 +53,7 @@ from app.trackers.schemas import (
     TrackerUpdateRequest,
     WorkoutTemplateFields,
 )
+from app.workout_muscle_groups.seed import seed_default_workout_muscle_groups
 
 trackers_router = APIRouter(prefix="/api", tags=["trackers"])
 
@@ -237,6 +239,8 @@ def create_tracker(
                 role=initial_member.role.value,
             )
         )
+    if payload.category == TrackerCategory.WORKOUT:
+        seed_default_workout_muscle_groups(db, tracker.id)
     db.commit()
     db.refresh(tracker)
 
@@ -415,6 +419,30 @@ def _validate_workout_template_fields(
     return tpl
 
 
+def _validate_muscle_group_id(
+    db: Session, tracker: Tracker, muscle_group_id: int | None
+) -> int | None:
+    if muscle_group_id is None:
+        return None
+    if tracker.category != TrackerCategory.WORKOUT.value:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="muscle_group_id is only supported for workout trackers",
+        )
+    exists = db.scalar(
+        select(WorkoutMuscleGroup.id).where(
+            WorkoutMuscleGroup.id == muscle_group_id,
+            WorkoutMuscleGroup.tracker_id == tracker.id,
+        )
+    )
+    if exists is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Muscle group not found in this Tracker",
+        )
+    return muscle_group_id
+
+
 @trackers_router.post(
     "/trackers/{tracker_id}/activity-types",
     response_model=ActivityTypeResponse,
@@ -432,6 +460,7 @@ def create_custom_activity_type(
     template_fields = _validate_workout_template_fields(
         access.tracker.category, payload.template_fields, payload.field_schema
     )
+    muscle_group_id = _validate_muscle_group_id(db, access.tracker, payload.muscle_group_id)
     copy_previous_entry = (
         payload.copy_previous_entry
         if payload.copy_previous_entry is not None
@@ -459,6 +488,7 @@ def create_custom_activity_type(
         template_fields=template_fields,
         display_order=next_order,
         color=payload.color,
+        muscle_group_id=muscle_group_id,
         field_schema=[field.model_dump() for field in payload.field_schema],
     )
     db.add(activity_type)
@@ -614,6 +644,10 @@ def update_activity_type(
         )
         if "template_fields" in payload.model_fields_set:
             activity_type.template_fields = validated_tpl
+        if "muscle_group_id" in payload.model_fields_set:
+            activity_type.muscle_group_id = _validate_muscle_group_id(
+                db, access.tracker, payload.muscle_group_id
+            )
         if "field_schema" in payload.model_fields_set and payload.field_schema is not None:
             activity_type.field_schema = [field.model_dump() for field in payload.field_schema]
 

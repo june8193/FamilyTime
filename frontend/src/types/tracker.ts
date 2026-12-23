@@ -80,6 +80,7 @@ export interface ActivityTypeItem {
   display_order: number
   color?: string | null
   subtype_colors?: Record<string, string> | null
+  muscle_group_id?: number | null
   field_schema: CustomFieldDefinition[] | null
 }
 
@@ -238,6 +239,16 @@ export interface WorkoutRoutineItem {
   metric_unit: WorkoutBenchmarkUnit | null
   note: string | null
   display_order: number
+}
+
+export interface WorkoutMuscleGroup {
+  id: number
+  tracker_id: number
+  name: string
+  color: string | null
+  display_order: number
+  created_at: string
+  updated_at: string
 }
 
 export interface WorkoutRoutine {

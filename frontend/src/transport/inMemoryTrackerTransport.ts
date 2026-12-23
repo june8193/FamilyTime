@@ -8,6 +8,7 @@ import type {
   TrackerDetail,
   TrackerNoticeItem,
   TrackerSummary,
+  WorkoutMuscleGroup,
   WorkoutRoutine,
   WorkoutRoutineItem,
   WorkoutRoutineType,
@@ -29,8 +30,19 @@ export interface InMemoryTrackerSeed {
   presets?: EntryFieldPresetItem[]
   routineRules?: RoutineRuleItem[]
   workoutRoutines?: WorkoutRoutine[]
+  muscleGroups?: WorkoutMuscleGroup[]
   notices?: TrackerNoticeItem[]
 }
+
+const DEFAULT_WORKOUT_MUSCLE_GROUPS: readonly { name: string; color: string }[] = [
+  { name: '가슴', color: 'rose' },
+  { name: '등', color: 'sky' },
+  { name: '하체', color: 'emerald' },
+  { name: '어깨', color: 'amber' },
+  { name: '팔', color: 'violet' },
+  { name: '코어', color: 'teal' },
+  { name: '유산소', color: 'orange' },
+]
 
 export interface InMemoryTrackerTransport extends TrackerTransport {
   failNext(operation: keyof TrackerTransport, error: Error): void
@@ -103,6 +115,26 @@ export function createInMemoryTrackerTransport(
   const presets: EntryFieldPresetItem[] = clone(seed.presets ?? [])
   const routineRules: RoutineRuleItem[] = clone(seed.routineRules ?? [])
   const workoutRoutines: WorkoutRoutine[] = clone(seed.workoutRoutines ?? [])
+  const muscleGroups: WorkoutMuscleGroup[] = clone(seed.muscleGroups ?? [])
+  if (seed.muscleGroups === undefined) {
+    let seedMgId = 9000
+    for (const tracker of trackers.values()) {
+      if (tracker.category === 'workout') {
+        const ts = tracker.created_at
+        DEFAULT_WORKOUT_MUSCLE_GROUPS.forEach((mg, order) => {
+          muscleGroups.push({
+            id: seedMgId++,
+            tracker_id: tracker.id,
+            name: mg.name,
+            color: mg.color,
+            display_order: order,
+            created_at: ts,
+            updated_at: ts,
+          })
+        })
+      }
+    }
+  }
   const notices: TrackerNoticeItem[] = clone(seed.notices ?? [])
 
   const failureQueues = new Map<keyof TrackerTransport, Error[]>()
@@ -118,6 +150,7 @@ export function createInMemoryTrackerTransport(
       ...entries.map((e) => e.id),
       ...presets.map((p) => p.id),
       ...routineRules.map((r) => r.id),
+      ...muscleGroups.map((m) => m.id),
       ...notices.map((n) => n.id),
       ...Array.from(trackers.values()).flatMap((t) => t.activity_types.map((a) => a.id)),
     ) + 1
@@ -141,6 +174,14 @@ export function createInMemoryTrackerTransport(
     const tracker = requireTracker(trackerId)
     if (tracker.my_role !== 'Owner' && tracker.my_role !== 'Editor') {
       throw new TransportError('이 트래커를 수정할 권한이 없습니다.', 403)
+    }
+    return tracker
+  }
+
+  const requireWorkoutEditor = (trackerId: number): TrackerDetail => {
+    const tracker = requireEditorRole(trackerId)
+    if (tracker.category !== 'workout') {
+      throw new TransportError('Muscle groups are only supported on workout Trackers', 422)
     }
     return tracker
   }
@@ -317,6 +358,17 @@ export function createInMemoryTrackerTransport(
     async createActivityType(trackerId, payload) {
       takeFailure('createActivityType')
       const tracker = requireTracker(trackerId)
+      if (payload.muscle_group_id !== undefined && payload.muscle_group_id !== null) {
+        if (tracker.category !== 'workout') {
+          throw new TransportError('muscle_group_id is only supported for workout trackers', 422)
+        }
+        const exists = muscleGroups.some(
+          (m) => m.id === payload.muscle_group_id && m.tracker_id === trackerId,
+        )
+        if (!exists) {
+          throw new TransportError('Muscle group not found in this Tracker', 422)
+        }
+      }
       const id = nextId++
       const item: ActivityTypeItem = {
         id,
@@ -333,6 +385,7 @@ export function createInMemoryTrackerTransport(
         display_order: tracker.activity_types.length + 1,
         color: payload.color,
         subtype_colors: null,
+        muscle_group_id: payload.muscle_group_id ?? null,
         field_schema: payload.field_schema ? clone(payload.field_schema) : null,
       }
       tracker.activity_types.push(item)
@@ -358,6 +411,20 @@ export function createInMemoryTrackerTransport(
         item.template_fields = payload.template_fields ? clone(payload.template_fields) : null
       }
       if (payload.color !== undefined) item.color = payload.color
+      if (payload.muscle_group_id !== undefined) {
+        if (payload.muscle_group_id !== null) {
+          if (tracker.category !== 'workout') {
+            throw new TransportError('muscle_group_id is only supported for workout trackers', 422)
+          }
+          const exists = muscleGroups.some(
+            (m) => m.id === payload.muscle_group_id && m.tracker_id === trackerId,
+          )
+          if (!exists) {
+            throw new TransportError('Muscle group not found in this Tracker', 422)
+          }
+        }
+        item.muscle_group_id = payload.muscle_group_id
+      }
       if (payload.subtype_colors !== undefined) {
         if (payload.subtype_colors === null) {
           item.subtype_colors = null
@@ -883,6 +950,98 @@ export function createInMemoryTrackerTransport(
     async deactivateWorkoutRoutine(trackerId, routineId) {
       takeFailure('deactivateWorkoutRoutine')
       return setWorkoutRoutineActivatedDate(trackerId, routineId, null)
+    },
+
+    async listMuscleGroups(trackerId) {
+      takeFailure('listMuscleGroups')
+      const tracker = requireTracker(trackerId)
+      if (tracker.category !== 'workout') {
+        throw new TransportError('Muscle groups are only supported on workout Trackers', 422)
+      }
+      const list = muscleGroups
+        .filter((m) => m.tracker_id === trackerId)
+        .sort((a, b) => a.display_order - b.display_order || a.id - b.id)
+      return clone(list)
+    },
+
+    async createMuscleGroup(trackerId, payload) {
+      takeFailure('createMuscleGroup')
+      requireWorkoutEditor(trackerId)
+      const trimmed = payload.name.trim()
+      if (!trimmed) {
+        throw new TransportError('Muscle group name must not be blank', 422)
+      }
+      if (muscleGroups.some((m) => m.tracker_id === trackerId && m.name === trimmed)) {
+        throw new TransportError('Muscle group with this name already exists in this Tracker', 409)
+      }
+      const existing = muscleGroups.filter((m) => m.tracker_id === trackerId)
+      const nextOrder =
+        existing.length > 0 ? Math.max(...existing.map((m) => m.display_order)) + 1 : 0
+      const timestamp = nowIso()
+      const group: WorkoutMuscleGroup = {
+        id: nextId++,
+        tracker_id: trackerId,
+        name: trimmed,
+        color: payload.color ?? null,
+        display_order: nextOrder,
+        created_at: timestamp,
+        updated_at: timestamp,
+      }
+      muscleGroups.push(group)
+      return clone(group)
+    },
+
+    async updateMuscleGroup(trackerId, muscleGroupId, payload) {
+      takeFailure('updateMuscleGroup')
+      requireWorkoutEditor(trackerId)
+      const group = muscleGroups.find(
+        (m) => m.id === muscleGroupId && m.tracker_id === trackerId,
+      )
+      if (!group) {
+        throw new TransportError('Muscle group not found', 404)
+      }
+      if (payload.name !== undefined) {
+        const trimmed = payload.name.trim()
+        if (!trimmed) {
+          throw new TransportError('Muscle group name must not be blank', 422)
+        }
+        if (
+          muscleGroups.some(
+            (m) => m.tracker_id === trackerId && m.id !== muscleGroupId && m.name === trimmed,
+          )
+        ) {
+          throw new TransportError('Muscle group with this name already exists in this Tracker', 409)
+        }
+        group.name = trimmed
+      }
+      if (payload.color !== undefined) {
+        group.color = payload.color
+      }
+      group.updated_at = nowIso()
+      return clone(group)
+    },
+
+    async deleteMuscleGroup(trackerId, muscleGroupId) {
+      takeFailure('deleteMuscleGroup')
+      const tracker = requireWorkoutEditor(trackerId)
+      const idx = muscleGroups.findIndex(
+        (m) => m.id === muscleGroupId && m.tracker_id === trackerId,
+      )
+      if (idx === -1) {
+        throw new TransportError('Muscle group not found', 404)
+      }
+      muscleGroups.splice(idx, 1)
+      for (const at of tracker.activity_types) {
+        if (at.muscle_group_id === muscleGroupId) {
+          at.muscle_group_id = null
+        }
+      }
+    },
+
+    async reorderMuscleGroups(trackerId, muscleGroupIds) {
+      takeFailure('reorderMuscleGroups')
+      requireWorkoutEditor(trackerId)
+      return reorderItems(muscleGroups, muscleGroupIds, (m) => m.tracker_id === trackerId)
     },
 
     async listNotices(trackerId) {

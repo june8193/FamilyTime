@@ -19,6 +19,8 @@ import {
   type TrackerEventName,
   type TrackerEventPayload,
   type TrackerTransport,
+  type WorkoutMuscleGroupCreatePayload,
+  type WorkoutMuscleGroupUpdatePayload,
   type WorkoutRoutinePayload,
 } from '../transport/trackerTransport'
 import type {
@@ -30,6 +32,7 @@ import type {
   TrackerDetail,
   TrackerNoticeItem,
   TrackerSummary,
+  WorkoutMuscleGroup,
   WorkoutRoutine,
 } from '../types/tracker'
 import { buildDirectEntryPayload, resolveNightSleepWindow } from '../utils/activityCatalog'
@@ -50,6 +53,7 @@ export interface TrackerStoreSnapshot {
   presets: EntryFieldPresetItem[]
   routineRules: RoutineRuleItem[]
   workoutRoutines: WorkoutRoutine[]
+  muscleGroups: WorkoutMuscleGroup[]
   routineRuleHistory: EntryItem[]
   routineEvaluationEntries: EntryItem[]
   notices: TrackerNoticeItem[]
@@ -71,6 +75,7 @@ const EMPTY_TRACKER_SLICES = {
   presets: [] as EntryFieldPresetItem[],
   routineRules: [] as RoutineRuleItem[],
   workoutRoutines: [] as WorkoutRoutine[],
+  muscleGroups: [] as WorkoutMuscleGroup[],
   routineRuleHistory: [] as EntryItem[],
   routineEvaluationEntries: [] as EntryItem[],
   notices: [] as TrackerNoticeItem[],
@@ -116,6 +121,13 @@ export interface TrackerLiveStore {
   reorderWorkoutRoutines(nextRoutines: WorkoutRoutine[]): Promise<string | null>
   activateWorkoutRoutine(routineId: number, activatedDate?: string): Promise<string | null>
   deactivateWorkoutRoutine(routineId: number): Promise<string | null>
+  createMuscleGroup(payload: WorkoutMuscleGroupCreatePayload): Promise<string | null>
+  updateMuscleGroup(
+    muscleGroupId: number,
+    payload: WorkoutMuscleGroupUpdatePayload,
+  ): Promise<string | null>
+  deleteMuscleGroup(muscleGroupId: number): Promise<string | null>
+  reorderMuscleGroups(nextGroups: WorkoutMuscleGroup[]): Promise<string | null>
   createPreset(payload: PresetCreatePayload): Promise<string | null>
   deletePreset(presetId: number): Promise<string | null>
   reorderPresets(
@@ -589,8 +601,9 @@ export function createTrackerLiveStore(
         recordError,
       )
       if (patch.activeTracker?.category === 'workout') {
-        const [routinesRes] = await Promise.allSettled([
+        const [routinesRes, muscleGroupsRes] = await Promise.allSettled([
           transport.listWorkoutRoutines(trackerId),
+          transport.listMuscleGroups(trackerId),
         ])
         if (generation !== loadGeneration || snapshot.selectedTrackerId !== trackerId) {
           return
@@ -601,8 +614,15 @@ export function createTrackerLiveStore(
           (v) => { patch.workoutRoutines = v },
           recordError,
         )
+        readSettledList(
+          muscleGroupsRes,
+          '운동 부위 목록을 불러오지 못했습니다.',
+          (v) => { patch.muscleGroups = v },
+          recordError,
+        )
       } else {
         patch.workoutRoutines = []
+        patch.muscleGroups = []
       }
     }
 
@@ -770,6 +790,13 @@ export function createTrackerLiveStore(
         (workoutRoutines) => ({ workoutRoutines }),
         '운동 루틴 목록을 불러오지 못했습니다.',
       )
+    } else if (event === 'muscle_groups_updated') {
+      void refreshListSlice(
+        trackerId,
+        transport.listMuscleGroups,
+        (muscleGroups) => ({ muscleGroups }),
+        '운동 부위 목록을 불러오지 못했습니다.',
+      )
     }
   }
 
@@ -914,7 +941,7 @@ export function createTrackerLiveStore(
   }
 
   const runSliceMutation = async <
-    K extends 'notices' | 'routineRules' | 'workoutRoutines' | 'presets',
+    K extends 'notices' | 'routineRules' | 'workoutRoutines' | 'muscleGroups' | 'presets',
   >(params: {
     slice: K
     fallbackError: string
@@ -928,7 +955,7 @@ export function createTrackerLiveStore(
     })
 
   const runOptimisticSliceUpdate = async <
-    K extends 'notices' | 'routineRules' | 'workoutRoutines' | 'presets',
+    K extends 'notices' | 'routineRules' | 'workoutRoutines' | 'muscleGroups' | 'presets',
   >(params: {
     slice: K
     optimisticValue: TrackerStoreSnapshot[K]
@@ -1513,6 +1540,62 @@ export function createTrackerLiveStore(
           const updated = await transport.deactivateWorkoutRoutine(trackerId, routineId)
           return current.map((r) => (r.id === routineId ? updated : r))
         },
+      }),
+
+    createMuscleGroup: (payload) =>
+      runSliceMutation({
+        slice: 'muscleGroups',
+        fallbackError: '운동 부위를 추가하지 못했습니다.',
+        mutate: async (trackerId, current) => [
+          ...current,
+          await transport.createMuscleGroup(trackerId, payload),
+        ],
+      }),
+
+    updateMuscleGroup: (muscleGroupId, payload) =>
+      runSliceMutation({
+        slice: 'muscleGroups',
+        fallbackError: '운동 부위를 수정하지 못했습니다.',
+        mutate: async (trackerId, current) => {
+          const updated = await transport.updateMuscleGroup(trackerId, muscleGroupId, payload)
+          return current.map((g) => (g.id === muscleGroupId ? updated : g))
+        },
+      }),
+
+    deleteMuscleGroup: async (muscleGroupId) => {
+      const err = await runSliceMutation({
+        slice: 'muscleGroups',
+        fallbackError: '운동 부위를 삭제하지 못했습니다.',
+        mutate: async (trackerId, current) => {
+          await transport.deleteMuscleGroup(trackerId, muscleGroupId)
+          return current.filter((g) => g.id !== muscleGroupId)
+        },
+      })
+      if (err === null) {
+        const clearLink = (at: ActivityTypeItem): ActivityTypeItem =>
+          at.muscle_group_id === muscleGroupId ? { ...at, muscle_group_id: null } : at
+        const nextAll = snapshot.allActivityTypes.map(clearLink)
+        const nextActive = snapshot.activeTracker
+          ? {
+              ...snapshot.activeTracker,
+              activity_types: snapshot.activeTracker.activity_types.map(clearLink),
+            }
+          : null
+        updateSnapshot({ allActivityTypes: nextAll, activeTracker: nextActive })
+      }
+      return err
+    },
+
+    reorderMuscleGroups: (nextGroups) =>
+      runOptimisticSliceUpdate({
+        slice: 'muscleGroups',
+        optimisticValue: nextGroups,
+        fallbackError: '운동 부위 순서 변경에 실패했습니다.',
+        commit: (trackerId) =>
+          transport.reorderMuscleGroups(
+            trackerId,
+            nextGroups.map((g) => g.id),
+          ),
       }),
 
     createPreset: (payload) =>

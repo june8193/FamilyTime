@@ -34,6 +34,7 @@ import { readErrorDetail } from '../utils/api'
 import { ActivityManagementSection } from './ActivityManagementSection'
 import { supportsElapsedAndRoutineGuide } from '../utils/elapsedSummary'
 import { TrackerElapsedSummarySettingsSection } from './TrackerElapsedSummarySettingsSection'
+import { TrackerMuscleGroupsSection } from './TrackerMuscleGroupsSection'
 import { TrackerNoticesManager } from './TrackerNoticesManager'
 import { TrackerPresetsSection } from './TrackerPresetsSection'
 import { TrackerRoutineRulesSection } from './TrackerRoutineRulesSection'
@@ -451,9 +452,18 @@ export function TrackerSettingsView({
                 />
               </div>
             )}
+            {isWorkoutTracker && (
+              <div className="px-4 py-4 lg:p-0">
+                <TrackerMuscleGroupsSection
+                  store={store}
+                  canEdit={canManageActivities}
+                  onError={setError}
+                />
+              </div>
+            )}
             <div
               className={
-                supportsRoutineAndElapsed || showSleepSettings
+                supportsRoutineAndElapsed || showSleepSettings || isWorkoutTracker
                   ? 'px-4 py-4 lg:border-t lg:border-[var(--ft-border)] lg:px-0 lg:pb-0 lg:pt-5'
                   : 'px-4 py-4 lg:p-0'
               }

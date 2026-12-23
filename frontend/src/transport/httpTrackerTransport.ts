@@ -7,6 +7,7 @@ import type {
   TrackerDetail,
   TrackerNoticeItem,
   TrackerSummary,
+  WorkoutMuscleGroup,
   WorkoutRoutine,
 } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
@@ -22,6 +23,7 @@ import {
 const SSE_EVENTS: readonly TrackerEventName[] = [
   'tracker_updated',
   'routine_rules_updated',
+  'muscle_groups_updated',
   'notices_updated',
 ]
 
@@ -358,6 +360,41 @@ export function createHttpTrackerTransport(): TrackerTransport {
           fallbackError: '운동 루틴을 비활성화하지 못했습니다.',
         },
       ),
+
+    listMuscleGroups: (trackerId) =>
+      requestJson<WorkoutMuscleGroup[]>(`/api/trackers/${trackerId}/muscle-groups`, {
+        fallbackError: '운동 부위 목록을 불러오지 못했습니다.',
+      }),
+
+    createMuscleGroup: (trackerId, payload) =>
+      requestJson<WorkoutMuscleGroup>(`/api/trackers/${trackerId}/muscle-groups`, {
+        method: 'POST',
+        body: payload,
+        fallbackError: '운동 부위를 추가하지 못했습니다.',
+      }),
+
+    updateMuscleGroup: (trackerId, muscleGroupId, payload) =>
+      requestJson<WorkoutMuscleGroup>(
+        `/api/trackers/${trackerId}/muscle-groups/${muscleGroupId}`,
+        {
+          method: 'PATCH',
+          body: payload,
+          fallbackError: '운동 부위를 수정하지 못했습니다.',
+        },
+      ),
+
+    deleteMuscleGroup: (trackerId, muscleGroupId) =>
+      requestVoid(`/api/trackers/${trackerId}/muscle-groups/${muscleGroupId}`, {
+        method: 'DELETE',
+        fallbackError: '운동 부위를 삭제하지 못했습니다.',
+      }),
+
+    reorderMuscleGroups: (trackerId, muscleGroupIds) =>
+      requestJson<WorkoutMuscleGroup[]>(`/api/trackers/${trackerId}/muscle-groups/reorder`, {
+        method: 'PUT',
+        body: { muscle_group_ids: muscleGroupIds },
+        fallbackError: '운동 부위 순서를 변경하지 못했습니다.',
+      }),
 
     listNotices: (trackerId) =>
       requestJson<TrackerNoticeItem[]>(`/api/trackers/${trackerId}/notices`, {

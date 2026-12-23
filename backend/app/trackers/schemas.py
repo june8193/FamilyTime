@@ -193,6 +193,7 @@ class CustomActivityTypeCreateRequest(BaseModel):
     standalone: bool = False
     template_fields: WorkoutTemplateFields | None = None
     color: ActivityColorLiteral | None = None
+    muscle_group_id: int | None = None
     field_schema: list[CustomFieldDefinition] = Field(default_factory=list, max_length=30)
 
     @field_validator("field_schema")
@@ -212,6 +213,7 @@ class ActivityTypeUpdateRequest(BaseModel):
     template_fields: WorkoutTemplateFields | None = None
     color: ActivityColorLiteral | None = None
     subtype_colors: dict[str, ActivityColorLiteral | None] | None = None
+    muscle_group_id: int | None = None
     field_schema: list[CustomFieldDefinition] | None = Field(default=None, max_length=30)
 
     @field_validator("field_schema")
@@ -248,6 +250,7 @@ class ActivityTypeResponse(BaseModel):
     display_order: int
     color: ActivityColorLiteral | None = None
     subtype_colors: dict[str, ActivityColorLiteral] = Field(default_factory=dict)
+    muscle_group_id: int | None = None
     field_schema: dict[str, Any] | list[dict[str, Any]] | None
 
 

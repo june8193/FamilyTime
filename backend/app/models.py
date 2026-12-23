@@ -157,6 +157,11 @@ class Tracker(Base):
     workout_routines: Mapped[list["WorkoutRoutine"]] = relationship(
         back_populates="tracker", cascade="all, delete-orphan"
     )
+    workout_muscle_groups: Mapped[list["WorkoutMuscleGroup"]] = relationship(
+        back_populates="tracker",
+        cascade="all, delete-orphan",
+        order_by="(WorkoutMuscleGroup.display_order.asc(), WorkoutMuscleGroup.id.asc())",
+    )
 
 
 class TrackerMembership(Base):
@@ -229,6 +234,12 @@ class ActivityType(Base):
     template_fields: Mapped[dict[str, bool] | None] = mapped_column(JSON, nullable=True)
     display_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     color: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    muscle_group_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("workout_muscle_groups.id", ondelete="SET NULL"),
+        index=True,
+        nullable=True,
+    )
     field_schema: Mapped[dict[str, Any] | list[dict[str, Any]] | None] = mapped_column(
         JSON, nullable=True
     )
@@ -238,6 +249,7 @@ class ActivityType(Base):
     )
 
     tracker: Mapped[Tracker | None] = relationship(back_populates="activity_types")
+    muscle_group: Mapped["WorkoutMuscleGroup | None"] = relationship()
 
 
 class Entry(Base):
@@ -509,6 +521,31 @@ class WorkoutRoutine(Base):
         cascade="all, delete-orphan",
         order_by="(WorkoutRoutineItem.display_order.asc(), WorkoutRoutineItem.id.asc())",
     )
+
+
+class WorkoutMuscleGroup(Base):
+    """Muscle group category scoped to a workout Tracker."""
+
+    __tablename__ = "workout_muscle_groups"
+    __table_args__ = (
+        UniqueConstraint("tracker_id", "name", name="uq_workout_muscle_groups_tracker_name"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tracker_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("trackers.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(40), nullable=False)
+    color: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    display_order: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    tracker: Mapped[Tracker] = relationship(back_populates="workout_muscle_groups")
 
 
 class WorkoutRoutineItem(Base):

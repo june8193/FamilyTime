@@ -15,6 +15,7 @@ import type {
   TrackerNoticeItem,
   TrackerSummary,
   WorkoutBenchmarkUnit,
+  WorkoutMuscleGroup,
   WorkoutRoutine,
   WorkoutRoutineGoalType,
   WorkoutRoutineType,
@@ -25,6 +26,7 @@ export type TrackerEventName =
   | 'tracker_updated'
   | 'routine_rules_updated'
   | 'workout_routines_updated'
+  | 'muscle_groups_updated'
   | 'notices_updated'
 
 export interface TrackerEventPayload {
@@ -158,6 +160,16 @@ export interface WorkoutRoutinePayload {
   items: WorkoutRoutineItemInput[]
 }
 
+export interface WorkoutMuscleGroupCreatePayload {
+  name: string
+  color?: string | null
+}
+
+export interface WorkoutMuscleGroupUpdatePayload {
+  name?: string
+  color?: string | null
+}
+
 export interface ActivityTypePayload {
   name: string
   supports_timer: boolean
@@ -165,6 +177,7 @@ export interface ActivityTypePayload {
   standalone?: boolean
   template_fields?: WorkoutTemplateFields | null
   color: string | null
+  muscle_group_id?: number | null
   field_schema: CustomFieldDefinition[] | null
 }
 
@@ -277,6 +290,22 @@ export interface TrackerTransport {
     activatedDate?: string,
   ): Promise<WorkoutRoutine>
   deactivateWorkoutRoutine(trackerId: number, routineId: number): Promise<WorkoutRoutine>
+
+  listMuscleGroups(trackerId: number): Promise<WorkoutMuscleGroup[]>
+  createMuscleGroup(
+    trackerId: number,
+    payload: WorkoutMuscleGroupCreatePayload,
+  ): Promise<WorkoutMuscleGroup>
+  updateMuscleGroup(
+    trackerId: number,
+    muscleGroupId: number,
+    payload: WorkoutMuscleGroupUpdatePayload,
+  ): Promise<WorkoutMuscleGroup>
+  deleteMuscleGroup(trackerId: number, muscleGroupId: number): Promise<void>
+  reorderMuscleGroups(
+    trackerId: number,
+    muscleGroupIds: number[],
+  ): Promise<WorkoutMuscleGroup[]>
 
   listNotices(trackerId: number): Promise<TrackerNoticeItem[]>
   createNotice(trackerId: number, payload: NoticeCreatePayload): Promise<TrackerNoticeItem>
