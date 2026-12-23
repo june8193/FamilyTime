@@ -2,10 +2,12 @@ import type {
   ActivityTypeItem,
   EntryItem,
   WorkoutBenchmarkUnit,
+  WorkoutMuscleGroup,
   WorkoutRoutine,
   WorkoutRoutineGoalType,
   WorkoutRoutineItem,
 } from '../types/tracker'
+import { isActivityColorKey, type ActivityColorKey } from './activityColor'
 import { formatElapsedSince, getLocalDateKey } from './babycare'
 import { toLocalDateKey } from './routineRules'
 
@@ -14,7 +16,8 @@ export interface WorkoutElapsedBadgeState {
   isRunning: boolean
 }
 
-export interface WorkoutRegularItemProgress {
+export interface WorkoutRegularActivityItemProgress {
+  targetKind: 'activity'
   item: WorkoutRoutineItem
   activityType: ActivityTypeItem | null
   activityName: string
@@ -26,6 +29,36 @@ export interface WorkoutRegularItemProgress {
   achieved: boolean
   elapsedBadge: WorkoutElapsedBadgeState | null
 }
+
+export interface WorkoutMuscleGroupActivityProgress {
+  activityType: ActivityTypeItem
+  currentValue: number
+  todayEntryCount: number
+  isTimerRunning: boolean
+  elapsedBadge: WorkoutElapsedBadgeState | null
+}
+
+export interface WorkoutRegularMuscleGroupItemProgress {
+  targetKind: 'muscle_group'
+  item: WorkoutRoutineItem
+  muscleGroupId: number
+  muscleGroup: WorkoutMuscleGroup | null
+  muscleGroupName: string
+  muscleGroupColor: ActivityColorKey
+  goalType: WorkoutRoutineGoalType
+  goalValue: number | null
+  hasGoal: boolean
+  currentValue: number
+  todayEntryCount: number
+  achieved: boolean
+  elapsedBadge: WorkoutElapsedBadgeState | null
+  recordedActivities: WorkoutMuscleGroupActivityProgress[]
+  availableActivities: ActivityTypeItem[]
+}
+
+export type WorkoutRegularItemProgress =
+  | WorkoutRegularActivityItemProgress
+  | WorkoutRegularMuscleGroupItemProgress
 
 export interface WorkoutBenchmarkModalContext {
   unit: WorkoutBenchmarkUnit
@@ -136,14 +169,19 @@ function computeRegularItemCurrentValue(
   }
 }
 
+function isBenchmarkEntry(
+  entry: EntryItem,
+  activityType: ActivityTypeItem | null,
+): boolean {
+  return entry.details.is_benchmark === true || activityType?.code === 'benchmark'
+}
+
 function extractBenchmarkMetric(
   entry: EntryItem,
   activityType: ActivityTypeItem | null,
   unit: WorkoutBenchmarkUnit,
 ): number | null {
-  const isBenchmarkEntry =
-    entry.details.is_benchmark === true || activityType?.code === 'benchmark'
-  if (!isBenchmarkEntry) return null
+  if (!isBenchmarkEntry(entry, activityType)) return null
   if (entry.details.unit !== unit) return null
   const val = entry.details.metric_value
   if (typeof val !== 'number' || !Number.isFinite(val) || val < 0) return null
@@ -244,18 +282,32 @@ export function getWorkoutQuickLogLabel(details: Record<string, unknown>): strin
 export function projectWorkoutToday({
   routines,
   activityTypes,
+  muscleGroups = [],
   entries,
   activeTimers = [],
   nowMs,
 }: {
   routines: readonly WorkoutRoutine[]
   activityTypes: readonly ActivityTypeItem[]
+  muscleGroups?: readonly WorkoutMuscleGroup[]
   entries: readonly EntryItem[]
   activeTimers?: readonly EntryItem[]
   nowMs: number
 }): WorkoutTodayProjection {
   const todayKey = toLocalDateKey(nowMs)
   const activityById = new Map(activityTypes.map((a) => [a.id, a]))
+  const muscleGroupById = new Map(muscleGroups.map((g) => [g.id, g]))
+  const activitiesByMuscleGroupId = new Map<number, ActivityTypeItem[]>()
+  for (const at of activityTypes) {
+    if (at.muscle_group_id !== null && at.muscle_group_id !== undefined) {
+      const list = activitiesByMuscleGroupId.get(at.muscle_group_id)
+      if (list) {
+        list.push(at)
+      } else {
+        activitiesByMuscleGroupId.set(at.muscle_group_id, [at])
+      }
+    }
+  }
   const activeEntries = entries.filter((e) => e.deleted_at === null)
   const runningActivityTypeIds = new Set(
     activeTimers.filter((t) => t.deleted_at === null).map((t) => t.activity_type_id),
@@ -328,36 +380,103 @@ export function projectWorkoutToday({
       activeBenchmarkRoutines.push({ routine, items, lastSetElapsedBadge })
     } else {
       const elapsedInfos: ActivityElapsedInfo[] = []
-      const items: WorkoutRegularItemProgress[] = orderedItems
-        .filter((item): item is typeof item & { activity_type_id: number } => item.activity_type_id !== null)
-        .map((item) => {
-          const activityType = activityById.get(item.activity_type_id) ?? null
+      const items: WorkoutRegularItemProgress[] = []
+      for (const item of orderedItems) {
         const goalType: WorkoutRoutineGoalType = item.goal_type ?? 'none'
         const goalValue = item.goal_value ?? null
         const hasGoal = goalType !== 'none' && goalValue !== null && goalValue > 0
-        const todayEntries = todayEntriesByActivityId.get(item.activity_type_id) ?? []
-        const currentValue = computeRegularItemCurrentValue(goalType, todayEntries)
-        const achieved = hasGoal && currentValue >= goalValue
-        const elapsedInfo = resolveActivityElapsedInfo(
-          todayEntries,
-          runningActivityTypeIds.has(item.activity_type_id),
-          nowMs,
-        )
-        elapsedInfos.push(elapsedInfo)
 
-        return {
-          item,
-          activityType,
-          activityName: resolveActivityName(activityType, item.activity_type_id),
-          goalType,
-          goalValue,
-          hasGoal,
-          currentValue,
-          todayEntryCount: todayEntries.length,
-          achieved,
-          elapsedBadge: elapsedInfo.elapsedBadge,
+        if (item.activity_type_id !== null) {
+          const activityType = activityById.get(item.activity_type_id) ?? null
+          const todayEntries = todayEntriesByActivityId.get(item.activity_type_id) ?? []
+          const currentValue = computeRegularItemCurrentValue(goalType, todayEntries)
+          const achieved = hasGoal && currentValue >= goalValue
+          const elapsedInfo = resolveActivityElapsedInfo(
+            todayEntries,
+            runningActivityTypeIds.has(item.activity_type_id),
+            nowMs,
+          )
+          elapsedInfos.push(elapsedInfo)
+
+          items.push({
+            targetKind: 'activity',
+            item,
+            activityType,
+            activityName: resolveActivityName(activityType, item.activity_type_id),
+            goalType,
+            goalValue,
+            hasGoal,
+            currentValue,
+            todayEntryCount: todayEntries.length,
+            achieved,
+            elapsedBadge: elapsedInfo.elapsedBadge,
+          })
+        } else if (item.muscle_group_id !== null && item.muscle_group_id !== undefined) {
+          const muscleGroupId = item.muscle_group_id
+          const muscleGroup = muscleGroupById.get(muscleGroupId) ?? null
+          const muscleGroupColor: ActivityColorKey =
+            muscleGroup && isActivityColorKey(muscleGroup.color) ? muscleGroup.color : 'slate'
+          const groupActivities = activitiesByMuscleGroupId.get(muscleGroupId) ?? []
+          const combinedTodayEntries: EntryItem[] = []
+          const recordedActivities: WorkoutMuscleGroupActivityProgress[] = []
+          let isAnyTimerRunning = false
+
+          for (const at of groupActivities) {
+            const rawTodayEntries = todayEntriesByActivityId.get(at.id) ?? []
+            const nonBenchmarkTodayEntries = rawTodayEntries.filter(
+              (entry) => !isBenchmarkEntry(entry, at),
+            )
+            const isTimerRunning = runningActivityTypeIds.has(at.id)
+            if (isTimerRunning) {
+              isAnyTimerRunning = true
+            }
+            if (nonBenchmarkTodayEntries.length > 0) {
+              combinedTodayEntries.push(...nonBenchmarkTodayEntries)
+            }
+            if (nonBenchmarkTodayEntries.length > 0 || isTimerRunning) {
+              const activityElapsed = resolveActivityElapsedInfo(
+                nonBenchmarkTodayEntries,
+                isTimerRunning,
+                nowMs,
+              )
+              recordedActivities.push({
+                activityType: at,
+                currentValue: computeRegularItemCurrentValue(goalType, nonBenchmarkTodayEntries),
+                todayEntryCount: nonBenchmarkTodayEntries.length,
+                isTimerRunning,
+                elapsedBadge: activityElapsed.elapsedBadge,
+              })
+            }
+          }
+
+          const currentValue = computeRegularItemCurrentValue(goalType, combinedTodayEntries)
+          const achieved = hasGoal && currentValue >= goalValue
+          const elapsedInfo = resolveActivityElapsedInfo(
+            combinedTodayEntries,
+            isAnyTimerRunning,
+            nowMs,
+          )
+          elapsedInfos.push(elapsedInfo)
+
+          items.push({
+            targetKind: 'muscle_group',
+            item,
+            muscleGroupId,
+            muscleGroup,
+            muscleGroupName: muscleGroup?.name ?? `부위 #${muscleGroupId}`,
+            muscleGroupColor,
+            goalType,
+            goalValue,
+            hasGoal,
+            currentValue,
+            todayEntryCount: combinedTodayEntries.length,
+            achieved,
+            elapsedBadge: elapsedInfo.elapsedBadge,
+            recordedActivities,
+            availableActivities: groupActivities.filter((at) => at.is_active !== false),
+          })
         }
-      })
+      }
       const goalItems = items.filter((i) => i.hasGoal)
       const allGoalsAchieved = goalItems.length > 0 && goalItems.every((i) => i.achieved)
       const lastSetElapsedBadge = resolveRoutineLastSetBadge(elapsedInfos, nowMs)

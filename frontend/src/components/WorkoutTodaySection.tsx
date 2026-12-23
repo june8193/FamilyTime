@@ -11,6 +11,7 @@ import {
   WORKOUT_GOAL_UNIT_LABEL,
   type WorkoutBenchmarkModalContext,
   type WorkoutElapsedBadgeState,
+  type WorkoutRegularMuscleGroupItemProgress,
   type WorkoutTodayProjection,
 } from '../utils/workoutToday'
 import { ActivityIcon } from './ActivityIcon'
@@ -22,6 +23,7 @@ export interface WorkoutBenchmarkSelection {
 }
 
 interface WorkoutTodaySectionProps {
+  trackerId?: number
   projection: WorkoutTodayProjection
   myRole: TrackerRole
   largeTextMode: boolean
@@ -33,6 +35,43 @@ interface WorkoutTodaySectionProps {
   onQuickLogActivityType?: (activityType: ActivityTypeItem) => Promise<unknown> | void
   onSelectBenchmarkItem: (selection: WorkoutBenchmarkSelection) => void
   onOpenSettings: () => void
+}
+
+function getMuscleGroupPendingStorageKey(trackerId: number, todayKey: string): string {
+  return `familytime:workout-mg-pending:${trackerId}:${todayKey}`
+}
+
+function readMuscleGroupPendingMap(storageKey: string): Record<string, number[]> {
+  try {
+    const raw = localStorage.getItem(storageKey)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {}
+    const result: Record<string, number[]> = {}
+    for (const [key, value] of Object.entries(parsed)) {
+      if (Array.isArray(value)) {
+        const ids = value.filter((id): id is number => typeof id === 'number' && Number.isInteger(id))
+        if (ids.length > 0) {
+          result[key] = ids
+        }
+      }
+    }
+    return result
+  } catch {
+    return {}
+  }
+}
+
+function writeMuscleGroupPendingMap(storageKey: string, map: Record<string, number[]>): void {
+  try {
+    if (Object.keys(map).length === 0) {
+      localStorage.removeItem(storageKey)
+    } else {
+      localStorage.setItem(storageKey, JSON.stringify(map))
+    }
+  } catch {
+    // ignore storage errors
+  }
 }
 
 function WorkoutElapsedBadge({ badge }: { badge: WorkoutElapsedBadgeState | null }) {
@@ -151,6 +190,283 @@ function WorkoutRoutineItemRow({
 const ROUTINE_ITEM_ACTION_BUTTON_CLASS =
   'shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2 py-1 font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)] disabled:cursor-not-allowed disabled:opacity-60'
 
+function WorkoutRegularActivityActions({
+  activityType,
+  canEdit,
+  largeTextMode,
+  pendingTimerActivityTypeIds,
+  pendingQuickLogActivityTypeIds,
+  latestByActivity,
+  onQuickLog,
+  onSelectActivityType,
+  extraActions,
+}: {
+  activityType: ActivityTypeItem | null
+  canEdit: boolean
+  largeTextMode: boolean
+  pendingTimerActivityTypeIds?: ReadonlySet<number>
+  pendingQuickLogActivityTypeIds: ReadonlySet<number>
+  latestByActivity?: Record<string, LatestEntryTemplate>
+  onQuickLog: (activityType: ActivityTypeItem) => Promise<unknown> | void
+  onSelectActivityType: (activityType: ActivityTypeItem) => void
+  extraActions?: ReactNode
+}) {
+  const isPendingTimer = activityType
+    ? (pendingTimerActivityTypeIds?.has(activityType.id) ?? false)
+    : false
+  const isPendingQuickLog = activityType
+    ? pendingQuickLogActivityTypeIds.has(activityType.id)
+    : false
+  const isActionPending = isPendingTimer || isPendingQuickLog
+  const latestTemplate =
+    canEdit && activityType && !activityType.supports_timer
+      ? latestByActivity?.[String(activityType.id)]
+      : undefined
+  const quickLogLabel = latestTemplate ? getWorkoutQuickLogLabel(latestTemplate.details) : null
+
+  return (
+    <>
+      {quickLogLabel && activityType && (
+        <button
+          type="button"
+          disabled={isActionPending}
+          aria-busy={isPendingQuickLog || undefined}
+          onClick={() => void onQuickLog(activityType)}
+          className={`shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] px-2 py-1 font-bold text-[var(--ft-accent-text)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 ${
+            largeTextMode ? 'text-xs' : 'text-[11px]'
+          }`}
+        >
+          {quickLogLabel}
+        </button>
+      )}
+      <button
+        type="button"
+        disabled={!canEdit || !activityType || isActionPending}
+        onClick={() => {
+          if (activityType) onSelectActivityType(activityType)
+        }}
+        className={`${ROUTINE_ITEM_ACTION_BUTTON_CLASS} ${
+          largeTextMode ? 'text-xs' : 'text-[11px]'
+        }`}
+      >
+        + 기록
+      </button>
+      {extraActions}
+    </>
+  )
+}
+
+function WorkoutGoalProgressBar({
+  currentValue,
+  goalValue,
+}: {
+  currentValue: number
+  goalValue: number | null
+}) {
+  const ratio =
+    goalValue && goalValue > 0 ? Math.min(100, Math.round((currentValue / goalValue) * 100)) : 0
+  return (
+    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--ft-bg-muted)]">
+      <div
+        className="h-full rounded-full bg-[var(--ft-accent)] transition-all"
+        style={{ width: `${ratio}%` }}
+      />
+    </div>
+  )
+}
+
+function WorkoutMuscleGroupItemRow({
+  itemProgress,
+  canEdit,
+  largeTextMode,
+  pendingActivityIds,
+  isPickerOpen,
+  onTogglePicker,
+  onAddPendingActivity,
+  onRemovePendingActivity,
+  renderActivityActions,
+}: {
+  itemProgress: WorkoutRegularMuscleGroupItemProgress
+  canEdit: boolean
+  largeTextMode: boolean
+  pendingActivityIds: readonly number[]
+  isPickerOpen: boolean
+  onTogglePicker: () => void
+  onAddPendingActivity: (activityTypeId: number) => void
+  onRemovePendingActivity: (activityTypeId: number) => void
+  renderActivityActions: (activityType: ActivityTypeItem, extraActions?: ReactNode) => ReactNode
+}) {
+  const {
+    item,
+    muscleGroupName,
+    muscleGroupColor,
+    goalType,
+    goalValue,
+    hasGoal,
+    currentValue,
+    todayEntryCount,
+    achieved,
+    elapsedBadge,
+    recordedActivities,
+    availableActivities,
+  } = itemProgress
+
+  const recordedIdSet = new Set(recordedActivities.map((r) => r.activityType.id))
+  const availableById = new Map(availableActivities.map((a) => [a.id, a]))
+  const pendingRows = pendingActivityIds
+    .filter((id) => !recordedIdSet.has(id))
+    .map((id) => availableById.get(id))
+    .filter((at): at is ActivityTypeItem => at !== undefined)
+
+  const shownIdSet = new Set([
+    ...recordedActivities.map((r) => r.activityType.id),
+    ...pendingRows.map((a) => a.id),
+  ])
+  const pickerCandidates = availableActivities.filter((at) => !shownIdSet.has(at.id))
+  const visibleRows = [
+    ...recordedActivities.map((rec) => ({
+      activityType: rec.activityType,
+      currentValue: rec.currentValue,
+      todayEntryCount: rec.todayEntryCount,
+      elapsedBadge: rec.elapsedBadge,
+      isPending: false,
+    })),
+    ...pendingRows.map((at) => ({
+      activityType: at,
+      currentValue: 0,
+      todayEntryCount: 0,
+      elapsedBadge: null,
+      isPending: true,
+    })),
+  ]
+
+  return (
+    <li className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            data-activity-color={muscleGroupColor}
+            className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-[var(--ft-at-border)] bg-[var(--ft-at-bar)]"
+          />
+          <span
+            className={`font-semibold text-[var(--ft-text-primary)] ${
+              largeTextMode ? 'text-sm' : 'text-xs'
+            }`}
+          >
+            {muscleGroupName}
+          </span>
+          {item.note && <span className="ml-0.5 ft-text-xs text-[var(--ft-text-muted)]">{item.note}</span>}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          <WorkoutElapsedBadge badge={elapsedBadge} />
+          {hasGoal ? (
+            <span
+              className={`font-bold tabular-nums ${
+                achieved ? 'text-[var(--ft-accent-text)]' : 'text-[var(--ft-text-secondary)]'
+              } ${largeTextMode ? 'text-xs' : 'text-[11px]'}`}
+            >
+              {currentValue} / {goalValue}
+              {WORKOUT_GOAL_UNIT_LABEL[goalType]}
+            </span>
+          ) : (
+            <span className="ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
+              오늘 {todayEntryCount}건
+            </span>
+          )}
+          {canEdit && (
+            <button
+              type="button"
+              aria-expanded={isPickerOpen}
+              onClick={onTogglePicker}
+              className={`${ROUTINE_ITEM_ACTION_BUTTON_CLASS} ${
+                largeTextMode ? 'text-xs' : 'text-[11px]'
+              }`}
+            >
+              + 활동 추가
+            </button>
+          )}
+        </div>
+      </div>
+
+      {hasGoal && <WorkoutGoalProgressBar currentValue={currentValue} goalValue={goalValue} />}
+
+      {isPickerOpen && canEdit && (
+        <div
+          role="region"
+          aria-label={`${muscleGroupName} 활동 선택`}
+          className="mt-2 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] p-2"
+        >
+          {pickerCandidates.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {pickerCandidates.map((at) => (
+                <button
+                  key={at.id}
+                  type="button"
+                  onClick={() => onAddPendingActivity(at.id)}
+                  className={`rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)] ${
+                    largeTextMode ? 'text-xs' : 'text-[11px]'
+                  }`}
+                >
+                  {at.name}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="ft-text-xs text-[var(--ft-text-muted)]">
+              추가할 수 있는 활동이 없습니다.
+            </p>
+          )}
+        </div>
+      )}
+
+      {visibleRows.length > 0 && (
+        <ul className="mt-2 space-y-1.5 border-t border-[var(--ft-border)] pt-2">
+          {visibleRows.map((row) => (
+            <li
+              key={row.activityType.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-[var(--ft-bg-subtle)] px-2.5 py-1.5"
+            >
+              <span
+                className={`min-w-0 font-medium text-[var(--ft-text-primary)] ${
+                  largeTextMode ? 'text-xs' : 'text-[11px]'
+                }`}
+              >
+                {row.activityType.name}
+              </span>
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                <WorkoutElapsedBadge badge={row.elapsedBadge} />
+                <span
+                  className={`font-semibold tabular-nums ${
+                    row.isPending ? 'text-[var(--ft-text-muted)]' : 'text-[var(--ft-text-secondary)]'
+                  } ${largeTextMode ? 'text-xs' : 'text-[11px]'}`}
+                >
+                  {hasGoal
+                    ? `${row.currentValue}${WORKOUT_GOAL_UNIT_LABEL[goalType]}`
+                    : `오늘 ${row.todayEntryCount}건`}
+                </span>
+                {renderActivityActions(
+                  row.activityType,
+                  row.isPending && canEdit ? (
+                    <button
+                      type="button"
+                      aria-label={`${row.activityType.name} 제거`}
+                      onClick={() => onRemovePendingActivity(row.activityType.id)}
+                      className="shrink-0 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-1 text-[11px] font-bold leading-none text-[var(--ft-text-muted)] transition hover:border-[var(--ft-border-strong)] hover:text-[var(--ft-text-primary)]"
+                    >
+                      ×
+                    </button>
+                  ) : undefined,
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
 function usePendingIds() {
   const [pendingIds, setPendingIds] = useState<ReadonlySet<number>>(() => new Set())
 
@@ -172,6 +488,7 @@ function usePendingIds() {
 }
 
 export function WorkoutTodaySection({
+  trackerId,
   projection,
   myRole,
   largeTextMode,
@@ -187,7 +504,49 @@ export function WorkoutTodaySection({
   const { pendingIds: pendingRoutineIds, runWithPending: runRoutineWithPending } = usePendingIds()
   const { pendingIds: pendingQuickLogActivityTypeIds, runWithPending: runQuickLogWithPending } =
     usePendingIds()
+  const resolvedTrackerId =
+    trackerId ??
+    projection.activeRegularRoutines[0]?.routine.tracker_id ??
+    projection.activeBenchmarkRoutines[0]?.routine.tracker_id ??
+    0
+  const pendingStorageKey = getMuscleGroupPendingStorageKey(resolvedTrackerId, projection.todayKey)
+  const [pendingState, setPendingState] = useState<{
+    key: string
+    map: Record<string, number[]>
+  }>(() => ({
+    key: pendingStorageKey,
+    map: readMuscleGroupPendingMap(pendingStorageKey),
+  }))
+  const pendingMap =
+    pendingState.key === pendingStorageKey
+      ? pendingState.map
+      : readMuscleGroupPendingMap(pendingStorageKey)
+  const [openPickerItemId, setOpenPickerItemId] = useState<number | null>(null)
   const canEdit = myRole !== 'Viewer'
+
+  const updatePendingForItem = (itemId: number, updater: (prevIds: number[]) => number[]) => {
+    const key = String(itemId)
+    const nextIds = updater(pendingMap[key] ?? [])
+    const nextMap = { ...pendingMap }
+    if (nextIds.length === 0) {
+      delete nextMap[key]
+    } else {
+      nextMap[key] = nextIds
+    }
+    writeMuscleGroupPendingMap(pendingStorageKey, nextMap)
+    setPendingState({ key: pendingStorageKey, map: nextMap })
+  }
+
+  const handleAddPendingActivity = (itemId: number, activityTypeId: number) => {
+    updatePendingForItem(itemId, (prev) =>
+      prev.includes(activityTypeId) ? prev : [...prev, activityTypeId],
+    )
+    setOpenPickerItemId(null)
+  }
+
+  const handleRemovePendingActivity = (itemId: number, activityTypeId: number) => {
+    updatePendingForItem(itemId, (prev) => prev.filter((id) => id !== activityTypeId))
+  }
 
   const runRoutineAction = (routineId: number, action: (id: number) => Promise<unknown> | void) =>
     runRoutineWithPending(routineId, () => action(routineId))
@@ -295,6 +654,48 @@ export function WorkoutTodaySection({
               >
                 <ul className="mt-2.5 space-y-1.5">
                   {items.map((itemProgress) => {
+                    const renderActivityActions = (
+                      activityType: ActivityTypeItem | null,
+                      extraActions?: ReactNode,
+                    ) => (
+                      <WorkoutRegularActivityActions
+                        activityType={activityType}
+                        canEdit={canEdit}
+                        largeTextMode={largeTextMode}
+                        pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
+                        pendingQuickLogActivityTypeIds={pendingQuickLogActivityTypeIds}
+                        latestByActivity={latestByActivity}
+                        onQuickLog={runQuickLogAction}
+                        onSelectActivityType={onSelectActivityType}
+                        extraActions={extraActions}
+                      />
+                    )
+
+                    if (itemProgress.targetKind === 'muscle_group') {
+                      return (
+                        <WorkoutMuscleGroupItemRow
+                          key={itemProgress.item.id}
+                          itemProgress={itemProgress}
+                          canEdit={canEdit}
+                          largeTextMode={largeTextMode}
+                          pendingActivityIds={pendingMap[String(itemProgress.item.id)] ?? []}
+                          isPickerOpen={openPickerItemId === itemProgress.item.id}
+                          onTogglePicker={() =>
+                            setOpenPickerItemId((prev) =>
+                              prev === itemProgress.item.id ? null : itemProgress.item.id,
+                            )
+                          }
+                          onAddPendingActivity={(activityTypeId) =>
+                            handleAddPendingActivity(itemProgress.item.id, activityTypeId)
+                          }
+                          onRemovePendingActivity={(activityTypeId) =>
+                            handleRemovePendingActivity(itemProgress.item.id, activityTypeId)
+                          }
+                          renderActivityActions={renderActivityActions}
+                        />
+                      )
+                    }
+
                     const {
                       item,
                       activityType,
@@ -307,21 +708,6 @@ export function WorkoutTodaySection({
                       achieved,
                       elapsedBadge,
                     } = itemProgress
-                    const ratio = hasGoal && goalValue ? Math.min(100, Math.round((currentValue / goalValue) * 100)) : 0
-                    const isPendingTimer = activityType
-                      ? (pendingTimerActivityTypeIds?.has(activityType.id) ?? false)
-                      : false
-                    const isPendingQuickLog = activityType
-                      ? pendingQuickLogActivityTypeIds.has(activityType.id)
-                      : false
-                    const isActionPending = isPendingTimer || isPendingQuickLog
-                    const latestTemplate =
-                      canEdit && activityType && !activityType.supports_timer
-                        ? latestByActivity?.[String(activityType.id)]
-                        : undefined
-                    const quickLogLabel = latestTemplate
-                      ? getWorkoutQuickLogLabel(latestTemplate.details)
-                      : null
 
                     return (
                       <WorkoutRoutineItemRow
@@ -350,49 +736,19 @@ export function WorkoutTodaySection({
                             )}
                           </>
                         }
-                      actionsContent={
-                        <>
-                          {quickLogLabel && activityType && (
-                            <button
-                              type="button"
-                              disabled={isActionPending}
-                              aria-busy={isPendingQuickLog || undefined}
-                              onClick={() => void runQuickLogAction(activityType)}
-                              className={`shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] px-2 py-1 font-bold text-[var(--ft-accent-text)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 ${
-                                largeTextMode ? 'text-xs' : 'text-[11px]'
-                              }`}
-                            >
-                              {quickLogLabel}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            disabled={!canEdit || !activityType || isActionPending}
-                            onClick={() => {
-                              if (activityType) onSelectActivityType(activityType)
-                            }}
-                            className={`${ROUTINE_ITEM_ACTION_BUTTON_CLASS} ${
-                              largeTextMode ? 'text-xs' : 'text-[11px]'
-                            }`}
-                          >
-                            + 기록
-                          </button>
-                        </>
-                      }
-                      footerContent={
-                        hasGoal ? (
-                          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--ft-bg-muted)]">
-                            <div
-                              className="h-full rounded-full bg-[var(--ft-accent)] transition-all"
-                              style={{ width: `${ratio}%` }}
+                        actionsContent={renderActivityActions(activityType)}
+                        footerContent={
+                          hasGoal ? (
+                            <WorkoutGoalProgressBar
+                              currentValue={currentValue}
+                              goalValue={goalValue}
                             />
-                          </div>
-                        ) : undefined
-                      }
-                    />
-                  )
-                })}
-              </ul>
+                          ) : undefined
+                        }
+                      />
+                    )
+                  })}
+                </ul>
             </WorkoutRoutineCardShell>
           ))}
         </div>

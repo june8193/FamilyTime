@@ -7,6 +7,7 @@ import type {
   ActivityTypeItem,
   MemberProfile,
   TrackerDetail,
+  WorkoutMuscleGroup,
   WorkoutRoutine,
 } from './types/tracker'
 
@@ -1691,6 +1692,403 @@ describe('Workout home unified today section', () => {
       expect(within(getRoutineItemRow(regularCard, '푸시업')).getByText('3분 전')).toBeInTheDocument()
       expect(within(benchmarkCard).getByText('마지막 세트 2분 전')).toBeInTheDocument()
       expect(within(getRoutineItemRow(benchmarkCard, '벤치프레스')).getByText('2분 전')).toBeInTheDocument()
+    })
+  })
+
+  it('renders muscle group target in default empty state, filters inline picker to active group activities, persists 0-set pending rows in localStorage, and allows × removal', async () => {
+    const user = userEvent.setup()
+    const muscleGroups: WorkoutMuscleGroup[] = [
+      {
+        id: 1,
+        tracker_id: 20,
+        name: '가슴',
+        color: 'rose',
+        display_order: 1,
+        created_at: '2026-12-19T00:00:00Z',
+        updated_at: '2026-12-19T00:00:00Z',
+      },
+      {
+        id: 2,
+        tracker_id: 20,
+        name: '등',
+        color: 'sky',
+        display_order: 2,
+        created_at: '2026-12-19T00:00:00Z',
+        updated_at: '2026-12-19T00:00:00Z',
+      },
+    ]
+    const activities: ActivityTypeItem[] = [
+      {
+        ...WORKOUT_ACTIVITIES[1],
+        id: 202,
+        name: '벤치프레스',
+        muscle_group_id: 1,
+      },
+      {
+        id: 204,
+        tracker_id: 20,
+        category: 'workout',
+        code: 'incline_db_press',
+        name: '인클라인 덤벨 프레스',
+        source_type: 'custom',
+        supports_timer: false,
+        is_active: true,
+        standalone: false,
+        muscle_group_id: 1,
+        template_fields: { sets: true, reps: false, memo: true },
+        display_order: 3,
+        field_schema: null,
+      },
+      {
+        id: 205,
+        tracker_id: 20,
+        category: 'workout',
+        code: 'inactive_fly',
+        name: '비활성 플라이',
+        source_type: 'custom',
+        supports_timer: false,
+        is_active: false,
+        standalone: false,
+        muscle_group_id: 1,
+        template_fields: { sets: true, reps: false, memo: true },
+        display_order: 4,
+        field_schema: null,
+      },
+      {
+        id: 206,
+        tracker_id: 20,
+        category: 'workout',
+        code: 'lat_pulldown',
+        name: '랫풀다운',
+        source_type: 'custom',
+        supports_timer: false,
+        is_active: true,
+        standalone: false,
+        muscle_group_id: 2,
+        template_fields: { sets: true, reps: false, memo: true },
+        display_order: 5,
+        field_schema: null,
+      },
+    ]
+    const tracker: TrackerDetail = {
+      ...WORKOUT_TRACKER,
+      activity_types: activities,
+    }
+    const routines: WorkoutRoutine[] = [
+      {
+        id: 61,
+        tracker_id: 20,
+        name: '상체 분할',
+        routine_type: 'regular',
+        color: 'rose',
+        memo: null,
+        display_order: 1,
+        activated_date: null,
+        items: [
+          {
+            id: 610,
+            routine_id: 61,
+            activity_type_id: null,
+            muscle_group_id: 1,
+            goal_type: 'sets',
+            goal_value: 12,
+            metric_unit: null,
+            note: null,
+            display_order: 1,
+          },
+        ],
+        created_by: 1,
+        updated_by: 1,
+        created_at: '2026-12-19T00:00:00Z',
+        updated_at: '2026-12-19T00:00:00Z',
+      },
+    ]
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [tracker],
+      muscleGroups,
+      workoutRoutines: routines,
+    })
+
+    const { unmount } = render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    // Activate standby routine
+    const topBar = await screen.findByTestId('workout-today-top-bar')
+    await user.click(within(topBar).getByRole('button', { name: '+ 상체 분할' }))
+
+    const card = await screen.findByTestId('workout-routine-card-61')
+    expect(within(card).getByText('가슴')).toBeInTheDocument()
+    expect(within(card).getByText('0 / 12세트')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: '+ 활동 추가' })).toBeInTheDocument()
+    // Default empty state: no activity rows shown
+    expect(within(card).queryByText('벤치프레스')).not.toBeInTheDocument()
+    expect(within(card).queryByText('인클라인 덤벨 프레스')).not.toBeInTheDocument()
+
+    // Open inline picker -> only active 가슴 activities appear
+    await user.click(within(card).getByRole('button', { name: '+ 활동 추가' }))
+    const picker = within(card).getByRole('region', { name: '가슴 활동 선택' })
+    expect(within(picker).getByRole('button', { name: '벤치프레스' })).toBeInTheDocument()
+    expect(within(picker).getByRole('button', { name: '인클라인 덤벨 프레스' })).toBeInTheDocument()
+    expect(within(picker).queryByRole('button', { name: '비활성 플라이' })).not.toBeInTheDocument()
+    expect(within(picker).queryByRole('button', { name: '랫풀다운' })).not.toBeInTheDocument()
+
+    // Select 벤치프레스 -> added as 0-set pending row with × remove button
+    await user.click(within(picker).getByRole('button', { name: '벤치프레스' }))
+    expect(within(card).queryByRole('region', { name: '가슴 활동 선택' })).not.toBeInTheDocument()
+    const benchRow = getRoutineItemRow(card, '벤치프레스')
+    expect(within(benchRow).getByText('0세트')).toBeInTheDocument()
+    expect(within(benchRow).getByRole('button', { name: '벤치프레스 제거' })).toBeInTheDocument()
+
+    // Re-open picker -> 벤치프레스 is no longer listed
+    await user.click(within(card).getByRole('button', { name: '+ 활동 추가' }))
+    const picker2 = within(card).getByRole('region', { name: '가슴 활동 선택' })
+    expect(within(picker2).queryByRole('button', { name: '벤치프레스' })).not.toBeInTheDocument()
+    expect(within(picker2).getByRole('button', { name: '인클라인 덤벨 프레스' })).toBeInTheDocument()
+
+    // Remove 벤치프레스 via × -> disappears from rows and returns to picker
+    await user.click(within(benchRow).getByRole('button', { name: '벤치프레스 제거' }))
+    expect(within(card).queryByRole('button', { name: '벤치프레스 제거' })).not.toBeInTheDocument()
+    const picker3 = within(card).getByRole('region', { name: '가슴 활동 선택' })
+    expect(within(picker3).getByRole('button', { name: '벤치프레스' })).toBeInTheDocument()
+
+    // Add 벤치프레스 again and verify localStorage persistence across remount
+    await user.click(within(picker3).getByRole('button', { name: '벤치프레스' }))
+    expect(within(card).getByText('벤치프레스')).toBeInTheDocument()
+
+    unmount()
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const remountedCard = await screen.findByTestId('workout-routine-card-61')
+    expect(within(remountedCard).getByText('벤치프레스')).toBeInTheDocument()
+    expect(within(getRoutineItemRow(remountedCard, '벤치프레스')).getByRole('button', { name: '벤치프레스 제거' })).toBeInTheDocument()
+  })
+
+  it('aggregates DB entries across muscle group activities, hides × on >=1 set or Active Timer, supports ⚡ quick-log/+ 기록/timer, and transitions to 목표 달성', async () => {
+    const user = userEvent.setup()
+    const now = new Date()
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    const yesterdayIso = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString()
+    const todayIso = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9, 0, 0).toISOString()
+
+    const muscleGroups: WorkoutMuscleGroup[] = [
+      {
+        id: 1,
+        tracker_id: 20,
+        name: '가슴',
+        color: 'rose',
+        display_order: 1,
+        created_at: '2026-12-19T00:00:00Z',
+        updated_at: '2026-12-19T00:00:00Z',
+      },
+    ]
+    const activities: ActivityTypeItem[] = [
+      {
+        ...WORKOUT_ACTIVITIES[1],
+        id: 202,
+        name: '벤치프레스',
+        muscle_group_id: 1,
+      },
+      {
+        id: 204,
+        tracker_id: 20,
+        category: 'workout',
+        code: 'incline_db_press',
+        name: '인클라인 덤벨 프레스',
+        source_type: 'custom',
+        supports_timer: false,
+        is_active: true,
+        standalone: true,
+        muscle_group_id: 1,
+        template_fields: { sets: true, reps: false, memo: true },
+        display_order: 3,
+        field_schema: null,
+      },
+      {
+        id: 207,
+        tracker_id: 20,
+        category: 'workout',
+        code: 'plank_hold',
+        name: '플랭크 홀드',
+        source_type: 'custom',
+        supports_timer: true,
+        is_active: true,
+        standalone: false,
+        muscle_group_id: 1,
+        template_fields: { sets: false, reps: false, memo: false },
+        display_order: 4,
+        field_schema: null,
+      },
+    ]
+    const tracker: TrackerDetail = {
+      ...WORKOUT_TRACKER,
+      activity_types: activities,
+    }
+    const routines: WorkoutRoutine[] = [
+      {
+        id: 62,
+        tracker_id: 20,
+        name: '가슴 집중',
+        routine_type: 'regular',
+        color: 'rose',
+        memo: null,
+        display_order: 1,
+        activated_date: todayKey,
+        items: [
+          {
+            id: 620,
+            routine_id: 62,
+            activity_type_id: null,
+            muscle_group_id: 1,
+            goal_type: 'sets',
+            goal_value: 4,
+            metric_unit: null,
+            note: null,
+            display_order: 1,
+          },
+        ],
+        created_by: 1,
+        updated_by: 1,
+        created_at: '2026-12-19T00:00:00Z',
+        updated_at: '2026-12-19T00:00:00Z',
+      },
+    ]
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [tracker],
+      muscleGroups,
+      workoutRoutines: routines,
+      entries: [
+        // Yesterday entry for 벤치프레스 -> enables ⚡ quick-log without counting toward today
+        {
+          id: 901,
+          tracker_id: 20,
+          activity_type_id: 202,
+          activity_type_code: 'bench',
+          activity_type_name: '벤치프레스',
+          started_at: yesterdayIso,
+          ended_at: null,
+          memo: null,
+          details: { sets: [{ weight_kg: 60, reps: 10 }, { weight_kg: 60, reps: 10 }] },
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: 1,
+          updated_by_name: '장준',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: yesterdayIso,
+          updated_at: yesterdayIso,
+        },
+        // Today benchmark entry on 인클라인 덤벨 프레스 -> must be excluded from muscle group aggregation
+        {
+          id: 902,
+          tracker_id: 20,
+          activity_type_id: 204,
+          activity_type_code: 'incline_db_press',
+          activity_type_name: '인클라인 덤벨 프레스',
+          started_at: todayIso,
+          ended_at: null,
+          memo: null,
+          details: { is_benchmark: true, metric_value: 15, unit: '회' },
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: 1,
+          updated_by_name: '장준',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: todayIso,
+          updated_at: todayIso,
+        },
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const card = await screen.findByTestId('workout-routine-card-62')
+    // Benchmark entry does not surface 인클라인 덤벨 프레스 or count toward 0 / 4세트
+    expect(within(card).getByText('0 / 4세트')).toBeInTheDocument()
+    expect(within(card).queryByText('인클라인 덤벨 프레스')).not.toBeInTheDocument()
+    expect(within(card).queryByText('목표 달성')).not.toBeInTheDocument()
+
+    // Add 벤치프레스 via inline picker, then one-tap ⚡ 2세트 quick-log
+    await user.click(within(card).getByRole('button', { name: '+ 활동 추가' }))
+    const picker = within(card).getByRole('region', { name: '가슴 활동 선택' })
+    await user.click(within(picker).getByRole('button', { name: '벤치프레스' }))
+
+    const benchRow = getRoutineItemRow(card, '벤치프레스')
+    expect(within(benchRow).getByRole('button', { name: '벤치프레스 제거' })).toBeInTheDocument()
+    await user.click(within(benchRow).getByRole('button', { name: '⚡ 2세트' }))
+
+    await waitFor(() => {
+      expect(within(card).getByText('2 / 4세트')).toBeInTheDocument()
+      expect(within(card).getByText(/마지막 세트/)).toBeInTheDocument()
+      expect(within(getRoutineItemRow(card, '벤치프레스')).getByText('2세트')).toBeInTheDocument()
+      expect(
+        within(getRoutineItemRow(card, '벤치프레스')).queryByRole('button', {
+          name: '벤치프레스 제거',
+        }),
+      ).not.toBeInTheDocument()
+    })
+
+    // Log 인클라인 덤벨 프레스 via standalone button (+ detail modal) -> auto-appears in 가슴 without × and sums to 4 / 4세트 (목표 달성)
+    const topBar = screen.getByTestId('workout-today-top-bar')
+    await user.click(within(topBar).getByRole('button', { name: '인클라인 덤벨 프레스' }))
+    const modal = await screen.findByRole('dialog')
+    await user.click(within(modal).getByRole('button', { name: '+ 세트 추가' }))
+    for (const repsInput of within(modal).getAllByLabelText(/횟수/)) {
+      await user.type(repsInput, '10')
+    }
+    await user.click(within(modal).getByRole('button', { name: '기록 저장' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(within(card).getByText('4 / 4세트')).toBeInTheDocument()
+      expect(within(card).getByText('목표 달성')).toBeInTheDocument()
+      const inclineRow = getRoutineItemRow(card, '인클라인 덤벨 프레스')
+      expect(within(inclineRow).getByText('2세트')).toBeInTheDocument()
+      expect(within(inclineRow).queryByRole('button', { name: '인클라인 덤벨 프레스 제거' })).not.toBeInTheDocument()
+    })
+
+    // Add timer-enabled 플랭크 홀드 and start timer via + 기록 -> × disappears and 진행 중 badge shows
+    await user.click(within(card).getByRole('button', { name: '+ 활동 추가' }))
+    const picker2 = within(card).getByRole('region', { name: '가슴 활동 선택' })
+    await user.click(within(picker2).getByRole('button', { name: '플랭크 홀드' }))
+    const plankRow = getRoutineItemRow(card, '플랭크 홀드')
+    expect(within(plankRow).getByRole('button', { name: '플랭크 홀드 제거' })).toBeInTheDocument()
+    await user.click(within(plankRow).getByRole('button', { name: '+ 기록' }))
+    const timerModal = await screen.findByRole('dialog')
+    await user.click(within(timerModal).getByRole('button', { name: '타이머 시작' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(within(card).getByText('마지막 세트 진행 중')).toBeInTheDocument()
+      const runningPlankRow = getRoutineItemRow(card, '플랭크 홀드')
+      expect(within(runningPlankRow).getByText('진행 중')).toBeInTheDocument()
+      expect(
+        within(runningPlankRow).queryByRole('button', { name: '플랭크 홀드 제거' }),
+      ).not.toBeInTheDocument()
     })
   })
 })

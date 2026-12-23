@@ -160,6 +160,7 @@ export function TrackerShell({
     presets,
     routineRules,
     workoutRoutines,
+    muscleGroups,
     routineEvaluationEntries,
     notices,
     pendingEntryIds,
@@ -290,11 +291,12 @@ export function TrackerShell({
       projectWorkoutToday({
         routines: workoutRoutines,
         activityTypes: orderedActivityTypes,
+        muscleGroups,
         entries,
         activeTimers,
         nowMs,
       }),
-    [workoutRoutines, orderedActivityTypes, entries, activeTimers, nowMs],
+    [workoutRoutines, orderedActivityTypes, muscleGroups, entries, activeTimers, nowMs],
   )
   const dietTodaySummary = useMemo(
     () =>
@@ -741,6 +743,7 @@ export function TrackerShell({
 
                   {isWorkoutTracker ? (
                     <WorkoutTodaySection
+                      trackerId={activeTracker.id}
                       projection={workoutTodayProjection}
                       myRole={activeTracker.my_role}
                       largeTextMode={largeTextMode}
