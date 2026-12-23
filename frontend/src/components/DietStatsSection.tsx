@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import type { CalendarMode, DietDailyItem, DietDayEntryItem, DietStatsPayload } from '../types/stats'
 import type { ActivityTypeItem } from '../types/tracker'
+import { normalizeMultiSelectValues } from '../utils/activityCatalog'
 import { extractClockHhMm } from '../utils/stats'
 import { EDGE_CARD_SECTION_CLASS, EDGE_STRIP_SECTION_CLASS } from './layoutStyles'
 import { StatsCalendarPanel } from './StatsCalendarPanel'
@@ -56,8 +57,9 @@ function formatDietEntryDetail(entry: DietDayEntryItem): string | null {
       parts.push(details.menu.trim())
     }
   } else if (entry.code === 'alcohol') {
-    if (typeof details.drink_type === 'string' && details.drink_type.trim()) {
-      parts.push(details.drink_type.trim())
+    const drinks = normalizeMultiSelectValues(details.drink_type)
+    if (drinks.length > 0) {
+      parts.push(drinks.join(', '))
     }
     if (typeof details.amount === 'string' && details.amount.trim()) {
       parts.push(details.amount.trim())

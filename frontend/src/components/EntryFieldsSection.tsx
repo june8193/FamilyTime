@@ -8,10 +8,12 @@ import {
   type EntryDraft,
   type EntryDraftDetailValue,
   type NightSleepWindow,
+  type WorkoutSetDraft,
 } from '../utils/activityCatalog'
 import { formatDurationBetween } from '../utils/babycare'
 import type { FieldPresetsController, PresetApplyMode } from '../utils/presets'
 import { FieldPresetChips } from './FieldPresetChips'
+import { MultiSelectChipField } from './MultiSelectChipField'
 import { WorkoutSetsField } from './WorkoutSetsField'
 
 interface EntryFieldsSectionProps {
@@ -24,6 +26,7 @@ interface EntryFieldsSectionProps {
   hadSavedEndedAt?: boolean
   allowClearEndedAt?: boolean
   presets?: FieldPresetsController
+  onUpdateCoreFieldOptions?: (fieldKey: string, options: string[]) => Promise<string | null>
   onChange: (patch: Partial<EntryDraft>) => void
   onStartedAtChange: (val: string) => void
 }
@@ -135,6 +138,7 @@ export function EntryFieldsSection({
   hadSavedEndedAt = false,
   allowClearEndedAt = true,
   presets,
+  onUpdateCoreFieldOptions,
   onChange,
   onStartedAtChange,
 }: EntryFieldsSectionProps) {
@@ -176,7 +180,11 @@ export function EntryFieldsSection({
     const labelText = formatFieldLabel(field, isCustomField)
 
     if (field.type === 'workout_sets') {
-      const setsVal = Array.isArray(rawVal) ? rawVal : [createEmptyWorkoutSet()]
+      const setsVal: WorkoutSetDraft[] =
+        Array.isArray(rawVal) &&
+        rawVal.every((item): item is WorkoutSetDraft => typeof item === 'object' && item !== null && 'reps' in item)
+          ? rawVal
+          : [createEmptyWorkoutSet()]
       return (
         <WorkoutSetsField
           key={field.key}
@@ -222,6 +230,31 @@ export function EntryFieldsSection({
               updateDetail(field.key, val),
             )}
         </div>
+      )
+    }
+
+    if (field.type === 'multi_select') {
+      const selectedValues = Array.isArray(rawVal)
+        ? rawVal.filter((v): v is string => typeof v === 'string')
+        : []
+      return (
+        <MultiSelectChipField
+          key={field.key}
+          legend={field.legend ?? field.label}
+          options={field.options ?? []}
+          selectedValues={selectedValues}
+          disabled={readOnly}
+          tone={field.tone ?? 'teal'}
+          layout={field.layout ?? 'wrap'}
+          itemLabel={field.optionItemLabel}
+          addPlaceholder={field.optionPlaceholder}
+          onChangeSelected={(next) => updateDetail(field.key, next)}
+          onUpdateOptions={
+            !readOnly && field.allowOptionOverride && onUpdateCoreFieldOptions
+              ? (nextOptions) => onUpdateCoreFieldOptions(field.key, nextOptions)
+              : undefined
+          }
+        />
       )
     }
 

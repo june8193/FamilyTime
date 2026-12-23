@@ -47,10 +47,18 @@ def extract_optional_calories(details: dict[str, Any]) -> int | None:
     return max(0, round(float(raw)))
 
 
+def format_detail_text(raw: Any) -> str:
+    """Format a scalar or list detail value as a trimmed comma-joined string."""
+    if isinstance(raw, list):
+        return ", ".join(str(v).strip() for v in raw if str(v).strip())
+    if raw is None:
+        return ""
+    return str(raw).strip()
+
+
 def _normalize_label(raw: Any, fallback: str = "미지정") -> str:
-    if isinstance(raw, str) and raw.strip():
-        return raw.strip()
-    return fallback
+    formatted = format_detail_text(raw)
+    return formatted if formatted else fallback
 
 
 @dataclass(frozen=True)

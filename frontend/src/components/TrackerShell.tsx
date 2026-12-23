@@ -857,30 +857,46 @@ export function TrackerShell({
           activeTracker && activeTracker.my_role !== 'Viewer'
             ? buildFieldPresetsController(presets, activityTypeId, store)
             : undefined
+        const buildCoreFieldOptionsUpdater = (targetType: ActivityTypeItem | undefined) =>
+          activeTracker && activeTracker.my_role !== 'Viewer' && targetType
+            ? (fieldKey: string, options: string[]) =>
+                store.updateActivityType(targetType.id, {
+                  core_field_options: {
+                    ...(targetType.core_field_options ?? {}),
+                    [fieldKey]: options,
+                  },
+                })
+            : undefined
 
         return (
           <>
-            {quickEntryActivityType && activeTracker && (
-              <QuickEntryModal
-                activityType={quickEntryActivityType}
-                prefill={prefill}
-                fieldPresets={buildPresetsForActivity(quickEntryActivityType.id)}
-                nightSleepWindow={resolveNightSleepWindow(activeTracker)}
-                benchmarkContext={quickEntryBenchmarkContext}
-                onClose={() => {
-                  setQuickEntryActivityType(null)
-                  setQuickEntryBenchmarkContext(null)
-                }}
-                onCreateEntry={store.createEntry}
-                onStartTimer={store.startTimer}
-                confirmRestrictedAction={(activityTypeId, details) => {
-                  const targetType =
-                    activeTracker.activity_types.find((a) => a.id === activityTypeId) ??
-                    quickEntryActivityType
-                  return confirmRestrictedAction(targetType, details)
-                }}
-              />
-            )}
+            {quickEntryActivityType && activeTracker && (() => {
+              const currentQuickType =
+                resolvedActivityTypes.find((a) => a.id === quickEntryActivityType.id) ??
+                quickEntryActivityType
+              return (
+                <QuickEntryModal
+                  activityType={currentQuickType}
+                  prefill={prefill}
+                  fieldPresets={buildPresetsForActivity(currentQuickType.id)}
+                  nightSleepWindow={resolveNightSleepWindow(activeTracker)}
+                  benchmarkContext={quickEntryBenchmarkContext}
+                  onClose={() => {
+                    setQuickEntryActivityType(null)
+                    setQuickEntryBenchmarkContext(null)
+                  }}
+                  onCreateEntry={store.createEntry}
+                  onStartTimer={store.startTimer}
+                  onUpdateCoreFieldOptions={buildCoreFieldOptionsUpdater(currentQuickType)}
+                  confirmRestrictedAction={(activityTypeId, details) => {
+                    const targetType =
+                      activeTracker.activity_types.find((a) => a.id === activityTypeId) ??
+                      currentQuickType
+                    return confirmRestrictedAction(targetType, details)
+                  }}
+                />
+              )
+            })()}
 
             {selectedActiveTimer && activeTracker && (
               <ActiveTimerSheet
@@ -913,6 +929,7 @@ export function TrackerShell({
                 onClose={() => setSelectedEntry(null)}
                 onSave={store.updateEntry}
                 onDelete={(target) => void store.deleteEntry(target)}
+                onUpdateCoreFieldOptions={buildCoreFieldOptionsUpdater(matchedEntryType)}
               />
               )
             })()}

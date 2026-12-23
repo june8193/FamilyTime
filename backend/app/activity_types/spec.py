@@ -2,7 +2,7 @@ import math
 from dataclasses import dataclass
 from typing import Any, Literal, TypedDict, get_args
 
-FieldKind = Literal["text", "number", "select", "boolean", "workout_sets"]
+FieldKind = Literal["text", "number", "select", "multi_select", "boolean", "workout_sets"]
 
 WORKOUT_TEMPLATE_DETAIL_KEYS: tuple[Literal["sets", "reps"], ...] = ("sets", "reps")
 
@@ -15,6 +15,20 @@ class WorkoutTemplateFieldsMap(TypedDict):
     memo: bool
 
 _WORKOUT_SET_ALLOWED_KEYS = frozenset({"weight_kg", "reps"})
+
+
+def normalize_string_options(raw_options: list[Any] | tuple[str, ...]) -> list[str]:
+    """Trim, drop blanks, and deduplicate string options while preserving order."""
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for item in raw_options:
+        if not isinstance(item, str):
+            raise TypeError("Options must be strings")
+        s = item.strip()
+        if s and s not in seen:
+            cleaned.append(s)
+            seen.add(s)
+    return cleaned
 
 
 def _validate_finite_number(
@@ -84,6 +98,7 @@ class FieldSpec:
     max_value: float | None = None
     max_length: int | None = None
     options: tuple[str, ...] = ()
+    allow_option_override: bool = False
 
     def _validate_number_bounds(self, value: float) -> None:
         if self.min_value is not None and value < self.min_value:
@@ -121,6 +136,17 @@ class FieldSpec:
             if raw not in self.options:
                 raise ValueError(f"{self.label} must be one of {list(self.options)}")
             return raw
+
+        if self.field_type == "multi_select":
+            if isinstance(raw, str):
+                stripped = raw.strip()
+                return [stripped] if stripped else None
+            if not isinstance(raw, list):
+                raise ValueError(f"{self.label} must be a list of strings or a string")
+            try:
+                return normalize_string_options(raw) or None
+            except TypeError as exc:
+                raise TypeError(f"{self.label} items must be strings") from exc
 
         if self.field_type == "boolean":
             if not isinstance(raw, bool):
@@ -189,9 +215,13 @@ class ActivityTypeSpec:
         """Return allowed select filter keys and option sets derived from this spec."""
         allowed: dict[str, frozenset[str]] = {}
         for field in self.fields:
-            if field.field_type == "select" and field.options:
+            if field.field_type in ("select", "multi_select") and field.options:
                 allowed[field.key] = frozenset(field.options)
         return allowed
+
+    def overridable_option_field_keys(self) -> frozenset[str]:
+        """Return core field keys that support per-Tracker option overrides."""
+        return frozenset(field.key for field in self.fields if field.allow_option_override)
 
     def allowed_text_filters(self) -> dict[str, int | None]:
         """Return allowed text filter keys and optional max_length derived from this spec."""
@@ -487,9 +517,10 @@ BUILTIN_DIET_SPECS: dict[str, ActivityTypeSpec] = {
             FieldSpec(
                 key="drink_type",
                 label="drink_type",
-                field_type="select",
+                field_type="multi_select",
                 required=False,
                 options=("맥주", "소주", "와인", "위스키", "기타"),
+                allow_option_override=True,
             ),
             FieldSpec(
                 key="amount",
@@ -602,6 +633,7 @@ def get_activity_type_spec(
     code: str,
     field_schema: list[dict[str, Any]] | dict[str, Any] | None,
     template_fields: WorkoutTemplateFieldsMap | dict[str, bool] | None = None,
+    core_field_options: dict[str, list[str]] | None = None,
 ) -> ActivityTypeSpec:
     """Resolve an ActivityTypeSpec from source_type, code, and optional custom/extra field_schema."""
     if source_type == "custom":
@@ -609,11 +641,30 @@ def get_activity_type_spec(
     spec = BUILTIN_SPECS.get(code)
     if spec is None:
         raise ValueError(f"Unsupported built-in Activity Type: {code}")
+    fields = spec.fields
+    if core_field_options:
+        fields = tuple(
+            FieldSpec(
+                key=field.key,
+                label=field.label,
+                field_type=field.field_type,
+                required=field.required,
+                integer_only=field.integer_only,
+                min_value=field.min_value,
+                max_value=field.max_value,
+                max_length=field.max_length,
+                options=tuple(core_field_options[field.key]),
+                allow_option_override=field.allow_option_override,
+            )
+            if field.allow_option_override and field.key in core_field_options
+            else field
+            for field in fields
+        )
     if field_schema:
         extra_spec = _build_custom_spec(field_schema)
         if extra_spec.fields:
-            return ActivityTypeSpec(fields=spec.fields + extra_spec.fields)
-    return spec
+            return ActivityTypeSpec(fields=fields + extra_spec.fields)
+    return ActivityTypeSpec(fields=fields) if fields is not spec.fields else spec
 
 
 def resolve_activity_type_spec(activity_type: Any) -> ActivityTypeSpec:
@@ -623,4 +674,5 @@ def resolve_activity_type_spec(activity_type: Any) -> ActivityTypeSpec:
         activity_type.code,
         activity_type.field_schema,
         template_fields=getattr(activity_type, "template_fields", None),
+        core_field_options=getattr(activity_type, "core_field_options", None),
     )

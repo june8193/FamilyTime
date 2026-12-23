@@ -20,6 +20,7 @@ export type ActivityTypeDescriptor = Pick<ActivityTypeItem, 'code' | 'field_sche
   supports_timer?: boolean
   copy_previous_entry?: boolean
   template_fields?: WorkoutTemplateFields | null
+  core_field_options?: Record<string, string[]> | null
 }
 
 export interface WorkoutSetDraft {
@@ -31,7 +32,7 @@ export function createEmptyWorkoutSet(): WorkoutSetDraft {
   return { weightKg: '', reps: '' }
 }
 
-export type EntryDraftDetailValue = string | boolean | WorkoutSetDraft[]
+export type EntryDraftDetailValue = string | string[] | boolean | WorkoutSetDraft[]
 export type EntryDraftDetails = Record<string, EntryDraftDetailValue>
 
 export interface EntryDraft {
@@ -79,10 +80,13 @@ export interface HydrateEntryDraftOptions {
   now?: Date
 }
 
-export type CatalogFieldType = CustomFieldDefinition['type'] | 'workout_sets'
+export type CatalogFieldType = CustomFieldDefinition['type'] | 'multi_select' | 'workout_sets'
 
 export interface CatalogFieldDescriptor extends Omit<CustomFieldDefinition, 'type'> {
   type: CatalogFieldType
+  allowOptionOverride?: boolean
+  optionItemLabel?: string
+  optionPlaceholder?: string
   placeholder?: string
   errorMessage?: string
   min?: number
@@ -656,9 +660,12 @@ const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
         key: 'drink_type',
         label: '주종',
         filterLabel: '주종',
-        type: 'select',
+        type: 'multi_select',
         required: false,
         options: ['맥주', '소주', '와인', '위스키', '기타'],
+        allowOptionOverride: true,
+        optionItemLabel: '주종',
+        optionPlaceholder: '예: 하이볼, 막걸리',
         display_mode: 'chip',
         tone: 'teal',
         layout: 'wrap',
@@ -769,16 +776,24 @@ export function resolveActivityCatalog(
 ): ResolvedActivityCatalog {
   const builtIn = BUILT_IN_CATALOG[activityType.code]
   if (builtIn) {
-    if (Array.isArray(activityType.field_schema) && activityType.field_schema.length > 0) {
-      const coreKeys = new Set(builtIn.fields.map((f) => f.key))
-      const extraFields = activityType.field_schema
-        .filter((f) => !coreKeys.has(f.key))
-        .map(normalizeCustomField)
-      if (extraFields.length > 0) {
-        return {
-          ...builtIn,
-          fields: [...builtIn.fields, ...extraFields],
-        }
+    const coreOverrides = activityType.core_field_options
+    const baseFields = coreOverrides
+      ? builtIn.fields.map((field) =>
+          field.allowOptionOverride && Object.hasOwn(coreOverrides, field.key)
+            ? { ...field, options: [...coreOverrides[field.key]] }
+            : field,
+        )
+      : builtIn.fields
+    const extraFields =
+      Array.isArray(activityType.field_schema) && activityType.field_schema.length > 0
+        ? activityType.field_schema
+            .filter((f) => !builtIn.fields.some((core) => core.key === f.key))
+            .map(normalizeCustomField)
+        : []
+    if (baseFields !== builtIn.fields || extraFields.length > 0) {
+      return {
+        ...builtIn,
+        fields: [...baseFields, ...extraFields],
       }
     }
     return builtIn
@@ -819,6 +834,26 @@ function sanitizeWorkoutSets(rawVal: unknown): WorkoutSet[] | undefined {
   return validSets.length > 0 ? validSets : undefined
 }
 
+/** Normalizes a `multi_select` detail value (array or legacy single string) into a deduplicated, trimmed `string[]`. */
+export function normalizeMultiSelectValues(rawVal: unknown): string[] {
+  if (typeof rawVal === 'string') {
+    const trimmed = rawVal.trim()
+    return trimmed ? [trimmed] : []
+  }
+  if (!Array.isArray(rawVal)) return []
+  const cleaned: string[] = []
+  const seen = new Set<string>()
+  for (const item of rawVal) {
+    if (typeof item !== 'string') continue
+    const trimmed = item.trim()
+    if (trimmed && !seen.has(trimmed)) {
+      cleaned.push(trimmed)
+      seen.add(trimmed)
+    }
+  }
+  return cleaned
+}
+
 function sanitizeFieldValue(field: CatalogFieldDescriptor, rawVal: unknown): unknown | undefined {
   if (rawVal === undefined || rawVal === null) return undefined
   if (field.type === 'text') {
@@ -838,6 +873,10 @@ function sanitizeFieldValue(field: CatalogFieldDescriptor, rawVal: unknown): unk
       (!field.options || field.options.includes(rawVal))
       ? rawVal
       : undefined
+  }
+  if (field.type === 'multi_select') {
+    const normalized = normalizeMultiSelectValues(rawVal)
+    return normalized.length > 0 ? normalized : undefined
   }
   if (field.type === 'workout_sets') {
     return sanitizeWorkoutSets(rawVal)
@@ -871,6 +910,9 @@ function hydrateFieldValue(
     if (typeof sanitized === 'string') return sanitized
     if (field.required && typeof defaultVal === 'string') return defaultVal
     return ''
+  }
+  if (field.type === 'multi_select') {
+    return Array.isArray(sanitized) ? sanitized : []
   }
   if (typeof sanitized === 'number' || typeof sanitized === 'string') {
     return String(sanitized)
@@ -948,6 +990,8 @@ export function hydrateEntryDraft(options: HydrateEntryDraftOptions): EntryDraft
       details[field.key] = defaultVal
     } else if (field.type === 'workout_sets') {
       details[field.key] = [createEmptyWorkoutSet()]
+    } else if (field.type === 'multi_select') {
+      details[field.key] = []
     } else if (field.type !== 'boolean') {
       details[field.key] = ''
     }
@@ -975,6 +1019,7 @@ export function serializeEntryDraftDetails(
       if (!Array.isArray(raw)) continue
       const serializedSets: WorkoutSet[] = []
       for (const item of raw) {
+        if (typeof item !== 'object' || item === null || !('reps' in item)) continue
         const repsNum = Number(item.reps.trim())
         if (!item.reps.trim() || !Number.isInteger(repsNum) || repsNum < 1) continue
         const setObj: WorkoutSet = { reps: repsNum }
@@ -995,6 +1040,13 @@ export function serializeEntryDraftDetails(
     if (field.type === 'boolean') {
       if (typeof raw === 'boolean') {
         out[field.key] = raw
+      }
+      continue
+    }
+    if (field.type === 'multi_select') {
+      const normalized = normalizeMultiSelectValues(raw)
+      if (normalized.length > 0) {
+        out[field.key] = normalized
       }
       continue
     }
@@ -1122,6 +1174,9 @@ function formatCatalogFieldsSummary(
       parts.push(`${val}${field.unit ?? ''}`)
     } else if (field.type === 'boolean' && typeof val === 'boolean') {
       parts.push(`${field.label} ${val ? '예' : '아니오'}`)
+    } else if (field.type === 'multi_select') {
+      const normalized = normalizeMultiSelectValues(val)
+      if (normalized.length > 0) parts.push(normalized.join(', '))
     } else if (typeof val === 'string') {
       const trimmed = val.trim()
       if (trimmed) parts.push(trimmed)

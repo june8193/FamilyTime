@@ -466,6 +466,7 @@ class TrackerActivityOverride(Base):
     is_active: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     copy_previous_entry: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     extra_field_schema: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
+    core_field_options: Mapped[dict[str, list[str]] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False

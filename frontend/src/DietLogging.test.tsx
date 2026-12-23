@@ -234,7 +234,7 @@ describe('Diet tracker entries, meal auto-suggestion, presets, and elapsed banne
     // Alcohol entry with drink_type subtype color & replace preset
     await user.click(within(quickBar).getByRole('button', { name: '음주' }))
     const alcoholDialog = await screen.findByRole('dialog', { name: '음주 기록' })
-    await user.click(within(alcoholDialog).getByRole('radio', { name: '와인' }))
+    await user.click(within(alcoholDialog).getByRole('checkbox', { name: '와인' }))
     await user.click(within(alcoholDialog).getByRole('button', { name: '2잔' }))
     await user.click(within(alcoholDialog).getByRole('button', { name: '기록 저장' }))
     await waitFor(() => {
@@ -400,5 +400,158 @@ describe('Diet home summary bar and babycare cleanup', () => {
 
     expect(within(summaryBar).getByText('0건')).toBeInTheDocument()
     expect(within(summaryBar).queryByText(/기록된 칼로리/)).not.toBeInTheDocument()
+  })
+
+  it('supports multi-select drink types, inline add/delete, deleted-option preservation, copy_previous_entry, and Viewer read-only', async () => {
+    const user = userEvent.setup()
+    const alcoholWithCopy = DIET_TRACKER.activity_types.map((at) =>
+      at.code === 'alcohol' ? { ...at, copy_previous_entry: true } : at,
+    )
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...DIET_TRACKER, activity_types: alcoholWithCopy }],
+      entries: [
+        {
+          id: 501,
+          tracker_id: 30,
+          activity_type_id: 304,
+          activity_type_code: 'alcohol',
+          activity_type_name: '음주',
+          started_at: '2026-12-23T09:00:00+09:00',
+          ended_at: '2026-12-23T09:00:00+09:00',
+          memo: null,
+          details: { drink_type: '사케', amount: '1병' },
+          created_by: 1,
+          created_by_name: '준',
+          updated_by: 1,
+          updated_by_name: '준',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-23T09:00:00+09:00',
+          updated_at: '2026-12-23T09:00:00+09:00',
+        },
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const quickBar = await screen.findByTestId('quick-action-bar')
+
+    // 1. Open alcohol QuickEntryModal -> inline add '하이볼' (auto-selected), prevent duplicate, delete '기타', select '소주'
+    await user.click(within(quickBar).getByRole('button', { name: '음주' }))
+    const alcoholDialog = await screen.findByRole('dialog', { name: '음주 기록' })
+
+    await user.click(within(alcoholDialog).getByRole('button', { name: '+ 주종 추가' }))
+    const addInput = within(alcoholDialog).getByLabelText('새 주종 이름')
+    await user.type(addInput, '맥주')
+    await user.click(within(alcoholDialog).getByRole('button', { name: '추가' }))
+    expect(within(alcoholDialog).getByText('이미 있는 주종입니다.')).toBeInTheDocument()
+
+    await user.clear(addInput)
+    await user.type(addInput, '하이볼')
+    await user.click(within(alcoholDialog).getByRole('button', { name: '추가' }))
+
+    await waitFor(() => {
+      expect(within(alcoholDialog).getByRole('checkbox', { name: '하이볼' })).toBeChecked()
+    })
+
+    // Delete '기타' in edit mode
+    await user.click(within(alcoholDialog).getByRole('button', { name: '편집' }))
+    await user.click(within(alcoholDialog).getByRole('button', { name: '기타 삭제' }))
+    await waitFor(() => {
+      expect(within(alcoholDialog).queryByText('기타')).not.toBeInTheDocument()
+    })
+    await user.click(within(alcoholDialog).getByRole('button', { name: '완료' }))
+
+    // Toggle '소주' in addition to '하이볼' (and clear copied legacy '사케' / '1병' from entry 501)
+    await user.click(within(alcoholDialog).getByRole('checkbox', { name: '사케' }))
+    await user.click(within(alcoholDialog).getByRole('checkbox', { name: '소주' }))
+    const amountInput = within(alcoholDialog).getByLabelText('음주량 (선택)')
+    await user.clear(amountInput)
+    await user.type(amountInput, '하이볼 2잔, 소주 1병')
+    await user.click(within(alcoholDialog).getByRole('button', { name: '기록 저장' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    const timeline = screen.getByTestId('entries-timeline')
+    expect(within(timeline).getByText('하이볼, 소주 · 하이볼 2잔, 소주 1병')).toBeInTheDocument()
+
+    // 2. Re-open QuickEntryModal -> copy_previous_entry prefills ['하이볼', '소주'] and '기타' stays deleted
+    await user.click(within(quickBar).getByRole('button', { name: '음주' }))
+    const copiedDialog = await screen.findByRole('dialog', { name: '음주 기록' })
+    expect(within(copiedDialog).getByRole('checkbox', { name: '하이볼' })).toBeChecked()
+    expect(within(copiedDialog).getByRole('checkbox', { name: '소주' })).toBeChecked()
+    expect(within(copiedDialog).queryByRole('checkbox', { name: '기타' })).not.toBeInTheDocument()
+    await user.click(within(copiedDialog).getByRole('button', { name: '닫기' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    // 3. Open past legacy entry with deleted drink_type '사케' -> preserved as checked chip and can be toggled off
+    await user.click(within(timeline).getByRole('button', { name: /음주.*사케 · 1병/ }))
+    const detailDialog = await screen.findByRole('dialog', { name: '음주 상세' })
+    const sakeCheckbox = within(detailDialog).getByRole('checkbox', { name: '사케' })
+    expect(sakeCheckbox).toBeChecked()
+    await user.click(sakeCheckbox)
+    expect(sakeCheckbox).not.toBeChecked()
+    await user.click(within(detailDialog).getByRole('checkbox', { name: '맥주' }))
+    await user.click(within(detailDialog).getByRole('button', { name: '저장' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(within(timeline).getByText('맥주 · 1병')).toBeInTheDocument()
+  })
+
+  it('hides inline drink_type add/edit controls for Viewer', async () => {
+    const user = userEvent.setup()
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...DIET_TRACKER, my_role: 'Viewer' }],
+      entries: [
+        {
+          id: 601,
+          tracker_id: 30,
+          activity_type_id: 304,
+          activity_type_code: 'alcohol',
+          activity_type_name: '음주',
+          started_at: '2026-12-23T10:00:00+09:00',
+          ended_at: '2026-12-23T10:00:00+09:00',
+          memo: null,
+          details: { drink_type: ['소주', '맥주'], amount: '2잔' },
+          created_by: 1,
+          created_by_name: '준',
+          updated_by: 1,
+          updated_by_name: '준',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-23T10:00:00+09:00',
+          updated_at: '2026-12-23T10:00:00+09:00',
+        },
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const timeline = await screen.findByTestId('entries-timeline')
+    await user.click(within(timeline).getByRole('button', { name: /음주.*소주, 맥주 · 2잔/ }))
+    const detailDialog = await screen.findByRole('dialog', { name: '음주 상세' })
+    expect(within(detailDialog).getByRole('checkbox', { name: '소주' })).toBeDisabled()
+    expect(within(detailDialog).queryByRole('button', { name: '+ 주종 추가' })).not.toBeInTheDocument()
+    expect(within(detailDialog).queryByRole('button', { name: '편집' })).not.toBeInTheDocument()
   })
 })

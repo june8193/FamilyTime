@@ -19,7 +19,11 @@ from app.activity_types import (
 from app.activity_types import (
     list_tracker_activity_types as query_tracker_activity_types,
 )
-from app.activity_types.spec import WORKOUT_TEMPLATE_DETAIL_KEYS, WorkoutTemplateFieldsMap
+from app.activity_types.spec import (
+    WORKOUT_TEMPLATE_DETAIL_KEYS,
+    WorkoutTemplateFieldsMap,
+    normalize_string_options,
+)
 from app.auth.sessions import get_current_member
 from app.db import get_db
 from app.entries.sse import TrackerEventBroker, get_sse_broker
@@ -581,6 +585,21 @@ def update_activity_type(
             db.add(override)
 
         _apply_common_activity_type_fields(override, payload)
+        if "core_field_options" in payload.model_fields_set:
+            if payload.core_field_options is None:
+                override.core_field_options = None
+            else:
+                overridable_keys = resolve_activity_type_spec(activity_type).overridable_option_field_keys()
+                invalid_keys = sorted(set(payload.core_field_options.keys()) - overridable_keys)
+                if invalid_keys:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                        detail=f"Core field options cannot be overridden for: {', '.join(invalid_keys)}",
+                    )
+                override.core_field_options = {
+                    field_key: normalize_string_options(raw_opts)
+                    for field_key, raw_opts in payload.core_field_options.items()
+                }
         if "field_schema" in payload.model_fields_set:
             if payload.field_schema is not None:
                 core_keys = get_builtin_core_field_keys(activity_type.code)
@@ -596,6 +615,11 @@ def update_activity_type(
 
         resolved = merge_activity_type_with_override(activity_type, override)
     else:
+        if "core_field_options" in payload.model_fields_set:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="core_field_options is only supported for built-in Activity Types",
+            )
         _apply_common_activity_type_fields(activity_type, payload)
         if "standalone" in payload.model_fields_set and payload.standalone is not None:
             activity_type.standalone = payload.standalone

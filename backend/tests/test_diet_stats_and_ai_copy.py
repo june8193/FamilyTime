@@ -470,7 +470,7 @@ def test_diet_stats_calendar_returns_daily_entries_for_week_and_month(
     assert day_15["entries"][0]["name"] == "식사"
     assert day_15["entries"][0]["details"]["menu"] == "오트밀"
     assert day_15["entries"][0]["memo"] == "단백질 추가"
-    assert day_15["entries"][1]["details"]["drink_type"] == "맥주"
+    assert day_15["entries"][1]["details"]["drink_type"] == ["맥주"]
     assert day_15["entries"][1]["memo"] is None
 
     # Monthly range (2026-12-01 ~ 2026-12-31)

@@ -529,3 +529,110 @@ def test_ai_copy_reflects_overridden_names_and_extra_fields_for_babycare_and_wor
     w_md = w_ai_res.json()["markdown"]
     assert "PR 측정 — 스쿼트 (120kg, 벨트 착용)" in w_md
     assert "벤치프레스" in w_md
+
+
+def test_migration_adds_core_field_options_to_tracker_activity_overrides(
+    tmp_path: Path,
+) -> None:
+    db_file = tmp_path / "migrate_0029.db"
+    alembic_cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    alembic_cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    alembic_cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db_file}")
+
+    command.upgrade(alembic_cfg, "head")
+    engine = create_engine(f"sqlite:///{db_file}")
+    try:
+        inspector = inspect(engine)
+        cols = {col["name"] for col in inspector.get_columns("tracker_activity_overrides")}
+        assert "core_field_options" in cols
+
+        command.downgrade(alembic_cfg, "0028_oauth_2_1_tables")
+        inspector_down = inspect(engine)
+        cols_down = {col["name"] for col in inspector_down.get_columns("tracker_activity_overrides")}
+        assert "core_field_options" not in cols_down
+
+        command.upgrade(alembic_cfg, "head")
+    finally:
+        engine.dispose()
+
+
+def test_patch_alcohol_core_field_options_normalization_rbac_and_isolation(
+    client: TestClient, db_session: Session
+) -> None:
+    from tests.test_custom_activity_types import _make_member
+
+    owner = _make_member(db_session, "diet_owner@family.org", "오너")
+    editor = _make_member(db_session, "diet_editor@family.org", "에디터")
+    viewer = _make_member(db_session, "diet_viewer@family.org", "뷰어")
+    _login_as(client, db_session, owner)
+
+    tr_a = client.post("/api/trackers", json={"category": "diet", "name": "내 식단"}).json()["id"]
+    tr_b = client.post("/api/trackers", json={"category": "diet", "name": "가족 식단"}).json()["id"]
+    client.post(f"/api/trackers/{tr_a}/members", json={"member_id": editor.id, "role": "Editor"})
+    client.post(f"/api/trackers/{tr_a}/members", json={"member_id": viewer.id, "role": "Viewer"})
+
+    types_a = client.get(f"/api/trackers/{tr_a}/activity-types").json()
+    alcohol = next(t for t in types_a if t["code"] == "alcohol")
+    assert alcohol.get("core_field_options") is None
+    alcohol_id = alcohol["id"]
+
+    # Viewer is forbidden
+    _login_as(client, db_session, viewer)
+    assert (
+        client.patch(
+            f"/api/trackers/{tr_a}/activity-types/{alcohol_id}",
+            json={"core_field_options": {"drink_type": ["하이볼"]}},
+        ).status_code
+        == 403
+    )
+
+    # Editor can update with trimming, deduplication, and blank removal
+    _login_as(client, db_session, editor)
+    res = client.patch(
+        f"/api/trackers/{tr_a}/activity-types/{alcohol_id}",
+        json={"core_field_options": {"drink_type": [" 소주 ", "맥주", "하이볼", "소주", "  ", ""]}},
+    )
+    assert res.status_code == 200
+    assert res.json()["core_field_options"] == {"drink_type": ["소주", "맥주", "하이볼"]}
+
+    # Tracker B remains unaffected (null)
+    _login_as(client, db_session, owner)
+    types_b = client.get(f"/api/trackers/{tr_b}/activity-types").json()
+    alcohol_b = next(t for t in types_b if t["code"] == "alcohol")
+    assert alcohol_b["core_field_options"] is None
+
+    # Empty list [] is allowed
+    empty_res = client.patch(
+        f"/api/trackers/{tr_a}/activity-types/{alcohol_id}",
+        json={"core_field_options": {"drink_type": []}},
+    )
+    assert empty_res.status_code == 200
+    assert empty_res.json()["core_field_options"] == {"drink_type": []}
+
+    # Resetting to null restores unset state
+    reset_res = client.patch(
+        f"/api/trackers/{tr_a}/activity-types/{alcohol_id}",
+        json={"core_field_options": None},
+    )
+    assert reset_res.status_code == 200
+    assert reset_res.json()["core_field_options"] is None
+
+    # Non-overridable core field key is rejected with 422
+    bad_key_res = client.patch(
+        f"/api/trackers/{tr_a}/activity-types/{alcohol_id}",
+        json={"core_field_options": {"amount": ["1잔"]}},
+    )
+    assert bad_key_res.status_code == 422
+
+    # Custom activity type rejects core_field_options with 422
+    custom_res = client.post(
+        f"/api/trackers/{tr_a}/activity-types",
+        json={"name": "커스텀", "supports_timer": False, "field_schema": []},
+    )
+    custom_id = custom_res.json()["id"]
+    bad_custom_res = client.patch(
+        f"/api/trackers/{tr_a}/activity-types/{custom_id}",
+        json={"core_field_options": {"drink_type": ["소주"]}},
+    )
+    assert bad_custom_res.status_code == 422
+

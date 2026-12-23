@@ -81,6 +81,7 @@ export interface ActivityTypeItem {
   color?: string | null
   subtype_colors?: Record<string, string> | null
   field_schema: CustomFieldDefinition[] | null
+  core_field_options?: Record<string, string[]> | null
 }
 
 export interface TrackerDetail {

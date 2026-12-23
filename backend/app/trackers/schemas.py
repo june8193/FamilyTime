@@ -213,6 +213,7 @@ class ActivityTypeUpdateRequest(BaseModel):
     color: ActivityColorLiteral | None = None
     subtype_colors: dict[str, ActivityColorLiteral | None] | None = None
     field_schema: list[CustomFieldDefinition] | None = Field(default=None, max_length=30)
+    core_field_options: dict[str, list[str]] | None = None
 
     @field_validator("field_schema")
     @classmethod
@@ -249,6 +250,7 @@ class ActivityTypeResponse(BaseModel):
     color: ActivityColorLiteral | None = None
     subtype_colors: dict[str, ActivityColorLiteral] = Field(default_factory=dict)
     field_schema: dict[str, Any] | list[dict[str, Any]] | None
+    core_field_options: dict[str, list[str]] | None = None
 
 
 class TrackerResponse(BaseModel):

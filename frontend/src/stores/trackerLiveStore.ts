@@ -129,6 +129,7 @@ export interface TrackerLiveStore {
     payload: Partial<ActivityTypePayload> & {
       is_active?: boolean
       subtype_colors?: Record<string, string | null> | null
+      core_field_options?: Record<string, string[]> | null
     },
   ): Promise<string | null>
   deactivateActivityType(activityTypeId: number): Promise<string | null>

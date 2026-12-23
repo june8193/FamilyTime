@@ -216,6 +216,7 @@ export interface TrackerTransport {
     payload: Partial<ActivityTypePayload> & {
       is_active?: boolean
       subtype_colors?: Record<string, string | null> | null
+      core_field_options?: Record<string, string[]> | null
     },
   ): Promise<ActivityTypeItem>
   deactivateActivityType(trackerId: number, activityTypeId: number): Promise<void>

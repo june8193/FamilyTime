@@ -18,6 +18,7 @@ from app.stats.aggregator import (
 from app.stats.diet import (
     DietAlcoholSummary,
     extract_optional_calories,
+    format_detail_text,
     summarize_alcohol_anchor,
     summarize_diet_window,
 )
@@ -373,8 +374,11 @@ def _build_diet_meta(
 ) -> list[str]:
     meta = list(initial_meta or [])
     for key in ("meal_type", "menu", "drink_type", "amount"):
-        if details.get(key):
-            meta.append(str(details[key]))
+        val = details.get(key)
+        if val:
+            formatted = format_detail_text(val)
+            if formatted:
+                meta.append(formatted)
     cal = extract_optional_calories(details)
     if cal is not None:
         meta.append(f"{cal}kcal")
