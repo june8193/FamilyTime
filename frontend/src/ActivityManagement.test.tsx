@@ -1,7 +1,10 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ActivityManagementSection } from './components/ActivityManagementSection'
 import { TrackerShell } from './components/TrackerShell'
+import { createToastController } from './controllers/toastController'
+import { createTrackerLiveStore } from './stores/trackerLiveStore'
 import { createInMemoryTrackerTransport } from './transport/inMemoryTrackerTransport'
 import type {
   ActivityTypeItem,
@@ -460,4 +463,151 @@ describe('활동 관리 tab — unified Option A accordion & built-in overrides'
       expect(within(workoutTimeline).getByText(/푸시업 · 30회 · 152bpm/)).toBeInTheDocument()
     })
   }, 15000)
+
+  it('manages alcohol drink_type options, restores defaults, and hides alcohol subtype color pickers in 활동 관리', async () => {
+    const dietTypes: ActivityTypeItem[] = [
+      { id: 301, tracker_id: null, category: 'diet', code: 'meal', name: '식사', source_type: 'built-in', supports_timer: false, is_active: true, copy_previous_entry: false, display_order: 1, color: 'amber', subtype_colors: {}, field_schema: null },
+      { id: 302, tracker_id: null, category: 'diet', code: 'snack', name: '간식', source_type: 'built-in', supports_timer: false, is_active: true, copy_previous_entry: false, display_order: 2, color: 'emerald', subtype_colors: {}, field_schema: null },
+      { id: 303, tracker_id: null, category: 'diet', code: 'alcohol', name: '음주', source_type: 'built-in', supports_timer: false, is_active: true, copy_previous_entry: false, display_order: 3, color: 'violet', subtype_colors: {}, field_schema: null },
+    ]
+    const trackers: TrackerDetail[] = [
+      {
+        id: 200,
+        category: 'diet',
+        name: '장준 식단',
+        birth_date: null,
+        my_role: 'Editor',
+        created_at: '2026-12-17T00:00:00Z',
+        updated_at: '2026-12-17T00:00:00Z',
+        activity_types: dietTypes,
+      },
+    ]
+    const transport = createInMemoryTrackerTransport({ trackers, entries: [] })
+    const updateSpy = vi.spyOn(transport, 'updateActivityType')
+
+    const user = userEvent.setup()
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={vi.fn(async () => {})}
+        transport={transport}
+      />,
+    )
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(within(sidebar).getByRole('button', { name: /트래커 설정/ }))
+    const settingsView = await screen.findByTestId('tracker-settings-view')
+    await user.click(within(settingsView).getByRole('tab', { name: '활동 관리' }))
+
+    const alcoholSummary = within(settingsView).getByText('음주').closest('summary')!
+    await user.click(alcoholSummary)
+    const alcoholDetails = alcoholSummary.closest('details')!
+
+    // No subtype color pickers for alcohol; only representative color exists
+    expect(within(alcoholDetails).getByRole('group', { name: '대표 색상' })).toBeInTheDocument()
+    for (const sub of ['맥주', '소주', '와인', '위스키', '기타']) {
+      expect(within(alcoholDetails).queryByRole('group', { name: sub })).not.toBeInTheDocument()
+    }
+
+    // Default 5 options shown; 기본 주종 복원 disabled before any override
+    const restoreBtn = within(alcoholDetails).getByRole('button', { name: '기본 주종 복원' })
+    expect(restoreBtn).toBeDisabled()
+
+    // Add custom option with blank & duplicate validation
+    await user.click(within(alcoholDetails).getByRole('button', { name: '+ 주종 추가' }))
+    const addInput = within(alcoholDetails).getByPlaceholderText('예: 하이볼, 막걸리')
+    await user.click(within(alcoholDetails).getByRole('button', { name: '추가' }))
+    expect(within(alcoholDetails).getByText('주종 이름을 입력해 주세요.')).toBeInTheDocument()
+
+    await user.type(addInput, '맥주')
+    await user.click(within(alcoholDetails).getByRole('button', { name: '추가' }))
+    expect(within(alcoholDetails).getByText('이미 있는 주종입니다.')).toBeInTheDocument()
+
+    await user.clear(addInput)
+    await user.type(addInput, '하이볼')
+    await user.click(within(alcoholDetails).getByRole('button', { name: '추가' }))
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(200, 303, {
+        core_field_options: {
+          drink_type: ['맥주', '소주', '와인', '위스키', '기타', '하이볼'],
+        },
+      })
+    })
+    expect(within(alcoholDetails).getByText('하이볼')).toBeInTheDocument()
+    expect(within(alcoholDetails).getByRole('button', { name: '기본 주종 복원' })).toBeEnabled()
+
+    // Delete default option (맥주)
+    await user.click(within(alcoholDetails).getByRole('button', { name: '맥주 삭제' }))
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(200, 303, {
+        core_field_options: {
+          drink_type: ['소주', '와인', '위스키', '기타', '하이볼'],
+        },
+      })
+    })
+    expect(within(alcoholDetails).queryByRole('button', { name: '맥주 삭제' })).not.toBeInTheDocument()
+
+    // Restore defaults (core_field_options: null)
+    await user.click(within(alcoholDetails).getByRole('button', { name: '기본 주종 복원' }))
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(200, 303, {
+        core_field_options: null,
+      })
+    })
+    for (const defOpt of ['맥주', '소주', '와인', '위스키', '기타']) {
+      expect(within(alcoholDetails).getByRole('button', { name: `${defOpt} 삭제` })).toBeInTheDocument()
+    }
+    expect(within(alcoholDetails).queryByRole('button', { name: '하이볼 삭제' })).not.toBeInTheDocument()
+    expect(within(alcoholDetails).getByRole('button', { name: '기본 주종 복원' })).toBeDisabled()
+  })
+
+  it('hides drink_type edit and restore controls when Viewer renders ActivityManagementSection', async () => {
+    const alcoholWithOverride: ActivityTypeItem = {
+      id: 303,
+      tracker_id: null,
+      category: 'diet',
+      code: 'alcohol',
+      name: '음주',
+      source_type: 'built-in',
+      supports_timer: false,
+      is_active: true,
+      copy_previous_entry: false,
+      display_order: 3,
+      color: 'violet',
+      subtype_colors: {},
+      core_field_options: { drink_type: ['하이볼'] },
+      field_schema: null,
+    }
+    const transport = createInMemoryTrackerTransport({
+      trackers: [
+        {
+          id: 200,
+          category: 'diet',
+          name: '장준 식단',
+          birth_date: null,
+          my_role: 'Viewer',
+          created_at: '2026-12-17T00:00:00Z',
+          updated_at: '2026-12-17T00:00:00Z',
+          activity_types: [alcoholWithOverride],
+        },
+      ],
+      entries: [],
+    })
+    const store = createTrackerLiveStore(transport, createToastController())
+    await store.selectTracker(200)
+
+    const user = userEvent.setup()
+    render(<ActivityManagementSection store={store} onError={vi.fn()} />)
+
+    const alcoholSummary = screen.getByText('음주').closest('summary')!
+    await user.click(alcoholSummary)
+    const alcoholDetails = alcoholSummary.closest('details')!
+
+    expect(within(alcoholDetails).getByText('하이볼')).toBeInTheDocument()
+    expect(within(alcoholDetails).queryByRole('button', { name: '+ 주종 추가' })).not.toBeInTheDocument()
+    expect(within(alcoholDetails).queryByRole('button', { name: '하이볼 삭제' })).not.toBeInTheDocument()
+    expect(within(alcoholDetails).queryByRole('button', { name: '기본 주종 복원' })).not.toBeInTheDocument()
+  })
 })

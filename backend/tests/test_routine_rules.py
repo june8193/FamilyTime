@@ -1953,5 +1953,78 @@ def test_daily_goal_patch_activated_date_rbac_and_sse(
     ]
 
 
+def test_diet_alcohol_custom_core_field_options_in_routine_rule_filters(
+    client: TestClient, db_session: Session
+) -> None:
+    owner = _make_member(db_session, "diet-rule-owner@example.com", "식단소유자", is_admin=True)
+    _login_as(client, db_session, owner)
+
+    tracker_res = client.post("/api/trackers", json={"name": "식단", "category": "diet"})
+    assert tracker_res.status_code == 201, tracker_res.text
+    tracker_id = tracker_res.json()["id"]
+
+    types_res = client.get(f"/api/trackers/{tracker_id}/activity-types")
+    assert types_res.status_code == 200
+    alcohol_id = next(at["id"] for at in types_res.json() if at["code"] == "alcohol")
+
+    # Override alcohol drink_type options for this Tracker
+    override_res = client.patch(
+        f"/api/trackers/{tracker_id}/activity-types/{alcohol_id}",
+        json={"core_field_options": {"drink_type": ["하이볼", "사케"]}},
+    )
+    assert override_res.status_code == 200, override_res.text
+
+    # Custom option is accepted on POST
+    created = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "하이볼 주의",
+            "intent": "restricted",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [alcohol_id],
+            "source_activity_filters": {str(alcohol_id): {"drink_type": ["하이볼"]}},
+            "anchor": "start",
+            "min_minutes": 1440,
+        },
+    )
+    assert created.status_code == 201, created.text
+    rule_id = created.json()["id"]
+    assert created.json()["source_activity_filters"] == {
+        str(alcohol_id): {"drink_type": ["하이볼"]}
+    }
+
+    # Removed default option is rejected on POST
+    bad_create = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "맥주 주의",
+            "intent": "restricted",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [alcohol_id],
+            "source_activity_filters": {str(alcohol_id): {"drink_type": ["맥주"]}},
+            "anchor": "start",
+            "min_minutes": 1440,
+        },
+    )
+    assert bad_create.status_code == 422
+
+    # Updating filter to another custom option succeeds; removed option fails
+    updated = client.patch(
+        f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+        json={"source_activity_filters": {str(alcohol_id): {"drink_type": ["사케"]}}},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["source_activity_filters"] == {
+        str(alcohol_id): {"drink_type": ["사케"]}
+    }
+
+    bad_update = client.patch(
+        f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+        json={"source_activity_filters": {str(alcohol_id): {"drink_type": ["와인"]}}},
+    )
+    assert bad_update.status_code == 422
+
+
+
 
 

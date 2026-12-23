@@ -583,4 +583,62 @@ describe('RoutineRuleModal', () => {
     })
     expect(onClose).toHaveBeenCalledTimes(1)
   })
+
+  it('displays Tracker custom drink_type options for alcohol and submits multi_select filter', async () => {
+    const onSave = vi.fn(async () => null)
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+
+    const dietActivities: ActivityTypeItem[] = [
+      {
+        id: 21,
+        tracker_id: null,
+        category: 'diet',
+        code: 'alcohol',
+        name: '음주',
+        source_type: 'built-in',
+        supports_timer: false,
+        is_active: true,
+        display_order: 3,
+        field_schema: null,
+        core_field_options: { drink_type: ['소주', '하이볼', '사케'] },
+      },
+    ]
+
+    render(
+      <RoutineRuleModal
+        open
+        initialRule={null}
+        activityTypes={dietActivities}
+        onClose={onClose}
+        onSave={onSave}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '일과 규칙 추가' })
+    await user.type(within(dialog).getByLabelText('규칙 이름'), '하이볼·소주 주의')
+    await user.click(within(dialog).getByRole('checkbox', { name: '음주' }))
+
+    const filterGroup = within(dialog).getByRole('group', { name: '음주 세부 필터' })
+    expect(within(filterGroup).getByRole('button', { name: '전체' })).toBeInTheDocument()
+    expect(within(filterGroup).getByRole('button', { name: '소주' })).toBeInTheDocument()
+    expect(within(filterGroup).getByRole('button', { name: '하이볼' })).toBeInTheDocument()
+    expect(within(filterGroup).getByRole('button', { name: '사케' })).toBeInTheDocument()
+    expect(within(filterGroup).queryByRole('button', { name: '맥주' })).not.toBeInTheDocument()
+
+    await user.click(within(filterGroup).getByRole('button', { name: '하이볼' }))
+    await user.click(within(filterGroup).getByRole('button', { name: '사케' }))
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: '하이볼·소주 주의',
+          source_activity_type_ids: [21],
+          source_activity_filters: { '21': { drink_type: ['하이볼', '사케'] } },
+        }),
+        null,
+      )
+    })
+  })
 })

@@ -157,6 +157,12 @@ def test_allowed_select_filters_and_subtype_color_keys_derived_from_spec():
     assert formula_spec.allowed_select_filters() == {}
     assert formula_spec.allowed_subtype_color_keys() == frozenset()
 
+    alcohol_spec = get_activity_type_spec("built-in", "alcohol", None)
+    assert alcohol_spec.allowed_select_filters() == {
+        "drink_type": frozenset({"맥주", "소주", "와인", "위스키", "기타"})
+    }
+    assert alcohol_spec.allowed_subtype_color_keys() == frozenset()
+
     custom_spec = get_activity_type_spec(
         "custom",
         "custom_play",

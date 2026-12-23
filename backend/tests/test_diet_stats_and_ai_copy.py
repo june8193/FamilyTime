@@ -243,16 +243,12 @@ def test_diet_stats_aggregates_alcohol_days_6_months_and_daily_metrics(
     assert daily_by_date["2026-12-18"]["alcohol_day"] is True
     assert daily_by_date["2026-12-18"]["alcohol_count"] == 2
 
-    # Meal types & drink types in range
+    # Meal types in range (drink_types removed)
     meal_types = {m["meal_type"]: m for m in diet["meal_types"]}
     assert meal_types["아침"]["count"] == 1
     assert meal_types["점심"]["count"] == 1
     assert meal_types["저녁"]["count"] == 1
-
-    drink_types = {d["drink_type"]: d for d in diet["drink_types"]}
-    assert drink_types["맥주"]["count"] == 1
-    assert drink_types["소주"]["count"] == 1
-    assert drink_types["미지정"]["count"] == 1
+    assert "drink_types" not in diet
 
     # RBAC: viewer allowed, outsider forbidden
     _login_as(client, db_session, viewer)
@@ -360,7 +356,7 @@ def test_diet_ai_copy_formats_summary_alcohol_days_optional_calories_and_timelin
     md_with_cal = res_with_cal.json()["markdown"]
     assert "- 칼로리: 총 700kcal (기록 1일 · 일평균 700kcal)" in md_with_cal
     assert "- 음주: 기간 내 2일 (2건) | 이번 주 2일 · 이번 달 3일" in md_with_cal
-    assert "- 주종: 맥주 1건, 소주 1건" in md_with_cal
+    assert "- 주종:" not in md_with_cal
     assert "- 18:30 식사 (저녁, 닭가슴살 샐러드, 480kcal)" in md_with_cal
     assert "- 20:30 음주 (맥주, 500ml, 220kcal)" in md_with_cal
 
@@ -470,7 +466,7 @@ def test_diet_stats_calendar_returns_daily_entries_for_week_and_month(
     assert day_15["entries"][0]["name"] == "식사"
     assert day_15["entries"][0]["details"]["menu"] == "오트밀"
     assert day_15["entries"][0]["memo"] == "단백질 추가"
-    assert day_15["entries"][1]["details"]["drink_type"] == "맥주"
+    assert day_15["entries"][1]["details"]["drink_type"] == ["맥주"]
     assert day_15["entries"][1]["memo"] is None
 
     # Monthly range (2026-12-01 ~ 2026-12-31)

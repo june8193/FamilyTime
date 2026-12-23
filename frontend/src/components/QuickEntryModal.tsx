@@ -24,6 +24,7 @@ interface QuickEntryModalProps {
   onClose: () => void
   onCreateEntry: (payload: EntryCreatePayload) => Promise<string | null>
   onStartTimer: (payload: TimerStartPayload) => Promise<string | null>
+  onUpdateCoreFieldOptions?: (fieldKey: string, options: string[]) => Promise<string | null>
   confirmRestrictedAction?: (
     activityTypeId: number,
     details: Record<string, unknown> | null,
@@ -39,6 +40,7 @@ export function QuickEntryModal({
   onClose,
   onCreateEntry,
   onStartTimer,
+  onUpdateCoreFieldOptions,
   confirmRestrictedAction,
 }: QuickEntryModalProps) {
   const titleId = useId()
@@ -156,6 +158,7 @@ export function QuickEntryModal({
             draft={draft}
             nightSleepWindow={nightSleepWindow}
             presets={fieldPresets}
+            onUpdateCoreFieldOptions={onUpdateCoreFieldOptions}
             onChange={patchDraft}
             onStartedAtChange={handleStartedAtChange}
           />

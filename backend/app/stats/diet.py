@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, timedelta, tzinfo
 from typing import Any
 
@@ -14,7 +14,6 @@ from app.stats.aggregator import (
 from app.stats.schemas import (
     DietDailyItem,
     DietDayEntryItem,
-    DietDrinkTypeItem,
     DietKpiSummary,
     DietMealTypeItem,
     DietMonthlyAlcoholItem,
@@ -47,10 +46,18 @@ def extract_optional_calories(details: dict[str, Any]) -> int | None:
     return max(0, round(float(raw)))
 
 
+def format_detail_text(raw: Any) -> str:
+    """Format a scalar or list detail value as a trimmed comma-joined string."""
+    if isinstance(raw, list):
+        return ", ".join(str(v).strip() for v in raw if str(v).strip())
+    if raw is None:
+        return ""
+    return str(raw).strip()
+
+
 def _normalize_label(raw: Any, fallback: str = "미지정") -> str:
-    if isinstance(raw, str) and raw.strip():
-        return raw.strip()
-    return fallback
+    formatted = format_detail_text(raw)
+    return formatted if formatted else fallback
 
 
 @dataclass(frozen=True)
@@ -147,16 +154,9 @@ class _DietWeekAcc:
     alcohol_count: int = 0
 
 
-@dataclass
-class _DrinkTypeAcc:
-    count: int = 0
-    days: set[date] = field(default_factory=set)
-
-
 def _accumulate_diet_entry(
     acc: _DietDayAcc,
     meal_type_counts: dict[str, int],
-    drink_type_map: dict[str, _DrinkTypeAcc],
     code: str,
     details: dict[str, Any],
 ) -> None:
@@ -169,10 +169,6 @@ def _accumulate_diet_entry(
         acc.snack_count += 1
     elif code == "alcohol":
         acc.alcohol_count += 1
-        drink_type = _normalize_label(details.get("drink_type"))
-        dt_acc = drink_type_map.setdefault(drink_type, _DrinkTypeAcc())
-        dt_acc.count += 1
-        dt_acc.days.add(acc.day)
 
     cal = extract_optional_calories(details)
     if cal is not None:
@@ -200,7 +196,6 @@ def summarize_diet_window(
 ) -> DietStatsPayload:
     """Build DietStatsPayload from an aggregated window and anchored alcohol summary."""
     meal_type_counts: dict[str, int] = {}
-    drink_type_map: dict[str, _DrinkTypeAcc] = {}
     week_map: dict[date, _DietWeekAcc] = {}
     daily_items: list[DietDailyItem] = []
 
@@ -215,9 +210,7 @@ def summarize_diet_window(
     for d in agg.daily:
         acc = _DietDayAcc(day=d.day)
         for entry in d.entries:
-            _accumulate_diet_entry(
-                acc, meal_type_counts, drink_type_map, entry.code, entry.details
-            )
+            _accumulate_diet_entry(acc, meal_type_counts, entry.code, entry.details)
 
         if acc.entry_count > 0:
             active_days += 1
@@ -282,23 +275,6 @@ def summarize_diet_window(
         )
     ]
 
-    drink_type_items = [
-        DietDrinkTypeItem(
-            drink_type=dt,
-            count=dt_acc.count,
-            days=len(dt_acc.days),
-            share_pct=(
-                round((dt_acc.count / alcohol_count) * 100.0, 1)
-                if alcohol_count > 0
-                else 0.0
-            ),
-        )
-        for dt, dt_acc in sorted(
-            drink_type_map.items(),
-            key=lambda item: (-item[1].count, -len(item[1].days), item[0]),
-        )
-    ]
-
     return DietStatsPayload(
         kpi=DietKpiSummary(
             active_days=active_days,
@@ -318,7 +294,6 @@ def summarize_diet_window(
         monthly_alcohol=alcohol_summary.monthly_alcohol,
         daily=daily_items,
         meal_types=meal_type_items,
-        drink_types=drink_type_items,
     )
 
 

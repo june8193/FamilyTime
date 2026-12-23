@@ -21,7 +21,7 @@ import {
   type TrackerTransport,
   type WorkoutRoutineItemInput,
 } from './trackerTransport'
-import { filterValidFieldDetails } from '../utils/activityCatalog'
+import { filterValidFieldDetails, normalizeMultiSelectValues } from '../utils/activityCatalog'
 import { removeMuscleGroupFromRoutineItems } from '../utils/workoutRoutines'
 
 export interface InMemoryTrackerSeed {
@@ -460,6 +460,17 @@ export function createInMemoryTrackerTransport(
       }
       if (payload.field_schema !== undefined) {
         item.field_schema = payload.field_schema ? clone(payload.field_schema) : null
+      }
+      if (payload.core_field_options !== undefined) {
+        if (payload.core_field_options === null) {
+          item.core_field_options = null
+        } else {
+          const normalized: Record<string, string[]> = {}
+          for (const [key, rawOpts] of Object.entries(payload.core_field_options)) {
+            normalized[key] = normalizeMultiSelectValues(rawOpts)
+          }
+          item.core_field_options = normalized
+        }
       }
       if (payload.is_active !== undefined) item.is_active = payload.is_active
       return clone(item)

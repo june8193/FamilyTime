@@ -29,6 +29,7 @@ class ResolvedActivityType:
     color: str | None
     field_schema: dict[str, Any] | list[dict[str, Any]] | None
     muscle_group_id: int | None = None
+    core_field_options: dict[str, list[str]] | None = None
 
 
 def is_builtin_activity_type(activity_type: ActivityType) -> bool:
@@ -58,6 +59,7 @@ def merge_activity_type_with_override(
             color=activity_type.color,
             muscle_group_id=activity_type.muscle_group_id,
             field_schema=activity_type.field_schema,
+            core_field_options=None,
         )
 
     extra_schema = override.extra_field_schema
@@ -85,6 +87,7 @@ def merge_activity_type_with_override(
         color=activity_type.color,
         muscle_group_id=activity_type.muscle_group_id,
         field_schema=extra_schema if extra_schema is not None else activity_type.field_schema,
+        core_field_options=override.core_field_options,
     )
 
 

@@ -538,6 +538,21 @@ describe('activityCatalog', () => {
         { key: 'side', label: '방향', options: ['좌', '우'] },
       ])
       expect(getActivitySelectFilterFields(makeBuiltIn('formula'))).toEqual([])
+      expect(getActivitySelectFilterFields(makeBuiltIn('alcohol'))).toEqual([
+        { key: 'drink_type', label: '주종', options: ['맥주', '소주', '와인', '위스키', '기타'] },
+      ])
+      expect(
+        getActivitySelectFilterFields({
+          ...makeBuiltIn('alcohol'),
+          core_field_options: { drink_type: ['하이볼', '사케'] },
+        }),
+      ).toEqual([{ key: 'drink_type', label: '주종', options: ['하이볼', '사케'] }])
+      expect(
+        getActivitySelectFilterFields({
+          ...makeBuiltIn('alcohol'),
+          core_field_options: { drink_type: [] },
+        }),
+      ).toEqual([])
 
       const customSelect: ActivityTypeItem = {
         id: 31,
@@ -587,7 +602,6 @@ describe('activityCatalog', () => {
         },
         alcohol: {
           color: 'violet',
-          subtype_colors: { 맥주: 'amber', 소주: 'emerald', 와인: 'rose', 위스키: 'brown', 기타: 'violet' },
         },
       })
 
@@ -879,9 +893,14 @@ describe('activityCatalog', () => {
       expect(snackPayload).toEqual({ menu: '아메리카노', calories_kcal: 10 })
 
       const alcoholPayload = serializeEntryDraftDetails(alcoholType, {
-        details: { drink_type: '맥주', amount: '2잔', calories_kcal: '300' },
+        details: { drink_type: ['맥주'], amount: '2잔', calories_kcal: '300' },
       })
-      expect(alcoholPayload).toEqual({ drink_type: '맥주', amount: '2잔', calories_kcal: 300 })
+      expect(alcoholPayload).toEqual({ drink_type: ['맥주'], amount: '2잔', calories_kcal: 300 })
+
+      const emptyAlcoholPayload = serializeEntryDraftDetails(alcoholType, {
+        details: { drink_type: [], amount: '1잔' },
+      })
+      expect(emptyAlcoholPayload).toEqual({ amount: '1잔' })
     })
 
     it('exposes diet preset fields with append for menu and replace for others', () => {
@@ -897,14 +916,8 @@ describe('activityCatalog', () => {
       expect(alcoholCatalog.fields.find((f) => f.key === 'amount')?.presetMode).toBe('replace')
       expect(alcoholCatalog.fields.find((f) => f.key === 'calories_kcal')?.presetMode).toBe('replace')
       expect(getEntrySubtypeDetailKey('meal')).toBe('meal_type')
-      expect(getEntrySubtypeDetailKey('alcohol')).toBe('drink_type')
-      expect(getSubtypeColorOptions('alcohol').map((o) => o.key)).toEqual([
-        '맥주',
-        '소주',
-        '와인',
-        '위스키',
-        '기타',
-      ])
+      expect(getEntrySubtypeDetailKey('alcohol')).toBeNull()
+      expect(getSubtypeColorOptions('alcohol')).toEqual([])
     })
 
     it('formats readable timeline summaries for meal, snack, and alcohol', () => {
@@ -934,6 +947,65 @@ describe('activityCatalog', () => {
           memo: null,
         }),
       ).toBe('와인 · 2잔 · 250kcal')
+
+      expect(
+        formatEntrySummary({
+          activity_type_id: 4,
+          activity_type_code: 'alcohol',
+          details: { drink_type: ['소주', '맥주'], amount: '소주 1병, 맥주 2잔', calories_kcal: 480 },
+          memo: null,
+        }),
+      ).toBe('소주, 맥주 · 소주 1병, 맥주 2잔 · 480kcal')
+    })
+
+    it('supports multi_select core_field_options override, legacy normalization, deleted options, and copy_previous_entry', () => {
+      const alcoholWithOverride = {
+        ...makeBuiltIn('alcohol', '음주'),
+        id: 4,
+        category: 'diet',
+        supports_timer: false,
+        copy_previous_entry: true,
+        core_field_options: { drink_type: ['하이볼', '소주'] },
+      }
+      const catalog = resolveActivityCatalog(alcoholWithOverride)
+      expect(catalog.fields[0].type).toBe('multi_select')
+      expect(catalog.fields[0].options).toEqual(['하이볼', '소주'])
+
+      // Empty override [] is preserved
+      const emptyOverrideCatalog = resolveActivityCatalog({
+        ...alcoholWithOverride,
+        core_field_options: { drink_type: [] },
+      })
+      expect(emptyOverrideCatalog.fields[0].options).toEqual([])
+
+      // Legacy single-string entry hydrates as ['와인'] even if '와인' was deleted from options
+      const legacyDraft = hydrateEntryDraft({
+        activityType: alcoholWithOverride,
+        entry: {
+          started_at: '2026-12-20T19:00:00Z',
+          ended_at: '2026-12-20T19:00:00Z',
+          memo: null,
+          details: { drink_type: '와인', amount: '2잔' },
+        },
+      })
+      expect(legacyDraft.details.drink_type).toEqual(['와인'])
+
+      // copy_previous_entry copies multi_select drink_type
+      const copiedDraft = hydrateEntryDraft({
+        activityType: alcoholWithOverride,
+        prefill: {
+          breastfeeding_last_side: null,
+          formula_last_amount_ml: null,
+          latest_by_activity: {
+            '4': {
+              memo: '회식',
+              details: { drink_type: ['하이볼', '소주'], amount: '3잔' },
+            },
+          },
+        },
+      })
+      expect(copiedDraft.details.drink_type).toEqual(['하이볼', '소주'])
+      expect(copiedDraft.details.amount).toBe('3잔')
     })
   })
 })

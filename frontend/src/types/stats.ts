@@ -235,20 +235,12 @@ export interface DietMealTypeItem {
   share_pct: number
 }
 
-export interface DietDrinkTypeItem {
-  drink_type: string
-  count: number
-  days: number
-  share_pct: number
-}
-
 export interface DietStatsPayload {
   kpi: DietKpiSummary
   weekly: DietWeeklyItem[]
   monthly_alcohol: DietMonthlyAlcoholItem[]
   daily: DietDailyItem[]
   meal_types: DietMealTypeItem[]
-  drink_types: DietDrinkTypeItem[]
 }
 
 export interface TrackerStatsResponse {

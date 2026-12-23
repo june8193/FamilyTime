@@ -24,6 +24,7 @@ interface EntryDetailModalProps {
   onClose: () => void
   onSave: (entryId: number, payload: EntryUpdatePayload) => Promise<string | null>
   onDelete: (entry: EntryItem) => void
+  onUpdateCoreFieldOptions?: (fieldKey: string, options: string[]) => Promise<string | null>
 }
 
 function isEntryModified(entry: EntryItem): boolean {
@@ -48,6 +49,7 @@ export function EntryDetailModal({
   onClose,
   onSave,
   onDelete,
+  onUpdateCoreFieldOptions,
 }: EntryDetailModalProps) {
   const titleId = useId()
   const confirmTitleId = useId()
@@ -131,6 +133,7 @@ export function EntryDetailModal({
             readOnly={!canEdit}
             hadSavedEndedAt={Boolean(entry.ended_at)}
             presets={canEdit ? fieldPresets : undefined}
+            onUpdateCoreFieldOptions={canEdit ? onUpdateCoreFieldOptions : undefined}
             onChange={patchDraft}
             onStartedAtChange={handleStartedAtChange}
           />

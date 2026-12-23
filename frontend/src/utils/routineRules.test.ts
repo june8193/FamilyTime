@@ -3279,5 +3279,109 @@ describe('daily_goal draft, compile, preview, summary, and text filter matching'
     })
     expect(withRestricted.quickActionStatusMap[301]).toBe('restricted')
   })
+
+  it('matches multi_select drink_type arrays and legacy strings via OR intersection', () => {
+    const nowMs = new Date(2026, 11, 20, 14, 0, 0).getTime()
+    const rule = makeRule({
+      id: 95,
+      name: '소주·하이볼 간격',
+      intent: 'restricted',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [21],
+      source_activity_filters: { '21': { drink_type: ['소주', '하이볼'] } },
+      anchor: 'start',
+      min_minutes: 30,
+      max_minutes: 120,
+    })
+
+    // 1. Multi-select array with overlapping value ('소주' in ['소주', '맥주']) -> matches
+    const [arrayMatch] = evaluateRoutineRules([rule], {
+      entries: [
+        makeEntry({
+          id: 1,
+          activity_type_id: 21,
+          activity_type_name: '음주',
+          started_at: new Date(nowMs - 60 * 60_000).toISOString(),
+          ended_at: new Date(nowMs - 60 * 60_000).toISOString(),
+          details: { drink_type: ['소주', '맥주'] },
+        }),
+      ],
+      activeTimers: [],
+      nowMs,
+    })
+    expect(arrayMatch.status).toBe('restricted')
+
+    // 2. Legacy single string overlapping value ('소주') -> matches
+    const [legacyMatch] = evaluateRoutineRules([rule], {
+      entries: [
+        makeEntry({
+          id: 2,
+          activity_type_id: 21,
+          activity_type_name: '음주',
+          started_at: new Date(nowMs - 60 * 60_000).toISOString(),
+          ended_at: new Date(nowMs - 60 * 60_000).toISOString(),
+          details: { drink_type: '소주' },
+        }),
+      ],
+      activeTimers: [],
+      nowMs,
+    })
+    expect(legacyMatch.status).toBe('restricted')
+
+    // 3. Non-overlapping array / empty array / missing -> inactive
+    const [noMatch] = evaluateRoutineRules([rule], {
+      entries: [
+        makeEntry({
+          id: 3,
+          activity_type_id: 21,
+          activity_type_name: '음주',
+          started_at: new Date(nowMs - 60 * 60_000).toISOString(),
+          ended_at: new Date(nowMs - 60 * 60_000).toISOString(),
+          details: { drink_type: ['와인', '맥주'] },
+        }),
+      ],
+      activeTimers: [],
+      nowMs,
+    })
+    expect(noMatch.status).toBe('inactive')
+
+    const [emptyMatch] = evaluateRoutineRules([rule], {
+      entries: [
+        makeEntry({
+          id: 4,
+          activity_type_id: 21,
+          activity_type_name: '음주',
+          started_at: new Date(nowMs - 60 * 60_000).toISOString(),
+          ended_at: new Date(nowMs - 60 * 60_000).toISOString(),
+          details: { drink_type: [] },
+        }),
+      ],
+      activeTimers: [],
+      nowMs,
+    })
+    expect(emptyMatch.status).toBe('inactive')
+
+    // 4. Restricted confirmation matching also uses OR intersection
+    const evaluatedList = evaluateRoutineRules([rule], {
+      entries: [
+        makeEntry({
+          id: 5,
+          activity_type_id: 21,
+          activity_type_name: '음주',
+          started_at: new Date(nowMs - 60 * 60_000).toISOString(),
+          ended_at: new Date(nowMs - 60 * 60_000).toISOString(),
+          details: { drink_type: ['하이볼'] },
+        }),
+      ],
+      activeTimers: [],
+      nowMs,
+    })
+    expect(
+      findMatchingRestrictedRules(evaluatedList, 21, { drink_type: ['맥주', '하이볼'] }, nowMs),
+    ).toHaveLength(1)
+    expect(
+      findMatchingRestrictedRules(evaluatedList, 21, { drink_type: ['맥주'] }, nowMs),
+    ).toHaveLength(0)
+  })
 })
 

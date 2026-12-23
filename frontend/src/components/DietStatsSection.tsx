@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import type { CalendarMode, DietDailyItem, DietDayEntryItem, DietStatsPayload } from '../types/stats'
 import type { ActivityTypeItem } from '../types/tracker'
+import { normalizeMultiSelectValues } from '../utils/activityCatalog'
 import { extractClockHhMm } from '../utils/stats'
 import { EDGE_CARD_SECTION_CLASS, EDGE_STRIP_SECTION_CLASS } from './layoutStyles'
 import { StatsCalendarPanel } from './StatsCalendarPanel'
@@ -56,8 +57,9 @@ function formatDietEntryDetail(entry: DietDayEntryItem): string | null {
       parts.push(details.menu.trim())
     }
   } else if (entry.code === 'alcohol') {
-    if (typeof details.drink_type === 'string' && details.drink_type.trim()) {
-      parts.push(details.drink_type.trim())
+    const drinks = normalizeMultiSelectValues(details.drink_type)
+    if (drinks.length > 0) {
+      parts.push(drinks.join(', '))
     }
     if (typeof details.amount === 'string' && details.amount.trim()) {
       parts.push(details.amount.trim())
@@ -260,33 +262,7 @@ export function DietStatsSection({
         </ul>
       </div>
 
-      {/* 4. 주종별 분포 */}
-      <div className={STATS_SECTION_CLASS}>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">주종별 분포</h3>
-          <span className="ft-text-xs text-[var(--ft-text-muted)]">
-            기간 음주 {diet.kpi.alcohol_days}일 · {diet.kpi.alcohol_count}건
-          </span>
-        </div>
-        {diet.drink_types.length === 0 ? (
-          <p className="text-xs text-[var(--ft-text-muted)]">기록된 음주가 없습니다.</p>
-        ) : (
-          <ul className="space-y-2">
-            {diet.drink_types.map((dt) => (
-              <DietBarRow
-                key={dt.drink_type}
-                label={dt.drink_type}
-                summaryLabel={`${dt.count}건 · ${dt.days}일 (${dt.share_pct}%)`}
-                summaryWidthClass="sm:w-40"
-              >
-                <div className="bg-indigo-500" style={{ width: `${dt.share_pct}%` }} />
-              </DietBarRow>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      {/* 5. 일별 식사 · 간식 · 칼로리 추이 */}
+      {/* 4. 일별 식사 · 간식 · 칼로리 추이 */}
       <div className={STATS_SECTION_CLASS}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">일별 식사 · 간식 · 칼로리 추이</h3>

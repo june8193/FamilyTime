@@ -100,7 +100,12 @@ export function resolveEntryColor(
 ): ActivityColorKey {
   const detailKey = getEntrySubtypeDetailKey(entry.activity_type_code)
   const rawSubtype = detailKey ? entry.details?.[detailKey] : undefined
-  const subtype = typeof rawSubtype === 'string' ? rawSubtype : undefined
+  const subtype =
+    typeof rawSubtype === 'string'
+      ? rawSubtype
+      : Array.isArray(rawSubtype) && typeof rawSubtype[0] === 'string'
+        ? rawSubtype[0]
+        : undefined
   return resolveActivityColorWithSubtype(entry.activity_type_code, subtype, activityType)
 }
 

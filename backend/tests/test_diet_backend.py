@@ -231,10 +231,10 @@ def test_alcohol_validation_and_timer_rejection(
         },
     )
     assert a_ok.status_code == 201
-    assert a_ok.json()["details"] == {"drink_type": "맥주", "amount": "2잔", "calories_kcal": 300}
+    assert a_ok.json()["details"] == {"drink_type": ["맥주"], "amount": "2잔", "calories_kcal": 300}
 
     for bad_alc in (
-        {"drink_type": "막걸리"},
+        {"drink_type": 123},
         {"amount": "x" * 121},
         {"calories_kcal": -1},
         {"calories_kcal": True},
@@ -293,7 +293,7 @@ def test_diet_presets_subtype_colors_and_routine_rule_filters(
         )
         assert bad.status_code == 422
 
-    # Subtype color overrides for meal_type and drink_type
+    # Subtype color overrides for meal_type; alcohol rejects subtype_colors and uses representative color only
     meal_color = client.patch(
         f"/api/trackers/{tracker_id}/activity-types/{meal_id}/colors",
         json={"subtype_colors": {"아침": "amber", "저녁": "indigo"}},
@@ -301,12 +301,19 @@ def test_diet_presets_subtype_colors_and_routine_rule_filters(
     assert meal_color.status_code == 200
     assert meal_color.json()["subtype_colors"] == {"아침": "amber", "저녁": "indigo"}
 
-    alc_color = client.patch(
+    alc_bad_subtype_color = client.patch(
         f"/api/trackers/{tracker_id}/activity-types/{alcohol_id}/colors",
         json={"subtype_colors": {"맥주": "amber", "와인": "rose"}},
     )
-    assert alc_color.status_code == 200
-    assert alc_color.json()["subtype_colors"] == {"맥주": "amber", "와인": "rose"}
+    assert alc_bad_subtype_color.status_code == 422
+
+    alc_rep_color = client.patch(
+        f"/api/trackers/{tracker_id}/activity-types/{alcohol_id}/colors",
+        json={"color": "rose"},
+    )
+    assert alc_rep_color.status_code == 200
+    assert alc_rep_color.json()["color"] == "rose"
+    assert alc_rep_color.json()["subtype_colors"] == {}
 
     bad_color = client.patch(
         f"/api/trackers/{tracker_id}/activity-types/{meal_id}/colors",
@@ -562,3 +569,111 @@ def test_migration_0026_removes_diet_water_and_related_records() -> None:
             assert json.loads(raw_keys) == ["__meal__", "alcohol"]
     finally:
         engine.dispose()
+
+
+def test_alcohol_multi_select_drink_type_legacy_compat_deleted_option_and_ai_copy(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, by_code = _create_diet_tracker(client, db_session, "multi_drink@family.org")
+    alcohol_id = by_code["alcohol"]["id"]
+
+    # 1. Multi-select array: trim, deduplicate preserving order
+    create_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": alcohol_id,
+            "started_at": "2026-12-20T19:00:00+09:00",
+            "details": {
+                "drink_type": [" 소주 ", "맥주", "소주", " ", "하이볼"],
+                "amount": "소주 1병, 맥주 2잔",
+                "calories_kcal": 480,
+            },
+        },
+    )
+    assert create_res.status_code == 201
+    entry_multi = create_res.json()
+    assert entry_multi["details"] == {
+        "drink_type": ["소주", "맥주", "하이볼"],
+        "amount": "소주 1병, 맥주 2잔",
+        "calories_kcal": 480,
+    }
+
+    # 2. Empty array omits drink_type key
+    empty_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": alcohol_id,
+            "started_at": "2026-12-20T19:30:00+09:00",
+            "details": {"drink_type": ["  ", ""], "amount": "1잔"},
+        },
+    )
+    assert empty_res.status_code == 201
+    assert empty_res.json()["details"] == {"amount": "1잔"}
+
+    # 3. Legacy single string is accepted and normalized to single-element list
+    legacy_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": alcohol_id,
+            "started_at": "2026-12-20T20:00:00+09:00",
+            "details": {"drink_type": " 와인 ", "amount": "2잔"},
+        },
+    )
+    assert legacy_res.status_code == 201
+    assert legacy_res.json()["details"] == {"drink_type": ["와인"], "amount": "2잔"}
+
+    # 4. Invalid types are rejected with 422
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": alcohol_id,
+                "started_at": "2026-12-20T20:10:00+09:00",
+                "details": {"drink_type": 123},
+            },
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": alcohol_id,
+                "started_at": "2026-12-20T20:15:00+09:00",
+                "details": {"drink_type": ["맥주", 123]},
+            },
+        ).status_code
+        == 422
+    )
+
+    # 5. Override drink_type options removing "하이볼"; past entry with "하이볼" can still be edited
+    patch_opts_res = client.patch(
+        f"/api/trackers/{tracker_id}/activity-types/{alcohol_id}",
+        json={"core_field_options": {"drink_type": ["맥주", "소주"]}},
+    )
+    assert patch_opts_res.status_code == 200
+
+    edit_res = client.patch(
+        f"/api/trackers/{tracker_id}/entries/{entry_multi['id']}",
+        json={
+            "started_at": "2026-12-20T19:00:00+09:00",
+            "details": {
+                "drink_type": ["소주", "맥주", "하이볼"],
+                "amount": "소주 1병, 하이볼 1잔",
+                "calories_kcal": 480,
+            },
+        },
+    )
+    assert edit_res.status_code == 200
+    assert edit_res.json()["details"]["drink_type"] == ["소주", "맥주", "하이볼"]
+
+    # 6. AI copy formats multi_select drink_type as "소주, 맥주, 하이볼" and single as "와인"
+    ai_res = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={"preset": "last_24h", "now_iso": "2026-12-20T23:00:00+09:00"},
+    )
+    assert ai_res.status_code == 200
+    md = ai_res.json()["markdown"]
+    assert "19:00 음주 (소주, 맥주, 하이볼, 소주 1병, 하이볼 1잔, 480kcal)" in md
+    assert "20:00 음주 (와인, 2잔)" in md
+
