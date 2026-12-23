@@ -232,11 +232,12 @@ class ActivityTypeSpec:
         }
 
     def allowed_subtype_color_keys(self) -> frozenset[str]:
-        """Return allowed subtype color keys (all select options) derived from this spec."""
-        filters = self.allowed_select_filters()
-        if not filters:
-            return frozenset()
-        return frozenset().union(*filters.values())
+        """Return allowed subtype color keys (single-select options) derived from this spec."""
+        keys: set[str] = set()
+        for field in self.fields:
+            if field.field_type == "select" and field.options:
+                keys.update(field.options)
+        return frozenset(keys)
 
     def validate_entry_payload(
         self,

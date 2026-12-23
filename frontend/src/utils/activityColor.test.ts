@@ -177,6 +177,20 @@ describe('activityColor', () => {
         breastfeedingType,
       ),
     ).toBe('rose')
+
+    // Alcohol ignores subtype_colors and uses representative color only
+    expect(
+      resolveEntryColor(
+        { activity_type_code: 'alcohol', details: { drink_type: ['맥주', '소주'] } },
+        { code: 'alcohol', color: 'rose', subtype_colors: { 맥주: 'amber', 소주: 'emerald' } },
+      ),
+    ).toBe('rose')
+    expect(
+      resolveEntryColor(
+        { activity_type_code: 'alcohol', details: { drink_type: '맥주' } },
+        { code: 'alcohol', color: null, subtype_colors: { 맥주: 'amber' } },
+      ),
+    ).toBe('violet')
   })
 
   it('ignores invalid subtype_colors values and falls back cleanly', () => {

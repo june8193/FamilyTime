@@ -587,7 +587,6 @@ describe('activityCatalog', () => {
         },
         alcohol: {
           color: 'violet',
-          subtype_colors: { 맥주: 'amber', 소주: 'emerald', 와인: 'rose', 위스키: 'brown', 기타: 'violet' },
         },
       })
 
@@ -902,14 +901,8 @@ describe('activityCatalog', () => {
       expect(alcoholCatalog.fields.find((f) => f.key === 'amount')?.presetMode).toBe('replace')
       expect(alcoholCatalog.fields.find((f) => f.key === 'calories_kcal')?.presetMode).toBe('replace')
       expect(getEntrySubtypeDetailKey('meal')).toBe('meal_type')
-      expect(getEntrySubtypeDetailKey('alcohol')).toBe('drink_type')
-      expect(getSubtypeColorOptions('alcohol').map((o) => o.key)).toEqual([
-        '맥주',
-        '소주',
-        '와인',
-        '위스키',
-        '기타',
-      ])
+      expect(getEntrySubtypeDetailKey('alcohol')).toBeNull()
+      expect(getSubtypeColorOptions('alcohol')).toEqual([])
     })
 
     it('formats readable timeline summaries for meal, snack, and alcohol', () => {

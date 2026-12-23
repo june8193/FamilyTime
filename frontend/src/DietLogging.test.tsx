@@ -202,7 +202,7 @@ describe('Diet tracker entries, meal auto-suggestion, presets, and elapsed banne
     expect(within(timeline).getByText('저녁 · 샐러드, 닭가슴살 · 520kcal')).toBeInTheDocument()
   })
 
-  it('creates snack and alcohol entries with subtype color', async () => {
+  it('creates snack and alcohol entries using representative color only', async () => {
     const user = userEvent.setup()
     const transport = createInMemoryTrackerTransport({
       trackers: [DIET_TRACKER],
@@ -231,7 +231,7 @@ describe('Diet tracker entries, meal auto-suggestion, presets, and elapsed banne
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
 
-    // Alcohol entry with drink_type subtype color & replace preset
+    // Alcohol entry ignores subtype_colors and uses representative color & replace preset
     await user.click(within(quickBar).getByRole('button', { name: '음주' }))
     const alcoholDialog = await screen.findByRole('dialog', { name: '음주 기록' })
     await user.click(within(alcoholDialog).getByRole('checkbox', { name: '와인' }))
@@ -244,7 +244,7 @@ describe('Diet tracker entries, meal auto-suggestion, presets, and elapsed banne
     const timeline = screen.getByTestId('entries-timeline')
     expect(within(timeline).getByText('그릭요거트 · 150kcal')).toBeInTheDocument()
     const alcoholEntry = within(timeline).getByRole('button', { name: /음주.*와인 · 2잔/ })
-    expect(alcoholEntry).toHaveAttribute('data-activity-color', 'rose')
+    expect(alcoholEntry).toHaveAttribute('data-activity-color', 'violet')
   })
 })
 

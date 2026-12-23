@@ -130,7 +130,13 @@ def _to_activity_type_responses(
     for at in activity_types:
         base = ActivityTypeResponse.model_validate(at)
         merged_color = rep_colors.get(at.id, at.color)
-        merged_subtypes = subtype_colors.get(at.id, {})
+        allowed_subtypes = resolve_activity_type_spec(at).allowed_subtype_color_keys()
+        raw_subtypes = subtype_colors.get(at.id, {})
+        merged_subtypes = (
+            {k: v for k, v in raw_subtypes.items() if k in allowed_subtypes}
+            if allowed_subtypes
+            else {}
+        )
         responses.append(
             base.model_copy(update={"color": merged_color, "subtype_colors": merged_subtypes})
         )

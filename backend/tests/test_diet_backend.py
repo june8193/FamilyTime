@@ -293,7 +293,7 @@ def test_diet_presets_subtype_colors_and_routine_rule_filters(
         )
         assert bad.status_code == 422
 
-    # Subtype color overrides for meal_type and drink_type
+    # Subtype color overrides for meal_type; alcohol rejects subtype_colors and uses representative color only
     meal_color = client.patch(
         f"/api/trackers/{tracker_id}/activity-types/{meal_id}/colors",
         json={"subtype_colors": {"아침": "amber", "저녁": "indigo"}},
@@ -301,12 +301,19 @@ def test_diet_presets_subtype_colors_and_routine_rule_filters(
     assert meal_color.status_code == 200
     assert meal_color.json()["subtype_colors"] == {"아침": "amber", "저녁": "indigo"}
 
-    alc_color = client.patch(
+    alc_bad_subtype_color = client.patch(
         f"/api/trackers/{tracker_id}/activity-types/{alcohol_id}/colors",
         json={"subtype_colors": {"맥주": "amber", "와인": "rose"}},
     )
-    assert alc_color.status_code == 200
-    assert alc_color.json()["subtype_colors"] == {"맥주": "amber", "와인": "rose"}
+    assert alc_bad_subtype_color.status_code == 422
+
+    alc_rep_color = client.patch(
+        f"/api/trackers/{tracker_id}/activity-types/{alcohol_id}/colors",
+        json={"color": "rose"},
+    )
+    assert alc_rep_color.status_code == 200
+    assert alc_rep_color.json()["color"] == "rose"
+    assert alc_rep_color.json()["subtype_colors"] == {}
 
     bad_color = client.patch(
         f"/api/trackers/{tracker_id}/activity-types/{meal_id}/colors",

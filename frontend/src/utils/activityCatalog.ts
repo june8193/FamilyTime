@@ -670,14 +670,6 @@ const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
         tone: 'teal',
         layout: 'wrap',
         supportsPreset: false,
-        subtypeColorKey: true,
-        subtypeResetLabels: {
-          맥주: '대표색 따름',
-          소주: '대표색 따름',
-          와인: '대표색 따름',
-          위스키: '대표색 따름',
-          기타: '대표색 따름',
-        },
       },
       toTextField({
         key: 'amount',
@@ -692,13 +684,6 @@ const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
     defaultColor: 'violet',
     recommendedColorPreset: {
       color: 'violet',
-      subtype_colors: {
-        맥주: 'amber',
-        소주: 'emerald',
-        와인: 'rose',
-        위스키: 'brown',
-        기타: 'violet',
-      },
     },
     memoLabel: '메모 (선택)',
     requiresQuickEntryModal: true,

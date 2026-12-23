@@ -13,6 +13,7 @@ import {
   getBuiltInDefaultColor,
   getBuiltInRecommendedColorPresets,
   getSubtypeColorOptions,
+  type CatalogFieldDescriptor,
 } from '../utils/activityCatalog'
 import {
   ACTIVITY_COLOR_LABELS,
@@ -472,9 +473,203 @@ function WorkoutTemplateOptions({
   )
 }
 
+interface CoreFieldOptionsEditorProps {
+  field: CatalogFieldDescriptor
+  activityType: ActivityTypeItem
+  canManage: boolean
+  disabled: boolean
+  store: TrackerLiveStore
+}
+
+function CoreFieldOptionsEditor({
+  field,
+  activityType,
+  canManage,
+  disabled,
+  store,
+}: CoreFieldOptionsEditorProps) {
+  const [adding, setAdding] = useState(false)
+  const [draftOption, setDraftOption] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [localError, setLocalError] = useState<string | null>(null)
+
+  const itemLabel = field.optionItemLabel ?? field.label
+  const hasOverride = Boolean(
+    activityType.core_field_options && field.key in activityType.core_field_options,
+  )
+  const currentOptions = hasOverride
+    ? (activityType.core_field_options?.[field.key] ?? [])
+    : (field.options ?? [])
+  const isDisabled = disabled || saving
+
+  const persistOptions = async (nextMap: Record<string, string[]> | null): Promise<boolean> => {
+    setLocalError(null)
+    setSaving(true)
+    try {
+      const err = await store.updateActivityType(activityType.id, {
+        core_field_options: nextMap,
+      })
+      if (err) {
+        setLocalError(err)
+        return false
+      }
+      return true
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleAdd = async () => {
+    const trimmed = draftOption.trim()
+    if (!trimmed) {
+      setLocalError(`${itemLabel} 이름을 입력해 주세요.`)
+      return
+    }
+    if (currentOptions.includes(trimmed)) {
+      setLocalError(`이미 있는 ${itemLabel}입니다.`)
+      return
+    }
+    const ok = await persistOptions({
+      ...(activityType.core_field_options ?? {}),
+      [field.key]: [...currentOptions, trimmed],
+    })
+    if (ok) {
+      setDraftOption('')
+      setAdding(false)
+    }
+  }
+
+  const handleDelete = async (opt: string) => {
+    await persistOptions({
+      ...(activityType.core_field_options ?? {}),
+      [field.key]: currentOptions.filter((o) => o !== opt),
+    })
+  }
+
+  const handleRestoreDefaults = async () => {
+    const rest = { ...(activityType.core_field_options ?? {}) }
+    delete rest[field.key]
+    await persistOptions(Object.keys(rest).length > 0 ? rest : null)
+  }
+
+  return (
+    <div className="mt-2 space-y-2 border-t border-[var(--ft-border)] pt-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {currentOptions.length > 0 ? (
+            currentOptions.map((opt) => (
+              <span
+                key={opt}
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--ft-text-primary)]"
+              >
+                <span>{opt}</span>
+                {canManage && (
+                  <button
+                    type="button"
+                    aria-label={`${opt} 삭제`}
+                    disabled={isDisabled}
+                    onClick={() => void handleDelete(opt)}
+                    className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full text-[11px] font-bold text-[var(--ft-text-muted)] hover:bg-[var(--ft-danger-bg)] hover:text-[var(--ft-danger-text)] disabled:opacity-50"
+                  >
+                    ×
+                  </button>
+                )}
+              </span>
+            ))
+          ) : (
+            <span className="text-xs text-[var(--ft-text-muted)]">
+              등록된 {itemLabel}이(가) 없습니다.
+            </span>
+          )}
+        </div>
+
+        {canManage && (
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            {!adding && (
+              <button
+                type="button"
+                disabled={isDisabled}
+                onClick={() => {
+                  setLocalError(null)
+                  setAdding(true)
+                }}
+                className="shrink-0 whitespace-nowrap rounded-lg border border-dashed border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-0.5 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+              >
+                + {itemLabel} 추가
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={isDisabled || !hasOverride}
+              onClick={() => void handleRestoreDefaults()}
+              className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-0.5 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              기본 {itemLabel} 복원
+            </button>
+          </div>
+        )}
+      </div>
+
+      {canManage && adding && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <input
+            type="text"
+            value={draftOption}
+            disabled={isDisabled}
+            placeholder={field.optionPlaceholder ?? `새 ${itemLabel} 이름`}
+            onChange={(e) => {
+              setDraftOption(e.target.value)
+              if (localError) setLocalError(null)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                void handleAdd()
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
+                setAdding(false)
+                setDraftOption('')
+                setLocalError(null)
+              }
+            }}
+            className="min-w-0 flex-1 basis-36 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 text-xs text-[var(--ft-text-primary)]"
+          />
+          <button
+            type="button"
+            disabled={isDisabled}
+            onClick={() => void handleAdd()}
+            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+          >
+            추가
+          </button>
+          <button
+            type="button"
+            disabled={isDisabled}
+            onClick={() => {
+              setAdding(false)
+              setDraftOption('')
+              setLocalError(null)
+            }}
+            className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+          >
+            취소
+          </button>
+        </div>
+      )}
+
+      {localError && (
+        <p role="alert" className="text-xs font-medium text-[var(--ft-danger-text)]">
+          {localError}
+        </p>
+      )}
+    </div>
+  )
+}
+
 interface ActivityAccordionItemProps {
   activityType: ActivityTypeItem
   isWorkout: boolean
+  canManage: boolean
   store: TrackerLiveStore
   bulkSaving: boolean
   makeUid: () => string
@@ -484,6 +679,7 @@ interface ActivityAccordionItemProps {
 function ActivityAccordionItem({
   activityType,
   isWorkout,
+  canManage,
   store,
   bulkSaving,
   makeUid,
@@ -543,6 +739,7 @@ function ActivityAccordionItem({
         key={formResetKey}
         activityType={activityType}
         isWorkout={isWorkout}
+        canManage={canManage}
         store={store}
         bulkSaving={bulkSaving}
         makeUid={makeUid}
@@ -555,6 +752,7 @@ function ActivityAccordionItem({
 function ActivityAccordionForm({
   activityType,
   isWorkout,
+  canManage,
   store,
   bulkSaving,
   makeUid,
@@ -603,7 +801,7 @@ function ActivityAccordionForm({
   const coreKeySet = new Set(coreFields.map((f) => f.key))
   const customReservedKeys = getWorkoutTemplateReservedKeys(isWorkout, isBuiltIn, templateFields)
   const subtypeOptions = isBuiltIn ? getSubtypeColorOptions(activityType.code) : []
-  const isBusy = bulkSaving || saving
+  const isBusy = bulkSaving || saving || !canManage
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault()
@@ -714,14 +912,25 @@ function ActivityAccordionForm({
             {coreFields.map((core) => (
               <li
                 key={core.key}
-                className="flex items-center justify-between gap-2 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1.5 text-xs"
+                className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1.5 text-xs"
               >
-                <span className="min-w-0 truncate font-medium text-[var(--ft-text-primary)]">
-                  {core.label}
-                </span>
-                <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ft-text-muted)]">
-                  기본 필드 · 보호됨
-                </span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate font-medium text-[var(--ft-text-primary)]">
+                    {core.label}
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ft-text-muted)]">
+                    {core.allowOptionOverride ? '기본 필드 · 옵션 편집' : '기본 필드 · 보호됨'}
+                  </span>
+                </div>
+                {core.allowOptionOverride && (
+                  <CoreFieldOptionsEditor
+                    field={core}
+                    activityType={activityType}
+                    canManage={canManage}
+                    disabled={isBusy}
+                    store={store}
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -782,6 +991,8 @@ export function ActivityManagementSection({
     store.getSnapshot,
   )
   const isWorkout = activeTracker?.category === 'workout'
+  const canManage =
+    activeTracker?.my_role === 'Owner' || activeTracker?.my_role === 'Editor'
   const [createOpen, setCreateOpen] = useState(false)
   const [newName, setNewName] = useState('')
   const [newSupportsTimer, setNewSupportsTimer] = useState(false)
@@ -990,6 +1201,7 @@ export function ActivityManagementSection({
             key={activityType.id}
             activityType={activityType}
             isWorkout={isWorkout}
+            canManage={canManage}
             store={store}
             bulkSaving={bulkSaving}
             makeUid={makeUid}
