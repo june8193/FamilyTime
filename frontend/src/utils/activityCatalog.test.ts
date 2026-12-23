@@ -538,6 +538,21 @@ describe('activityCatalog', () => {
         { key: 'side', label: '방향', options: ['좌', '우'] },
       ])
       expect(getActivitySelectFilterFields(makeBuiltIn('formula'))).toEqual([])
+      expect(getActivitySelectFilterFields(makeBuiltIn('alcohol'))).toEqual([
+        { key: 'drink_type', label: '주종', options: ['맥주', '소주', '와인', '위스키', '기타'] },
+      ])
+      expect(
+        getActivitySelectFilterFields({
+          ...makeBuiltIn('alcohol'),
+          core_field_options: { drink_type: ['하이볼', '사케'] },
+        }),
+      ).toEqual([{ key: 'drink_type', label: '주종', options: ['하이볼', '사케'] }])
+      expect(
+        getActivitySelectFilterFields({
+          ...makeBuiltIn('alcohol'),
+          core_field_options: { drink_type: [] },
+        }),
+      ).toEqual([])
 
       const customSelect: ActivityTypeItem = {
         id: 31,

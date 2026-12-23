@@ -282,15 +282,6 @@ class DietMealTypeItem(BaseModel):
     share_pct: float
 
 
-class DietDrinkTypeItem(BaseModel):
-    """Alcohol count and drinking-day distribution by drink_type."""
-
-    drink_type: str
-    count: int
-    days: int
-    share_pct: float
-
-
 class DietStatsPayload(BaseModel):
     """Complete diet tracker statistics payload."""
 
@@ -299,7 +290,6 @@ class DietStatsPayload(BaseModel):
     monthly_alcohol: list[DietMonthlyAlcoholItem]
     daily: list[DietDailyItem]
     meal_types: list[DietMealTypeItem]
-    drink_types: list[DietDrinkTypeItem]
 
 
 class TrackerStatsResponse(BaseModel):

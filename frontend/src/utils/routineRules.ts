@@ -12,7 +12,11 @@ import type {
   RoutineRuleType,
   SourceActivityFilters,
 } from '../types/tracker'
-import { getActivitySelectFilterFields, getActivityTextFilterFields } from './activityCatalog'
+import {
+  getActivitySelectFilterFields,
+  getActivityTextFilterFields,
+  normalizeMultiSelectValues,
+} from './activityCatalog'
 import { formatMinutesAsDuration } from './stats'
 
 export interface RoutineEvaluationContext {
@@ -155,12 +159,14 @@ function matchesDetailFilters(
 
   for (const [fieldKey, allowedValues] of entries) {
     if (!Array.isArray(allowedValues) || allowedValues.length === 0) return false
-    const rawValue = details[fieldKey]
-    if (typeof rawValue !== 'string') {
+    const normalizedValues = normalizeMultiSelectValues(details[fieldKey]).map((val) =>
+      val.toLowerCase(),
+    )
+    if (normalizedValues.length === 0) {
       return false
     }
-    const normalizedRaw = rawValue.trim().toLowerCase()
-    if (!allowedValues.some((val) => val.trim().toLowerCase() === normalizedRaw)) {
+    const allowedSet = new Set(allowedValues.map((val) => val.trim().toLowerCase()))
+    if (!normalizedValues.some((val) => allowedSet.has(val))) {
       return false
     }
   }

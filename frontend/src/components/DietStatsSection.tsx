@@ -262,33 +262,7 @@ export function DietStatsSection({
         </ul>
       </div>
 
-      {/* 4. 주종별 분포 */}
-      <div className={STATS_SECTION_CLASS}>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">주종별 분포</h3>
-          <span className="ft-text-xs text-[var(--ft-text-muted)]">
-            기간 음주 {diet.kpi.alcohol_days}일 · {diet.kpi.alcohol_count}건
-          </span>
-        </div>
-        {diet.drink_types.length === 0 ? (
-          <p className="text-xs text-[var(--ft-text-muted)]">기록된 음주가 없습니다.</p>
-        ) : (
-          <ul className="space-y-2">
-            {diet.drink_types.map((dt) => (
-              <DietBarRow
-                key={dt.drink_type}
-                label={dt.drink_type}
-                summaryLabel={`${dt.count}건 · ${dt.days}일 (${dt.share_pct}%)`}
-                summaryWidthClass="sm:w-40"
-              >
-                <div className="bg-indigo-500" style={{ width: `${dt.share_pct}%` }} />
-              </DietBarRow>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      {/* 5. 일별 식사 · 간식 · 칼로리 추이 */}
+      {/* 4. 일별 식사 · 간식 · 칼로리 추이 */}
       <div className={STATS_SECTION_CLASS}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">일별 식사 · 간식 · 칼로리 추이</h3>

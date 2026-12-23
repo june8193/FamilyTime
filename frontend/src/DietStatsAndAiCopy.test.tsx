@@ -117,10 +117,6 @@ function makeDietStatsResponse(hasCalories: boolean): TrackerStatsResponse & {
         { meal_type: '점심', count: 3, share_pct: 50.0 },
         { meal_type: '저녁', count: 1, share_pct: 16.7 },
       ],
-      drink_types: [
-        { drink_type: '맥주', count: 2, days: 2, share_pct: 66.7 },
-        { drink_type: '소주', count: 1, days: 1, share_pct: 33.3 },
-      ],
     },
   } as unknown as TrackerStatsResponse & { diet: Record<string, unknown> }
 }
@@ -235,9 +231,7 @@ describe('Diet TodaySummaryCard, StatsDashboard, and AI copy', () => {
     expect(within(dashboard).getByText('2일 · 3건')).toBeInTheDocument()
     expect(within(dashboard).getByText('4일 · 5건')).toBeInTheDocument()
 
-    expect(within(dashboard).getByText('주종별 분포')).toBeInTheDocument()
-    expect(within(dashboard).getByText('맥주')).toBeInTheDocument()
-    expect(within(dashboard).getByText('2건 · 2일 (66.7%)')).toBeInTheDocument()
+    expect(within(dashboard).queryByText('주종별 분포')).not.toBeInTheDocument()
 
     expect(within(dashboard).getByText('일별 식사 · 간식 · 칼로리 추이')).toBeInTheDocument()
     expect(within(dashboard).getByText('식사 2 · 간식 1 · 620kcal')).toBeInTheDocument()

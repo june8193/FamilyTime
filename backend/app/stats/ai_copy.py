@@ -694,9 +694,6 @@ def _build_diet_ai_copy_markdown(
         f"- 음주: 기간 내 {kpi.alcohol_days}일 ({kpi.alcohol_count}건) | "
         f"이번 주 {kpi.this_week_alcohol_days}일 · 이번 달 {kpi.this_month_alcohol_days}일"
     )
-    if payload.drink_types:
-        drink_parts = [f"{dt.drink_type} {dt.count}건" for dt in payload.drink_types]
-        summary_lines.append(f"- 주종: {', '.join(drink_parts)}")
     summary_lines.extend(active_section.summary_lines)
 
     lines = [

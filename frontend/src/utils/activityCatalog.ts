@@ -1274,7 +1274,9 @@ export function getActivitySelectFilterFields(
   return catalog.fields
     .filter(
       (field): field is CatalogFieldDescriptor & { options: string[] } =>
-        field.type === 'select' && Array.isArray(field.options) && field.options.length > 0,
+        (field.type === 'select' || field.type === 'multi_select') &&
+        Array.isArray(field.options) &&
+        field.options.length > 0,
     )
     .map((field) => ({
       key: field.key,

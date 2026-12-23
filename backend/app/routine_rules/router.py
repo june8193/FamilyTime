@@ -6,13 +6,17 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.activity_types import get_tracker_activity_types_by_ids, resolve_activity_type_spec
+from app.activity_types import (
+    ResolvedActivityType,
+    get_tracker_activity_types_by_ids,
+    resolve_activity_type_spec,
+)
 from app.auth.sessions import get_current_member
 from app.db import get_db
 from app.entries.ledger import EntryLedger
 from app.entries.schemas import EntryResponse
 from app.entries.sse import TrackerEventBroker, get_sse_broker
-from app.models import ActivityFilters, ActivityType, Member, RoutineRule, Tracker, utcnow
+from app.models import ActivityFilters, Member, RoutineRule, Tracker, utcnow
 from app.routine_rules.schemas import (
     MAX_ROUTINE_RULES_PER_TRACKER,
     RoutineRuleCreateRequest,
@@ -34,7 +38,7 @@ routine_rules_router = APIRouter(
 
 def _validate_activity_type_ids(
     db: Session, tracker: Tracker, activity_type_ids: list[int]
-) -> dict[int, ActivityType]:
+) -> dict[int, ResolvedActivityType]:
     if not activity_type_ids:
         return {}
     requested = set(activity_type_ids)
@@ -48,7 +52,7 @@ def _validate_activity_type_ids(
 
 
 def _validate_activity_filters(
-    activity_types_by_id: dict[int, ActivityType],
+    activity_types_by_id: dict[int, ResolvedActivityType],
     filters: ActivityFilters,
 ) -> None:
     for aid_key, field_map in filters.items():
