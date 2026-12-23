@@ -8,6 +8,7 @@ from app.activity_types import list_tracker_activity_types as query_tracker_acti
 from app.logging_config import format_utc_iso
 from app.mcp.context import (
     READ_ONLY_TOOL_ANNOTATIONS,
+    TrackerIdParam,
     open_mcp_member_session,
     require_mcp_tracker_access,
 )
@@ -50,7 +51,10 @@ def register_tracker_tools(server: MCPServer) -> None:
             }
 
     @server.tool(annotations=READ_ONLY_TOOL_ANNOTATIONS)
-    def get_tracker_detail(tracker_id: int, ctx: Context) -> dict[str, Any]:
+    def get_tracker_detail(
+        tracker_id: TrackerIdParam,
+        ctx: Context,
+    ) -> dict[str, Any]:
         """Get detailed metadata, active Activity Types, Notices, and Routine Rules for a Tracker."""
         with open_mcp_member_session(ctx) as (db, member):
             access = require_mcp_tracker_access(db, tracker_id, member)

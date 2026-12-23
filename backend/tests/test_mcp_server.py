@@ -1394,3 +1394,20 @@ def test_mcp_read_pm2_logs_enforces_admin_whitelist_tail_cap_and_missing_file_sa
             request_id=95,
         )
         assert revoked["isError"] is True
+
+
+def test_mcp_all_tool_parameters_have_descriptions() -> None:
+    import asyncio
+
+    from app.mcp.server import create_mcp_server
+
+    srv = create_mcp_server()
+    tools = asyncio.run(srv.list_tools())
+    assert len(tools) == 9
+    for tool in tools:
+        props = tool.input_schema.get("properties", {})
+        for param_name, schema in props.items():
+            desc = schema.get("description")
+            assert isinstance(desc, str) and desc.strip(), (
+                f"{tool.name}.{param_name} is missing a parameter description"
+            )

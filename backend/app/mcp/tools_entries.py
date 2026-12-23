@@ -1,12 +1,16 @@
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any
+from typing import Annotated, Any
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
+from pydantic import Field
 
 from app.entries.ledger import EntryLedger, EntryValidationError
 from app.mcp.context import (
     READ_ONLY_TOOL_ANNOTATIONS,
+    TimeZoneParam,
+    TrackerIdParam,
+    TzOffsetParam,
     open_mcp_member_session,
     require_mcp_tracker_access,
 )
@@ -24,16 +28,41 @@ def register_entry_tools(server: MCPServer) -> None:
 
     @server.tool(annotations=READ_ONLY_TOOL_ANNOTATIONS)
     def list_entries(
-        tracker_id: int,
+        tracker_id: TrackerIdParam,
         ctx: Context,
-        start_date: date | None = None,
-        end_date: date | None = None,
-        activity_type_id: int | None = None,
-        activity_type_code: str | None = None,
-        limit: int = 50,
-        cursor: str | None = None,
-        tz_offset_minutes: int = 540,
-        time_zone: str | None = None,
+        start_date: Annotated[
+            date | None,
+            Field(
+                description="Inclusive start date filter (YYYY-MM-DD) in the resolved timezone."
+            ),
+        ] = None,
+        end_date: Annotated[
+            date | None,
+            Field(
+                description=(
+                    "Inclusive end date filter (YYYY-MM-DD) in the resolved timezone; "
+                    "must be >= start_date."
+                )
+            ),
+        ] = None,
+        activity_type_id: Annotated[
+            int | None,
+            Field(description="Filter by numeric Activity Type ID (from get_tracker_detail)."),
+        ] = None,
+        activity_type_code: Annotated[
+            str | None,
+            Field(description="Filter by Activity Type code string (e.g., 'sleep', 'feeding')."),
+        ] = None,
+        limit: Annotated[
+            int,
+            Field(description="Maximum number of entries to return per page (default: 50)."),
+        ] = 50,
+        cursor: Annotated[
+            str | None,
+            Field(description="Opaque pagination cursor returned by a previous list_entries call."),
+        ] = None,
+        tz_offset_minutes: TzOffsetParam = 540,
+        time_zone: TimeZoneParam = None,
     ) -> dict[str, Any]:
         """List non-deleted Entries for a Tracker with optional date, activity, and cursor filters."""
         validate_tz_offset(tz_offset_minutes)
@@ -68,7 +97,10 @@ def register_entry_tools(server: MCPServer) -> None:
             return result.model_dump(mode="json")
 
     @server.tool(annotations=READ_ONLY_TOOL_ANNOTATIONS)
-    def list_active_timers(tracker_id: int, ctx: Context) -> dict[str, Any]:
+    def list_active_timers(
+        tracker_id: TrackerIdParam,
+        ctx: Context,
+    ) -> dict[str, Any]:
         """List currently running Active Timers for an accessible Tracker."""
         with open_mcp_member_session(ctx) as (db, member):
             access = require_mcp_tracker_access(db, tracker_id, member)
@@ -77,13 +109,27 @@ def register_entry_tools(server: MCPServer) -> None:
 
     @server.tool(annotations=READ_ONLY_TOOL_ANNOTATIONS)
     def get_tracker_stats(
-        tracker_id: int,
+        tracker_id: TrackerIdParam,
         ctx: Context,
-        days: int = 7,
-        start_date: date | None = None,
-        end_date: date | None = None,
-        tz_offset_minutes: int = 540,
-        time_zone: str | None = None,
+        days: Annotated[
+            int,
+            Field(
+                description=(
+                    "Number of recent days to aggregate when start_date/end_date are omitted "
+                    "(default: 7)."
+                )
+            ),
+        ] = 7,
+        start_date: Annotated[
+            date | None,
+            Field(description="Inclusive start date (YYYY-MM-DD) for custom date range aggregation."),
+        ] = None,
+        end_date: Annotated[
+            date | None,
+            Field(description="Inclusive end date (YYYY-MM-DD) for custom date range aggregation."),
+        ] = None,
+        tz_offset_minutes: TzOffsetParam = 540,
+        time_zone: TimeZoneParam = None,
     ) -> dict[str, Any]:
         """Return category-aware aggregated statistics for an accessible Tracker."""
         with open_mcp_member_session(ctx) as (db, member):
@@ -101,14 +147,36 @@ def register_entry_tools(server: MCPServer) -> None:
 
     @server.tool(annotations=READ_ONLY_TOOL_ANNOTATIONS)
     def get_tracker_ai_copy(
-        tracker_id: int,
+        tracker_id: TrackerIdParam,
         ctx: Context,
-        preset: AiCopyPreset = "last_24h",
-        start_date: date | None = None,
-        end_date: date | None = None,
-        tz_offset_minutes: int = 540,
-        now_iso: datetime | None = None,
-        time_zone: str | None = None,
+        preset: Annotated[
+            AiCopyPreset,
+            Field(
+                description=(
+                    "Time range preset ('today', 'last_24h', 'last_3d', 'last_7d', or "
+                    "'custom' with start_date/end_date)."
+                )
+            ),
+        ] = "last_24h",
+        start_date: Annotated[
+            date | None,
+            Field(description="Inclusive start date (YYYY-MM-DD); used when preset is 'custom'."),
+        ] = None,
+        end_date: Annotated[
+            date | None,
+            Field(description="Inclusive end date (YYYY-MM-DD); used when preset is 'custom'."),
+        ] = None,
+        tz_offset_minutes: TzOffsetParam = 540,
+        now_iso: Annotated[
+            datetime | None,
+            Field(
+                description=(
+                    "Optional ISO-8601 reference timestamp overriding the current time "
+                    "for relative presets."
+                )
+            ),
+        ] = None,
+        time_zone: TimeZoneParam = None,
     ) -> dict[str, Any]:
         """Generate structured AI Copy Markdown for an accessible Tracker."""
         with open_mcp_member_session(ctx) as (db, member):

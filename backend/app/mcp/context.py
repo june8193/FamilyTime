@@ -1,10 +1,11 @@
 from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import FastAPI, HTTPException, Request
 from mcp.server.mcpserver import Context
 from mcp.types import ToolAnnotations
+from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -13,6 +14,29 @@ from app.models import Member
 from app.trackers.rbac import TrackerAccess, get_tracker_access
 
 READ_ONLY_TOOL_ANNOTATIONS = ToolAnnotations(readOnlyHint=True)
+
+TrackerIdParam = Annotated[
+    int,
+    Field(description="Target Tracker ID (discover via list_trackers)."),
+]
+TzOffsetParam = Annotated[
+    int,
+    Field(
+        description=(
+            "Fallback UTC offset in minutes when time_zone is omitted "
+            "(default: 540 for KST UTC+9)."
+        )
+    ),
+]
+TimeZoneParam = Annotated[
+    str | None,
+    Field(
+        description=(
+            "IANA timezone name (e.g., 'Asia/Seoul'); takes precedence over "
+            "tz_offset_minutes when provided."
+        )
+    ),
+]
 
 
 @contextmanager

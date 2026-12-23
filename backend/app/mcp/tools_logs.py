@@ -1,10 +1,11 @@
 import datetime as dt
 from collections import deque
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
+from pydantic import Field
 
 from app.logging_admin_router import build_log_query_response, build_log_summary_response
 from app.logging_config import LogLevel, LogSource
@@ -23,13 +24,38 @@ def register_log_tools(server: MCPServer) -> None:
     @server.tool(annotations=READ_ONLY_TOOL_ANNOTATIONS)
     def query_system_logs(
         ctx: Context,
-        level: LogLevel | None = None,
-        source: LogSource | None = None,
-        date: dt.date | None = None,
-        request_id: str | None = None,
-        q: str | None = None,
-        limit: int = 50,
-        offset: int = 0,
+        level: Annotated[
+            LogLevel | None,
+            Field(description="Filter by log level ('INFO', 'WARNING', or 'ERROR')."),
+        ] = None,
+        source: Annotated[
+            LogSource | None,
+            Field(description="Filter by log source ('backend', 'frontend', or 'ops')."),
+        ] = None,
+        date: Annotated[
+            dt.date | None,
+            Field(description="Filter logs for a specific date (YYYY-MM-DD)."),
+        ] = None,
+        request_id: Annotated[
+            str | None,
+            Field(description="Filter by exact HTTP X-Request-ID correlation token."),
+        ] = None,
+        q: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Case-insensitive substring search query across log messages and metadata."
+                )
+            ),
+        ] = None,
+        limit: Annotated[
+            int,
+            Field(description="Maximum number of log entries to return (1-200, default: 50)."),
+        ] = 50,
+        offset: Annotated[
+            int,
+            Field(description="Pagination offset for log results (>= 0, default: 0)."),
+        ] = 0,
     ) -> dict[str, Any]:
         """Query structured JSONL server/client logs in reverse chronological order (System Admin only)."""
         if limit < 1 or limit > 200:
@@ -59,8 +85,14 @@ def register_log_tools(server: MCPServer) -> None:
     @server.tool(annotations=READ_ONLY_TOOL_ANNOTATIONS)
     def read_pm2_logs(
         ctx: Context,
-        target: Literal["out", "err"] = "err",
-        lines: int = 100,
+        target: Annotated[
+            Literal["out", "err"],
+            Field(description="PM2 log stream to tail: 'err' (pm2-err.log) or 'out' (pm2-out.log)."),
+        ] = "err",
+        lines: Annotated[
+            int,
+            Field(description="Number of trailing lines to return (1-500, default: 100)."),
+        ] = 100,
     ) -> dict[str, Any]:
         """Tail recent lines from whitelisted PM2 log files (pm2-out.log / pm2-err.log, System Admin only)."""
         filename = _PM2_LOG_FILES.get(target)
