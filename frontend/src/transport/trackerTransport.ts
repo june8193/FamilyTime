@@ -144,7 +144,8 @@ export interface NoticeUpdatePayload {
 }
 
 export interface WorkoutRoutineItemInput {
-  activity_type_id: number
+  activity_type_id?: number | null
+  muscle_group_id?: number | null
   goal_type?: WorkoutRoutineGoalType | null
   goal_value?: number | null
   metric_unit?: WorkoutBenchmarkUnit | null

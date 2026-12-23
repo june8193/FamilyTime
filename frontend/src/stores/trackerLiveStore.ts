@@ -1,4 +1,5 @@
 import type { ToastController } from '../controllers/toastController'
+import { removeMuscleGroupFromRoutineItems } from '../utils/workoutRoutines'
 import {
   EMPTY_PREFILL,
   TransportError,
@@ -797,6 +798,14 @@ export function createTrackerLiveStore(
         (muscleGroups) => ({ muscleGroups }),
         '운동 부위 목록을 불러오지 못했습니다.',
       )
+      if (payload?.reason === 'muscle_group_deleted') {
+        void refreshListSlice(
+          trackerId,
+          transport.listWorkoutRoutines,
+          (workoutRoutines) => ({ workoutRoutines }),
+          '운동 루틴 목록을 불러오지 못했습니다.',
+        )
+      }
     }
   }
 
@@ -1581,7 +1590,15 @@ export function createTrackerLiveStore(
               activity_types: snapshot.activeTracker.activity_types.map(clearLink),
             }
           : null
-        updateSnapshot({ allActivityTypes: nextAll, activeTracker: nextActive })
+        const nextRoutines = snapshot.workoutRoutines.map((routine) => ({
+          ...routine,
+          items: removeMuscleGroupFromRoutineItems(routine.items, muscleGroupId),
+        }))
+        updateSnapshot({
+          allActivityTypes: nextAll,
+          activeTracker: nextActive,
+          workoutRoutines: nextRoutines,
+        })
       }
       return err
     },

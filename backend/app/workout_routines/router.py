@@ -13,6 +13,7 @@ from app.models import (
     Member,
     Tracker,
     TrackerCategory,
+    WorkoutMuscleGroup,
     WorkoutRoutine,
     WorkoutRoutineItem,
 )
@@ -51,18 +52,38 @@ def _require_workout_editor(db: Session, tracker_id: int, current_member: Member
     return access.tracker
 
 
-def _validate_item_activity_types(
+def _validate_item_targets(
     db: Session, tracker: Tracker, items: list[WorkoutRoutineItemInput]
 ) -> None:
     if not items:
         return
-    requested = {item.activity_type_id for item in items}
-    by_id = get_tracker_activity_types_by_ids(db, tracker, requested)
-    if set(by_id) != requested:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="One or more Activity Types are inactive or do not belong to this Tracker",
+    requested_activities = {
+        item.activity_type_id for item in items if item.activity_type_id is not None
+    }
+    if requested_activities:
+        by_id = get_tracker_activity_types_by_ids(db, tracker, requested_activities)
+        if set(by_id) != requested_activities:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="One or more Activity Types are inactive or do not belong to this Tracker",
+            )
+    requested_muscle_groups = {
+        item.muscle_group_id for item in items if item.muscle_group_id is not None
+    }
+    if requested_muscle_groups:
+        found_muscle_groups = set(
+            db.scalars(
+                select(WorkoutMuscleGroup.id).where(
+                    WorkoutMuscleGroup.tracker_id == tracker.id,
+                    WorkoutMuscleGroup.id.in_(requested_muscle_groups),
+                )
+            )
         )
+        if found_muscle_groups != requested_muscle_groups:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="One or more muscle groups do not belong to this Tracker",
+            )
 
 
 def _validate_routine_items_or_422(
@@ -86,6 +107,7 @@ def _build_routine_items(
             built.append(
                 WorkoutRoutineItem(
                     activity_type_id=item.activity_type_id,
+                    muscle_group_id=item.muscle_group_id,
                     goal_type=item.goal_type or "none",
                     goal_value=item.goal_value if (item.goal_type or "none") != "none" else None,
                     metric_unit=None,
@@ -97,6 +119,7 @@ def _build_routine_items(
             built.append(
                 WorkoutRoutineItem(
                     activity_type_id=item.activity_type_id,
+                    muscle_group_id=None,
                     goal_type=None,
                     goal_value=None,
                     metric_unit=item.metric_unit,
@@ -170,7 +193,7 @@ def create_workout_routine(
 ) -> WorkoutRoutine:
     """Create a workout routine for a workout Tracker (Editor or Owner only)."""
     tracker = _require_workout_editor(db, tracker_id, current_member)
-    _validate_item_activity_types(db, tracker, payload.items)
+    _validate_item_targets(db, tracker, payload.items)
 
     current_count, max_order = db.execute(
         select(
@@ -267,12 +290,13 @@ def update_workout_routine(
             )
         item_inputs = payload.items or []
         _validate_routine_items_or_422(target_type, item_inputs)
-        _validate_item_activity_types(db, tracker, item_inputs)
+        _validate_item_targets(db, tracker, item_inputs)
         routine.items = _build_routine_items(target_type, item_inputs)
     elif "routine_type" in updates and updates["routine_type"] != routine.routine_type:
         existing_inputs = [
             WorkoutRoutineItemInput(
                 activity_type_id=item.activity_type_id,
+                muscle_group_id=item.muscle_group_id,
                 goal_type=item.goal_type,  # type: ignore[arg-type]
                 goal_value=item.goal_value,
                 metric_unit=item.metric_unit,  # type: ignore[arg-type]

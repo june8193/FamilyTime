@@ -4,6 +4,7 @@ import type { WorkoutRoutineItemInput, WorkoutRoutinePayload } from '../transpor
 import type {
   ActivityTypeItem,
   WorkoutBenchmarkUnit,
+  WorkoutMuscleGroup,
   WorkoutRoutine,
   WorkoutRoutineGoalType,
   WorkoutRoutineType,
@@ -22,9 +23,13 @@ const GOAL_TYPE_OPTIONS: readonly { value: WorkoutRoutineGoalType; label: string
 
 const BENCHMARK_UNIT_OPTIONS: readonly WorkoutBenchmarkUnit[] = ['회', 'kg', '초', '분', 'km', 'm']
 
+type DraftTargetType = 'activity' | 'muscle_group'
+
 interface DraftRoutineItem {
   key: number
+  target_type: DraftTargetType
   activity_type_id: string
+  muscle_group_id: string
   goal_type: WorkoutRoutineGoalType
   goal_value: string
   metric_unit: WorkoutBenchmarkUnit
@@ -35,6 +40,7 @@ interface WorkoutRoutineModalProps {
   open: boolean
   initialRoutine: WorkoutRoutine | null
   activityTypes: ActivityTypeItem[]
+  muscleGroups?: WorkoutMuscleGroup[]
   onClose: () => void
   onSave: (payload: WorkoutRoutinePayload, editingRoutineId: number | null) => Promise<string | null>
 }
@@ -43,6 +49,7 @@ export function WorkoutRoutineModal({
   open,
   initialRoutine,
   activityTypes,
+  muscleGroups = [],
   onClose,
   onSave,
 }: WorkoutRoutineModalProps) {
@@ -55,6 +62,7 @@ export function WorkoutRoutineModal({
 
   const activeActivityTypes = activityTypes.filter((a) => a.is_active)
   const defaultActivityId = activeActivityTypes[0] ? String(activeActivityTypes[0].id) : ''
+  const defaultMuscleGroupId = muscleGroups[0] ? String(muscleGroups[0].id) : ''
 
   const [nextItemKey, setNextItemKey] = useState(
     () => (initialRoutine?.items.length ?? 0) + 1,
@@ -71,7 +79,11 @@ export function WorkoutRoutineModal({
     initialRoutine
       ? initialRoutine.items.map((item, idx) => ({
           key: idx + 1,
-          activity_type_id: String(item.activity_type_id),
+          target_type: item.muscle_group_id != null ? 'muscle_group' : 'activity',
+          activity_type_id:
+            item.activity_type_id !== null ? String(item.activity_type_id) : defaultActivityId,
+          muscle_group_id:
+            item.muscle_group_id != null ? String(item.muscle_group_id) : defaultMuscleGroupId,
           goal_type: item.goal_type ?? 'none',
           goal_value: item.goal_value !== null ? String(item.goal_value) : '',
           metric_unit: item.metric_unit ?? '회',
@@ -82,13 +94,15 @@ export function WorkoutRoutineModal({
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
-  const handleAddItem = () => {
+  const handleAddItem = (targetType: DraftTargetType) => {
     setItems((prev) => [
       ...prev,
       {
         key: nextItemKey,
+        target_type: targetType,
         activity_type_id: defaultActivityId,
-        goal_type: 'none',
+        muscle_group_id: defaultMuscleGroupId,
+        goal_type: targetType === 'muscle_group' ? 'sets' : 'none',
         goal_value: '',
         metric_unit: '회',
         note: '',
@@ -126,36 +140,50 @@ export function WorkoutRoutineModal({
     }
 
     const compiledItems: WorkoutRoutineItemInput[] = []
+    const parsePositiveId = (raw: string): number | null => {
+      const parsed = Number(raw)
+      return Number.isInteger(parsed) && parsed > 0 ? parsed : null
+    }
     for (let i = 0; i < items.length; i++) {
       const item = items[i]
-      const activityTypeId = Number(item.activity_type_id)
-      if (!Number.isInteger(activityTypeId) || activityTypeId <= 0) {
-        setError(`${i + 1}번째 항목의 활동을 선택해 주세요.`)
+      if (routineType === 'benchmark' && item.target_type === 'muscle_group') {
+        setError('기록 측정 루틴은 개별 활동만 포함할 수 있습니다.')
         return
       }
-      if (routineType === 'regular') {
-        let goalValue: number | null = null
-        if (item.goal_type !== 'none') {
-          const parsed = Number(item.goal_value)
-          if (!Number.isInteger(parsed) || parsed < 1) {
-            setError(`${i + 1}번째 항목의 목표 값을 1 이상의 정수로 입력해 주세요.`)
-            return
-          }
-          goalValue = parsed
-        }
+      const isMuscleGroup = routineType === 'regular' && item.target_type === 'muscle_group'
+      const targetId = parsePositiveId(isMuscleGroup ? item.muscle_group_id : item.activity_type_id)
+      if (targetId === null) {
+        setError(
+          `${i + 1}번째 항목의 ${isMuscleGroup ? '운동 부위를' : '활동을'} 선택해 주세요.`,
+        )
+        return
+      }
+      if (routineType === 'benchmark') {
         compiledItems.push({
-          activity_type_id: activityTypeId,
-          goal_type: item.goal_type,
-          goal_value: goalValue,
-          note: item.note.trim() || null,
-        })
-      } else {
-        compiledItems.push({
-          activity_type_id: activityTypeId,
+          activity_type_id: targetId,
+          muscle_group_id: null,
           metric_unit: item.metric_unit,
           note: item.note.trim() || null,
         })
+        continue
       }
+
+      let goalValue: number | null = null
+      if (item.goal_type !== 'none') {
+        const parsed = parsePositiveId(item.goal_value)
+        if (parsed === null) {
+          setError(`${i + 1}번째 항목의 목표 값을 1 이상의 정수로 입력해 주세요.`)
+          return
+        }
+        goalValue = parsed
+      }
+      compiledItems.push({
+        activity_type_id: isMuscleGroup ? null : targetId,
+        muscle_group_id: isMuscleGroup ? targetId : null,
+        goal_type: item.goal_type,
+        goal_value: goalValue,
+        note: item.note.trim() || null,
+      })
     }
 
     const payload: WorkoutRoutinePayload = {
@@ -269,23 +297,37 @@ export function WorkoutRoutineModal({
           </div>
 
           <div className="space-y-2 border-t border-[var(--ft-border)] pt-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-[var(--ft-text-secondary)]">
-                배치 활동 ({items.length})
+                배치 항목 ({items.length})
               </span>
-              <button
-                type="button"
-                onClick={handleAddItem}
-                disabled={activeActivityTypes.length === 0}
-                className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-text-primary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
-              >
-                항목 추가
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {routineType === 'regular' && (
+                  <button
+                    type="button"
+                    onClick={() => handleAddItem('muscle_group')}
+                    disabled={muscleGroups.length === 0}
+                    className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-text-primary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+                  >
+                    + 부위 목표 추가
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleAddItem('activity')}
+                  disabled={activeActivityTypes.length === 0}
+                  className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-text-primary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+                >
+                  + 활동 추가
+                </button>
+              </div>
             </div>
 
             {items.length === 0 ? (
               <p className="rounded-xl border border-dashed border-[var(--ft-border)] px-3 py-4 text-center ft-text-xs text-[var(--ft-text-muted)]">
-                &apos;항목 추가&apos;를 눌러 루틴에 포함할 운동 활동을 배치하세요.
+                {routineType === 'regular'
+                  ? "'부위 목표 추가' 또는 '활동 추가'를 눌러 루틴 목표를 배치하세요."
+                  : "'활동 추가'를 눌러 기록 측정할 운동 활동을 배치하세요."}
               </p>
             ) : (
               <ul className="space-y-2">
@@ -295,9 +337,35 @@ export function WorkoutRoutineModal({
                     className="space-y-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">
-                        #{idx + 1}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">
+                          #{idx + 1}
+                        </span>
+                        {routineType === 'regular' && (
+                          <select
+                            aria-label={`대상 유형 ${idx + 1}`}
+                            value={item.target_type}
+                            onChange={(e) => {
+                              const nextTargetType = e.target.value as DraftTargetType
+                              handleUpdateItem(item.key, {
+                                target_type: nextTargetType,
+                                goal_type:
+                                  nextTargetType === 'muscle_group' && item.goal_type === 'none'
+                                    ? 'sets'
+                                    : item.goal_type,
+                              })
+                            }}
+                            className="rounded-md border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 ft-text-2xs font-medium text-[var(--ft-text-secondary)]"
+                          >
+                            <option value="muscle_group" disabled={muscleGroups.length === 0}>
+                              부위 목표
+                            </option>
+                            <option value="activity" disabled={activeActivityTypes.length === 0}>
+                              개별 활동
+                            </option>
+                          </select>
+                        )}
+                      </div>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
@@ -329,23 +397,35 @@ export function WorkoutRoutineModal({
                     </div>
 
                     <div className="grid gap-2 sm:grid-cols-3">
-                      <label className="block">
-                        <span className="sr-only">활동 {idx + 1}</span>
-                        <select
-                          aria-label={`활동 ${idx + 1}`}
-                          value={item.activity_type_id}
-                          onChange={(e) =>
-                            handleUpdateItem(item.key, { activity_type_id: e.target.value })
-                          }
-                          className="w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1.5 text-xs text-[var(--ft-text-primary)]"
-                        >
-                          {activeActivityTypes.map((act) => (
-                            <option key={act.id} value={String(act.id)}>
-                              {act.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                      {(() => {
+                        const isMg = routineType === 'regular' && item.target_type === 'muscle_group'
+                        const targetLabel = isMg ? `부위 ${idx + 1}` : `활동 ${idx + 1}`
+                        const targetOptions = isMg ? muscleGroups : activeActivityTypes
+                        return (
+                          <label className="block">
+                            <span className="sr-only">{targetLabel}</span>
+                            <select
+                              aria-label={targetLabel}
+                              value={isMg ? item.muscle_group_id : item.activity_type_id}
+                              onChange={(e) =>
+                                handleUpdateItem(
+                                  item.key,
+                                  isMg
+                                    ? { muscle_group_id: e.target.value }
+                                    : { activity_type_id: e.target.value },
+                                )
+                              }
+                              className="w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1.5 text-xs text-[var(--ft-text-primary)]"
+                            >
+                              {targetOptions.map((opt) => (
+                                <option key={opt.id} value={String(opt.id)}>
+                                  {opt.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )
+                      })()}
 
                       {routineType === 'regular' ? (
                         <>

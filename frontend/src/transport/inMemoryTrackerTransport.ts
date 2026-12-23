@@ -22,6 +22,7 @@ import {
   type WorkoutRoutineItemInput,
 } from './trackerTransport'
 import { filterValidFieldDetails } from '../utils/activityCatalog'
+import { removeMuscleGroupFromRoutineItems } from '../utils/workoutRoutines'
 
 export interface InMemoryTrackerSeed {
   clientId?: string
@@ -234,19 +235,36 @@ export function createInMemoryTrackerTransport(
     routineType: WorkoutRoutineType,
     inputs: WorkoutRoutineItemInput[],
   ): WorkoutRoutineItem[] =>
-    inputs.map((item, idx) => ({
-      id: nextId++,
-      routine_id: routineId,
-      activity_type_id: item.activity_type_id,
-      goal_type: routineType === 'regular' ? (item.goal_type ?? 'none') : null,
-      goal_value:
-        routineType === 'regular' && (item.goal_type ?? 'none') !== 'none'
-          ? (item.goal_value ?? null)
-          : null,
-      metric_unit: routineType === 'benchmark' ? (item.metric_unit ?? '회') : null,
-      note: item.note?.trim() || null,
-      display_order: idx,
-    }))
+    inputs.map((item, idx) => {
+      const activityTypeId = item.activity_type_id ?? null
+      const muscleGroupId = item.muscle_group_id ?? null
+      if ((activityTypeId !== null) === (muscleGroupId !== null)) {
+        throw new TransportError(
+          'Exactly one of activity_type_id or muscle_group_id must be set',
+          422,
+        )
+      }
+      if (routineType === 'benchmark' && muscleGroupId !== null) {
+        throw new TransportError(
+          'Benchmark routine items only support activity_type_id',
+          422,
+        )
+      }
+      return {
+        id: nextId++,
+        routine_id: routineId,
+        activity_type_id: activityTypeId,
+        muscle_group_id: routineType === 'regular' ? muscleGroupId : null,
+        goal_type: routineType === 'regular' ? (item.goal_type ?? 'none') : null,
+        goal_value:
+          routineType === 'regular' && (item.goal_type ?? 'none') !== 'none'
+            ? (item.goal_value ?? null)
+            : null,
+        metric_unit: routineType === 'benchmark' ? (item.metric_unit ?? '회') : null,
+        note: item.note?.trim() || null,
+        display_order: idx,
+      }
+    })
 
   const buildEntryItem = (
     trackerId: number,
@@ -1035,6 +1053,10 @@ export function createInMemoryTrackerTransport(
         if (at.muscle_group_id === muscleGroupId) {
           at.muscle_group_id = null
         }
+      }
+      for (const routine of workoutRoutines) {
+        if (routine.tracker_id !== trackerId) continue
+        routine.items = removeMuscleGroupFromRoutineItems(routine.items, muscleGroupId)
       }
     },
 

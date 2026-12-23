@@ -57,11 +57,12 @@ class _WorkoutRoutineFieldsMixin(BaseModel):
 
 
 class WorkoutRoutineItemInput(BaseModel):
-    """Input payload for a single Activity Type placement in a WorkoutRoutine."""
+    """Input payload for a single Activity Type or Muscle Group placement in a WorkoutRoutine."""
 
     model_config = ConfigDict(extra="forbid")
 
-    activity_type_id: int = Field(gt=0)
+    activity_type_id: int | None = Field(default=None, gt=0)
+    muscle_group_id: int | None = Field(default=None, gt=0)
     goal_type: WorkoutRoutineGoalType | None = None
     goal_value: int | None = Field(default=None, ge=1, le=100000)
     metric_unit: WorkoutBenchmarkUnit | None = None
@@ -71,6 +72,16 @@ class WorkoutRoutineItemInput(BaseModel):
     @classmethod
     def _normalize_note(cls, v: str | None) -> str | None:
         return _strip_optional_text(v)
+
+    @model_validator(mode="after")
+    def _validate_target_xor(self) -> "WorkoutRoutineItemInput":
+        has_activity = self.activity_type_id is not None
+        has_muscle_group = self.muscle_group_id is not None
+        if has_activity == has_muscle_group:
+            raise ValueError(
+                "Exactly one of activity_type_id or muscle_group_id must be set"
+            )
+        return self
 
 
 def validate_items_for_routine_type(
@@ -94,6 +105,10 @@ def validate_items_for_routine_type(
                     f"Item {idx + 1}: goal_value must be a positive integer for goal_type '{effective_goal_type}'"
                 )
         else:
+            if item.muscle_group_id is not None or item.activity_type_id is None:
+                raise ValueError(
+                    f"Item {idx + 1}: benchmark routine items only support activity_type_id"
+                )
             if item.goal_type is not None or item.goal_value is not None:
                 raise ValueError(
                     f"Item {idx + 1}: benchmark routine items must not set goal_type or goal_value"
@@ -162,7 +177,8 @@ class WorkoutRoutineItemResponse(BaseModel):
 
     id: int
     routine_id: int
-    activity_type_id: int
+    activity_type_id: int | None
+    muscle_group_id: int | None
     goal_type: WorkoutRoutineGoalType | None
     goal_value: int | None
     metric_unit: WorkoutBenchmarkUnit | None

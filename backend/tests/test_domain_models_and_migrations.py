@@ -154,3 +154,77 @@ def test_migration_0015_migrates_subject_birth_date_and_preserves_child_rows(
         assert verify.execute("SELECT COUNT(*) FROM entries").fetchone()[0] == 1
     finally:
         verify.close()
+
+
+def test_migration_0030_relaxes_routine_item_activity_type_and_adds_muscle_group_id(
+    tmp_path: Path,
+) -> None:
+    db_file = tmp_path / "migrate_0030.db"
+    alembic_cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    alembic_cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    alembic_cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db_file}")
+
+    command.upgrade(alembic_cfg, "0029_workout_muscle_groups")
+
+    ts = "2026-12-23T00:00:00+00:00"
+    conn = sqlite3.connect(db_file)
+    try:
+        conn.execute("PRAGMA foreign_keys=ON")
+        conn.execute(
+            "INSERT INTO trackers (id, category, name, created_at, updated_at) "
+            "VALUES (1, 'workout', '내 운동', ?, ?)",
+            (ts, ts),
+        )
+        conn.execute(
+            "INSERT INTO activity_types (id, tracker_id, category, code, name, source_type, supports_timer, is_active, display_order, created_at, updated_at) "
+            "VALUES (10, 1, 'workout', 'pushup', '푸시업', 'custom', 0, 1, 0, ?, ?)",
+            (ts, ts),
+        )
+        conn.execute(
+            "INSERT INTO workout_muscle_groups (id, tracker_id, name, color, display_order, created_at, updated_at) "
+            "VALUES (20, 1, '가슴', 'rose', 0, ?, ?)",
+            (ts, ts),
+        )
+        conn.execute(
+            "INSERT INTO workout_routines (id, tracker_id, name, routine_type, display_order, created_at, updated_at) "
+            "VALUES (30, 1, '기존 루틴', 'regular', 0, ?, ?)",
+            (ts, ts),
+        )
+        conn.execute(
+            "INSERT INTO workout_routine_items (id, routine_id, activity_type_id, goal_type, goal_value, display_order, created_at, updated_at) "
+            "VALUES (40, 30, 10, 'reps', 50, 0, ?, ?)",
+            (ts, ts),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    command.upgrade(alembic_cfg, "head")
+
+    verify = sqlite3.connect(db_file)
+    try:
+        verify.execute("PRAGMA foreign_keys=ON")
+        col_info = {
+            row[1]: row for row in verify.execute("PRAGMA table_info(workout_routine_items)").fetchall()
+        }
+        assert "muscle_group_id" in col_info
+        assert col_info["activity_type_id"][3] == 0  # notnull == 0 (nullable)
+
+        existing = verify.execute(
+            "SELECT activity_type_id, muscle_group_id, goal_type, goal_value FROM workout_routine_items WHERE id = 40"
+        ).fetchone()
+        assert existing == (10, None, "reps", 50)
+
+        # Insert muscle-group item with activity_type_id = NULL and verify CASCADE delete
+        verify.execute(
+            "INSERT INTO workout_routine_items (id, routine_id, activity_type_id, muscle_group_id, goal_type, goal_value, display_order, created_at, updated_at) "
+            "VALUES (41, 30, NULL, 20, 'sets', 12, 1, ?, ?)",
+            (ts, ts),
+        )
+        verify.commit()
+        verify.execute("DELETE FROM workout_muscle_groups WHERE id = 20")
+        verify.commit()
+        remaining = verify.execute("SELECT id FROM workout_routine_items ORDER BY id").fetchall()
+        assert remaining == [(40,)]
+    finally:
+        verify.close()

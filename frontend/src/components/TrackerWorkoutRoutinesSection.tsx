@@ -26,15 +26,17 @@ export function TrackerWorkoutRoutinesSection({
   canEdit,
   onError,
 }: TrackerWorkoutRoutinesSectionProps) {
-  const { workoutRoutines: routines, loadingTrackerData: loading } = useSyncExternalStore(
-    store.subscribe,
-    store.getSnapshot,
-  )
+  const {
+    workoutRoutines: routines,
+    muscleGroups,
+    loadingTrackerData: loading,
+  } = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const [busy, setBusy] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingRoutine, setEditingRoutine] = useState<WorkoutRoutine | null>(null)
 
   const activityNameById = new Map(activityTypes.map((a) => [a.id, a.name]))
+  const muscleGroupNameById = new Map(muscleGroups.map((g) => [g.id, g.name]))
 
   const handleReorder = async (nextRoutines: WorkoutRoutine[]) => {
     onError(null)
@@ -77,7 +79,18 @@ export function TrackerWorkoutRoutinesSection({
     if (routine.items.length === 0) return '배치된 활동 없음'
     return routine.items
       .map((item) => {
-        const actName = activityNameById.get(item.activity_type_id) ?? `활동 #${item.activity_type_id}`
+        if (item.muscle_group_id != null) {
+          const groupName =
+            muscleGroupNameById.get(item.muscle_group_id) ?? `부위 #${item.muscle_group_id}`
+          if (item.goal_type && item.goal_type !== 'none' && item.goal_value !== null) {
+            return `[부위] ${groupName} ${item.goal_value}${GOAL_UNIT_LABEL[item.goal_type]}`
+          }
+          return `[부위] ${groupName}`
+        }
+        const actName =
+          item.activity_type_id !== null
+            ? (activityNameById.get(item.activity_type_id) ?? `활동 #${item.activity_type_id}`)
+            : '미지정 활동'
         if (routine.routine_type === 'benchmark') {
           return `${actName}(${item.metric_unit ?? '회'})`
         }
@@ -201,6 +214,7 @@ export function TrackerWorkoutRoutinesSection({
           open={modalOpen}
           initialRoutine={editingRoutine}
           activityTypes={activityTypes}
+          muscleGroups={muscleGroups}
           onClose={() => {
             setModalOpen(false)
             setEditingRoutine(null)

@@ -438,3 +438,166 @@ def test_workout_benchmark_routine_entry_metadata_validation(
         },
     )
     assert non_workout_res.status_code == 422
+
+
+def test_regular_routine_supports_muscle_group_targets_mixed_validation_and_cascade_delete(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_ids, owner, _, _, _ = _setup_workout_tracker(client, db_session)
+    _login_as(client, db_session, owner)
+
+    groups_res = client.get(f"/api/trackers/{tracker_id}/muscle-groups")
+    assert groups_res.status_code == 200
+    groups_by_name = {g["name"]: g["id"] for g in groups_res.json()}
+    chest_id = groups_by_name["가슴"]
+    back_id = groups_by_name["등"]
+
+    # Create a mixed regular routine (muscle group + individual activity)
+    create_res = client.post(
+        f"/api/trackers/{tracker_id}/workout-routines",
+        json={
+            "name": "상체 분할",
+            "routine_type": "regular",
+            "items": [
+                {
+                    "muscle_group_id": chest_id,
+                    "goal_type": "sets",
+                    "goal_value": 12,
+                    "note": "가슴 총량",
+                },
+                {
+                    "activity_type_id": activity_ids["푸시업"],
+                    "goal_type": "reps",
+                    "goal_value": 50,
+                },
+                {
+                    "muscle_group_id": back_id,
+                    "goal_type": "none",
+                },
+            ],
+        },
+    )
+    assert create_res.status_code == 201
+    created = create_res.json()
+    assert len(created["items"]) == 3
+    assert created["items"][0]["muscle_group_id"] == chest_id
+    assert created["items"][0]["activity_type_id"] is None
+    assert created["items"][0]["goal_type"] == "sets"
+    assert created["items"][0]["goal_value"] == 12
+    assert created["items"][1]["activity_type_id"] == activity_ids["푸시업"]
+    assert created["items"][1]["muscle_group_id"] is None
+    assert created["items"][2]["muscle_group_id"] == back_id
+    assert created["items"][2]["goal_type"] == "none"
+    assert created["items"][2]["goal_value"] is None
+
+    routine_id = created["id"]
+
+    # PATCH reorder/update goal types on mixed items
+    patch_res = client.patch(
+        f"/api/trackers/{tracker_id}/workout-routines/{routine_id}",
+        json={
+            "items": [
+                {
+                    "activity_type_id": activity_ids["푸시업"],
+                    "goal_type": "minutes",
+                    "goal_value": 15,
+                },
+                {
+                    "muscle_group_id": chest_id,
+                    "goal_type": "sets",
+                    "goal_value": 16,
+                },
+                {
+                    "muscle_group_id": back_id,
+                    "goal_type": "count",
+                    "goal_value": 3,
+                },
+            ]
+        },
+    )
+    assert patch_res.status_code == 200
+    patched_items = patch_res.json()["items"]
+    assert [
+        (i["activity_type_id"], i["muscle_group_id"], i["goal_type"], i["goal_value"])
+        for i in patched_items
+    ] == [
+        (activity_ids["푸시업"], None, "minutes", 15),
+        (None, chest_id, "sets", 16),
+        (None, back_id, "count", 3),
+    ]
+
+    # XOR validation: both set or neither set -> 422
+    both_res = client.post(
+        f"/api/trackers/{tracker_id}/workout-routines",
+        json={
+            "name": "둘 다 지정",
+            "routine_type": "regular",
+            "items": [
+                {
+                    "activity_type_id": activity_ids["푸시업"],
+                    "muscle_group_id": chest_id,
+                    "goal_type": "sets",
+                    "goal_value": 10,
+                }
+            ],
+        },
+    )
+    assert both_res.status_code == 422
+
+    neither_res = client.post(
+        f"/api/trackers/{tracker_id}/workout-routines",
+        json={
+            "name": "둘 다 미지정",
+            "routine_type": "regular",
+            "items": [{"goal_type": "sets", "goal_value": 10}],
+        },
+    )
+    assert neither_res.status_code == 422
+
+    # Benchmark routine rejects muscle_group_id on create -> 422
+    bench_mg_res = client.post(
+        f"/api/trackers/{tracker_id}/workout-routines",
+        json={
+            "name": "잘못된 기록 측정",
+            "routine_type": "benchmark",
+            "items": [{"muscle_group_id": chest_id, "metric_unit": "회"}],
+        },
+    )
+    assert bench_mg_res.status_code == 422
+
+    # Switching regular routine with muscle_group_id to benchmark -> 422
+    switch_res = client.patch(
+        f"/api/trackers/{tracker_id}/workout-routines/{routine_id}",
+        json={"routine_type": "benchmark"},
+    )
+    assert switch_res.status_code == 422
+
+    # Cross-tracker muscle_group_id -> 422
+    other_tracker_res = client.post(
+        "/api/trackers", json={"category": "workout", "name": "다른 운동"}
+    )
+    assert other_tracker_res.status_code == 201
+    other_tracker_id = other_tracker_res.json()["id"]
+    other_mg_id = client.get(f"/api/trackers/{other_tracker_id}/muscle-groups").json()[0]["id"]
+    cross_res = client.post(
+        f"/api/trackers/{tracker_id}/workout-routines",
+        json={
+            "name": "타 트래커 부위",
+            "routine_type": "regular",
+            "items": [{"muscle_group_id": other_mg_id, "goal_type": "sets", "goal_value": 5}],
+        },
+    )
+    assert cross_res.status_code == 422
+
+    # Deleting a muscle group cascades and removes routine items referencing it
+    del_mg_res = client.delete(f"/api/trackers/{tracker_id}/muscle-groups/{chest_id}")
+    assert del_mg_res.status_code == 204
+
+    routines_after = client.get(f"/api/trackers/{tracker_id}/workout-routines").json()
+    updated_routine = next(r for r in routines_after if r["id"] == routine_id)
+    assert [
+        (i["activity_type_id"], i["muscle_group_id"]) for i in updated_routine["items"]
+    ] == [
+        (activity_ids["푸시업"], None),
+        (None, back_id),
+    ]

@@ -4,7 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TrackerSettingsView } from './components/TrackerSettingsView'
 import { TrackerShell } from './components/TrackerShell'
 import { createInMemoryTrackerTransport } from './transport/inMemoryTrackerTransport'
-import type { ActivityTypeItem, MemberProfile, TrackerDetail, WorkoutRoutine } from './types/tracker'
+import type {
+  ActivityTypeItem,
+  MemberProfile,
+  TrackerDetail,
+  WorkoutMuscleGroup,
+  WorkoutRoutine,
+} from './types/tracker'
 
 const MEMBER: MemberProfile = {
   id: 1,
@@ -60,6 +66,27 @@ const BABYCARE_ACTIVITIES: ActivityTypeItem[] = [
     is_active: true,
     display_order: 1,
     field_schema: null,
+  },
+]
+
+const WORKOUT_MUSCLE_GROUPS: WorkoutMuscleGroup[] = [
+  {
+    id: 301,
+    tracker_id: 20,
+    name: '가슴',
+    color: 'rose',
+    display_order: 0,
+    created_at: '2026-12-01T00:00:00Z',
+    updated_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 302,
+    tracker_id: 20,
+    name: '등',
+    color: 'sky',
+    display_order: 1,
+    created_at: '2026-12-01T00:00:00Z',
+    updated_at: '2026-12-01T00:00:00Z',
   },
 ]
 
@@ -141,7 +168,7 @@ describe('Workout routines settings and category branching', () => {
     const createDialog = await screen.findByRole('dialog', { name: '운동 루틴 추가' })
     await user.type(within(createDialog).getByLabelText('루틴 이름'), '홈트 GTG')
     await user.selectOptions(within(createDialog).getByLabelText('루틴 유형'), 'regular')
-    await user.click(within(createDialog).getByRole('button', { name: '항목 추가' }))
+    await user.click(within(createDialog).getByRole('button', { name: '+ 활동 추가' }))
     await user.selectOptions(within(createDialog).getByLabelText('활동 1'), '201')
     await user.selectOptions(within(createDialog).getByLabelText('목표 유형 1'), 'reps')
     await user.type(within(createDialog).getByLabelText('목표 값 1'), '100')
@@ -158,7 +185,7 @@ describe('Workout routines settings and category branching', () => {
     const benchDialog = await screen.findByRole('dialog', { name: '운동 루틴 추가' })
     await user.type(within(benchDialog).getByLabelText('루틴 이름'), '체력 측정 (PR)')
     await user.selectOptions(within(benchDialog).getByLabelText('루틴 유형'), 'benchmark')
-    await user.click(within(benchDialog).getByRole('button', { name: '항목 추가' }))
+    await user.click(within(benchDialog).getByRole('button', { name: '+ 활동 추가' }))
     await user.selectOptions(within(benchDialog).getByLabelText('활동 1'), '202')
     await user.selectOptions(within(benchDialog).getByLabelText('측정 단위 1'), 'kg')
     await user.click(within(benchDialog).getByRole('button', { name: '저장' }))
@@ -214,6 +241,7 @@ describe('Workout routines settings and category branching', () => {
           id: 10,
           routine_id: 1,
           activity_type_id: 201,
+          muscle_group_id: null,
           goal_type: 'reps',
           goal_value: 50,
           metric_unit: null,
@@ -263,5 +291,74 @@ describe('Workout routines settings and category branching', () => {
       />,
     )
     expect(screen.queryByRole('button', { name: '루틴 추가' })).not.toBeInTheDocument()
+  })
+
+  it('supports mixed muscle-group and activity targets in WorkoutRoutineModal, summary formatting, and cleanup on muscle group deletion', async () => {
+    const user = userEvent.setup()
+    const transport = createInMemoryTrackerTransport({
+      trackers: [makeWorkoutTracker('Owner')],
+      muscleGroups: WORKOUT_MUSCLE_GROUPS,
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        transport={transport}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+      />,
+    )
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+    const settingsView = await screen.findByRole('region', { name: '트래커 설정' })
+    await user.click(within(settingsView).getByRole('tab', { name: '운동 루틴' }))
+
+    // Open modal and add a muscle-group target (defaults to sets) + an individual activity target
+    await user.click(within(settingsView).getByRole('button', { name: '루틴 추가' }))
+    const dialog = await screen.findByRole('dialog', { name: '운동 루틴 추가' })
+    await user.type(within(dialog).getByLabelText('루틴 이름'), '상체 분할')
+
+    await user.click(within(dialog).getByRole('button', { name: '+ 부위 목표 추가' }))
+    const mgSelect = within(dialog).getByLabelText('부위 1') as HTMLSelectElement
+    expect(mgSelect.value).toBe('301')
+    const goalType1 = within(dialog).getByLabelText('목표 유형 1') as HTMLSelectElement
+    expect(goalType1.value).toBe('sets')
+    await user.type(within(dialog).getByLabelText('목표 값 1'), '12')
+
+    await user.click(within(dialog).getByRole('button', { name: '+ 활동 추가' }))
+    await user.selectOptions(within(dialog).getByLabelText('활동 2'), '201')
+    await user.selectOptions(within(dialog).getByLabelText('목표 유형 2'), 'reps')
+    await user.type(within(dialog).getByLabelText('목표 값 2'), '50')
+
+    // Reorder: move item 2 up, then back down
+    await user.click(within(dialog).getByRole('button', { name: '항목 2 위로' }))
+    expect(within(dialog).getByLabelText('활동 1')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('부위 2')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: '항목 1 아래로' }))
+    expect(within(dialog).getByLabelText('부위 1')).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '운동 루틴 추가' })).not.toBeInTheDocument()
+    })
+
+    // Summary distinguishes muscle-group target from individual activity target
+    const row = within(settingsView).getByText('상체 분할').closest('li')!
+    expect(within(row).getByText(/\[부위\] 가슴 12세트 · 푸시업 50회/)).toBeInTheDocument()
+
+    // Deleting 가슴 muscle group removes its routine item from the routine
+    await user.click(within(settingsView).getByRole('tab', { name: '활동 관리' }))
+    const muscleGroupList = within(settingsView).getByRole('list', { name: '운동 부위 목록' })
+    const chestRow = within(muscleGroupList).getByText('가슴').closest('li')!
+    await user.click(within(chestRow).getByRole('button', { name: '삭제' }))
+    await waitFor(() => {
+      expect(within(muscleGroupList).queryByText('가슴')).not.toBeInTheDocument()
+    })
+
+    await user.click(within(settingsView).getByRole('tab', { name: '운동 루틴' }))
+    const updatedRow = (await within(settingsView).findByText('상체 분할')).closest('li')!
+    expect(within(updatedRow).getByText('푸시업 50회')).toBeInTheDocument()
+    expect(within(updatedRow).queryByText(/가슴 12세트/)).not.toBeInTheDocument()
   })
 })

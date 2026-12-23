@@ -549,7 +549,7 @@ class WorkoutMuscleGroup(Base):
 
 
 class WorkoutRoutineItem(Base):
-    """Activity Type placement inside a WorkoutRoutine with goal or benchmark unit."""
+    """Activity Type or WorkoutMuscleGroup target inside a WorkoutRoutine."""
 
     __tablename__ = "workout_routine_items"
 
@@ -557,8 +557,14 @@ class WorkoutRoutineItem(Base):
     routine_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("workout_routines.id", ondelete="CASCADE"), index=True, nullable=False
     )
-    activity_type_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("activity_types.id", ondelete="CASCADE"), index=True, nullable=False
+    activity_type_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("activity_types.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    muscle_group_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("workout_muscle_groups.id", ondelete="CASCADE"),
+        index=True,
+        nullable=True,
     )
     goal_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
     goal_value: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -573,7 +579,8 @@ class WorkoutRoutineItem(Base):
     )
 
     routine: Mapped[WorkoutRoutine] = relationship(back_populates="items")
-    activity_type: Mapped[ActivityType] = relationship()
+    activity_type: Mapped[ActivityType | None] = relationship()
+    muscle_group: Mapped[WorkoutMuscleGroup | None] = relationship()
 
 
 class OAuthClient(Base):

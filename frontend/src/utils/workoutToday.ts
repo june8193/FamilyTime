@@ -284,8 +284,10 @@ export function projectWorkoutToday({
     const orderedItems = routine.items.toSorted((a, b) => a.display_order - b.display_order || a.id - b.id)
     if (routine.routine_type === 'benchmark') {
       const elapsedInfos: ActivityElapsedInfo[] = []
-      const items: WorkoutBenchmarkItemSummary[] = orderedItems.map((item) => {
-        const activityType = activityById.get(item.activity_type_id) ?? null
+      const items: WorkoutBenchmarkItemSummary[] = orderedItems
+        .filter((item): item is typeof item & { activity_type_id: number } => item.activity_type_id !== null)
+        .map((item) => {
+          const activityType = activityById.get(item.activity_type_id) ?? null
         const unit: WorkoutBenchmarkUnit = item.metric_unit ?? '회'
         const activityEntries = allEntriesByActivityId.get(item.activity_type_id) ?? []
         const todayEntries = todayEntriesByActivityId.get(item.activity_type_id) ?? []
@@ -326,8 +328,10 @@ export function projectWorkoutToday({
       activeBenchmarkRoutines.push({ routine, items, lastSetElapsedBadge })
     } else {
       const elapsedInfos: ActivityElapsedInfo[] = []
-      const items: WorkoutRegularItemProgress[] = orderedItems.map((item) => {
-        const activityType = activityById.get(item.activity_type_id) ?? null
+      const items: WorkoutRegularItemProgress[] = orderedItems
+        .filter((item): item is typeof item & { activity_type_id: number } => item.activity_type_id !== null)
+        .map((item) => {
+          const activityType = activityById.get(item.activity_type_id) ?? null
         const goalType: WorkoutRoutineGoalType = item.goal_type ?? 'none'
         const goalValue = item.goal_value ?? null
         const hasGoal = goalType !== 'none' && goalValue !== null && goalValue > 0
