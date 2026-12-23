@@ -27,7 +27,7 @@ def create_mcp_server() -> MCPServer:
     register_entry_tools(server)
     register_log_tools(server)
     # Initialize StreamableHTTPSessionManager; DNS rebinding protection is disabled because
-    # FamilyTime is served behind Tailscale Funnel / reverse proxies and enforces Bearer auth.
+    # FamilyTime is served behind reverse proxies and enforces Bearer auth.
     server.streamable_http_app(
         streamable_http_path="/mcp",
         json_response=True,

@@ -49,22 +49,20 @@ def test_github_actions_deploy_workflow_gates_pm2_reload_on_full_stack_tests() -
         "uv run pytest",
         "pm2 startOrReload ecosystem.config.js --only family-time-prod",
         "/api/health",
-        "tailscale funnel status",
     ):
         assert required in content, f"Missing '{required}' in deploy.yml"
+    assert "tailscale" not in content.lower(), "deploy.yml must not depend on Tailscale"
 
     build_idx = content.index("pnpm build")
     fe_test_idx = content.index("pnpm test")
     be_test_idx = content.index("uv run pytest")
     pm2_idx = content.index("pm2 startOrReload ecosystem.config.js --only family-time-prod")
     health_idx = content.index("/api/health")
-    tailscale_idx = content.index("tailscale funnel status")
 
     assert build_idx < pm2_idx
     assert fe_test_idx < pm2_idx
     assert be_test_idx < pm2_idx
     assert pm2_idx < health_idx
-    assert pm2_idx < tailscale_idx
 
 
 def test_env_example_documents_all_settings_env_vars() -> None:
