@@ -16,6 +16,7 @@ __pycache__/
 # Runtime logs & backups
 data/logs/
 data/backups/
+data/logging_config.json
 
 # Environment
 .env
