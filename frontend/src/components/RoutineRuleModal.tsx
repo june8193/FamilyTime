@@ -27,7 +27,7 @@ import {
   parseLocalDateTimeInputToIso,
   projectRoutineRulePreview,
   routineRuleDraftReducer,
-  toLocalDateTimeInputValue,
+  toOptionalLocalDateTimeInputValue,
   type ExpirationPreset,
 } from '../utils/routineRules'
 import { BottomSheetDialog } from './NativeDialog'
@@ -441,7 +441,7 @@ export function RoutineRuleModal({
     enabled: boolean
   }>(() => ({
     preset: initialRule?.expires_at ? 'custom' : 'today_midnight',
-    customInput: toLocalDateTimeInputValue(draft.expiresAt),
+    customInput: toOptionalLocalDateTimeInputValue(draft.expiresAt),
     enabled: requireExpiration || draft.ruleType === 'temporary_guide' || Boolean(initialRule?.expires_at),
   }))
   const [error, setError] = useState<string | null>(null)
@@ -515,7 +515,7 @@ export function RoutineRuleModal({
 
   const handleSelectExpirationPreset = (preset: ExpirationPreset) => {
     if (preset === 'custom') {
-      const seedInput = expirationState.customInput || toLocalDateTimeInputValue(draft.expiresAt)
+      const seedInput = expirationState.customInput || toOptionalLocalDateTimeInputValue(draft.expiresAt)
       setExpirationState((prev) => ({ ...prev, preset: 'custom', customInput: seedInput, enabled: true }))
       dispatch({
         type: 'set_expires_at',
@@ -526,7 +526,7 @@ export function RoutineRuleModal({
     const nextNow = Date.now()
     setReferenceNowMs(nextNow)
     const iso = computeExpirationPresetIso(preset, nextNow)
-    setExpirationState({ preset, customInput: toLocalDateTimeInputValue(iso), enabled: true })
+    setExpirationState({ preset, customInput: toOptionalLocalDateTimeInputValue(iso), enabled: true })
     dispatch({ type: 'set_expires_at', value: iso })
   }
 

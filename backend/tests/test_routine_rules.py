@@ -2510,6 +2510,47 @@ def test_routine_rule_cap_excludes_expired_temporary_rules(
     assert len(all_rules) == 31
 
 
+def test_routine_rule_history_excludes_expired_consecutive_days_rules(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, _, editor, _, _ = _setup_tracker(client, db_session)
+    _login_as(client, db_session, editor)
+    sleep_id = activity_map["sleep"]
+
+    # Create a sleep entry 1 day ago
+    started = (datetime.now(UTC) - timedelta(days=1)).isoformat()
+    entry_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": sleep_id,
+            "started_at": started,
+            "ended_at": started,
+            "details": {"sleep_type": "낮잠"},
+        },
+    )
+    assert entry_res.status_code == 201, entry_res.text
+
+    # Expired consecutive_days rule must NOT trigger history fetch
+    past_iso = (datetime.now(UTC) - timedelta(minutes=5)).isoformat()
+    res = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "만료 연속일 제한",
+            "intent": "restricted",
+            "rule_type": "consecutive_days",
+            "source_activity_type_ids": [sleep_id],
+            "max_consecutive_days": 3,
+            "rest_days": 1,
+            "expires_at": past_iso,
+        },
+    )
+    assert res.status_code == 201, res.text
+
+    history_res = client.get(f"/api/trackers/{tracker_id}/routine-rules/history")
+    assert history_res.status_code == 200
+    assert history_res.json() == []
+
+
 
 
 

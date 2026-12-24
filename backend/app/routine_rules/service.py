@@ -1,12 +1,18 @@
 from datetime import datetime
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.entries.sse import TrackerEventBroker
 from app.models import RoutineRule, utcnow
 from app.routine_rules.schemas import MAX_ROUTINE_RULES_PER_TRACKER
+
+
+def non_expired_routine_rule_clause(now: datetime | None = None) -> ColumnElement[bool]:
+    """Return SQLAlchemy predicate matching permanent and not-yet-expired temporary rules."""
+    cutoff = now if now is not None else utcnow()
+    return or_(RoutineRule.expires_at.is_(None), RoutineRule.expires_at > cutoff)
 
 
 def count_non_expired_routine_rules(
@@ -16,11 +22,10 @@ def count_non_expired_routine_rules(
     now: datetime | None = None,
 ) -> int:
     """Count permanent and not-yet-expired temporary routine rules for a Tracker."""
-    cutoff = now if now is not None else utcnow()
     count = db.scalar(
         select(func.count(RoutineRule.id)).where(
             RoutineRule.tracker_id == tracker_id,
-            or_(RoutineRule.expires_at.is_(None), RoutineRule.expires_at > cutoff),
+            non_expired_routine_rule_clause(now),
         )
     )
     return int(count or 0)

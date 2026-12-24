@@ -27,6 +27,7 @@ from app.routine_rules.schemas import (
 from app.routine_rules.service import (
     ensure_routine_rule_cap,
     get_routine_rule_or_404,
+    non_expired_routine_rule_clause,
     publish_routine_rules_update,
     set_routine_rule_dismissed,
 )
@@ -138,6 +139,7 @@ def list_routine_rule_history(
                 RoutineRule.tracker_id == tracker_id,
                 RoutineRule.rule_type == "consecutive_days",
                 RoutineRule.is_enabled.is_(True),
+                non_expired_routine_rule_clause(),
             )
         )
     )

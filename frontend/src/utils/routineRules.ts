@@ -17,6 +17,10 @@ import {
   getActivityTextFilterFields,
   normalizeMultiSelectValues,
 } from './activityCatalog'
+import {
+  fromLocalDateTimeInputValue,
+  toLocalDateTimeInputValue as formatLocalDateTimeInput,
+} from './babycare'
 import { formatMinutesAsDuration } from './stats'
 
 export interface RoutineEvaluationContext {
@@ -579,6 +583,16 @@ export function evaluateRoutineRule(
     }
   }
 
+  const expiresAtMs = parseIsoMs(rule.expires_at)
+  const waitingWindowResult = (targetList: number[], nextAtMs: number): EvaluatedRoutineRule =>
+    expiresAtMs !== null && nextAtMs >= expiresAtMs
+      ? inactiveResult(rule, targetList)
+      : {
+          ...inactiveResult(rule, targetList),
+          nextAtMs,
+          isWaitingWindow: true,
+        }
+
   const dismissedAtMs = parseIsoMs(rule.dismissed_at)
 
   if (rule.rule_type === 'temporary_guide') {
@@ -595,11 +609,7 @@ export function evaluateRoutineRule(
         context.nowMs,
       )
       if (activeWindow && !activeWindow.inWindow) {
-        return {
-          ...inactiveResult(rule, []),
-          nextAtMs: activeWindow.nextAtMs,
-          isWaitingWindow: true,
-        }
+        return waitingWindowResult([], activeWindow.nextAtMs)
       }
     }
     return {
@@ -675,11 +685,7 @@ export function evaluateRoutineRule(
         ((rule.rule_type === 'elapsed_interval' && rule.min_minutes !== null) ||
           (rule.rule_type === 'count_interval' && (rule.target_count ?? 0) >= 1))
       if (hasValidWaitingConfig) {
-        return {
-          ...inactiveResult(rule, targetIds),
-          nextAtMs: activeWindow.nextAtMs,
-          isWaitingWindow: true,
-        }
+        return waitingWindowResult(targetIds, activeWindow.nextAtMs)
       }
       return inactiveResult(rule, targetIds)
     }
@@ -1579,13 +1585,10 @@ export function computeExpirationPresetIso(
   ).toISOString()
 }
 
-/** Converts an ISO timestamp to a local `YYYY-MM-DDTHH:MM` string for datetime-local inputs. */
-export function toLocalDateTimeInputValue(iso: string | null | undefined): string {
-  if (!iso) return ''
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+/** Converts an optional ISO timestamp to a local `YYYY-MM-DDTHH:MM` datetime-local input string. */
+export function toOptionalLocalDateTimeInputValue(iso: string | null | undefined): string {
+  const ms = parseIsoMs(iso)
+  return ms !== null ? formatLocalDateTimeInput(new Date(ms)) : ''
 }
 
 /** Parses a local `YYYY-MM-DDTHH:MM` datetime-local value into a UTC ISO string. */
@@ -1594,7 +1597,7 @@ export function parseLocalDateTimeInputToIso(value: string): string | null {
   if (!trimmed) return null
   const parsed = new Date(trimmed)
   if (Number.isNaN(parsed.getTime())) return null
-  return parsed.toISOString()
+  return fromLocalDateTimeInputValue(trimmed)
 }
 
 /** Formats an expiration ISO timestamp relative to `nowMs` for compact UI previews. */

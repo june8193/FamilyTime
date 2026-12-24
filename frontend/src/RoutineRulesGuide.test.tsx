@@ -1918,6 +1918,20 @@ describe('One-time rule dismissal, restore, and waiting-window display', () => {
       dismissed_at: new Date('2026-12-20T09:00:00').toISOString(),
       expires_at: new Date('2026-12-21T00:00:00').toISOString(),
     })
+    const tempExpiresBeforeNextWindow = makeRule({
+      id: 705,
+      name: '내일 전 만료 대기 규칙',
+      intent: 'recommended',
+      rule_type: 'temporary_guide',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      active_window_start: '06:00',
+      active_window_end: '09:00',
+      expires_at: new Date('2026-12-21T00:00:00').toISOString(),
+    })
     const expiredExisting = makeRule({
       id: 703,
       name: '만료된 기존 시간대',
@@ -1936,7 +1950,7 @@ describe('One-time rule dismissal, restore, and waiting-window display', () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     renderGuide({
       role: 'Editor',
-      rules: [tempActive, tempWaiting, tempDismissedOutsideWindow, expiredExisting],
+      rules: [tempActive, tempWaiting, tempDismissedOutsideWindow, tempExpiresBeforeNextWindow, expiredExisting],
       entries: [],
     })
 
@@ -1945,8 +1959,9 @@ describe('One-time rule dismissal, restore, and waiting-window display', () => {
     expect(within(card).getByText('해열제 교차복용 안내')).toBeInTheDocument()
     expect(within(card).getByText('체온 38도 이상 시 교차복용')).toBeInTheDocument()
 
-    // Expired daily_window rule is hidden and does not place restricted badge on formula
+    // Expired daily_window rule and unreachable waiting rule are hidden
     expect(within(guide).queryByText('만료된 기존 시간대')).not.toBeInTheDocument()
+    expect(within(guide).queryByText('내일 전 만료 대기 규칙')).not.toBeInTheDocument()
     const bar = await screen.findByTestId('quick-action-bar')
     expect(within(within(bar).getByRole('button', { name: /분유/ })).queryByText('제한')).not.toBeInTheDocument()
 
