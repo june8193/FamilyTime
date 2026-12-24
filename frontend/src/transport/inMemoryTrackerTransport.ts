@@ -230,6 +230,22 @@ export function createInMemoryTrackerTransport(
 
   const nowIso = () => new Date().toISOString()
 
+  const updateRoutineRuleDismissal = (
+    trackerId: number,
+    ruleId: number,
+    dismissed: boolean,
+  ): RoutineRuleItem => {
+    requireEditorRole(trackerId)
+    const item = routineRules.find((r) => r.id === ruleId && r.tracker_id === trackerId)
+    if (!item) {
+      throw new TransportError('일과 규칙을 찾을 수 없습니다.', 404)
+    }
+    const timestamp = nowIso()
+    item.dismissed_at = dismissed ? timestamp : null
+    item.updated_at = timestamp
+    return clone(item)
+  }
+
   const buildWorkoutRoutineItems = (
     routineId: number,
     routineType: WorkoutRoutineType,
@@ -895,27 +911,12 @@ export function createInMemoryTrackerTransport(
 
     async dismissRoutineRule(trackerId, ruleId) {
       takeFailure('dismissRoutineRule')
-      requireEditorRole(trackerId)
-      const item = routineRules.find((r) => r.id === ruleId && r.tracker_id === trackerId)
-      if (!item) {
-        throw new TransportError('일과 규칙을 찾을 수 없습니다.', 404)
-      }
-      const timestamp = nowIso()
-      item.dismissed_at = timestamp
-      item.updated_at = timestamp
-      return clone(item)
+      return updateRoutineRuleDismissal(trackerId, ruleId, true)
     },
 
     async restoreRoutineRule(trackerId, ruleId) {
       takeFailure('restoreRoutineRule')
-      requireEditorRole(trackerId)
-      const item = routineRules.find((r) => r.id === ruleId && r.tracker_id === trackerId)
-      if (!item) {
-        throw new TransportError('일과 규칙을 찾을 수 없습니다.', 404)
-      }
-      item.dismissed_at = null
-      item.updated_at = nowIso()
-      return clone(item)
+      return updateRoutineRuleDismissal(trackerId, ruleId, false)
     },
 
     async listWorkoutRoutines(trackerId) {

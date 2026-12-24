@@ -1781,4 +1781,69 @@ describe('One-time rule dismissal, restore, and waiting-window display', () => {
     expect(within(guide).getByText('오전 수유 가이드')).toBeInTheDocument()
     expect(within(guide).getByText('내일 07:00 활성화 예정')).toBeInTheDocument()
   })
+
+  it('does not keep elapsed_interval dismissed past max_minutes or upcoming elapsed/count rules dismissed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-20T14:00:00'))
+
+    const expiredRestrictedElapsed = makeRule({
+      id: 601,
+      name: '만료된 제한 간격',
+      intent: 'restricted',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [3],
+      target_activity_type_ids: [3],
+      anchor: 'start',
+      min_minutes: 30,
+      max_minutes: 60,
+      dismissed_at: new Date('2026-12-20T12:45:00').toISOString(),
+    })
+    const upcomingElapsed = makeRule({
+      id: 602,
+      name: '아직 예정 간격',
+      intent: 'recommended',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [4],
+      target_activity_type_ids: [4],
+      anchor: 'start',
+      min_minutes: 120,
+      dismissed_at: new Date('2026-12-20T13:50:00').toISOString(),
+    })
+    const upcomingCount = makeRule({
+      id: 603,
+      name: '아직 예정 카운트',
+      intent: 'recommended',
+      rule_type: 'count_interval',
+      source_activity_type_ids: [5],
+      target_activity_type_ids: [4],
+      target_count: 3,
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      dismissed_at: new Date('2026-12-20T13:50:00').toISOString(),
+    })
+
+    const entries: EntryItem[] = [
+      // 120m elapsed > max_minutes(60) -> inactive, NOT dismissed
+      makeEntry({ id: 1, activity_type_id: 3, activity_type_code: 'formula', activity_type_name: '분유', started_at: new Date('2026-12-20T12:00:00').toISOString() }),
+      // 30m elapsed < min_minutes(120) -> upcoming, NOT dismissed
+      makeEntry({ id: 2, activity_type_id: 4, activity_type_code: 'baby_food', activity_type_name: '이유식', started_at: new Date('2026-12-20T13:30:00').toISOString() }),
+      // 1 < target_count(3) -> upcoming, NOT dismissed
+      makeEntry({ id: 3, activity_type_id: 5, activity_type_code: 'diaper', activity_type_name: '기저귀', started_at: new Date('2026-12-20T13:40:00').toISOString() }),
+    ]
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    renderGuide({ role: 'Editor', rules: [expiredRestrictedElapsed, upcomingElapsed, upcomingCount], entries })
+
+    const guide = await screen.findByTestId('routine-guide-section')
+    const toggle = within(guide).getByRole('button', { name: /다음 규칙/i })
+    expect(toggle).not.toHaveTextContent('해제')
+    await user.click(toggle)
+
+    const panel = document.getElementById(toggle.getAttribute('aria-controls')!)!
+    expect(within(panel).queryByText('이번 회차 해제됨')).not.toBeInTheDocument()
+    expect(within(panel).queryByText('만료된 제한 간격')).not.toBeInTheDocument()
+    expect(within(panel).getByText('아직 예정 간격')).toBeInTheDocument()
+    expect(within(panel).getByText('아직 예정 카운트')).toBeInTheDocument()
+  })
 })

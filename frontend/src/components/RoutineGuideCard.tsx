@@ -1,6 +1,9 @@
 import { ROUTINE_BADGE_META } from '../utils/routineBadgeMeta'
 import type { RoutineGuideCardModel } from '../utils/routineRules'
 
+export const ROUTINE_INLINE_ACTION_BTN_CLASS =
+  'shrink-0 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2 py-0.5 font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] disabled:cursor-not-allowed disabled:opacity-60'
+
 interface RoutineGuideCardProps {
   card: RoutineGuideCardModel
   largeTextMode?: boolean
@@ -63,7 +66,7 @@ export function RoutineGuideCard({
                 type="button"
                 disabled={deactivatePending}
                 onClick={onDeactivate}
-                className={`rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2 py-0.5 font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] disabled:cursor-not-allowed disabled:opacity-60 ${
+                className={`${ROUTINE_INLINE_ACTION_BTN_CLASS} ${
                   largeTextMode ? 'text-xs' : 'text-[11px]'
                 }`}
               >
@@ -75,7 +78,7 @@ export function RoutineGuideCard({
                 type="button"
                 disabled={dismissPending}
                 onClick={onDismiss}
-                className={`rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2 py-0.5 font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] disabled:cursor-not-allowed disabled:opacity-60 ${
+                className={`${ROUTINE_INLINE_ACTION_BTN_CLASS} ${
                   largeTextMode ? 'text-xs' : 'text-[11px]'
                 }`}
               >

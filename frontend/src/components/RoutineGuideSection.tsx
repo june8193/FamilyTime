@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import type { RoutineRuleItem } from '../types/tracker'
 import { ROUTINE_BADGE_META } from '../utils/routineBadgeMeta'
 import type {
@@ -7,8 +7,75 @@ import type {
   UpcomingRoutineRuleItem,
   WaitingWindowRoutineRuleItem,
 } from '../utils/routineRules'
-import { RoutineGuideCard } from './RoutineGuideCard'
+import { ROUTINE_INLINE_ACTION_BTN_CLASS, RoutineGuideCard } from './RoutineGuideCard'
 import { EDGE_STRIP_SECTION_CLASS } from './layoutStyles'
+
+interface RoutineFooterRowProps {
+  rule: RoutineRuleItem
+  badgeStatus: 'restricted' | 'active'
+  subtitle: string | null
+  largeTextMode: boolean
+  muted?: boolean
+  align?: 'baseline' | 'center'
+  trailing: ReactNode
+}
+
+function RoutineFooterRow({
+  rule,
+  badgeStatus,
+  subtitle,
+  largeTextMode,
+  muted = false,
+  align = 'baseline',
+  trailing,
+}: RoutineFooterRowProps) {
+  const intentMeta = ROUTINE_BADGE_META[badgeStatus]
+  return (
+    <li className={`space-y-0.5 ${largeTextMode ? 'text-sm' : 'text-xs'}`}>
+      <div
+        className={`flex flex-wrap justify-between gap-2 ${
+          align === 'center' ? 'items-center' : 'items-baseline'
+        }`}
+      >
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span
+            className={`shrink-0 rounded-full px-1.5 py-0.5 font-bold ${
+              largeTextMode ? 'text-[11px]' : 'text-[10px]'
+            } ${intentMeta.badgeClass}`}
+          >
+            {intentMeta.label}
+          </span>
+          <span
+            className={`font-semibold ${
+              muted ? 'text-[var(--ft-text-secondary)]' : 'text-[var(--ft-text-primary)]'
+            }`}
+          >
+            {rule.name}
+          </span>
+          {rule.message && (
+            <span
+              className={
+                muted ? 'text-[var(--ft-text-muted)]' : 'text-[var(--ft-text-secondary)]'
+              }
+            >
+              {rule.message}
+            </span>
+          )}
+        </div>
+        {trailing}
+      </div>
+      {subtitle && (
+        <p
+          className={`tabular-nums text-[var(--ft-text-muted)] ${
+            largeTextMode ? 'text-xs' : 'text-[11px]'
+          }`}
+        >
+          {subtitle}
+        </p>
+      )}
+    </li>
+  )
+}
 
 interface RoutineGuideSectionProps {
   triggeredCards: readonly RoutineGuideCardModel[]
@@ -232,47 +299,20 @@ export function RoutineGuideSection({
             >
               {upcomingRules.length > 0 && (
                 <ul className="space-y-2">
-                  {upcomingRules.map((item) => {
-                    const intentMeta = ROUTINE_BADGE_META[item.badgeStatus]
-                    return (
-                      <li
-                        key={item.rule.id}
-                        className={`space-y-0.5 ${largeTextMode ? 'text-sm' : 'text-xs'}`}
-                      >
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                            <span
-                              className={`shrink-0 rounded-full px-1.5 py-0.5 font-bold ${
-                                largeTextMode ? 'text-[11px]' : 'text-[10px]'
-                              } ${intentMeta.badgeClass}`}
-                            >
-                              {intentMeta.label}
-                            </span>
-                            <span className="font-semibold text-[var(--ft-text-primary)]">
-                              {item.rule.name}
-                            </span>
-                            {item.rule.message && (
-                              <span className="text-[var(--ft-text-secondary)]">
-                                {item.rule.message}
-                              </span>
-                            )}
-                          </div>
-                          <span className="shrink-0 tabular-nums text-[var(--ft-text-muted)]">
-                            {item.targetLabel}
-                          </span>
-                        </div>
-                        {item.subtitle && (
-                          <p
-                            className={`tabular-nums text-[var(--ft-text-muted)] ${
-                              largeTextMode ? 'text-xs' : 'text-[11px]'
-                            }`}
-                          >
-                            {item.subtitle}
-                          </p>
-                        )}
-                      </li>
-                    )
-                  })}
+                  {upcomingRules.map((item) => (
+                    <RoutineFooterRow
+                      key={item.rule.id}
+                      rule={item.rule}
+                      badgeStatus={item.badgeStatus}
+                      subtitle={item.subtitle}
+                      largeTextMode={largeTextMode}
+                      trailing={
+                        <span className="shrink-0 tabular-nums text-[var(--ft-text-muted)]">
+                          {item.targetLabel}
+                        </span>
+                      }
+                    />
+                  ))}
                 </ul>
               )}
 
@@ -287,54 +327,31 @@ export function RoutineGuideSection({
                   </p>
                   <ul className="space-y-2">
                     {dismissedRules.map((item) => {
-                      const intentMeta = ROUTINE_BADGE_META[item.badgeStatus]
                       const isPending = pendingRuleIds.has(item.rule.id)
                       return (
-                        <li
+                        <RoutineFooterRow
                           key={item.rule.id}
-                          className={`space-y-0.5 ${largeTextMode ? 'text-sm' : 'text-xs'}`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                              <span
-                                className={`shrink-0 rounded-full px-1.5 py-0.5 font-bold ${
-                                  largeTextMode ? 'text-[11px]' : 'text-[10px]'
-                                } ${intentMeta.badgeClass}`}
-                              >
-                                {intentMeta.label}
-                              </span>
-                              <span className="font-semibold text-[var(--ft-text-secondary)]">
-                                {item.rule.name}
-                              </span>
-                              {item.rule.message && (
-                                <span className="text-[var(--ft-text-muted)]">
-                                  {item.rule.message}
-                                </span>
-                              )}
-                            </div>
-                            {canEdit && onRestoreRule && (
+                          rule={item.rule}
+                          badgeStatus={item.badgeStatus}
+                          subtitle={item.subtitle}
+                          largeTextMode={largeTextMode}
+                          muted
+                          align="center"
+                          trailing={
+                            canEdit && onRestoreRule ? (
                               <button
                                 type="button"
                                 disabled={isPending}
                                 onClick={() => void runRuleAction(item.rule.id, onRestoreRule)}
-                                className={`shrink-0 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2 py-0.5 font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] disabled:cursor-not-allowed disabled:opacity-60 ${
+                                className={`${ROUTINE_INLINE_ACTION_BTN_CLASS} ${
                                   largeTextMode ? 'text-xs' : 'text-[11px]'
                                 }`}
                               >
                                 복원
                               </button>
-                            )}
-                          </div>
-                          {item.subtitle && (
-                            <p
-                              className={`tabular-nums text-[var(--ft-text-muted)] ${
-                                largeTextMode ? 'text-xs' : 'text-[11px]'
-                              }`}
-                            >
-                              {item.subtitle}
-                            </p>
-                          )}
-                        </li>
+                            ) : null
+                          }
+                        />
                       )
                     })}
                   </ul>
@@ -357,45 +374,21 @@ export function RoutineGuideSection({
                     활성시간대 외 대기 중
                   </p>
                   <ul className="space-y-2">
-                    {waitingWindowRules.map((item) => {
-                      const intentMeta = ROUTINE_BADGE_META[item.badgeStatus]
-                      return (
-                        <li
-                          key={item.rule.id}
-                          className={`space-y-0.5 ${largeTextMode ? 'text-sm' : 'text-xs'}`}
-                        >
-                          <div className="flex flex-wrap items-baseline justify-between gap-2">
-                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                              <span
-                                className={`shrink-0 rounded-full px-1.5 py-0.5 font-bold ${
-                                  largeTextMode ? 'text-[11px]' : 'text-[10px]'
-                                } ${intentMeta.badgeClass}`}
-                              >
-                                {intentMeta.label}
-                              </span>
-                              <span className="font-semibold text-[var(--ft-text-secondary)]">
-                                {item.rule.name}
-                              </span>
-                              {item.rule.message && (
-                                <span className="text-[var(--ft-text-muted)]">
-                                  {item.rule.message}
-                                </span>
-                              )}
-                            </div>
-                            <span className="shrink-0 tabular-nums text-[var(--ft-text-muted)]">
-                              {item.targetLabel}
-                            </span>
-                          </div>
-                          <p
-                            className={`tabular-nums text-[var(--ft-text-muted)] ${
-                              largeTextMode ? 'text-xs' : 'text-[11px]'
-                            }`}
-                          >
-                            {item.subtitle}
-                          </p>
-                        </li>
-                      )
-                    })}
+                    {waitingWindowRules.map((item) => (
+                      <RoutineFooterRow
+                        key={item.rule.id}
+                        rule={item.rule}
+                        badgeStatus={item.badgeStatus}
+                        subtitle={item.subtitle}
+                        largeTextMode={largeTextMode}
+                        muted
+                        trailing={
+                          <span className="shrink-0 tabular-nums text-[var(--ft-text-muted)]">
+                            {item.targetLabel}
+                          </span>
+                        }
+                      />
+                    ))}
                   </ul>
                 </div>
               )}
