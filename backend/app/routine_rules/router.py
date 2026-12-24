@@ -16,9 +16,8 @@ from app.db import get_db
 from app.entries.ledger import EntryLedger
 from app.entries.schemas import EntryResponse
 from app.entries.sse import TrackerEventBroker, get_sse_broker
-from app.models import ActivityFilters, Member, RoutineRule, Tracker, utcnow
+from app.models import ActivityFilters, Member, RoutineRule, Tracker, ensure_utc, utcnow
 from app.routine_rules.schemas import (
-    MAX_ROUTINE_RULES_PER_TRACKER,
     RoutineRuleCreateRequest,
     RoutineRuleReorderRequest,
     RoutineRuleResponse,
@@ -26,7 +25,7 @@ from app.routine_rules.schemas import (
     RoutineRuleUpdateRequest,
 )
 from app.routine_rules.service import (
-    count_non_expired_routine_rules,
+    ensure_routine_rule_cap,
     get_routine_rule_or_404,
     publish_routine_rules_update,
     set_routine_rule_dismissed,
@@ -180,12 +179,7 @@ def create_routine_rule(
     _validate_activity_filters(activity_types_by_id, payload.source_activity_filters)
     _validate_activity_filters(activity_types_by_id, payload.target_activity_filters)
 
-    current_count = count_non_expired_routine_rules(db, tracker_id)
-    if current_count >= MAX_ROUTINE_RULES_PER_TRACKER:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"Maximum of {MAX_ROUTINE_RULES_PER_TRACKER} routine rules per Tracker reached",
-        )
+    ensure_routine_rule_cap(db, tracker_id)
     max_order = db.scalar(
         select(func.max(RoutineRule.display_order)).where(RoutineRule.tracker_id == tracker_id)
     )
@@ -318,6 +312,12 @@ def update_routine_rule(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
+
+    now = utcnow()
+    was_expired = rule.expires_at is not None and ensure_utc(rule.expires_at) <= now
+    will_be_active = state.expires_at is None or ensure_utc(state.expires_at) > now
+    if was_expired and will_be_active:
+        ensure_routine_rule_cap(db, tracker_id, now=now)
 
     if "source_activity_filters" in updates and state.source_activity_filters:
         _validate_activity_filters(activity_types_by_id, state.source_activity_filters)

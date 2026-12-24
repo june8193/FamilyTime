@@ -275,10 +275,6 @@ function parseIsoMs(iso: string | null | undefined): number | null {
   return Number.isNaN(ms) ? null : ms
 }
 
-function parseDismissedAtMs(rule: RoutineRuleItem): number | null {
-  return parseIsoMs(rule.dismissed_at)
-}
-
 /** Returns true when a temporary routine rule has reached or passed its expiration timestamp. */
 export function isRoutineRuleExpired(rule: RoutineRuleItem, nowMs: number): boolean {
   const expiresAtMs = parseIsoMs(rule.expires_at)
@@ -583,12 +579,32 @@ export function evaluateRoutineRule(
     }
   }
 
-  const dismissedAtMs = parseDismissedAtMs(rule)
+  const dismissedAtMs = parseIsoMs(rule.dismissed_at)
 
-  if (rule.rule_type === 'temporary_guide' && dismissedAtMs !== null) {
+  if (rule.rule_type === 'temporary_guide') {
+    if (dismissedAtMs !== null) {
+      return {
+        ...inactiveResult(rule, []),
+        status: 'dismissed',
+      }
+    }
+    if (rule.active_window_start && rule.active_window_end) {
+      const activeWindow = evaluateDailyWindow(
+        rule.active_window_start,
+        rule.active_window_end,
+        context.nowMs,
+      )
+      if (activeWindow && !activeWindow.inWindow) {
+        return {
+          ...inactiveResult(rule, []),
+          nextAtMs: activeWindow.nextAtMs,
+          isWaitingWindow: true,
+        }
+      }
+    }
     return {
       ...inactiveResult(rule, []),
-      status: 'dismissed',
+      status: intentBadgeStatus(rule.intent),
     }
   }
 
@@ -653,12 +669,11 @@ export function evaluateRoutineRule(
     )
     if (activeWindow && !activeWindow.inWindow) {
       const hasValidWaitingConfig =
-        rule.rule_type === 'temporary_guide' ||
-        (!hasOrphanedExplicitTargets &&
-          sourceIds.length > 0 &&
-          targetIds.length > 0 &&
-          ((rule.rule_type === 'elapsed_interval' && rule.min_minutes !== null) ||
-            (rule.rule_type === 'count_interval' && (rule.target_count ?? 0) >= 1)))
+        !hasOrphanedExplicitTargets &&
+        sourceIds.length > 0 &&
+        targetIds.length > 0 &&
+        ((rule.rule_type === 'elapsed_interval' && rule.min_minutes !== null) ||
+          (rule.rule_type === 'count_interval' && (rule.target_count ?? 0) >= 1))
       if (hasValidWaitingConfig) {
         return {
           ...inactiveResult(rule, targetIds),
@@ -667,13 +682,6 @@ export function evaluateRoutineRule(
         }
       }
       return inactiveResult(rule, targetIds)
-    }
-  }
-
-  if (rule.rule_type === 'temporary_guide') {
-    return {
-      ...inactiveResult(rule, []),
-      status: intentBadgeStatus(rule.intent),
     }
   }
 

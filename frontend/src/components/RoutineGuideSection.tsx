@@ -148,13 +148,13 @@ export function RoutineGuideSection({
   const hasFooterItems =
     upcomingRules.length > 0 || dismissedRules.length > 0 || waitingWindowRules.length > 0
   const showHeader = canEdit && (Boolean(onQuickAddTemporaryGuide) || Boolean(onOpenSettings))
-  const showQuickAddHeaderOnly = canEdit && Boolean(onQuickAddTemporaryGuide)
+  const hasQuickAddAction = canEdit && Boolean(onQuickAddTemporaryGuide)
 
   if (
     triggeredCards.length === 0 &&
     !hasFooterItems &&
     visibleStandbyGoals.length === 0 &&
-    !showQuickAddHeaderOnly
+    !hasQuickAddAction
   ) {
     return null
   }

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.entries.sse import TrackerEventBroker
 from app.models import RoutineRule, utcnow
+from app.routine_rules.schemas import MAX_ROUTINE_RULES_PER_TRACKER
 
 
 def count_non_expired_routine_rules(
@@ -23,6 +24,20 @@ def count_non_expired_routine_rules(
         )
     )
     return int(count or 0)
+
+
+def ensure_routine_rule_cap(
+    db: Session,
+    tracker_id: int,
+    *,
+    now: datetime | None = None,
+) -> None:
+    """Raise 422 when the Tracker already has the maximum number of non-expired rules."""
+    if count_non_expired_routine_rules(db, tracker_id, now=now) >= MAX_ROUTINE_RULES_PER_TRACKER:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Maximum of {MAX_ROUTINE_RULES_PER_TRACKER} routine rules per Tracker reached",
+        )
 
 
 def get_routine_rule_or_404(db: Session, tracker_id: int, rule_id: int) -> RoutineRule:

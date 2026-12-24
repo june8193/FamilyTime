@@ -487,9 +487,12 @@ export function RoutineRuleModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
+    const expirationChanged = draft.expiresAt !== (initialRule?.expires_at ?? null)
+    const shouldRejectPast =
+      draft.expiresAt !== null && (!initialRule || expirationChanged)
     const compiled = compileRoutineRuleDraft(draft, activityTypes, {
       requireExpiration,
-      rejectPastExpirationNowMs: requireExpiration && !initialRule ? Date.now() : undefined,
+      rejectPastExpirationNowMs: shouldRejectPast ? Date.now() : undefined,
     })
     if (!compiled.ok) {
       setError(compiled.error)

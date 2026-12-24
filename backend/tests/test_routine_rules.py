@@ -2481,9 +2481,33 @@ def test_routine_rule_cap_excludes_expired_temporary_rules(
     )
     assert rule_31.status_code == 422
 
-    # GET still returns all 32 rows (2 expired + 30 active) for settings archive
+    # Reviving an expired rule via PATCH (future expires_at or null) MUST fail with 422 at cap
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/routine-rules/{exp1.json()['id']}",
+            json={"expires_at": future_iso},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/routine-rules/{exp2.json()['id']}",
+            json={"expires_at": None},
+        ).status_code
+        == 422
+    )
+
+    # Deleting one active rule opens a slot so revival via PATCH succeeds
+    assert client.delete(f"/api/trackers/{tracker_id}/routine-rules/{rule_30.json()['id']}").status_code == 204
+    revived = client.patch(
+        f"/api/trackers/{tracker_id}/routine-rules/{exp1.json()['id']}",
+        json={"expires_at": future_iso},
+    )
+    assert revived.status_code == 200, revived.text
+
+    # GET still returns all 31 rows (1 expired + 30 active) for settings archive
     all_rules = client.get(f"/api/trackers/{tracker_id}/routine-rules").json()
-    assert len(all_rules) == 32
+    assert len(all_rules) == 31
 
 
 
