@@ -126,71 +126,125 @@ describe('Diet TodaySummaryCard, StatsDashboard, and AI copy', () => {
     vi.restoreAllMocks()
   })
 
-  it('renders diet TodaySummaryCard with conditional calories and opens AI 식단 복사 modal', async () => {
-    const user = userEvent.setup()
-    let hasCalories = false
+  it('renders diet TodaySummaryCard with 3 tiles, conditional calories, midnight-split sleep, and opens AI 식단/수면 복사 modal', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 12, 0, 0))
+    try {
+      const user = userEvent.setup()
+      let hasCalories = false
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = typeof input === 'string' ? input : input.toString()
-      if (url.includes('/api/trackers/400/stats/ai-copy')) {
-        return jsonResponse({
-          tracker_id: 400,
-          preset: 'last_24h',
-          start_at: '2026-12-19 13:00',
-          end_at: '2026-12-20 13:00',
-          markdown: '# 내 식단 식단 일지\n\n## 요약\n- 식사·간식: 총 3건 (식사 2건 · 간식 1건)',
-        })
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = typeof input === 'string' ? input : input.toString()
+        if (url.includes('/api/trackers/400/stats/ai-copy')) {
+          return jsonResponse({
+            tracker_id: 400,
+            preset: 'last_24h',
+            start_at: '2026-12-19 13:00',
+            end_at: '2026-12-20 13:00',
+            markdown: '# 내 식단 식단/수면 일지\n\n## 요약\n- 식사·간식: 총 3건 (식사 2건 · 간식 1건)',
+          })
+        }
+        if (url.includes('/api/trackers/400/stats')) {
+          return jsonResponse(makeDietStatsResponse(hasCalories))
+        }
+        return jsonResponse({ detail: 'not mocked' }, 404)
+      })
+
+      const transport = createInMemoryTrackerTransport({ trackers: [DIET_TRACKER] })
+      const { unmount } = render(
+        <TrackerShell
+          member={{ id: 1, email: 'dieter@family.org', display_name: '준', is_system_admin: false }}
+          isAdminRoute={false}
+          onLogout={vi.fn().mockResolvedValue(undefined)}
+          transport={transport}
+        />,
+      )
+
+      const sidebar = await screen.findByTestId('desktop-sidebar')
+      await user.click(within(sidebar).getByRole('button', { name: '요약·통계' }))
+
+      const summaryCard = await screen.findByTestId('today-summary-card')
+      await waitFor(() => {
+        expect(within(summaryCard).getByText('오늘 식사·간식')).toBeInTheDocument()
+      })
+      expect(within(summaryCard).getByRole('heading', { name: '오늘 식단/수면 요약' })).toBeInTheDocument()
+      expect(within(summaryCard).getByText('3건')).toBeInTheDocument()
+      expect(within(summaryCard).getByText('오늘 수면')).toBeInTheDocument()
+      expect(within(summaryCard).getByText('0분')).toBeInTheDocument()
+      expect(within(summaryCard).queryByText('오늘 수분')).not.toBeInTheDocument()
+      expect(within(summaryCard).getByText('이번 주 음주')).toBeInTheDocument()
+      expect(within(summaryCard).getByText('2일')).toBeInTheDocument()
+      expect(within(summaryCard).queryByText(/kcal/i)).not.toBeInTheDocument()
+
+      const aiCopyBtn = within(summaryCard).getByRole('button', { name: 'AI 식단/수면 복사' })
+      await user.click(aiCopyBtn)
+      const dialog = await screen.findByRole('dialog')
+      expect(within(dialog).getByTestId('ai-copy-preview')).toHaveTextContent('# 내 식단 식단/수면 일지')
+      await user.click(within(dialog).getByRole('button', { name: '닫기' }))
+      unmount()
+
+      // When calories ARE recorded today and overnight sleep exists, show both
+      hasCalories = true
+      const overnightStart = new Date(2026, 11, 19, 23, 30, 0).toISOString()
+      const overnightEnd = new Date(2026, 11, 20, 7, 0, 0).toISOString()
+      const dietWithSleep: TrackerDetail = {
+        ...DIET_TRACKER,
+        activity_types: [
+          ...DIET_TRACKER.activity_types,
+          {
+            id: 44,
+            tracker_id: null,
+            category: 'diet',
+            code: 'sleep',
+            name: '수면',
+            source_type: 'built-in',
+            supports_timer: true,
+            display_order: 4,
+            field_schema: null,
+          },
+        ],
       }
-      if (url.includes('/api/trackers/400/stats')) {
-        return jsonResponse(makeDietStatsResponse(hasCalories))
-      }
-      return jsonResponse({ detail: 'not mocked' }, 404)
-    })
-
-    const transport = createInMemoryTrackerTransport({ trackers: [DIET_TRACKER] })
-    const { unmount } = render(
-      <TrackerShell
-        member={{ id: 1, email: 'dieter@family.org', display_name: '준', is_system_admin: false }}
-        isAdminRoute={false}
-        onLogout={vi.fn().mockResolvedValue(undefined)}
-        transport={transport}
-      />,
-    )
-
-    const sidebar = await screen.findByTestId('desktop-sidebar')
-    await user.click(within(sidebar).getByRole('button', { name: '요약·통계' }))
-
-    const summaryCard = await screen.findByTestId('today-summary-card')
-    await waitFor(() => {
-      expect(within(summaryCard).getByText('오늘 식사·간식')).toBeInTheDocument()
-    })
-    expect(within(summaryCard).getByText('3건')).toBeInTheDocument()
-    expect(within(summaryCard).queryByText('오늘 수분')).not.toBeInTheDocument()
-    expect(within(summaryCard).getByText('이번 주 음주')).toBeInTheDocument()
-    expect(within(summaryCard).getByText('2일')).toBeInTheDocument()
-    expect(within(summaryCard).queryByText(/kcal/i)).not.toBeInTheDocument()
-
-    const aiCopyBtn = within(summaryCard).getByRole('button', { name: 'AI 식단 복사' })
-    await user.click(aiCopyBtn)
-    const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByTestId('ai-copy-preview')).toHaveTextContent('# 내 식단 식단 일지')
-    await user.click(within(dialog).getByRole('button', { name: '닫기' }))
-    unmount()
-
-    // When calories ARE recorded today, secondary calorie display appears
-    hasCalories = true
-    render(
-      <TrackerShell
-        member={{ id: 1, email: 'dieter@family.org', display_name: '준', is_system_admin: false }}
-        isAdminRoute={false}
-        onLogout={vi.fn().mockResolvedValue(undefined)}
-        transport={createInMemoryTrackerTransport({ trackers: [DIET_TRACKER] })}
-      />,
-    )
-    await user.click(within(await screen.findByTestId('desktop-sidebar')).getByRole('button', { name: '요약·통계' }))
-    await waitFor(() => {
-      expect(within(screen.getByTestId('today-summary-card')).getByText(/620kcal/)).toBeInTheDocument()
-    })
+      render(
+        <TrackerShell
+          member={{ id: 1, email: 'dieter@family.org', display_name: '준', is_system_admin: false }}
+          isAdminRoute={false}
+          onLogout={vi.fn().mockResolvedValue(undefined)}
+          transport={createInMemoryTrackerTransport({
+            trackers: [dietWithSleep],
+            entries: [
+              {
+                id: 901,
+                tracker_id: 400,
+                activity_type_id: 44,
+                activity_type_code: 'sleep',
+                activity_type_name: '수면',
+                started_at: overnightStart,
+                ended_at: overnightEnd,
+                memo: null,
+                details: { sleep_type: '밤잠' },
+                created_by: 1,
+                created_by_name: '준',
+                updated_by: null,
+                updated_by_name: null,
+                deleted_at: null,
+                deleted_by: null,
+                deleted_by_name: null,
+                created_at: overnightStart,
+                updated_at: overnightEnd,
+              },
+            ],
+          })}
+        />,
+      )
+      await user.click(within(await screen.findByTestId('desktop-sidebar')).getByRole('button', { name: '요약·통계' }))
+      await waitFor(() => {
+        const card = screen.getByTestId('today-summary-card')
+        expect(within(card).getByText(/620kcal/)).toBeInTheDocument()
+        expect(within(card).getByText('7시간')).toBeInTheDocument()
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('renders diet StatsDashboard with weekly/monthly alcohol KPIs, 6-month trend, drink types, daily trend, and meal types', async () => {

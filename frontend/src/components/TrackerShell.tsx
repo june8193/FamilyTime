@@ -620,6 +620,7 @@ export function TrackerShell({
                   trackerId={activeTracker.id}
                   refreshTrigger={statsRefreshKey}
                   activityTypes={activeTracker.activity_types}
+                  dietTodaySleepMinutes={isDietTracker ? dietTodaySummary.todaySleepMinutes : undefined}
                   onOpenAiCopy={() => openAiCopyModal()}
                 />
                 <StatsDashboard
