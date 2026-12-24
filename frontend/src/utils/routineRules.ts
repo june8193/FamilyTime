@@ -281,6 +281,7 @@ function evaluateCountIntervalRule(
   targetIds: number[],
   hasOrphanedExplicitTargets: boolean,
   entries: readonly EntryItem[],
+  dismissedAtMs: number | null,
 ): EvaluatedRoutineRule {
   const targetCount = rule.target_count ?? null
   if (
@@ -327,7 +328,6 @@ function evaluateCountIntervalRule(
     status = rule.intent === 'restricted' ? 'restricted' : 'overdue'
   }
 
-  const dismissedAtMs = parseDismissedAtMs(rule)
   if (
     isBadgeStatus(status) &&
     dismissedAtMs !== null &&
@@ -389,6 +389,7 @@ function evaluateConsecutiveDaysRule(
   hasOrphanedExplicitTargets: boolean,
   entries: readonly EntryItem[],
   nowMs: number,
+  dismissedAtMs: number | null,
 ): EvaluatedRoutineRule {
   const maxDays = rule.max_consecutive_days ?? null
   const restDays = rule.rest_days ?? null
@@ -482,7 +483,6 @@ function evaluateConsecutiveDaysRule(
     return inactiveResult(rule, targetIds)
   }
 
-  const dismissedAtMs = parseDismissedAtMs(rule)
   if (status === 'restricted' && dismissedAtMs !== null && toLocalDateKey(dismissedAtMs) === todayKey) {
     status = 'dismissed'
   }
@@ -573,6 +573,8 @@ export function evaluateRoutineRule(
     }
   }
 
+  const dismissedAtMs = parseDismissedAtMs(rule)
+
   if (rule.rule_type === 'daily_window') {
     if (!rule.daily_start || !rule.daily_end || hasOrphanedExplicitTargets) {
       return inactiveResult(rule, targetIds)
@@ -582,7 +584,6 @@ export function evaluateRoutineRule(
       return inactiveResult(rule, targetIds)
     }
     if (windowState.inWindow) {
-      const dismissedAtMs = parseDismissedAtMs(rule)
       if (
         dismissedAtMs !== null &&
         windowState.windowStartMs !== null &&
@@ -634,7 +635,14 @@ export function evaluateRoutineRule(
       context.nowMs,
     )
     if (activeWindow && !activeWindow.inWindow) {
-      if (rule.rule_type === 'elapsed_interval' || rule.rule_type === 'count_interval') {
+      const hasValidWaitingConfig =
+        !hasOrphanedExplicitTargets &&
+        sourceIds.length > 0 &&
+        targetIds.length > 0 &&
+        ((rule.rule_type === 'elapsed_interval' && rule.min_minutes !== null) ||
+          (rule.rule_type === 'count_interval' &&
+            (rule.target_count ?? 0) >= 1))
+      if (hasValidWaitingConfig) {
         return {
           ...inactiveResult(rule, targetIds),
           nextAtMs: activeWindow.nextAtMs,
@@ -657,6 +665,7 @@ export function evaluateRoutineRule(
       hasOrphanedExplicitTargets,
       context.entries,
       context.nowMs,
+      dismissedAtMs,
     )
   }
 
@@ -667,6 +676,7 @@ export function evaluateRoutineRule(
       targetIds,
       hasOrphanedExplicitTargets,
       context.entries,
+      dismissedAtMs,
     )
   }
 
@@ -714,7 +724,6 @@ export function evaluateRoutineRule(
     status = intentBadgeStatus(rule.intent)
   }
 
-  const dismissedAtMs = parseDismissedAtMs(rule)
   if (isBadgeStatus(status) && dismissedAtMs !== null && refMs <= dismissedAtMs) {
     status = 'dismissed'
   }

@@ -7,8 +7,38 @@ import type {
   UpcomingRoutineRuleItem,
   WaitingWindowRoutineRuleItem,
 } from '../utils/routineRules'
-import { ROUTINE_INLINE_ACTION_BTN_CLASS, RoutineGuideCard } from './RoutineGuideCard'
-import { EDGE_STRIP_SECTION_CLASS } from './layoutStyles'
+import { RoutineGuideCard } from './RoutineGuideCard'
+import { EDGE_STRIP_SECTION_CLASS, ROUTINE_INLINE_ACTION_BTN_CLASS } from './layoutStyles'
+
+const FOOTER_CHIP_BASE_CLASS =
+  'shrink-0 rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 font-semibold text-[var(--ft-text-secondary)]'
+
+interface RoutineFooterSubsectionProps {
+  title: string
+  withTopDivider: boolean
+  largeTextMode: boolean
+  children: ReactNode
+}
+
+function RoutineFooterSubsection({
+  title,
+  withTopDivider,
+  largeTextMode,
+  children,
+}: RoutineFooterSubsectionProps) {
+  return (
+    <div className={withTopDivider ? 'border-t border-[var(--ft-border)] pt-2' : ''}>
+      <p
+        className={`mb-1.5 font-semibold text-[var(--ft-text-muted)] ${
+          largeTextMode ? 'text-xs' : 'text-[11px]'
+        }`}
+      >
+        {title}
+      </p>
+      <ul className="space-y-2">{children}</ul>
+    </div>
+  )
+}
 
 interface RoutineFooterRowProps {
   rule: RoutineRuleItem
@@ -231,7 +261,7 @@ export function RoutineGuideSection({
               {soonestUpcoming && soonestIntentMeta ? (
                 <>
                   <span
-                    className={`shrink-0 rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 font-semibold text-[var(--ft-text-secondary)] ${
+                    className={`${FOOTER_CHIP_BASE_CLASS} ${
                       largeTextMode ? 'text-xs' : 'text-[11px]'
                     }`}
                   >
@@ -261,7 +291,7 @@ export function RoutineGuideSection({
                 </>
               ) : (
                 <span
-                  className={`shrink-0 rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 font-semibold text-[var(--ft-text-secondary)] ${
+                  className={`${FOOTER_CHIP_BASE_CLASS} ${
                     largeTextMode ? 'text-xs' : 'text-[11px]'
                   }`}
                 >
@@ -270,7 +300,7 @@ export function RoutineGuideSection({
               )}
               {dismissedRules.length > 0 && (
                 <span
-                  className={`shrink-0 rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 font-semibold text-[var(--ft-text-secondary)] ${
+                  className={`${FOOTER_CHIP_BASE_CLASS} ${
                     largeTextMode ? 'text-[11px]' : 'text-[10px]'
                   }`}
                 >
@@ -279,7 +309,7 @@ export function RoutineGuideSection({
               )}
               {waitingWindowRules.length > 0 && (
                 <span
-                  className={`shrink-0 rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 font-semibold text-[var(--ft-text-secondary)] ${
+                  className={`${FOOTER_CHIP_BASE_CLASS} ${
                     largeTextMode ? 'text-[11px]' : 'text-[10px]'
                   }`}
                 >
@@ -317,64 +347,14 @@ export function RoutineGuideSection({
               )}
 
               {dismissedRules.length > 0 && (
-                <div className={upcomingRules.length > 0 ? 'border-t border-[var(--ft-border)] pt-2' : ''}>
-                  <p
-                    className={`mb-1.5 font-semibold text-[var(--ft-text-muted)] ${
-                      largeTextMode ? 'text-xs' : 'text-[11px]'
-                    }`}
-                  >
-                    이번 회차 해제됨
-                  </p>
-                  <ul className="space-y-2">
-                    {dismissedRules.map((item) => {
-                      const isPending = pendingRuleIds.has(item.rule.id)
-                      return (
-                        <RoutineFooterRow
-                          key={item.rule.id}
-                          rule={item.rule}
-                          badgeStatus={item.badgeStatus}
-                          subtitle={item.subtitle}
-                          largeTextMode={largeTextMode}
-                          muted
-                          align="center"
-                          trailing={
-                            canEdit && onRestoreRule ? (
-                              <button
-                                type="button"
-                                disabled={isPending}
-                                onClick={() => void runRuleAction(item.rule.id, onRestoreRule)}
-                                className={`${ROUTINE_INLINE_ACTION_BTN_CLASS} ${
-                                  largeTextMode ? 'text-xs' : 'text-[11px]'
-                                }`}
-                              >
-                                복원
-                              </button>
-                            ) : null
-                          }
-                        />
-                      )
-                    })}
-                  </ul>
-                </div>
-              )}
-
-              {waitingWindowRules.length > 0 && (
-                <div
-                  className={
-                    upcomingRules.length > 0 || dismissedRules.length > 0
-                      ? 'border-t border-[var(--ft-border)] pt-2'
-                      : ''
-                  }
+                <RoutineFooterSubsection
+                  title="이번 회차 해제됨"
+                  withTopDivider={upcomingRules.length > 0}
+                  largeTextMode={largeTextMode}
                 >
-                  <p
-                    className={`mb-1.5 font-semibold text-[var(--ft-text-muted)] ${
-                      largeTextMode ? 'text-xs' : 'text-[11px]'
-                    }`}
-                  >
-                    활성시간대 외 대기 중
-                  </p>
-                  <ul className="space-y-2">
-                    {waitingWindowRules.map((item) => (
+                  {dismissedRules.map((item) => {
+                    const isPending = pendingRuleIds.has(item.rule.id)
+                    return (
                       <RoutineFooterRow
                         key={item.rule.id}
                         rule={item.rule}
@@ -382,15 +362,49 @@ export function RoutineGuideSection({
                         subtitle={item.subtitle}
                         largeTextMode={largeTextMode}
                         muted
+                        align="center"
                         trailing={
-                          <span className="shrink-0 tabular-nums text-[var(--ft-text-muted)]">
-                            {item.targetLabel}
-                          </span>
+                          canEdit && onRestoreRule ? (
+                            <button
+                              type="button"
+                              disabled={isPending}
+                              onClick={() => void runRuleAction(item.rule.id, onRestoreRule)}
+                              className={`${ROUTINE_INLINE_ACTION_BTN_CLASS} ${
+                                largeTextMode ? 'text-xs' : 'text-[11px]'
+                              }`}
+                            >
+                              복원
+                            </button>
+                          ) : null
                         }
                       />
-                    ))}
-                  </ul>
-                </div>
+                    )
+                  })}
+                </RoutineFooterSubsection>
+              )}
+
+              {waitingWindowRules.length > 0 && (
+                <RoutineFooterSubsection
+                  title="활성시간대 외 대기 중"
+                  withTopDivider={upcomingRules.length > 0 || dismissedRules.length > 0}
+                  largeTextMode={largeTextMode}
+                >
+                  {waitingWindowRules.map((item) => (
+                    <RoutineFooterRow
+                      key={item.rule.id}
+                      rule={item.rule}
+                      badgeStatus={item.badgeStatus}
+                      subtitle={item.subtitle}
+                      largeTextMode={largeTextMode}
+                      muted
+                      trailing={
+                        <span className="shrink-0 tabular-nums text-[var(--ft-text-muted)]">
+                          {item.targetLabel}
+                        </span>
+                      }
+                    />
+                  ))}
+                </RoutineFooterSubsection>
               )}
             </div>
           )}

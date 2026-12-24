@@ -1726,11 +1726,30 @@ describe('One-time rule dismissal, restore, and waiting-window display', () => {
       active_window_end: '20:00',
       is_enabled: false,
     })
+    const orphanedWaitingRule = makeRule({
+      id: 507,
+      name: '고아 대기 규칙',
+      intent: 'recommended',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [999],
+      target_activity_type_ids: [999],
+      anchor: 'start',
+      min_minutes: 60,
+      active_window_start: '08:00',
+      active_window_end: '20:00',
+    })
 
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     renderGuide({
       role: 'Editor',
-      rules: [upcomingRule, dismissedRule, waitingElapsedRule, waitingCountRule, disabledWaitingRule],
+      rules: [
+        upcomingRule,
+        dismissedRule,
+        waitingElapsedRule,
+        waitingCountRule,
+        disabledWaitingRule,
+        orphanedWaitingRule,
+      ],
       entries: [],
     })
 
@@ -1752,6 +1771,7 @@ describe('One-time rule dismissal, restore, and waiting-window display', () => {
     expect(within(panel).getByText('기저귀 체크')).toBeInTheDocument()
     expect(within(panel).getByText('09:00 활성화 예정')).toBeInTheDocument()
     expect(within(panel).queryByText('비활성 대기 규칙')).not.toBeInTheDocument()
+    expect(within(panel).queryByText('고아 대기 규칙')).not.toBeInTheDocument()
   })
 
   it('renders collapsed area when only waiting-window rules exist', async () => {
