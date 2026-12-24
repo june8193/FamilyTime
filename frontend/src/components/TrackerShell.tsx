@@ -870,7 +870,6 @@ export function TrackerShell({
           presets={presets}
           defaultRuleType="temporary_guide"
           requireExpiration
-          modalTitle="임시 가이드 추가"
           onClose={() => setQuickTempGuideOpen(false)}
           onSave={async (payload) => store.createRoutineRule(payload)}
         />

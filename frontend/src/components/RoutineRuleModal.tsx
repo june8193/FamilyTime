@@ -40,7 +40,6 @@ interface RoutineRuleModalProps {
   presets?: readonly EntryFieldPresetItem[]
   defaultRuleType?: RoutineRuleType
   requireExpiration?: boolean
-  modalTitle?: string
   onClose: () => void
   onSave: (payload: RoutineRulePayload, editingRuleId: number | null) => Promise<string | null>
 }
@@ -416,7 +415,6 @@ export function RoutineRuleModal({
   presets = [],
   defaultRuleType,
   requireExpiration = false,
-  modalTitle,
   onClose,
   onSave,
 }: RoutineRuleModalProps) {
@@ -424,13 +422,10 @@ export function RoutineRuleModal({
   const formRef = useRef<HTMLFormElement>(null)
   useAccessibleFormValidation(formRef)
 
-  const [nowMs] = useState(() => Date.now())
-  const [expirationPreset, setExpirationPreset] = useState<ExpirationPreset>(() =>
-    initialRule?.expires_at ? 'custom' : 'today_midnight',
-  )
+  const [referenceNowMs, setReferenceNowMs] = useState(() => Date.now())
   const [draft, dispatch] = useReducer(
     routineRuleDraftReducer,
-    { initialRule, activityTypes, defaultRuleType, requireExpiration, nowMs },
+    { initialRule, activityTypes, defaultRuleType, requireExpiration, nowMs: referenceNowMs },
     (init) =>
       createRoutineRuleDraft(init.initialRule, init.activityTypes, {
         defaultRuleType: init.defaultRuleType,
@@ -440,13 +435,20 @@ export function RoutineRuleModal({
             : null,
       }),
   )
-  const [customExpiresInput, setCustomExpiresInput] = useState(() =>
-    toLocalDateTimeInputValue(draft.expiresAt),
-  )
+  const [expirationState, setExpirationState] = useState<{
+    preset: ExpirationPreset
+    customInput: string
+    enabled: boolean
+  }>(() => ({
+    preset: initialRule?.expires_at ? 'custom' : 'today_midnight',
+    customInput: toLocalDateTimeInputValue(draft.expiresAt),
+    enabled: requireExpiration || draft.ruleType === 'temporary_guide' || Boolean(initialRule?.expires_at),
+  }))
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
-  const showExpiration = requireExpiration || draft.ruleType === 'temporary_guide'
+  const expirationRequired = requireExpiration || draft.ruleType === 'temporary_guide'
+  const showExpirationControls = expirationRequired || expirationState.enabled
 
   const activeTypes = useMemo(
     () => activityTypes.filter((at) => at.is_active !== false),
@@ -479,13 +481,16 @@ export function RoutineRuleModal({
   }, [presets])
 
   const previewCard = useMemo(
-    () => projectRoutineRulePreview(draft, activityTypes),
-    [draft, activityTypes],
+    () => projectRoutineRulePreview(draft, activityTypes, referenceNowMs),
+    [draft, activityTypes, referenceNowMs],
   )
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    const compiled = compileRoutineRuleDraft(draft, activityTypes, { requireExpiration })
+    const compiled = compileRoutineRuleDraft(draft, activityTypes, {
+      requireExpiration,
+      rejectPastExpirationNowMs: requireExpiration && !initialRule ? Date.now() : undefined,
+    })
     if (!compiled.ok) {
       setError(compiled.error)
       return
@@ -506,25 +511,38 @@ export function RoutineRuleModal({
   }
 
   const handleSelectExpirationPreset = (preset: ExpirationPreset) => {
-    setExpirationPreset(preset)
     if (preset === 'custom') {
-      const seedInput = customExpiresInput || toLocalDateTimeInputValue(draft.expiresAt)
-      setCustomExpiresInput(seedInput)
+      const seedInput = expirationState.customInput || toLocalDateTimeInputValue(draft.expiresAt)
+      setExpirationState((prev) => ({ ...prev, preset: 'custom', customInput: seedInput, enabled: true }))
       dispatch({
         type: 'set_expires_at',
         value: parseLocalDateTimeInputToIso(seedInput),
       })
       return
     }
-    const iso = computeExpirationPresetIso(preset, Date.now())
-    setCustomExpiresInput(toLocalDateTimeInputValue(iso))
+    const nextNow = Date.now()
+    setReferenceNowMs(nextNow)
+    const iso = computeExpirationPresetIso(preset, nextNow)
+    setExpirationState({ preset, customInput: toLocalDateTimeInputValue(iso), enabled: true })
     dispatch({ type: 'set_expires_at', value: iso })
   }
 
-  const resolvedTitle =
-    modalTitle ?? (initialRule ? '일과 규칙 편집' : requireExpiration ? '임시 가이드 추가' : '일과 규칙 추가')
+  const handleToggleExpirationEnabled = (enabled: boolean) => {
+    if (!enabled) {
+      setExpirationState((prev) => ({ ...prev, enabled: false }))
+      dispatch({ type: 'set_expires_at', value: null })
+      return
+    }
+    handleSelectExpirationPreset('today_midnight')
+  }
+
+  const resolvedTitle = initialRule
+    ? '일과 규칙 편집'
+    : requireExpiration
+      ? '임시 가이드 추가'
+      : '일과 규칙 추가'
   const submitLabel = requireExpiration && !initialRule ? '임시 가이드 저장' : '규칙 저장'
-  const expirationPreview = formatExpirationLabel(draft.expiresAt, nowMs)
+  const expirationPreview = formatExpirationLabel(draft.expiresAt, referenceNowMs)
 
   return (
     <BottomSheetDialog open={open} onClose={onClose} labelledBy={titleId} lightDismiss>
@@ -679,10 +697,7 @@ export function RoutineRuleModal({
                     checked={draft.ruleType === 'temporary_guide'}
                     onChange={() => {
                       if (!draft.expiresAt) {
-                        const iso = computeExpirationPresetIso('today_midnight', Date.now())
-                        setExpirationPreset('today_midnight')
-                        setCustomExpiresInput(toLocalDateTimeInputValue(iso))
-                        dispatch({ type: 'set_expires_at', value: iso })
+                        handleSelectExpirationPreset('today_midnight')
                       }
                       dispatch({ type: 'set_rule_type', ruleType: 'temporary_guide' })
                     }}
@@ -1005,22 +1020,35 @@ export function RoutineRuleModal({
             </div>
           )}
 
-          {showExpiration && (
+          {showExpirationControls ? (
             <fieldset className="space-y-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
-              <legend className="px-1 text-xs font-semibold text-[var(--ft-text-secondary)]">
-                만료 시각
-              </legend>
+              <div className="flex items-center justify-between gap-2">
+                <legend className="px-1 text-xs font-semibold text-[var(--ft-text-secondary)]">
+                  만료 시각
+                </legend>
+                {!expirationRequired && (
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 ft-text-xs text-[var(--ft-text-secondary)]">
+                    <input
+                      type="checkbox"
+                      checked={expirationState.enabled}
+                      onChange={(e) => handleToggleExpirationEnabled(e.target.checked)}
+                      className="accent-[var(--ft-accent)]"
+                    />
+                    <span>임시 규칙</span>
+                  </label>
+                )}
+              </div>
               <div className="flex flex-wrap gap-1.5">
                 {EXPIRATION_PRESET_OPTIONS.map((preset) => (
                   <FilterChipButton
                     key={preset.value}
                     label={preset.label}
-                    active={expirationPreset === preset.value}
+                    active={expirationState.preset === preset.value}
                     onClick={() => handleSelectExpirationPreset(preset.value)}
                   />
                 ))}
               </div>
-              {expirationPreset === 'custom' && (
+              {expirationState.preset === 'custom' && (
                 <div>
                   <label
                     htmlFor={`${titleId}-expires-at`}
@@ -1032,10 +1060,10 @@ export function RoutineRuleModal({
                     id={`${titleId}-expires-at`}
                     type="datetime-local"
                     required
-                    value={customExpiresInput}
+                    value={expirationState.customInput}
                     onChange={(e) => {
                       const nextValue = e.target.value
-                      setCustomExpiresInput(nextValue)
+                      setExpirationState((prev) => ({ ...prev, customInput: nextValue }))
                       dispatch({
                         type: 'set_expires_at',
                         value: parseLocalDateTimeInputToIso(nextValue),
@@ -1051,6 +1079,16 @@ export function RoutineRuleModal({
                 </p>
               )}
             </fieldset>
+          ) : (
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--ft-text-secondary)]">
+              <input
+                type="checkbox"
+                checked={false}
+                onChange={(e) => handleToggleExpirationEnabled(e.target.checked)}
+                className="accent-[var(--ft-accent)]"
+              />
+              <span>임시 규칙으로 만료 시각 설정</span>
+            </label>
           )}
 
           <div>

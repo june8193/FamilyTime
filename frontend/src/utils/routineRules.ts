@@ -269,21 +269,19 @@ function intentBadgeStatus(intent: RoutineRuleIntent): 'restricted' | 'active' {
   return intent === 'restricted' ? 'restricted' : 'active'
 }
 
-function parseDismissedAtMs(rule: RoutineRuleItem): number | null {
-  if (!rule.dismissed_at) return null
-  const ms = new Date(rule.dismissed_at).getTime()
+function parseIsoMs(iso: string | null | undefined): number | null {
+  if (!iso) return null
+  const ms = new Date(iso).getTime()
   return Number.isNaN(ms) ? null : ms
 }
 
-function parseExpiresAtMs(rule: RoutineRuleItem): number | null {
-  if (!rule.expires_at) return null
-  const ms = new Date(rule.expires_at).getTime()
-  return Number.isNaN(ms) ? null : ms
+function parseDismissedAtMs(rule: RoutineRuleItem): number | null {
+  return parseIsoMs(rule.dismissed_at)
 }
 
 /** Returns true when a temporary routine rule has reached or passed its expiration timestamp. */
 export function isRoutineRuleExpired(rule: RoutineRuleItem, nowMs: number): boolean {
-  const expiresAtMs = parseExpiresAtMs(rule)
+  const expiresAtMs = parseIsoMs(rule.expires_at)
   return expiresAtMs !== null && expiresAtMs <= nowMs
 }
 
@@ -587,6 +585,13 @@ export function evaluateRoutineRule(
 
   const dismissedAtMs = parseDismissedAtMs(rule)
 
+  if (rule.rule_type === 'temporary_guide' && dismissedAtMs !== null) {
+    return {
+      ...inactiveResult(rule, []),
+      status: 'dismissed',
+    }
+  }
+
   if (rule.rule_type === 'daily_window') {
     if (!rule.daily_start || !rule.daily_end || hasOrphanedExplicitTargets) {
       return inactiveResult(rule, targetIds)
@@ -668,7 +673,7 @@ export function evaluateRoutineRule(
   if (rule.rule_type === 'temporary_guide') {
     return {
       ...inactiveResult(rule, []),
-      status: dismissedAtMs !== null ? 'dismissed' : intentBadgeStatus(rule.intent),
+      status: intentBadgeStatus(rule.intent),
     }
   }
 
@@ -981,8 +986,7 @@ function formatElapsedTiming(startMs: number, endMs: number | null, nowMs: numbe
 
 function formatRuleTiming(item: EvaluatedRoutineRule, nowMs: number): string | null {
   if (item.rule.rule_type === 'temporary_guide') {
-    const expiresAtMs = parseExpiresAtMs(item.rule)
-    return expiresAtMs !== null ? `${formatRelativeDateTime(expiresAtMs, nowMs)}까지` : null
+    return formatExpiresUntilLabel(item.rule.expires_at, nowMs)
   }
   if (item.rule.rule_type === 'consecutive_days' && item.consecutiveDays) {
     const consecutiveDays = item.consecutiveDays
@@ -1112,12 +1116,11 @@ export function projectRoutineGuide(input: RoutineGuideProjectionInput): Routine
   const dismissedRules: DismissedRoutineRuleItem[] = evaluatedRules
     .filter((item) => item.status === 'dismissed')
     .map((item) => {
-      let subtitle = formatReferenceSubtitle(item, input.nowMs)
-      if (!subtitle && item.rule.rule_type === 'temporary_guide') {
-        const expiresAtMs = parseExpiresAtMs(item.rule)
-        subtitle =
-          expiresAtMs !== null ? `${formatRelativeDateTime(expiresAtMs, input.nowMs)}까지` : null
-      }
+      const subtitle =
+        formatReferenceSubtitle(item, input.nowMs) ??
+        (item.rule.rule_type === 'temporary_guide'
+          ? formatExpiresUntilLabel(item.rule.expires_at, input.nowMs)
+          : null)
       return {
         rule: item.rule,
         badgeStatus: intentBadgeStatus(item.rule.intent),
@@ -1588,10 +1591,13 @@ export function parseLocalDateTimeInputToIso(value: string): string | null {
 
 /** Formats an expiration ISO timestamp relative to `nowMs` for compact UI previews. */
 export function formatExpirationLabel(iso: string | null | undefined, nowMs: number): string | null {
-  if (!iso) return null
-  const ms = new Date(iso).getTime()
-  if (Number.isNaN(ms)) return null
-  return formatRelativeDateTime(ms, nowMs)
+  const ms = parseIsoMs(iso)
+  return ms !== null ? formatRelativeDateTime(ms, nowMs) : null
+}
+
+function formatExpiresUntilLabel(iso: string | null | undefined, nowMs: number): string | null {
+  const label = formatExpirationLabel(iso, nowMs)
+  return label ? `${label}까지` : null
 }
 
 export interface RoutineRuleDraft {
@@ -2000,6 +2006,7 @@ export type CompileRoutineRuleDraftResult =
 
 export interface CompileRoutineRuleDraftOptions {
   requireExpiration?: boolean
+  rejectPastExpirationNowMs?: number
 }
 
 /** Validates a `RoutineRuleDraft` and compiles it into a `RoutineRulePayload` with mutually exclusive fields cleared. */
@@ -2017,9 +2024,12 @@ export function compileRoutineRuleDraft(
     Boolean(options?.requireExpiration) || draft.ruleType === 'temporary_guide'
   let normalizedExpiresAt: string | null = null
   if (draft.expiresAt !== null && draft.expiresAt.trim() !== '') {
-    const ms = new Date(draft.expiresAt).getTime()
-    if (Number.isNaN(ms)) {
+    const ms = parseIsoMs(draft.expiresAt)
+    if (ms === null) {
       return { ok: false, error: '올바른 만료 시각을 입력해 주세요.' }
+    }
+    if (options?.rejectPastExpirationNowMs !== undefined && ms <= options.rejectPastExpirationNowMs) {
+      return { ok: false, error: '만료 시각은 현재 시각 이후로 지정해 주세요.' }
     }
     normalizedExpiresAt = new Date(ms).toISOString()
   } else if (expirationRequired) {
@@ -2308,18 +2318,18 @@ export function compileRoutineRuleDraft(
 export function projectRoutineRulePreview(
   draft: RoutineRuleDraft,
   activityTypes: readonly ActivityTypeItem[],
+  nowMs: number = Date.now(),
 ): RoutineGuideCardModel {
   const activeTypeById = buildActiveActivityMap(activityTypes)
   const badgeStatus: QuickActionRuleBadgeStatus =
     draft.intent === 'restricted' ? 'restricted' : 'active'
 
   if (draft.ruleType === 'temporary_guide') {
-    const expLabel = formatExpirationLabel(draft.expiresAt, Date.now())
     return {
       ruleId: null,
       badgeStatus,
       name: draft.name.trim() || '임시 안내 미리보기',
-      timing: expLabel ? `${expLabel}까지` : null,
+      timing: formatExpiresUntilLabel(draft.expiresAt, nowMs),
       referenceSubtitle: draft.useActiveWindow
         ? `활성 시간대 ${draft.activeStart} ~ ${draft.activeEnd}`
         : null,

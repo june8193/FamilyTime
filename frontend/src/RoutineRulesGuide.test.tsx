@@ -1879,7 +1879,7 @@ describe('One-time rule dismissal, restore, and waiting-window display', () => {
       id: 701,
       name: '해열제 교차복용 안내',
       intent: 'recommended',
-      rule_type: 'temporary_guide' as RoutineRuleItem['rule_type'],
+      rule_type: 'temporary_guide',
       source_activity_type_ids: [],
       target_activity_type_ids: [],
       anchor: null,
@@ -1887,12 +1887,12 @@ describe('One-time rule dismissal, restore, and waiting-window display', () => {
       max_minutes: null,
       expires_at: new Date('2026-12-20T10:01:00').toISOString(),
       message: '체온 38도 이상 시 교차복용',
-    } as Partial<RoutineRuleItem>)
+    })
     const tempWaiting = makeRule({
       id: 702,
       name: '저녁 외출 주의',
       intent: 'restricted',
-      rule_type: 'temporary_guide' as RoutineRuleItem['rule_type'],
+      rule_type: 'temporary_guide',
       source_activity_type_ids: [],
       target_activity_type_ids: [],
       anchor: null,
@@ -1902,7 +1902,22 @@ describe('One-time rule dismissal, restore, and waiting-window display', () => {
       active_window_end: '21:00',
       expires_at: new Date('2026-12-21T00:00:00').toISOString(),
       message: '카시트 수면 주의',
-    } as Partial<RoutineRuleItem>)
+    })
+    const tempDismissedOutsideWindow = makeRule({
+      id: 704,
+      name: '해제된 오후 임시 안내',
+      intent: 'recommended',
+      rule_type: 'temporary_guide',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      active_window_start: '18:00',
+      active_window_end: '21:00',
+      dismissed_at: new Date('2026-12-20T09:00:00').toISOString(),
+      expires_at: new Date('2026-12-21T00:00:00').toISOString(),
+    })
     const expiredExisting = makeRule({
       id: 703,
       name: '만료된 기존 시간대',
@@ -1916,12 +1931,12 @@ describe('One-time rule dismissal, restore, and waiting-window display', () => {
       daily_start: '09:00',
       daily_end: '12:00',
       expires_at: new Date('2026-12-20T10:00:00').toISOString(),
-    } as Partial<RoutineRuleItem>)
+    })
 
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     renderGuide({
       role: 'Editor',
-      rules: [tempActive, tempWaiting, expiredExisting],
+      rules: [tempActive, tempWaiting, tempDismissedOutsideWindow, expiredExisting],
       entries: [],
     })
 
@@ -1935,12 +1950,15 @@ describe('One-time rule dismissal, restore, and waiting-window display', () => {
     const bar = await screen.findByTestId('quick-action-bar')
     expect(within(within(bar).getByRole('button', { name: /분유/ })).queryByText('제한')).not.toBeInTheDocument()
 
-    // Waiting-window temporary_guide appears in collapsed footer under 대기 중
+    // Waiting-window temporary_guide appears under 대기 중, while dismissed temporary_guide stays in 해제됨 with 복원
     const toggle = within(guide).getByRole('button', { name: /대기 1/i })
+    expect(toggle).toHaveTextContent('해제 1')
     await user.click(toggle)
     expect(within(guide).getByText('활성시간대 외 대기 중')).toBeInTheDocument()
     expect(within(guide).getByText('저녁 외출 주의')).toBeInTheDocument()
     expect(within(guide).getByText('18:00 활성화 예정')).toBeInTheDocument()
+    expect(within(guide).getByText('이번 회차 해제됨')).toBeInTheDocument()
+    expect(within(guide).getByText('해제된 오후 임시 안내')).toBeInTheDocument()
 
     // 1회 해제 & 복원 on temporary_guide
     await user.click(within(card).getByRole('button', { name: '1회 해제' }))
@@ -1948,9 +1966,8 @@ describe('One-time rule dismissal, restore, and waiting-window display', () => {
       expect(within(guide).queryByTestId('routine-guide-card-701')).not.toBeInTheDocument()
     })
     expect(within(guide).getByText('이번 회차 해제됨')).toBeInTheDocument()
-    expect(within(guide).getByText('해열제 교차복용 안내')).toBeInTheDocument()
-
-    await user.click(within(guide).getByRole('button', { name: '복원' }))
+    const dismissedRow = within(guide).getByText('해열제 교차복용 안내').closest('li')!
+    await user.click(within(dismissedRow).getByRole('button', { name: '복원' }))
     await waitFor(() => {
       expect(within(guide).getByTestId('routine-guide-card-701')).toBeInTheDocument()
     })
@@ -1975,7 +1992,7 @@ describe('One-time rule dismissal, restore, and waiting-window display', () => {
       id: 710,
       name: '임시 스트레칭 안내',
       intent: 'restricted',
-      rule_type: 'temporary_guide' as RoutineRuleItem['rule_type'],
+      rule_type: 'temporary_guide',
       source_activity_type_ids: [],
       target_activity_type_ids: [],
       anchor: null,
@@ -1983,7 +2000,7 @@ describe('One-time rule dismissal, restore, and waiting-window display', () => {
       max_minutes: null,
       expires_at: new Date('2026-12-20T18:00:00').toISOString(),
       message: '허리 통증 시 무리한 운동 자제',
-    } as Partial<RoutineRuleItem>)
+    })
 
     renderGuide({
       category: 'general',
@@ -2065,9 +2082,16 @@ describe('One-time rule dismissal, restore, and waiting-window display', () => {
     await user.type(within(dialog).getByLabelText('규칙 이름'), '임시 야간 수유 제한')
     await user.click(within(dialog).getByRole('radio', { name: '제한' }))
 
-    // Pick custom expiration
+    // Pick past custom expiration first -> rejected with inline alert
     await user.click(within(dialog).getByRole('button', { name: '직접 지정' }))
     const dtInput = within(dialog).getByLabelText('만료 시각')
+    await user.clear(dtInput)
+    await user.type(dtInput, '2026-12-20T09:00')
+    await user.click(within(dialog).getByRole('button', { name: '임시 가이드 저장' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('현재 시각 이후')
+    expect(createSpy).not.toHaveBeenCalled()
+
+    // Update to valid future custom expiration -> succeeds
     await user.clear(dtInput)
     await user.type(dtInput, '2026-12-23T18:30')
 
