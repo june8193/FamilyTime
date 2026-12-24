@@ -275,6 +275,18 @@ function parseDismissedAtMs(rule: RoutineRuleItem): number | null {
   return Number.isNaN(ms) ? null : ms
 }
 
+function parseExpiresAtMs(rule: RoutineRuleItem): number | null {
+  if (!rule.expires_at) return null
+  const ms = new Date(rule.expires_at).getTime()
+  return Number.isNaN(ms) ? null : ms
+}
+
+/** Returns true when a temporary routine rule has reached or passed its expiration timestamp. */
+export function isRoutineRuleExpired(rule: RoutineRuleItem, nowMs: number): boolean {
+  const expiresAtMs = parseExpiresAtMs(rule)
+  return expiresAtMs !== null && expiresAtMs <= nowMs
+}
+
 function evaluateCountIntervalRule(
   rule: RoutineRuleItem,
   sourceIds: readonly number[],
@@ -561,7 +573,7 @@ export function evaluateRoutineRule(
     rule,
     context.activeActivityTypeIds,
   )
-  if (!rule.is_enabled) {
+  if (!rule.is_enabled || isRoutineRuleExpired(rule, context.nowMs)) {
     return inactiveResult(rule, targetIds)
   }
 
@@ -636,12 +648,12 @@ export function evaluateRoutineRule(
     )
     if (activeWindow && !activeWindow.inWindow) {
       const hasValidWaitingConfig =
-        !hasOrphanedExplicitTargets &&
-        sourceIds.length > 0 &&
-        targetIds.length > 0 &&
-        ((rule.rule_type === 'elapsed_interval' && rule.min_minutes !== null) ||
-          (rule.rule_type === 'count_interval' &&
-            (rule.target_count ?? 0) >= 1))
+        rule.rule_type === 'temporary_guide' ||
+        (!hasOrphanedExplicitTargets &&
+          sourceIds.length > 0 &&
+          targetIds.length > 0 &&
+          ((rule.rule_type === 'elapsed_interval' && rule.min_minutes !== null) ||
+            (rule.rule_type === 'count_interval' && (rule.target_count ?? 0) >= 1)))
       if (hasValidWaitingConfig) {
         return {
           ...inactiveResult(rule, targetIds),
@@ -650,6 +662,13 @@ export function evaluateRoutineRule(
         }
       }
       return inactiveResult(rule, targetIds)
+    }
+  }
+
+  if (rule.rule_type === 'temporary_guide') {
+    return {
+      ...inactiveResult(rule, []),
+      status: dismissedAtMs !== null ? 'dismissed' : intentBadgeStatus(rule.intent),
     }
   }
 
@@ -961,6 +980,10 @@ function formatElapsedTiming(startMs: number, endMs: number | null, nowMs: numbe
 }
 
 function formatRuleTiming(item: EvaluatedRoutineRule, nowMs: number): string | null {
+  if (item.rule.rule_type === 'temporary_guide') {
+    const expiresAtMs = parseExpiresAtMs(item.rule)
+    return expiresAtMs !== null ? `${formatRelativeDateTime(expiresAtMs, nowMs)}까지` : null
+  }
   if (item.rule.rule_type === 'consecutive_days' && item.consecutiveDays) {
     const consecutiveDays = item.consecutiveDays
     if (consecutiveDays.currentRestDay !== null && consecutiveDays.availableDateLabel) {
@@ -1088,11 +1111,19 @@ export function projectRoutineGuide(input: RoutineGuideProjectionInput): Routine
 
   const dismissedRules: DismissedRoutineRuleItem[] = evaluatedRules
     .filter((item) => item.status === 'dismissed')
-    .map((item) => ({
-      rule: item.rule,
-      badgeStatus: intentBadgeStatus(item.rule.intent),
-      subtitle: formatReferenceSubtitle(item, input.nowMs),
-    }))
+    .map((item) => {
+      let subtitle = formatReferenceSubtitle(item, input.nowMs)
+      if (!subtitle && item.rule.rule_type === 'temporary_guide') {
+        const expiresAtMs = parseExpiresAtMs(item.rule)
+        subtitle =
+          expiresAtMs !== null ? `${formatRelativeDateTime(expiresAtMs, input.nowMs)}까지` : null
+      }
+      return {
+        rule: item.rule,
+        badgeStatus: intentBadgeStatus(item.rule.intent),
+        subtitle,
+      }
+    })
 
   const waitingWindowRules: WaitingWindowRoutineRuleItem[] = evaluatedRules
     .filter(
@@ -1110,6 +1141,7 @@ export function projectRoutineGuide(input: RoutineGuideProjectionInput): Routine
 
   const standbyDailyGoals = input.rules.filter((rule) => {
     if (!rule.is_enabled || rule.rule_type !== 'daily_goal') return false
+    if (isRoutineRuleExpired(rule, input.nowMs)) return false
     if (rule.activated_date === todayKey) return false
     return resolveRuleActivityIds(rule, activeActivityTypeIds).sourceIds.length > 0
   })
@@ -1403,6 +1435,13 @@ export function formatRoutineRuleSummary(
   rule: RoutineRuleItem,
   activeActivityNameById: ReadonlyMap<number, string>,
 ): string {
+  if (rule.rule_type === 'temporary_guide') {
+    const windowText =
+      rule.active_window_start && rule.active_window_end
+        ? ` · ${rule.active_window_start}~${rule.active_window_end}`
+        : ''
+    return `임시 안내${windowText}`
+  }
   if (rule.rule_type === 'daily_window') {
     const windowText =
       rule.daily_start && rule.daily_end ? `매일 ${rule.daily_start} ~ ${rule.daily_end}` : '하루 고정 시간대'
@@ -1499,6 +1538,62 @@ export function projectRoutineRuleListItems(
   }))
 }
 
+export type ExpirationPreset = 'today_midnight' | 'tomorrow' | 'three_days' | 'custom'
+
+export const EXPIRATION_PRESET_OPTIONS: readonly {
+  value: ExpirationPreset
+  label: string
+}[] = [
+  { value: 'today_midnight', label: '오늘 자정' },
+  { value: 'tomorrow', label: '내일' },
+  { value: 'three_days', label: '3일' },
+  { value: 'custom', label: '직접 지정' },
+]
+
+/** Computes a local-midnight UTC ISO expiration timestamp for the selected preset. */
+export function computeExpirationPresetIso(
+  preset: Exclude<ExpirationPreset, 'custom'>,
+  nowMs: number,
+): string {
+  const now = new Date(nowMs)
+  const dayOffset = preset === 'today_midnight' ? 1 : preset === 'tomorrow' ? 2 : 4
+  return new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + dayOffset,
+    0,
+    0,
+    0,
+    0,
+  ).toISOString()
+}
+
+/** Converts an ISO timestamp to a local `YYYY-MM-DDTHH:MM` string for datetime-local inputs. */
+export function toLocalDateTimeInputValue(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+/** Parses a local `YYYY-MM-DDTHH:MM` datetime-local value into a UTC ISO string. */
+export function parseLocalDateTimeInputToIso(value: string): string | null {
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  const parsed = new Date(trimmed)
+  if (Number.isNaN(parsed.getTime())) return null
+  return parsed.toISOString()
+}
+
+/** Formats an expiration ISO timestamp relative to `nowMs` for compact UI previews. */
+export function formatExpirationLabel(iso: string | null | undefined, nowMs: number): string | null {
+  if (!iso) return null
+  const ms = new Date(iso).getTime()
+  if (Number.isNaN(ms)) return null
+  return formatRelativeDateTime(ms, nowMs)
+}
+
 export interface RoutineRuleDraft {
   editingRuleId: number | null
   isEnabled: boolean
@@ -1513,6 +1608,7 @@ export interface RoutineRuleDraft {
   targetCount: string
   targetUnit: RoutineRuleTargetUnit
   activatedDate: string | null
+  expiresAt: string | null
   anchor: RoutineRuleAnchor
   minHours: string
   minMinutes: string
@@ -1577,6 +1673,7 @@ export type RoutineRuleDraftAction =
   | { type: 'set_daily_end'; value: string }
   | { type: 'set_max_consecutive_days'; value: string }
   | { type: 'set_rest_days'; value: string }
+  | { type: 'set_expires_at'; value: string | null }
   | { type: 'set_message'; message: string }
 
 function splitMinutes(
@@ -1597,10 +1694,16 @@ function toggleIdInList(list: readonly number[], id: number): number[] {
   return list.includes(id) ? list.filter((item) => item !== id) : [...list, id]
 }
 
+export interface CreateRoutineRuleDraftOptions {
+  defaultRuleType?: RoutineRuleType
+  defaultExpiresAt?: string | null
+}
+
 /** Initializes a pure `RoutineRuleDraft` from an existing rule (or `null` for a new rule) and active Activity Types. */
 export function createRoutineRuleDraft(
   initialRule: RoutineRuleItem | null,
   activityTypes: readonly ActivityTypeItem[],
+  options?: CreateRoutineRuleDraftOptions,
 ): RoutineRuleDraft {
   const activeTypeById = buildActiveActivityMap(activityTypes)
   const activeIds = new Set(activeTypeById.keys())
@@ -1624,7 +1727,7 @@ export function createRoutineRuleDraft(
   const initialMin = splitMinutes(initialRule?.min_minutes, 180)
   const initialMax = splitMinutes(initialRule?.max_minutes, null)
 
-  const ruleType = initialRule?.rule_type ?? 'elapsed_interval'
+  const ruleType = initialRule?.rule_type ?? options?.defaultRuleType ?? 'elapsed_interval'
   const intent = resolveIntentForRuleType(ruleType, initialRule?.intent ?? 'recommended')
 
   return {
@@ -1644,6 +1747,7 @@ export function createRoutineRuleDraft(
         : '3',
     targetUnit: initialRule?.target_unit ?? 'sets',
     activatedDate: initialRule?.activated_date ?? null,
+    expiresAt: initialRule?.expires_at ?? options?.defaultExpiresAt ?? null,
     anchor: initialRule?.anchor ?? 'start',
     minHours: initialMin.hours,
     minMinutes: initialMin.minutes,
@@ -1775,6 +1879,8 @@ export function routineRuleDraftReducer(
       return { ...draft, maxConsecutiveDays: action.value }
     case 'set_rest_days':
       return { ...draft, restDays: action.value }
+    case 'set_expires_at':
+      return { ...draft, expiresAt: action.value }
     case 'set_message':
       return { ...draft, message: action.message }
   }
@@ -1892,14 +1998,32 @@ export type CompileRoutineRuleDraftResult =
   | { ok: true; payload: RoutineRulePayload }
   | { ok: false; error: string }
 
+export interface CompileRoutineRuleDraftOptions {
+  requireExpiration?: boolean
+}
+
 /** Validates a `RoutineRuleDraft` and compiles it into a `RoutineRulePayload` with mutually exclusive fields cleared. */
 export function compileRoutineRuleDraft(
   draft: RoutineRuleDraft,
   activityTypes?: readonly ActivityTypeItem[],
+  options?: CompileRoutineRuleDraftOptions,
 ): CompileRoutineRuleDraftResult {
   const trimmedName = draft.name.trim()
   if (!trimmedName) {
     return { ok: false, error: '규칙 이름을 입력해 주세요.' }
+  }
+
+  const expirationRequired =
+    Boolean(options?.requireExpiration) || draft.ruleType === 'temporary_guide'
+  let normalizedExpiresAt: string | null = null
+  if (draft.expiresAt !== null && draft.expiresAt.trim() !== '') {
+    const ms = new Date(draft.expiresAt).getTime()
+    if (Number.isNaN(ms)) {
+      return { ok: false, error: '올바른 만료 시각을 입력해 주세요.' }
+    }
+    normalizedExpiresAt = new Date(ms).toISOString()
+  } else if (expirationRequired) {
+    return { ok: false, error: '만료 시각을 지정해 주세요.' }
   }
 
   const activeTypeById = activityTypes ? buildActiveActivityMap(activityTypes) : null
@@ -1908,6 +2032,40 @@ export function compileRoutineRuleDraft(
 
   const effectiveTargets = draft.useSeparateTargets ? filterActive(draft.targetIds) : []
   const trimmedMessage = draft.message.trim() || null
+
+  if (draft.ruleType === 'temporary_guide') {
+    if (draft.useActiveWindow && !isValidHhmmRange(draft.activeStart, draft.activeEnd)) {
+      return { ok: false, error: '적용 시간대의 시작·종료 시각이 올바르지 않습니다.' }
+    }
+
+    return {
+      ok: true,
+      payload: {
+        name: trimmedName,
+        intent: draft.intent,
+        rule_type: 'temporary_guide',
+        source_activity_type_ids: [],
+        source_activity_filters: {},
+        target_activity_type_ids: [],
+        target_activity_filters: {},
+        target_count: null,
+        anchor: null,
+        min_minutes: null,
+        max_minutes: null,
+        active_window_start: draft.useActiveWindow ? draft.activeStart : null,
+        active_window_end: draft.useActiveWindow ? draft.activeEnd : null,
+        daily_start: null,
+        daily_end: null,
+        max_consecutive_days: null,
+        rest_days: null,
+        target_unit: null,
+        activated_date: null,
+        expires_at: normalizedExpiresAt,
+        message: trimmedMessage,
+        is_enabled: draft.isEnabled,
+      },
+    }
+  }
 
   if (draft.ruleType === 'daily_window') {
     if (!isValidHhmmRange(draft.dailyStart, draft.dailyEnd)) {
@@ -1936,6 +2094,7 @@ export function compileRoutineRuleDraft(
         rest_days: null,
         target_unit: null,
         activated_date: null,
+        expires_at: normalizedExpiresAt,
         message: trimmedMessage,
         is_enabled: draft.isEnabled,
       },
@@ -1975,6 +2134,7 @@ export function compileRoutineRuleDraft(
         target_count: parsedCount.value,
         target_unit: draft.targetUnit,
         activated_date: draft.activatedDate,
+        expires_at: normalizedExpiresAt,
         anchor: null,
         min_minutes: null,
         max_minutes: null,
@@ -2034,6 +2194,7 @@ export function compileRoutineRuleDraft(
         rest_days: parsedRestDays.value,
         target_unit: null,
         activated_date: null,
+        expires_at: normalizedExpiresAt,
         message: trimmedMessage,
         is_enabled: draft.isEnabled,
       },
@@ -2092,6 +2253,7 @@ export function compileRoutineRuleDraft(
         rest_days: null,
         target_unit: null,
         activated_date: null,
+        expires_at: normalizedExpiresAt,
         message: trimmedMessage,
         is_enabled: draft.isEnabled,
       },
@@ -2135,6 +2297,7 @@ export function compileRoutineRuleDraft(
       rest_days: null,
       target_unit: null,
       activated_date: null,
+      expires_at: normalizedExpiresAt,
       message: trimmedMessage,
       is_enabled: draft.isEnabled,
     },
@@ -2149,6 +2312,21 @@ export function projectRoutineRulePreview(
   const activeTypeById = buildActiveActivityMap(activityTypes)
   const badgeStatus: QuickActionRuleBadgeStatus =
     draft.intent === 'restricted' ? 'restricted' : 'active'
+
+  if (draft.ruleType === 'temporary_guide') {
+    const expLabel = formatExpirationLabel(draft.expiresAt, Date.now())
+    return {
+      ruleId: null,
+      badgeStatus,
+      name: draft.name.trim() || '임시 안내 미리보기',
+      timing: expLabel ? `${expLabel}까지` : null,
+      referenceSubtitle: draft.useActiveWindow
+        ? `활성 시간대 ${draft.activeStart} ~ ${draft.activeEnd}`
+        : null,
+      referenceMuted: false,
+      message: draft.message.trim() || null,
+    }
+  }
 
   if (draft.ruleType === 'daily_goal') {
     const parsedCount = parseBoundedInteger(draft.targetCount, 1, 99, '')

@@ -373,6 +373,9 @@ class RoutineRule(Base):
     dismissed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     message: Mapped[str | None] = mapped_column(String(160), nullable=True)
     is_enabled: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=text("1"), nullable=False

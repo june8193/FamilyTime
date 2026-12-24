@@ -875,6 +875,7 @@ export function createInMemoryTrackerTransport(
         target_unit: payload.target_unit ?? null,
         activated_date: payload.activated_date ?? null,
         dismissed_at: null,
+        expires_at: payload.expires_at ?? null,
         display_order: count + 1,
         created_by: 1,
         updated_by: null,

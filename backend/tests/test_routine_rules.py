@@ -2199,6 +2199,293 @@ def test_dismiss_and_restore_routine_rule_rbac_utc_and_sse(
     ]
 
 
+def test_alembic_migration_0033_expires_at_upgrade_and_downgrade(tmp_path: Path) -> None:
+    db_file = tmp_path / "migration_0033.db"
+    backend_dir = Path(__file__).resolve().parents[1]
+    cfg = Config(str(backend_dir / "alembic.ini"))
+    cfg.set_main_option("script_location", str(backend_dir / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db_file}")
+
+    command.upgrade(cfg, "0032_routine_rule_dismissed_at")
+
+    engine = create_engine(f"sqlite:///{db_file}")
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO trackers (category, name, created_at, updated_at) "
+                    "VALUES ('babycare', '장현 육아', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+                )
+            )
+            tracker_id = conn.execute(text("SELECT id FROM trackers")).scalar_one()
+            conn.execute(
+                text(
+                    "INSERT INTO routine_rules ("
+                    "tracker_id, name, intent, rule_type, source_activity_type_ids, "
+                    "source_activity_filters, target_activity_type_ids, target_activity_filters, "
+                    "is_enabled, display_order, created_at, updated_at"
+                    ") VALUES ("
+                    ":tid, '영구 규칙', 'recommended', 'elapsed_interval', '[1]', "
+                    "'{}', '[1]', '{}', 1, 0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'"
+                    ")"
+                ),
+                {"tid": tracker_id},
+            )
+
+        command.upgrade(cfg, "0033_routine_rule_expires_at")
+
+        inspector = inspect(engine)
+        columns = {col["name"]: col for col in inspector.get_columns("routine_rules")}
+        assert "expires_at" in columns
+        assert columns["expires_at"]["nullable"] is True
+
+        with engine.connect() as conn:
+            row = conn.execute(text("SELECT name, expires_at FROM routine_rules")).one()
+            assert row == ("영구 규칙", None)
+
+        command.downgrade(cfg, "0032_routine_rule_dismissed_at")
+        inspector = inspect(engine)
+        columns_after = {col["name"] for col in inspector.get_columns("routine_rules")}
+        assert "expires_at" not in columns_after
+    finally:
+        engine.dispose()
+
+
+def test_routine_rule_expires_at_crud_and_utc_normalization(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, editor, _, _ = _setup_tracker(client, db_session)
+    _login_as(client, db_session, editor)
+
+    # Permanent rule exposes expires_at=None in create, list, and patch responses
+    perm = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "영구 식사",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [activity_map["formula"]],
+            "anchor": "start",
+            "min_minutes": 180,
+        },
+    )
+    assert perm.status_code == 201, perm.text
+    assert perm.json()["expires_at"] is None
+    perm_id = perm.json()["id"]
+
+    # Create temporary existing-type rule with non-UTC offset -> normalized to UTC
+    temp = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "임시 수유 간격",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [activity_map["formula"]],
+            "anchor": "start",
+            "min_minutes": 120,
+            "expires_at": "2030-01-02T09:00:00+09:00",
+        },
+    )
+    assert temp.status_code == 201, temp.text
+    temp_data = temp.json()
+    assert temp_data["expires_at"] is not None
+    assert datetime.fromisoformat(temp_data["expires_at"]) == datetime(
+        2030, 1, 2, 0, 0, 0, tzinfo=UTC
+    )
+
+    # GET returns both with expires_at
+    listed = client.get(f"/api/trackers/{tracker_id}/routine-rules").json()
+    assert listed[0]["expires_at"] is None
+    assert datetime.fromisoformat(listed[1]["expires_at"]) == datetime(
+        2030, 1, 2, 0, 0, 0, tzinfo=UTC
+    )
+
+    # PATCH sets expires_at on permanent rule and clears it back to None
+    _login_as(client, db_session, owner)
+    patched = client.patch(
+        f"/api/trackers/{tracker_id}/routine-rules/{perm_id}",
+        json={"expires_at": "2030-06-01T12:30:00Z"},
+    )
+    assert patched.status_code == 200, patched.text
+    assert datetime.fromisoformat(patched.json()["expires_at"]) == datetime(
+        2030, 6, 1, 12, 30, 0, tzinfo=UTC
+    )
+
+    cleared = client.patch(
+        f"/api/trackers/{tracker_id}/routine-rules/{perm_id}",
+        json={"expires_at": None},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["expires_at"] is None
+
+
+def test_temporary_guide_cross_field_invariants(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, _, editor, _, _ = _setup_tracker(client, db_session)
+    _login_as(client, db_session, editor)
+    sleep_id = activity_map["sleep"]
+
+    # Valid recommended temporary_guide without active_window
+    valid_rec = {
+        "name": "소아과 진료 후 미온수 목욕",
+        "intent": "recommended",
+        "rule_type": "temporary_guide",
+        "expires_at": "2030-01-02T15:00:00Z",
+        "message": "38도 이상 시 미온수 마사지",
+    }
+    res_rec = client.post(f"/api/trackers/{tracker_id}/routine-rules", json=valid_rec)
+    assert res_rec.status_code == 201, res_rec.text
+    created = res_rec.json()
+    assert created["rule_type"] == "temporary_guide"
+    assert created["source_activity_type_ids"] == []
+    assert created["target_activity_type_ids"] == []
+    assert created["source_activity_filters"] == {}
+    assert created["target_activity_filters"] == {}
+    assert created["active_window_start"] is None
+    assert created["active_window_end"] is None
+    rule_id = created["id"]
+
+    # Valid restricted temporary_guide with active_window pair
+    res_rest = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "오후 외출 중 낮잠 주의",
+            "intent": "restricted",
+            "rule_type": "temporary_guide",
+            "active_window_start": "13:00",
+            "active_window_end": "17:00",
+            "expires_at": "2030-01-03T00:00:00Z",
+        },
+    )
+    assert res_rest.status_code == 201, res_rest.text
+    assert res_rest.json()["active_window_start"] == "13:00"
+    assert res_rest.json()["active_window_end"] == "17:00"
+
+    # Invalid create payloads
+    invalid_payloads = [
+        {**valid_rec, "expires_at": None},
+        {k: v for k, v in valid_rec.items() if k != "expires_at"},
+        {**valid_rec, "source_activity_type_ids": [sleep_id]},
+        {**valid_rec, "target_activity_type_ids": [sleep_id]},
+        {**valid_rec, "source_activity_filters": {str(sleep_id): {"sleep_type": ["낮잠"]}}},
+        {**valid_rec, "target_activity_filters": {str(sleep_id): {"sleep_type": ["낮잠"]}}},
+        {**valid_rec, "active_window_start": "09:00", "active_window_end": None},
+        {**valid_rec, "active_window_start": None, "active_window_end": "18:00"},
+        {**valid_rec, "active_window_start": "09:00", "active_window_end": "09:00"},
+        {**valid_rec, "anchor": "start"},
+        {**valid_rec, "min_minutes": 60},
+        {**valid_rec, "max_minutes": 120},
+        {**valid_rec, "daily_start": "09:00"},
+        {**valid_rec, "daily_end": "18:00"},
+        {**valid_rec, "target_count": 3},
+        {**valid_rec, "max_consecutive_days": 5},
+        {**valid_rec, "rest_days": 2},
+        {**valid_rec, "target_unit": "entries"},
+        {**valid_rec, "activated_date": "2030-01-01"},
+        {**valid_rec, "message": "가" * 161},
+    ]
+    for payload in invalid_payloads:
+        res = client.post(f"/api/trackers/{tracker_id}/routine-rules", json=payload)
+        assert res.status_code == 422, f"Expected 422 for {payload}, got {res.status_code}: {res.text}"
+
+    # PATCH clearing expires_at to None on temporary_guide -> 422
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+            json={"expires_at": None},
+        ).status_code
+        == 422
+    )
+    # PATCH adding forbidden field -> 422
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+            json={"min_minutes": 30},
+        ).status_code
+        == 422
+    )
+
+
+def test_routine_rule_cap_excludes_expired_temporary_rules(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, _, _, editor, _, _ = _setup_tracker(client, db_session)
+    _login_as(client, db_session, editor)
+
+    # Create 2 expired temporary rules (one with non-UTC offset equivalent to past UTC)
+    past_utc = (datetime.now(UTC) - timedelta(minutes=5)).isoformat()
+    past_offset = (datetime.now(UTC) - timedelta(seconds=10) + timedelta(hours=9)).strftime(
+        "%Y-%m-%dT%H:%M:%S+09:00"
+    )
+    exp1 = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "만료 안내 1",
+            "intent": "recommended",
+            "rule_type": "temporary_guide",
+            "expires_at": past_utc,
+        },
+    )
+    assert exp1.status_code == 201, exp1.text
+    exp2 = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "만료 시간대 2",
+            "intent": "restricted",
+            "rule_type": "daily_window",
+            "daily_start": "20:00",
+            "daily_end": "21:00",
+            "expires_at": past_offset,
+        },
+    )
+    assert exp2.status_code == 201, exp2.text
+
+    # Create 29 permanent rules -> total 31 rows, 29 non-expired
+    for i in range(29):
+        res = client.post(
+            f"/api/trackers/{tracker_id}/routine-rules",
+            json={
+                "name": f"영구 규칙 {i + 1}",
+                "intent": "recommended",
+                "rule_type": "daily_window",
+                "daily_start": "08:00",
+                "daily_end": "09:00",
+            },
+        )
+        assert res.status_code == 201, res.text
+
+    # 30th non-expired rule (future temporary_guide) MUST succeed
+    future_iso = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    rule_30 = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "임시 규칙 30",
+            "intent": "recommended",
+            "rule_type": "temporary_guide",
+            "expires_at": future_iso,
+        },
+    )
+    assert rule_30.status_code == 201, rule_30.text
+
+    # 31st non-expired rule MUST fail with 422
+    rule_31 = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "초과 규칙 31",
+            "intent": "recommended",
+            "rule_type": "daily_window",
+            "daily_start": "10:00",
+            "daily_end": "11:00",
+        },
+    )
+    assert rule_31.status_code == 422
+
+    # GET still returns all 32 rows (2 expired + 30 active) for settings archive
+    all_rules = client.get(f"/api/trackers/{tracker_id}/routine-rules").json()
+    assert len(all_rules) == 32
+
+
 
 
 

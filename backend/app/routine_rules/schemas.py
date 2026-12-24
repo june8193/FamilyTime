@@ -18,6 +18,7 @@ RoutineRuleType = Literal[
     "count_interval",
     "consecutive_days",
     "daily_goal",
+    "temporary_guide",
 ]
 RoutineRuleAnchor = Literal["start", "end_or_start"]
 RoutineRuleTargetUnit = Literal["sets", "entries"]
@@ -117,11 +118,49 @@ class RoutineRuleState:
     rest_days: int | None
     target_unit: RoutineRuleTargetUnit | None = None
     activated_date: str | None = None
+    expires_at: datetime | None = None
 
     def validate(self) -> None:
         """Enforce cross-field invariants across all RoutineRule types."""
         if not self.name.strip():
             raise ValueError("name must not be blank")
+
+        if self.rule_type == "temporary_guide":
+            if self.expires_at is None:
+                raise ValueError("temporary_guide requires expires_at")
+            if (
+                self.source_activity_type_ids
+                or self.target_activity_type_ids
+                or self.source_activity_filters
+                or self.target_activity_filters
+            ):
+                raise ValueError(
+                    "temporary_guide requires empty source and target Activity Type IDs and filters"
+                )
+            _validate_time_window(
+                self.active_window_start,
+                self.active_window_end,
+                required=False,
+                label="active_window",
+            )
+            if (
+                self.anchor is not None
+                or self.min_minutes is not None
+                or self.max_minutes is not None
+                or self.daily_start is not None
+                or self.daily_end is not None
+                or self.target_count is not None
+                or self.max_consecutive_days is not None
+                or self.rest_days is not None
+                or self.target_unit is not None
+                or self.activated_date is not None
+            ):
+                raise ValueError(
+                    "temporary_guide must not set anchor, min_minutes, max_minutes, daily_start, "
+                    "daily_end, target_count, max_consecutive_days, rest_days, target_unit, or "
+                    "activated_date fields"
+                )
+            return
 
         if self.rule_type == "daily_goal":
             if self.intent != "recommended":
@@ -341,6 +380,11 @@ class _RoutineRuleValidatorsMixin(BaseModel):
             }
         return normalized
 
+    @field_validator("expires_at", mode="after", check_fields=False)
+    @classmethod
+    def _ensure_expires_at_utc(cls, v: datetime | None) -> datetime | None:
+        return ensure_utc(v) if v is not None else None
+
 
 class RoutineRuleCreateRequest(_RoutineRuleValidatorsMixin):
     """Request body for creating a RoutineRule."""
@@ -364,6 +408,7 @@ class RoutineRuleCreateRequest(_RoutineRuleValidatorsMixin):
     rest_days: int | None = None
     target_unit: RoutineRuleTargetUnit | None = None
     activated_date: ActivatedDate | None = None
+    expires_at: datetime | None = None
     message: str | None = Field(default=None, max_length=160)
     is_enabled: bool = True
 
@@ -389,6 +434,7 @@ class RoutineRuleCreateRequest(_RoutineRuleValidatorsMixin):
             rest_days=self.rest_days,
             target_unit=self.target_unit,
             activated_date=self.activated_date,
+            expires_at=self.expires_at,
         ).validate()
         return self
 
@@ -415,6 +461,7 @@ class RoutineRuleUpdateRequest(_RoutineRuleValidatorsMixin):
     rest_days: int | None = None
     target_unit: RoutineRuleTargetUnit | None = None
     activated_date: ActivatedDate | None = None
+    expires_at: datetime | None = None
     message: str | None = Field(default=None, max_length=160)
     is_enabled: bool | None = None
 
@@ -452,6 +499,7 @@ class RoutineRuleResponse(BaseModel):
     target_unit: RoutineRuleTargetUnit | None
     activated_date: str | None
     dismissed_at: datetime | None
+    expires_at: datetime | None
     message: str | None
     is_enabled: bool
     display_order: int
@@ -460,7 +508,7 @@ class RoutineRuleResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    @field_validator("dismissed_at", mode="after")
+    @field_validator("dismissed_at", "expires_at", mode="after")
     @classmethod
-    def _ensure_dismissed_at_utc(cls, v: datetime | None) -> datetime | None:
+    def _ensure_nullable_utc(cls, v: datetime | None) -> datetime | None:
         return ensure_utc(v) if v is not None else None

@@ -117,6 +117,7 @@ interface RoutineGuideSectionProps {
   largeTextMode?: boolean
   canEdit?: boolean
   onOpenSettings?: () => void
+  onQuickAddTemporaryGuide?: () => void
   onActivateDailyGoal?: (ruleId: number) => Promise<unknown> | void
   onDeactivateDailyGoal?: (ruleId: number) => Promise<unknown> | void
   onDismissRule?: (ruleId: number) => Promise<unknown> | void
@@ -133,6 +134,7 @@ export function RoutineGuideSection({
   largeTextMode = false,
   canEdit = false,
   onOpenSettings,
+  onQuickAddTemporaryGuide,
   onActivateDailyGoal,
   onDeactivateDailyGoal,
   onDismissRule,
@@ -145,11 +147,14 @@ export function RoutineGuideSection({
   const visibleStandbyGoals = canEdit ? standbyDailyGoals : []
   const hasFooterItems =
     upcomingRules.length > 0 || dismissedRules.length > 0 || waitingWindowRules.length > 0
+  const showHeader = canEdit && (Boolean(onQuickAddTemporaryGuide) || Boolean(onOpenSettings))
+  const showQuickAddHeaderOnly = canEdit && Boolean(onQuickAddTemporaryGuide)
 
   if (
     triggeredCards.length === 0 &&
     !hasFooterItems &&
-    visibleStandbyGoals.length === 0
+    visibleStandbyGoals.length === 0 &&
+    !showQuickAddHeaderOnly
   ) {
     return null
   }
@@ -177,7 +182,7 @@ export function RoutineGuideSection({
       aria-live="polite"
       className={`space-y-2 ${EDGE_STRIP_SECTION_CLASS}`}
     >
-      {canEdit && onOpenSettings && (
+      {showHeader && (
         <div className="flex items-center justify-between gap-2 px-0 lg:px-1">
           <span
             className={`font-bold uppercase tracking-wider text-[var(--ft-text-muted)] ${
@@ -186,15 +191,30 @@ export function RoutineGuideSection({
           >
             일과 가이드
           </span>
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            className={`shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2.5 py-1 font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] ${
-              largeTextMode ? 'text-xs' : 'text-[11px]'
-            }`}
-          >
-            규칙 설정
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {onQuickAddTemporaryGuide && (
+              <button
+                type="button"
+                onClick={onQuickAddTemporaryGuide}
+                className={`shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] px-2.5 py-1 font-semibold text-[var(--ft-accent-text)] transition hover:opacity-90 ${
+                  largeTextMode ? 'text-xs' : 'text-[11px]'
+                }`}
+              >
+                + 임시 가이드
+              </button>
+            )}
+            {onOpenSettings && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className={`shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2.5 py-1 font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] ${
+                  largeTextMode ? 'text-xs' : 'text-[11px]'
+                }`}
+              >
+                규칙 설정
+              </button>
+            )}
+          </div>
         </div>
       )}
       {triggeredCards.length > 0 && (

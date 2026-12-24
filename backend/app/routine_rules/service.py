@@ -1,9 +1,28 @@
+from datetime import datetime
+
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.entries.sse import TrackerEventBroker
 from app.models import RoutineRule, utcnow
+
+
+def count_non_expired_routine_rules(
+    db: Session,
+    tracker_id: int,
+    *,
+    now: datetime | None = None,
+) -> int:
+    """Count permanent and not-yet-expired temporary routine rules for a Tracker."""
+    cutoff = now if now is not None else utcnow()
+    count = db.scalar(
+        select(func.count(RoutineRule.id)).where(
+            RoutineRule.tracker_id == tracker_id,
+            or_(RoutineRule.expires_at.is_(None), RoutineRule.expires_at > cutoff),
+        )
+    )
+    return int(count or 0)
 
 
 def get_routine_rule_or_404(db: Session, tracker_id: int, rule_id: int) -> RoutineRule:

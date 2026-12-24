@@ -129,6 +129,7 @@ export interface RoutineRulePayload {
   rest_days?: number | null
   target_unit?: RoutineRuleTargetUnit | null
   activated_date?: string | null
+  expires_at?: string | null
   message: string | null
   is_enabled: boolean
 }

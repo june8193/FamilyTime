@@ -26,6 +26,7 @@ from app.routine_rules.schemas import (
     RoutineRuleUpdateRequest,
 )
 from app.routine_rules.service import (
+    count_non_expired_routine_rules,
     get_routine_rule_or_404,
     publish_routine_rules_update,
     set_routine_rule_dismissed,
@@ -179,17 +180,15 @@ def create_routine_rule(
     _validate_activity_filters(activity_types_by_id, payload.source_activity_filters)
     _validate_activity_filters(activity_types_by_id, payload.target_activity_filters)
 
-    current_count, max_order = db.execute(
-        select(
-            func.count(RoutineRule.id),
-            func.max(RoutineRule.display_order),
-        ).where(RoutineRule.tracker_id == tracker_id)
-    ).one()
-    if (current_count or 0) >= MAX_ROUTINE_RULES_PER_TRACKER:
+    current_count = count_non_expired_routine_rules(db, tracker_id)
+    if current_count >= MAX_ROUTINE_RULES_PER_TRACKER:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Maximum of {MAX_ROUTINE_RULES_PER_TRACKER} routine rules per Tracker reached",
         )
+    max_order = db.scalar(
+        select(func.max(RoutineRule.display_order)).where(RoutineRule.tracker_id == tracker_id)
+    )
     next_order = 0 if max_order is None else max_order + 1
 
     rule = RoutineRule(
@@ -213,6 +212,7 @@ def create_routine_rule(
         rest_days=payload.rest_days,
         target_unit=payload.target_unit,
         activated_date=payload.activated_date,
+        expires_at=payload.expires_at,
         message=payload.message,
         is_enabled=payload.is_enabled,
         display_order=next_order,

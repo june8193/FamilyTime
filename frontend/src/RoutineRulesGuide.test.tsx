@@ -32,14 +32,16 @@ function renderGuide(options: {
   entries?: EntryItem[]
   role?: TrackerRole
   activityTypes?: ActivityTypeItem[]
+  category?: TrackerDetail['category']
 } = {}) {
   const role = options.role ?? 'Editor'
+  const category = options.category ?? 'babycare'
   const trackers: TrackerDetail[] = [
     {
       id: 100,
-      category: 'babycare',
-      name: '장현 육아',
-      birth_date: '2026-06-15',
+      category,
+      name: category === 'general' ? '일상 기록' : '장현 육아',
+      birth_date: category === 'babycare' ? '2026-06-15' : null,
       my_role: role,
       created_at: '2026-06-15T00:00:00Z',
       updated_at: '2026-06-15T00:00:00Z',
@@ -301,8 +303,10 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     const bar = await screen.findByTestId('quick-action-bar')
     expect(subscribeSpy).toBeDefined()
 
-    // Sleep timer is active -> rule 10 is suppressed (no guide section, no badge on 수면 button)
-    expect(screen.queryByTestId('routine-guide-section')).not.toBeInTheDocument()
+    // Sleep timer is active -> rule 10 is suppressed (no card, no upcoming bar, no badge on 수면 button)
+    expect(screen.queryByTestId('routine-guide-card-10')).not.toBeInTheDocument()
+    expect(screen.queryByText('낮잠 권장')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /다음 규칙/i })).not.toBeInTheDocument()
     const sleepBtn = within(bar).getByRole('button', { name: /수면/ })
     expect(within(sleepBtn).queryByText('권장')).not.toBeInTheDocument()
 
@@ -1865,5 +1869,229 @@ describe('One-time rule dismissal, restore, and waiting-window display', () => {
     expect(within(panel).queryByText('만료된 제한 간격')).not.toBeInTheDocument()
     expect(within(panel).getByText('아직 예정 간격')).toBeInTheDocument()
     expect(within(panel).getByText('아직 예정 카운트')).toBeInTheDocument()
+  })
+
+  it('renders temporary_guide card, supports 1회 해제/복원, waiting window, and hides on expiration tick', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-20T10:00:00'))
+
+    const tempActive = makeRule({
+      id: 701,
+      name: '해열제 교차복용 안내',
+      intent: 'recommended',
+      rule_type: 'temporary_guide' as RoutineRuleItem['rule_type'],
+      source_activity_type_ids: [],
+      target_activity_type_ids: [],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      expires_at: new Date('2026-12-20T10:01:00').toISOString(),
+      message: '체온 38도 이상 시 교차복용',
+    } as Partial<RoutineRuleItem>)
+    const tempWaiting = makeRule({
+      id: 702,
+      name: '저녁 외출 주의',
+      intent: 'restricted',
+      rule_type: 'temporary_guide' as RoutineRuleItem['rule_type'],
+      source_activity_type_ids: [],
+      target_activity_type_ids: [],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      active_window_start: '18:00',
+      active_window_end: '21:00',
+      expires_at: new Date('2026-12-21T00:00:00').toISOString(),
+      message: '카시트 수면 주의',
+    } as Partial<RoutineRuleItem>)
+    const expiredExisting = makeRule({
+      id: 703,
+      name: '만료된 기존 시간대',
+      intent: 'restricted',
+      rule_type: 'daily_window',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [3],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      daily_start: '09:00',
+      daily_end: '12:00',
+      expires_at: new Date('2026-12-20T10:00:00').toISOString(),
+    } as Partial<RoutineRuleItem>)
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    renderGuide({
+      role: 'Editor',
+      rules: [tempActive, tempWaiting, expiredExisting],
+      entries: [],
+    })
+
+    const guide = await screen.findByTestId('routine-guide-section')
+    const card = within(guide).getByTestId('routine-guide-card-701')
+    expect(within(card).getByText('해열제 교차복용 안내')).toBeInTheDocument()
+    expect(within(card).getByText('체온 38도 이상 시 교차복용')).toBeInTheDocument()
+
+    // Expired daily_window rule is hidden and does not place restricted badge on formula
+    expect(within(guide).queryByText('만료된 기존 시간대')).not.toBeInTheDocument()
+    const bar = await screen.findByTestId('quick-action-bar')
+    expect(within(within(bar).getByRole('button', { name: /분유/ })).queryByText('제한')).not.toBeInTheDocument()
+
+    // Waiting-window temporary_guide appears in collapsed footer under 대기 중
+    const toggle = within(guide).getByRole('button', { name: /대기 1/i })
+    await user.click(toggle)
+    expect(within(guide).getByText('활성시간대 외 대기 중')).toBeInTheDocument()
+    expect(within(guide).getByText('저녁 외출 주의')).toBeInTheDocument()
+    expect(within(guide).getByText('18:00 활성화 예정')).toBeInTheDocument()
+
+    // 1회 해제 & 복원 on temporary_guide
+    await user.click(within(card).getByRole('button', { name: '1회 해제' }))
+    await waitFor(() => {
+      expect(within(guide).queryByTestId('routine-guide-card-701')).not.toBeInTheDocument()
+    })
+    expect(within(guide).getByText('이번 회차 해제됨')).toBeInTheDocument()
+    expect(within(guide).getByText('해열제 교차복용 안내')).toBeInTheDocument()
+
+    await user.click(within(guide).getByRole('button', { name: '복원' }))
+    await waitFor(() => {
+      expect(within(guide).getByTestId('routine-guide-card-701')).toBeInTheDocument()
+    })
+
+    // Advance 1 minute -> tempActive expires and disappears automatically
+    await act(async () => {
+      vi.advanceTimersByTime(60_000)
+    })
+    await waitFor(() => {
+      expect(within(guide).queryByTestId('routine-guide-card-701')).not.toBeInTheDocument()
+    })
+  })
+
+  it('supports temporary_guide identically on general category Trackers', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-20T10:00:00'))
+
+    const generalActivityTypes: ActivityTypeItem[] = [
+      { id: 11, tracker_id: 100, category: 'general', code: 'med', name: '복약', source_type: 'custom', supports_timer: false, display_order: 1, field_schema: null },
+    ]
+    const tempGuide = makeRule({
+      id: 710,
+      name: '임시 스트레칭 안내',
+      intent: 'restricted',
+      rule_type: 'temporary_guide' as RoutineRuleItem['rule_type'],
+      source_activity_type_ids: [],
+      target_activity_type_ids: [],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      expires_at: new Date('2026-12-20T18:00:00').toISOString(),
+      message: '허리 통증 시 무리한 운동 자제',
+    } as Partial<RoutineRuleItem>)
+
+    renderGuide({
+      category: 'general',
+      role: 'Viewer',
+      activityTypes: generalActivityTypes,
+      rules: [tempGuide],
+      entries: [],
+    })
+
+    const guide = await screen.findByTestId('routine-guide-section')
+    expect(within(guide).getByTestId('routine-guide-card-710')).toHaveTextContent('임시 스트레칭 안내')
+    expect(within(guide).getByText('제한')).toBeInTheDocument()
+    expect(within(guide).queryByRole('button', { name: '1회 해제' })).not.toBeInTheDocument()
+  })
+
+  it('shows + 임시 가이드 button next to 규칙 설정 for Editor even with no rules and creates temporary_guide with preset', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0)) // local 2026-12-20 10:00
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const { transport } = renderGuide({ role: 'Editor', rules: [], entries: [] })
+    const createSpy = vi.spyOn(transport, 'createRoutineRule')
+
+    const guide = await screen.findByTestId('routine-guide-section')
+    const quickAddBtn = within(guide).getByRole('button', { name: '+ 임시 가이드' })
+    expect(within(guide).getByRole('button', { name: '규칙 설정' })).toBeInTheDocument()
+
+    await user.click(quickAddBtn)
+    const dialog = await screen.findByRole('dialog', { name: '임시 가이드 추가' })
+
+    // Default type is 임시 안내 with expiration presets
+    expect(within(dialog).getByRole('radio', { name: '임시 안내' })).toBeChecked()
+    expect(within(dialog).getByRole('button', { name: '오늘 자정' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(within(dialog).getByRole('button', { name: '내일' }))
+    expect(within(dialog).getByRole('button', { name: '내일' })).toHaveAttribute('aria-pressed', 'true')
+
+    await user.type(within(dialog).getByLabelText('규칙 이름'), '소아과 진료 체크')
+    await user.click(within(dialog).getByRole('radio', { name: '제한' }))
+    await user.type(within(dialog).getByLabelText('안내 문구 (선택)'), '진료 1시간 전 금식')
+    await user.click(within(dialog).getByRole('button', { name: '임시 가이드 저장' }))
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledTimes(1)
+    })
+    const expectedTomorrowMidnight = new Date(2026, 11, 22, 0, 0, 0, 0).toISOString()
+    expect(createSpy).toHaveBeenCalledWith(
+      100,
+      expect.objectContaining({
+        name: '소아과 진료 체크',
+        intent: 'restricted',
+        rule_type: 'temporary_guide',
+        source_activity_type_ids: [],
+        target_activity_type_ids: [],
+        expires_at: expectedTomorrowMidnight,
+        message: '진료 1시간 전 금식',
+      }),
+    )
+
+    await waitFor(() => {
+      expect(within(guide).getByText('소아과 진료 체크')).toBeInTheDocument()
+      expect(within(guide).getByText('진료 1시간 전 금식')).toBeInTheDocument()
+    })
+  })
+
+  it('allows creating a temporary existing-type rule with custom expiration from + 임시 가이드 modal and hides button from Viewer', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const { transport, unmount } = renderGuide({ role: 'Editor', rules: [], entries: [] })
+    const createSpy = vi.spyOn(transport, 'createRoutineRule')
+
+    const guide = await screen.findByTestId('routine-guide-section')
+    await user.click(within(guide).getByRole('button', { name: '+ 임시 가이드' }))
+    const dialog = await screen.findByRole('dialog', { name: '임시 가이드 추가' })
+
+    // Switch to existing rule type: 하루 고정 시간대
+    await user.click(within(dialog).getByRole('radio', { name: '하루 고정 시간대' }))
+    await user.type(within(dialog).getByLabelText('규칙 이름'), '임시 야간 수유 제한')
+    await user.click(within(dialog).getByRole('radio', { name: '제한' }))
+
+    // Pick custom expiration
+    await user.click(within(dialog).getByRole('button', { name: '직접 지정' }))
+    const dtInput = within(dialog).getByLabelText('만료 시각')
+    await user.clear(dtInput)
+    await user.type(dtInput, '2026-12-23T18:30')
+
+    await user.click(within(dialog).getByRole('button', { name: '임시 가이드 저장' }))
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledTimes(1)
+    })
+    const expectedCustomIso = new Date('2026-12-23T18:30').toISOString()
+    expect(createSpy).toHaveBeenCalledWith(
+      100,
+      expect.objectContaining({
+        name: '임시 야간 수유 제한',
+        rule_type: 'daily_window',
+        expires_at: expectedCustomIso,
+      }),
+    )
+
+    unmount()
+
+    // Viewer must not see + 임시 가이드 or 규칙 설정 even when rules are empty
+    renderGuide({ role: 'Viewer', rules: [], entries: [] })
+    await screen.findByTestId('quick-action-bar')
+    expect(screen.queryByRole('button', { name: '+ 임시 가이드' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '규칙 설정' })).not.toBeInTheDocument()
   })
 })

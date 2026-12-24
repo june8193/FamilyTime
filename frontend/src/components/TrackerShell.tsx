@@ -54,6 +54,7 @@ import { QuickEntryModal } from './QuickEntryModal'
 import { QuickOrderModal } from './QuickOrderModal'
 import { RestrictedRuleConfirmModal } from './RestrictedRuleConfirmModal'
 import { RoutineGuideSection } from './RoutineGuideSection'
+import { RoutineRuleModal } from './RoutineRuleModal'
 import { StatsDashboard } from './StatsDashboard'
 import { TodaySummaryCard } from './TodaySummaryCard'
 import { ToastRegion } from './ToastRegion'
@@ -191,6 +192,7 @@ export function TrackerShell({
   const [copyingTimelineRoutine, setCopyingTimelineRoutine] = useState(false)
   const copyingTimelineRef = useRef(false)
   const [noticeModalOpen, setNoticeModalOpen] = useState(false)
+  const [quickTempGuideOpen, setQuickTempGuideOpen] = useState(false)
   const [pendingRestrictedConfirmation, setPendingRestrictedConfirmation] = useState<{
     activityName: string
     rules: RestrictedRuleWarningItem[]
@@ -712,6 +714,7 @@ export function TrackerShell({
                         largeTextMode={largeTextMode}
                         canEdit={canAccessTrackerSettings}
                         onOpenSettings={handleOpenRoutineSettings}
+                        onQuickAddTemporaryGuide={() => setQuickTempGuideOpen(true)}
                         onActivateDailyGoal={(ruleId) =>
                           store.updateRoutineRule(ruleId, { activated_date: toLocalDateKey(nowMs) })
                         }
@@ -856,6 +859,20 @@ export function TrackerShell({
           open={noticeModalOpen}
           store={store}
           onClose={() => setNoticeModalOpen(false)}
+        />
+      )}
+
+      {quickTempGuideOpen && activeTracker && supportsRoutineAndElapsed && (
+        <RoutineRuleModal
+          open={quickTempGuideOpen}
+          initialRule={null}
+          activityTypes={activeTracker.activity_types}
+          presets={presets}
+          defaultRuleType="temporary_guide"
+          requireExpiration
+          modalTitle="임시 가이드 추가"
+          onClose={() => setQuickTempGuideOpen(false)}
+          onSave={async (payload) => store.createRoutineRule(payload)}
         />
       )}
 

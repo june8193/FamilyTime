@@ -169,6 +169,7 @@ export type RoutineRuleType =
   | 'count_interval'
   | 'consecutive_days'
   | 'daily_goal'
+  | 'temporary_guide'
 export type RoutineRuleAnchor = 'start' | 'end_or_start'
 export type RoutineRuleTargetUnit = 'sets' | 'entries'
 export type RoutineRuleStatus =
@@ -206,6 +207,7 @@ export interface RoutineRuleItem {
   target_unit?: RoutineRuleTargetUnit | null
   activated_date?: string | null
   dismissed_at?: string | null
+  expires_at?: string | null
   message: string | null
   is_enabled: boolean
   display_order: number
