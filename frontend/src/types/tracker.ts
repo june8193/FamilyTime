@@ -178,6 +178,7 @@ export type RoutineRuleStatus =
   | 'overdue'
   | 'restricted'
   | 'completed'
+  | 'dismissed'
 export type QuickActionRuleBadgeStatus = 'restricted' | 'overdue' | 'active' | 'completed'
 export type ActivityDetailFilters = Record<string, Record<string, string[]>>
 export type SourceActivityFilters = ActivityDetailFilters
@@ -204,6 +205,7 @@ export interface RoutineRuleItem {
   rest_days?: number | null
   target_unit?: RoutineRuleTargetUnit | null
   activated_date?: string | null
+  dismissed_at?: string | null
   message: string | null
   is_enabled: boolean
   display_order: number

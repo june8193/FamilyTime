@@ -705,6 +705,8 @@ export function TrackerShell({
                       <RoutineGuideSection
                         triggeredCards={routineGuideProjection.triggeredCards}
                         upcomingRules={routineGuideProjection.upcomingRules}
+                        dismissedRules={routineGuideProjection.dismissedRules}
+                        waitingWindowRules={routineGuideProjection.waitingWindowRules}
                         standbyDailyGoals={routineGuideProjection.standbyDailyGoals}
                         deactivatableRuleIds={activeDailyGoalRuleIds}
                         largeTextMode={largeTextMode}
@@ -716,6 +718,8 @@ export function TrackerShell({
                         onDeactivateDailyGoal={(ruleId) =>
                           store.updateRoutineRule(ruleId, { activated_date: null })
                         }
+                        onDismissRule={store.dismissRoutineRule}
+                        onRestoreRule={store.restoreRoutineRule}
                       />
                     </>
                   )}

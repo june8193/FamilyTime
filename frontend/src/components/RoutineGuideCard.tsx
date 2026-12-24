@@ -7,6 +7,8 @@ interface RoutineGuideCardProps {
   testId?: string
   onDeactivate?: () => void
   deactivatePending?: boolean
+  onDismiss?: () => void
+  dismissPending?: boolean
 }
 
 /** Shared guide card view used by both the live RoutineGuideSection and modal preview. */
@@ -16,6 +18,8 @@ export function RoutineGuideCard({
   testId,
   onDeactivate,
   deactivatePending = false,
+  onDismiss,
+  dismissPending = false,
 }: RoutineGuideCardProps) {
   const meta = ROUTINE_BADGE_META[card.badgeStatus]
   const resolvedTestId =
@@ -43,7 +47,7 @@ export function RoutineGuideCard({
             {card.name}
           </span>
         </div>
-        {(card.timing || onDeactivate) && (
+        {(card.timing || onDeactivate || onDismiss) && (
           <div className="flex shrink-0 items-center gap-2">
             {card.timing && (
               <span
@@ -64,6 +68,18 @@ export function RoutineGuideCard({
                 }`}
               >
                 오늘 해제
+              </button>
+            )}
+            {onDismiss && (
+              <button
+                type="button"
+                disabled={dismissPending}
+                onClick={onDismiss}
+                className={`rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2 py-0.5 font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] disabled:cursor-not-allowed disabled:opacity-60 ${
+                  largeTextMode ? 'text-xs' : 'text-[11px]'
+                }`}
+              >
+                1회 해제
               </button>
             )}
           </div>

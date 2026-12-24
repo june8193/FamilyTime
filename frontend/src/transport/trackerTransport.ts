@@ -273,6 +273,8 @@ export interface TrackerTransport {
   ): Promise<RoutineRuleItem>
   deleteRoutineRule(trackerId: number, ruleId: number): Promise<void>
   reorderRoutineRules(trackerId: number, ruleIds: number[]): Promise<RoutineRuleItem[]>
+  dismissRoutineRule(trackerId: number, ruleId: number): Promise<RoutineRuleItem>
+  restoreRoutineRule(trackerId: number, ruleId: number): Promise<RoutineRuleItem>
 
   listWorkoutRoutines(trackerId: number): Promise<WorkoutRoutine[]>
   createWorkoutRoutine(

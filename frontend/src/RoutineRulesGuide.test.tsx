@@ -1327,3 +1327,458 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     expect(within(strengthBtn).getByText('완료')).toBeInTheDocument()
   })
 })
+
+describe('One-time rule dismissal, restore, and waiting-window display', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('allows Editor to dismiss a triggered restricted rule (suppressing card, badge, and confirm modal) and restore it from the collapsed area', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-20T14:00:00'))
+
+    const restrictedRule = makeRule({
+      id: 101,
+      name: '오후 간식 제한',
+      intent: 'restricted',
+      rule_type: 'daily_window',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [4],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      daily_start: '13:00',
+      daily_end: '16:00',
+      message: '이유식은 오후 4시 이후에 주세요',
+    })
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const { transport } = renderGuide({ role: 'Editor', rules: [restrictedRule], entries: [] })
+    const dismissSpy = vi.spyOn(transport, 'dismissRoutineRule')
+    const restoreSpy = vi.spyOn(transport, 'restoreRoutineRule')
+    const createEntrySpy = vi.spyOn(transport, 'createEntry')
+
+    const card = await screen.findByTestId('routine-guide-card-101')
+    expect(within(card).getByText('오후 간식 제한')).toBeInTheDocument()
+    const quickBar = screen.getByTestId('quick-action-bar')
+    expect(within(within(quickBar).getByRole('button', { name: /이유식/ })).getByText('제한')).toBeInTheDocument()
+
+    // Dismiss the rule once
+    await user.click(within(card).getByRole('button', { name: '1회 해제' }))
+    await waitFor(() => {
+      expect(dismissSpy).toHaveBeenCalledWith(100, 101)
+    })
+
+    // Card and quick-action badge are suppressed
+    await waitFor(() => {
+      expect(screen.queryByTestId('routine-guide-card-101')).not.toBeInTheDocument()
+    })
+    expect(
+      within(within(quickBar).getByRole('button', { name: /이유식/ })).queryByText('제한'),
+    ).not.toBeInTheDocument()
+
+    // Clicking 이유식 creates an entry immediately without restricted confirm modal
+    await user.click(within(quickBar).getByRole('button', { name: /이유식/ }))
+    expect(screen.queryByRole('dialog', { name: /이유식 제한 규칙 확인/i })).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(createEntrySpy).toHaveBeenCalledTimes(1)
+    })
+
+    // Collapsed footer remains visible with dismissed count and restores the rule
+    const guide = await screen.findByTestId('routine-guide-section')
+    const toggle = within(guide).getByRole('button', { name: /해제/i })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await user.click(toggle)
+
+    expect(within(guide).getByText('이번 회차 해제됨')).toBeInTheDocument()
+    expect(within(guide).getByText('오후 간식 제한')).toBeInTheDocument()
+
+    await user.click(within(guide).getByRole('button', { name: '복원' }))
+    await waitFor(() => {
+      expect(restoreSpy).toHaveBeenCalledWith(100, 101)
+    })
+
+    // Card, badge, and restricted confirm modal are restored
+    expect(await screen.findByTestId('routine-guide-card-101')).toBeInTheDocument()
+    expect(within(within(quickBar).getByRole('button', { name: /이유식/ })).getByText('제한')).toBeInTheDocument()
+    await user.click(within(quickBar).getByRole('button', { name: /이유식/ }))
+    expect(await screen.findByRole('dialog', { name: /이유식 제한 규칙 확인/i })).toBeInTheDocument()
+  })
+
+  it('hides dismiss and restore buttons from Viewer role', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-20T14:00:00'))
+
+    const activeRule = makeRule({
+      id: 102,
+      name: '수유 시간',
+      intent: 'recommended',
+      rule_type: 'daily_window',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [3],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      daily_start: '13:00',
+      daily_end: '16:00',
+    })
+    const dismissedRule = makeRule({
+      id: 103,
+      name: '해제된 낮잠 제한',
+      intent: 'restricted',
+      rule_type: 'daily_window',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [1],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      daily_start: '13:00',
+      daily_end: '16:00',
+      dismissed_at: new Date('2026-12-20T13:15:00').toISOString(),
+    })
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    renderGuide({ role: 'Viewer', rules: [activeRule, dismissedRule], entries: [] })
+
+    const card = await screen.findByTestId('routine-guide-card-102')
+    expect(within(card).queryByRole('button', { name: '1회 해제' })).not.toBeInTheDocument()
+
+    const guide = screen.getByTestId('routine-guide-section')
+    const toggle = within(guide).getByRole('button', { name: /해제/i })
+    await user.click(toggle)
+    expect(within(guide).getByText('해제된 낮잠 제한')).toBeInTheDocument()
+    expect(within(guide).queryByRole('button', { name: '복원' })).not.toBeInTheDocument()
+  })
+
+  it('auto-returns elapsed_interval on new source Entry and count_interval on reset Entry', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-20T14:00:00'))
+
+    const elapsedRule = makeRule({
+      id: 201,
+      name: '분유 간격',
+      intent: 'recommended',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [3],
+      target_activity_type_ids: [],
+      anchor: 'start',
+      min_minutes: 60,
+      max_minutes: 120,
+      dismissed_at: new Date('2026-12-20T13:00:00').toISOString(),
+    })
+    const countRule = makeRule({
+      id: 202,
+      name: '기저귀 카운트',
+      intent: 'recommended',
+      rule_type: 'count_interval',
+      source_activity_type_ids: [5],
+      target_activity_type_ids: [4],
+      target_count: 2,
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      dismissed_at: new Date('2026-12-20T13:00:00').toISOString(),
+    })
+
+    const initialEntries: EntryItem[] = [
+      makeEntry({ id: 1, activity_type_id: 3, activity_type_code: 'formula', activity_type_name: '분유', started_at: new Date('2026-12-20T12:00:00').toISOString() }),
+      makeEntry({ id: 2, activity_type_id: 5, activity_type_code: 'diaper', activity_type_name: '기저귀', started_at: new Date('2026-12-20T10:00:00').toISOString() }),
+      makeEntry({ id: 3, activity_type_id: 5, activity_type_code: 'diaper', activity_type_name: '기저귀', started_at: new Date('2026-12-20T11:00:00').toISOString() }),
+    ]
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const { transport } = renderGuide({ role: 'Editor', rules: [elapsedRule, countRule], entries: initialEntries })
+
+    // Both start dismissed
+    const guide = await screen.findByTestId('routine-guide-section')
+    expect(screen.queryByTestId('routine-guide-card-201')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('routine-guide-card-202')).not.toBeInTheDocument()
+    await user.click(within(guide).getByRole('button', { name: /해제 2/i }))
+    expect(within(guide).getByText('분유 간격')).toBeInTheDocument()
+    expect(within(guide).getByText('기저귀 카운트')).toBeInTheDocument()
+
+    // Adding a source Entry for count_interval (no reset Entry) keeps it dismissed
+    await transport.createEntry(100, {
+      activity_type_id: 5,
+      started_at: new Date('2026-12-20T13:30:00').toISOString(),
+      ended_at: null,
+      memo: null,
+      details: {},
+    })
+    await act(async () => {
+      transport.emitEvent(100, 'tracker_updated')
+    })
+    expect(await within(guide).findByText('기저귀 카운트')).toBeInTheDocument()
+
+    // Adding a new source Entry for elapsed_interval auto-returns it (upcoming at 14:30)
+    await transport.createEntry(100, {
+      activity_type_id: 3,
+      started_at: new Date('2026-12-20T13:30:00').toISOString(),
+      ended_at: null,
+      memo: null,
+      details: {},
+    })
+    await act(async () => {
+      transport.emitEvent(100, 'tracker_updated')
+    })
+    await waitFor(() => {
+      expect(within(guide).getByRole('button', { name: /다음 규칙/i })).toBeInTheDocument()
+      expect(within(guide).getByRole('button', { name: /해제 1/i })).toBeInTheDocument()
+    })
+
+    // Adding a target/reset Entry for count_interval auto-returns it (moves to upcoming)
+    await transport.createEntry(100, {
+      activity_type_id: 4,
+      started_at: new Date('2026-12-20T13:45:00').toISOString(),
+      ended_at: null,
+      memo: null,
+      details: {},
+    })
+    await act(async () => {
+      transport.emitEvent(100, 'tracker_updated')
+    })
+    await waitFor(() => {
+      expect(within(guide).queryByText('이번 회차 해제됨')).not.toBeInTheDocument()
+    })
+  })
+
+  it('auto-returns overnight daily_window on next window and consecutive_days on next local day', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-20T22:00:00'))
+
+    const overnightRule = makeRule({
+      id: 301,
+      name: '야간 간식 금지',
+      intent: 'restricted',
+      rule_type: 'daily_window',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [4],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      daily_start: '21:00',
+      daily_end: '06:00',
+      dismissed_at: new Date('2026-12-20T21:30:00').toISOString(),
+    })
+    const consecutiveRule = makeRule({
+      id: 302,
+      name: '연속 사용 제한',
+      intent: 'restricted',
+      rule_type: 'consecutive_days',
+      source_activity_type_ids: [5],
+      target_activity_type_ids: [5],
+      max_consecutive_days: 2,
+      rest_days: 2,
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      dismissed_at: new Date('2026-12-20T10:00:00').toISOString(),
+    })
+    const entries: EntryItem[] = [
+      makeEntry({ id: 11, activity_type_id: 5, activity_type_code: 'diaper', activity_type_name: '기저귀', started_at: new Date('2026-12-18T10:00:00').toISOString() }),
+      makeEntry({ id: 12, activity_type_id: 5, activity_type_code: 'diaper', activity_type_name: '기저귀', started_at: new Date('2026-12-19T10:00:00').toISOString() }),
+    ]
+
+    renderGuide({ role: 'Editor', rules: [overnightRule, consecutiveRule], entries })
+
+    const guide = await screen.findByTestId('routine-guide-section')
+    expect(screen.queryByTestId('routine-guide-card-301')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('routine-guide-card-302')).not.toBeInTheDocument()
+    expect(within(guide).getByRole('button', { name: /해제 2/i })).toBeInTheDocument()
+
+    // Advance past midnight to 2026-12-21T02:00:00:
+    // - overnight daily_window is STILL inside the same [Dec 20 21:00, Dec 21 06:00) window -> stays dismissed
+    // - consecutive_days local date changed (still rest day 2/2) -> auto-returns as restricted card
+    await act(async () => {
+      vi.setSystemTime(new Date('2026-12-21T02:00:00'))
+      vi.advanceTimersByTime(60_000)
+    })
+    expect(screen.queryByTestId('routine-guide-card-301')).not.toBeInTheDocument()
+    expect(await screen.findByTestId('routine-guide-card-302')).toBeInTheDocument()
+
+    // Advance to 2026-12-21T06:00:00 -> overnight window ends -> moves to 다음 규칙 (no longer dismissed)
+    await act(async () => {
+      vi.setSystemTime(new Date('2026-12-21T06:00:00'))
+      vi.advanceTimersByTime(60_000)
+    })
+    await waitFor(() => {
+      expect(within(guide).queryByRole('button', { name: /해제 \d+/i })).not.toBeInTheDocument()
+      expect(within(guide).getByRole('button', { name: /다음 규칙/i })).toBeInTheDocument()
+    })
+
+    // Advance to 2026-12-21T21:00:00 -> next overnight window begins -> auto-returns as restricted card
+    await act(async () => {
+      vi.setSystemTime(new Date('2026-12-21T21:00:00'))
+      vi.advanceTimersByTime(60_000)
+    })
+    expect(await screen.findByTestId('routine-guide-card-301')).toBeInTheDocument()
+  })
+
+  it('keeps 오늘 해제 flow for daily_goal without rendering 1회 해제', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-20T14:00:00'))
+
+    const dailyGoal = makeRule({
+      id: 401,
+      name: '오늘 수유 목표',
+      intent: 'recommended',
+      rule_type: 'daily_goal',
+      source_activity_type_ids: [3],
+      target_activity_type_ids: [],
+      target_count: 3,
+      target_unit: 'entries',
+      activated_date: '2026-12-20',
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      dismissed_at: new Date('2026-12-20T13:00:00').toISOString(),
+    })
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const { transport } = renderGuide({ role: 'Editor', rules: [dailyGoal], entries: [] })
+    const updateSpy = vi.spyOn(transport, 'updateRoutineRule')
+    const dismissSpy = vi.spyOn(transport, 'dismissRoutineRule')
+
+    const card = await screen.findByTestId('routine-guide-card-401')
+    expect(within(card).getByRole('button', { name: '오늘 해제' })).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: '1회 해제' })).not.toBeInTheDocument()
+
+    await user.click(within(card).getByRole('button', { name: '오늘 해제' }))
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(100, 401, { activated_date: null })
+    })
+    expect(dismissSpy).not.toHaveBeenCalled()
+  })
+
+  it('displays 다음 규칙, 이번 회차 해제됨, and 활성시간대 외 대기 중 together in the collapsed area', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-20T05:30:00'))
+
+    const upcomingRule = makeRule({
+      id: 501,
+      name: '수유 예고',
+      intent: 'recommended',
+      rule_type: 'daily_window',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [3],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      daily_start: '06:00',
+      daily_end: '07:00',
+    })
+    const dismissedRule = makeRule({
+      id: 502,
+      name: '새벽 수유 제한',
+      intent: 'restricted',
+      rule_type: 'daily_window',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [3],
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      daily_start: '04:00',
+      daily_end: '06:00',
+      dismissed_at: new Date('2026-12-20T04:30:00').toISOString(),
+    })
+    const waitingElapsedRule = makeRule({
+      id: 503,
+      name: '낮잠 깨시',
+      intent: 'recommended',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [1],
+      target_activity_type_ids: [1],
+      anchor: 'end_or_start',
+      min_minutes: 120,
+      max_minutes: 180,
+      active_window_start: '07:00',
+      active_window_end: '20:00',
+    })
+    const waitingCountRule = makeRule({
+      id: 504,
+      name: '기저귀 체크',
+      intent: 'recommended',
+      rule_type: 'count_interval',
+      source_activity_type_ids: [5],
+      target_activity_type_ids: [4],
+      target_count: 3,
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      active_window_start: '09:00',
+      active_window_end: '21:00',
+    })
+    const disabledWaitingRule = makeRule({
+      id: 505,
+      name: '비활성 대기 규칙',
+      intent: 'recommended',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [1],
+      target_activity_type_ids: [1],
+      anchor: 'start',
+      min_minutes: 60,
+      active_window_start: '08:00',
+      active_window_end: '20:00',
+      is_enabled: false,
+    })
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    renderGuide({
+      role: 'Editor',
+      rules: [upcomingRule, dismissedRule, waitingElapsedRule, waitingCountRule, disabledWaitingRule],
+      entries: [],
+    })
+
+    const guide = await screen.findByTestId('routine-guide-section')
+    const toggle = within(guide).getByRole('button', { name: /다음 규칙/i })
+    expect(toggle).toHaveTextContent('해제 1')
+    expect(toggle).toHaveTextContent('대기 2')
+
+    await user.click(toggle)
+    const panelId = toggle.getAttribute('aria-controls')!
+    const panel = document.getElementById(panelId)!
+    expect(within(panel).getByText('수유 예고')).toBeInTheDocument()
+    expect(within(panel).getByText('이번 회차 해제됨')).toBeInTheDocument()
+    expect(within(panel).getByText('새벽 수유 제한')).toBeInTheDocument()
+    expect(within(panel).getByText('활성시간대 외 대기 중')).toBeInTheDocument()
+    expect(within(panel).getByText('낮잠 깨시')).toBeInTheDocument()
+    expect(within(panel).getByText('07:00 활성화 예정')).toBeInTheDocument()
+    expect(within(panel).getByText('활성 시간대 07:00 ~ 20:00')).toBeInTheDocument()
+    expect(within(panel).getByText('기저귀 체크')).toBeInTheDocument()
+    expect(within(panel).getByText('09:00 활성화 예정')).toBeInTheDocument()
+    expect(within(panel).queryByText('비활성 대기 규칙')).not.toBeInTheDocument()
+  })
+
+  it('renders collapsed area when only waiting-window rules exist', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-20T22:00:00'))
+
+    const waitingRule = makeRule({
+      id: 506,
+      name: '오전 수유 가이드',
+      intent: 'recommended',
+      rule_type: 'elapsed_interval',
+      source_activity_type_ids: [3],
+      target_activity_type_ids: [3],
+      anchor: 'start',
+      min_minutes: 180,
+      active_window_start: '07:00',
+      active_window_end: '20:00',
+    })
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    renderGuide({ role: 'Viewer', rules: [waitingRule], entries: [] })
+
+    const guide = await screen.findByTestId('routine-guide-section')
+    const toggle = within(guide).getByRole('button', { name: /대기 1/i })
+    await user.click(toggle)
+    expect(within(guide).getByText('활성시간대 외 대기 중')).toBeInTheDocument()
+    expect(within(guide).getByText('오전 수유 가이드')).toBeInTheDocument()
+    expect(within(guide).getByText('내일 07:00 활성화 예정')).toBeInTheDocument()
+  })
+})

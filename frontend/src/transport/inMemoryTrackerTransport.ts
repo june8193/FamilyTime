@@ -858,6 +858,7 @@ export function createInMemoryTrackerTransport(
         target_count: payload.target_count ?? null,
         target_unit: payload.target_unit ?? null,
         activated_date: payload.activated_date ?? null,
+        dismissed_at: null,
         display_order: count + 1,
         created_by: 1,
         updated_by: null,
@@ -890,6 +891,31 @@ export function createInMemoryTrackerTransport(
     async reorderRoutineRules(trackerId, ruleIds) {
       takeFailure('reorderRoutineRules')
       return reorderItems(routineRules, ruleIds, (r) => r.tracker_id === trackerId)
+    },
+
+    async dismissRoutineRule(trackerId, ruleId) {
+      takeFailure('dismissRoutineRule')
+      requireEditorRole(trackerId)
+      const item = routineRules.find((r) => r.id === ruleId && r.tracker_id === trackerId)
+      if (!item) {
+        throw new TransportError('일과 규칙을 찾을 수 없습니다.', 404)
+      }
+      const timestamp = nowIso()
+      item.dismissed_at = timestamp
+      item.updated_at = timestamp
+      return clone(item)
+    },
+
+    async restoreRoutineRule(trackerId, ruleId) {
+      takeFailure('restoreRoutineRule')
+      requireEditorRole(trackerId)
+      const item = routineRules.find((r) => r.id === ruleId && r.tracker_id === trackerId)
+      if (!item) {
+        throw new TransportError('일과 규칙을 찾을 수 없습니다.', 404)
+      }
+      item.dismissed_at = null
+      item.updated_at = nowIso()
+      return clone(item)
     },
 
     async listWorkoutRoutines(trackerId) {

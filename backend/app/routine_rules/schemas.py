@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.models import ActivityFilters
+from app.models import ActivityFilters, ensure_utc
 
 MAX_ROUTINE_RULES_PER_TRACKER = 30
 HHMM_PATTERN = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -451,6 +451,7 @@ class RoutineRuleResponse(BaseModel):
     rest_days: int | None
     target_unit: RoutineRuleTargetUnit | None
     activated_date: str | None
+    dismissed_at: datetime | None
     message: str | None
     is_enabled: bool
     display_order: int
@@ -458,3 +459,8 @@ class RoutineRuleResponse(BaseModel):
     updated_by: int | None
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("dismissed_at", mode="after")
+    @classmethod
+    def _ensure_dismissed_at_utc(cls, v: datetime | None) -> datetime | None:
+        return ensure_utc(v) if v is not None else None

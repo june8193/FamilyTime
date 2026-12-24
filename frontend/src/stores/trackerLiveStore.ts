@@ -113,6 +113,8 @@ export interface TrackerLiveStore {
   updateRoutineRule(ruleId: number, payload: Partial<RoutineRulePayload>): Promise<string | null>
   deleteRoutineRule(ruleId: number): Promise<string | null>
   reorderRoutineRules(nextRules: RoutineRuleItem[]): Promise<string | null>
+  dismissRoutineRule(ruleId: number): Promise<string | null>
+  restoreRoutineRule(ruleId: number): Promise<string | null>
   createWorkoutRoutine(payload: WorkoutRoutinePayload): Promise<string | null>
   updateWorkoutRoutine(
     routineId: number,
@@ -1484,6 +1486,26 @@ export function createTrackerLiveStore(
             trackerId,
             nextRules.map((r) => r.id),
           ),
+      }),
+
+    dismissRoutineRule: (ruleId) =>
+      runSliceMutation({
+        slice: 'routineRules',
+        fallbackError: '일과 규칙을 해제하지 못했습니다.',
+        mutate: async (trackerId, current) => {
+          const updated = await transport.dismissRoutineRule(trackerId, ruleId)
+          return current.map((r) => (r.id === ruleId ? updated : r))
+        },
+      }),
+
+    restoreRoutineRule: (ruleId) =>
+      runSliceMutation({
+        slice: 'routineRules',
+        fallbackError: '일과 규칙을 복원하지 못했습니다.',
+        mutate: async (trackerId, current) => {
+          const updated = await transport.restoreRoutineRule(trackerId, ruleId)
+          return current.map((r) => (r.id === ruleId ? updated : r))
+        },
       }),
 
     createWorkoutRoutine: (payload) =>

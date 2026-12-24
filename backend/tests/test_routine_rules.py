@@ -2025,6 +2025,181 @@ def test_diet_alcohol_custom_core_field_options_in_routine_rule_filters(
     assert bad_update.status_code == 422
 
 
+def test_alembic_migration_0032_dismissed_at_upgrade_and_downgrade(tmp_path: Path) -> None:
+    db_file = tmp_path / "migration_0032.db"
+    backend_dir = Path(__file__).resolve().parents[1]
+    cfg = Config(str(backend_dir / "alembic.ini"))
+    cfg.set_main_option("script_location", str(backend_dir / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db_file}")
+
+    command.upgrade(cfg, "0031_tracker_activity_core_field_options")
+
+    engine = create_engine(f"sqlite:///{db_file}")
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO trackers (category, name, created_at, updated_at) "
+                    "VALUES ('babycare', '장현 육아', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+                )
+            )
+            tracker_id = conn.execute(text("SELECT id FROM trackers")).scalar_one()
+            conn.execute(
+                text(
+                    "INSERT INTO routine_rules ("
+                    "tracker_id, name, intent, rule_type, source_activity_type_ids, "
+                    "source_activity_filters, target_activity_type_ids, target_activity_filters, "
+                    "is_enabled, display_order, created_at, updated_at"
+                    ") VALUES ("
+                    ":tid, '기존 규칙', 'recommended', 'elapsed_interval', '[1]', "
+                    "'{}', '[1]', '{}', 1, 0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'"
+                    ")"
+                ),
+                {"tid": tracker_id},
+            )
+
+        command.upgrade(cfg, "0032_routine_rule_dismissed_at")
+
+        inspector = inspect(engine)
+        columns = {col["name"]: col for col in inspector.get_columns("routine_rules")}
+        assert "dismissed_at" in columns
+        assert columns["dismissed_at"]["nullable"] is True
+
+        with engine.connect() as conn:
+            row = conn.execute(text("SELECT name, dismissed_at FROM routine_rules")).one()
+            assert row == ("기존 규칙", None)
+
+        command.downgrade(cfg, "0031_tracker_activity_core_field_options")
+        inspector = inspect(engine)
+        columns_after = {col["name"] for col in inspector.get_columns("routine_rules")}
+        assert "dismissed_at" not in columns_after
+    finally:
+        engine.dispose()
+
+
+def test_dismiss_and_restore_routine_rule_rbac_utc_and_sse(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, editor, viewer, outsider = _setup_tracker(client, db_session)
+
+    _login_as(client, db_session, owner)
+    created = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "권장 식사",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [activity_map["formula"]],
+            "anchor": "start",
+            "min_minutes": 180,
+        },
+    )
+    assert created.status_code == 201, created.text
+    rule_id = created.json()["id"]
+    assert created.json()["dismissed_at"] is None
+
+    listed = client.get(f"/api/trackers/{tracker_id}/routine-rules").json()
+    assert listed[0]["dismissed_at"] is None
+
+    patched = client.patch(
+        f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+        json={"message": "확인"},
+    )
+    assert patched.status_code == 200
+    assert patched.json()["dismissed_at"] is None
+
+    # Viewer -> 403, Outsider -> 404
+    _login_as(client, db_session, viewer)
+    assert (
+        client.post(f"/api/trackers/{tracker_id}/routine-rules/{rule_id}/dismiss").status_code
+        == 403
+    )
+    assert (
+        client.post(f"/api/trackers/{tracker_id}/routine-rules/{rule_id}/restore").status_code
+        == 403
+    )
+
+    _login_as(client, db_session, outsider)
+    assert (
+        client.post(f"/api/trackers/{tracker_id}/routine-rules/{rule_id}/dismiss").status_code
+        == 404
+    )
+    assert (
+        client.post(f"/api/trackers/{tracker_id}/routine-rules/{rule_id}/restore").status_code
+        == 404
+    )
+
+    # Non-existent rule -> 404
+    _login_as(client, db_session, owner)
+    assert client.post(f"/api/trackers/{tracker_id}/routine-rules/999999/dismiss").status_code == 404
+    assert client.post(f"/api/trackers/{tracker_id}/routine-rules/999999/restore").status_code == 404
+
+    viewer_client = TestClient(client.app)
+    _login_as(viewer_client, db_session, viewer)
+    connected_event = threading.Event()
+    received_lines: list[str] = []
+
+    def _consume_sse() -> None:
+        with viewer_client.stream("GET", f"/api/trackers/{tracker_id}/events") as response:
+            assert response.status_code == 200
+            for line in response.iter_lines():
+                received_lines.append(line)
+                if line.startswith("event: connected"):
+                    connected_event.set()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(_consume_sse)
+        try:
+            assert connected_event.wait(timeout=3.0), "SSE stream did not emit connected event"
+
+            # Editor dismisses rule
+            _login_as(client, db_session, editor)
+            before = datetime.now(UTC) - timedelta(seconds=1)
+            dismiss_res = client.post(
+                f"/api/trackers/{tracker_id}/routine-rules/{rule_id}/dismiss"
+            )
+            after = datetime.now(UTC) + timedelta(seconds=1)
+            assert dismiss_res.status_code == 200, dismiss_res.text
+            dismissed = dismiss_res.json()
+            assert dismissed["dismissed_at"] is not None
+            parsed_dismissed_at = datetime.fromisoformat(dismissed["dismissed_at"])
+            assert parsed_dismissed_at.tzinfo is not None
+            assert before <= parsed_dismissed_at.astimezone(UTC) <= after
+            assert dismissed["updated_by"] == editor.id
+
+            # Persists in GET
+            fetched = client.get(f"/api/trackers/{tracker_id}/routine-rules").json()[0]
+            assert fetched["dismissed_at"] == dismissed["dismissed_at"]
+
+            # Owner restores rule
+            _login_as(client, db_session, owner)
+            restore_res = client.post(
+                f"/api/trackers/{tracker_id}/routine-rules/{rule_id}/restore"
+            )
+            assert restore_res.status_code == 200, restore_res.text
+            restored = restore_res.json()
+            assert restored["dismissed_at"] is None
+            assert restored["updated_by"] == owner.id
+
+            fetched_after = client.get(f"/api/trackers/{tracker_id}/routine-rules").json()[0]
+            assert fetched_after["dismissed_at"] is None
+        finally:
+            _login_as(client, db_session, owner)
+            client.patch(f"/api/admin/members/{viewer.id}", json={"is_active": False})
+            future.result(timeout=3.0)
+
+    event_lines = [line for line in received_lines if line == "event: routine_rules_updated"]
+    assert len(event_lines) == 2
+    data_lines = [line[len("data: ") :] for line in received_lines if line.startswith("data: ")]
+    payloads = [json.loads(dl) for dl in data_lines if dl.strip()]
+    rule_events = [p for p in payloads if "reason" in p]
+    assert rule_events == [
+        {"tracker_id": tracker_id, "reason": "rule_dismissed", "rule_id": rule_id},
+        {"tracker_id": tracker_id, "reason": "rule_restored", "rule_id": rule_id},
+    ]
+
+
+
 
 
 

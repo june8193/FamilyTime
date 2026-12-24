@@ -264,6 +264,12 @@ function isAfterEntry(
   return candidateMs > baseMs || (candidateMs === baseMs && candidateId > baseId)
 }
 
+function parseDismissedAtMs(rule: RoutineRuleItem): number | null {
+  if (!rule.dismissed_at) return null
+  const ms = new Date(rule.dismissed_at).getTime()
+  return Number.isNaN(ms) ? null : ms
+}
+
 function evaluateCountIntervalRule(
   rule: RoutineRuleItem,
   sourceIds: readonly number[],
@@ -307,8 +313,14 @@ function evaluateCountIntervalRule(
     return inactiveResult(rule, targetIds)
   }
 
+  const dismissedAtMs = parseDismissedAtMs(rule)
+  const isDismissed =
+    dismissedAtMs !== null && (reset === null || reset.ms <= dismissedAtMs)
+
   let status: RoutineRuleStatus
-  if (count < targetCount) {
+  if (isDismissed) {
+    status = 'dismissed'
+  } else if (count < targetCount) {
     status = 'upcoming'
   } else if (count === targetCount) {
     status = rule.intent === 'restricted' ? 'restricted' : 'active'
@@ -462,6 +474,11 @@ function evaluateConsecutiveDaysRule(
     return inactiveResult(rule, targetIds)
   }
 
+  const dismissedAtMs = parseDismissedAtMs(rule)
+  if (status === 'restricted' && dismissedAtMs !== null && toLocalDateKey(dismissedAtMs) === todayKey) {
+    status = 'dismissed'
+  }
+
   return {
     rule,
     status,
@@ -557,6 +574,20 @@ export function evaluateRoutineRule(
       return inactiveResult(rule, targetIds)
     }
     if (windowState.inWindow) {
+      const dismissedAtMs = parseDismissedAtMs(rule)
+      if (
+        dismissedAtMs !== null &&
+        windowState.windowStartMs !== null &&
+        windowState.windowEndMs !== null &&
+        dismissedAtMs >= windowState.windowStartMs &&
+        dismissedAtMs < windowState.windowEndMs
+      ) {
+        return {
+          ...inactiveResult(rule, targetIds),
+          status: 'dismissed',
+          nextAtMs: windowState.nextAtMs,
+        }
+      }
       if (
         rule.intent === 'recommended' &&
         hasExplicitTargets &&
@@ -646,9 +677,12 @@ export function evaluateRoutineRule(
   const elapsedMinutes = Math.floor((context.nowMs - refMs) / 60_000)
   const nextAtMs = refMs + rule.min_minutes * 60_000
   const maxAtMs = rule.max_minutes !== null ? refMs + rule.max_minutes * 60_000 : null
+  const dismissedAtMs = parseDismissedAtMs(rule)
 
   let status: RoutineRuleStatus
-  if (elapsedMinutes < rule.min_minutes) {
+  if (dismissedAtMs !== null && refMs <= dismissedAtMs) {
+    status = 'dismissed'
+  } else if (elapsedMinutes < rule.min_minutes) {
     if (
       rule.active_window_start &&
       rule.active_window_end &&
@@ -782,6 +816,20 @@ export interface UpcomingRoutineRuleItem {
   subtitle: string | null
 }
 
+export interface DismissedRoutineRuleItem {
+  rule: RoutineRuleItem
+  badgeStatus: 'restricted' | 'active'
+  subtitle: string | null
+}
+
+export interface WaitingWindowRoutineRuleItem {
+  rule: RoutineRuleItem
+  badgeStatus: 'restricted' | 'active'
+  targetLabel: string
+  subtitle: string
+  nextAtMs: number
+}
+
 export interface RoutineGuideProjectionInput {
   rules: readonly RoutineRuleItem[]
   entries: readonly EntryItem[]
@@ -794,6 +842,8 @@ export interface RoutineGuideProjection {
   evaluatedRules: EvaluatedRoutineRule[]
   triggeredCards: RoutineGuideCardModel[]
   upcomingRules: UpcomingRoutineRuleItem[]
+  dismissedRules: DismissedRoutineRuleItem[]
+  waitingWindowRules: WaitingWindowRoutineRuleItem[]
   standbyDailyGoals: RoutineRuleItem[]
   quickActionStatusMap: Record<number, QuickActionRuleBadgeStatus>
 }
@@ -1005,6 +1055,52 @@ export function projectRoutineGuide(input: RoutineGuideProjectionInput): Routine
       subtitle: formatUpcomingReferenceSubtitle(item, input.nowMs),
     }))
 
+  const dismissedRules: DismissedRoutineRuleItem[] = evaluatedRules
+    .filter((item) => item.status === 'dismissed')
+    .map((item) => ({
+      rule: item.rule,
+      badgeStatus: item.rule.intent === 'restricted' ? 'restricted' : 'active',
+      subtitle: formatReferenceSubtitle(item, input.nowMs),
+    }))
+
+  const waitingWindowRules: WaitingWindowRoutineRuleItem[] = evaluatedRules
+    .flatMap((item): WaitingWindowRoutineRuleItem[] => {
+      const { rule } = item
+      if (
+        !rule.is_enabled ||
+        (rule.rule_type !== 'elapsed_interval' && rule.rule_type !== 'count_interval') ||
+        !rule.active_window_start ||
+        !rule.active_window_end
+      ) {
+        return []
+      }
+      const windowState = evaluateDailyWindow(
+        rule.active_window_start,
+        rule.active_window_end,
+        input.nowMs,
+      )
+      if (!windowState || windowState.inWindow) return []
+      const { sourceIds, targetIds, hasOrphanedExplicitTargets } = resolveRuleActivityIds(
+        rule,
+        activeActivityTypeIds,
+      )
+      if (hasOrphanedExplicitTargets || sourceIds.length === 0 || targetIds.length === 0) {
+        return []
+      }
+      const targetSet = new Set(targetIds)
+      if (input.activeTimers.some((t) => targetSet.has(t.activity_type_id))) return []
+      return [
+        {
+          rule,
+          badgeStatus: rule.intent === 'restricted' ? 'restricted' : 'active',
+          targetLabel: `${formatRelativeDateTime(windowState.nextAtMs, input.nowMs)} 활성화 예정`,
+          subtitle: `활성 시간대 ${rule.active_window_start} ~ ${rule.active_window_end}`,
+          nextAtMs: windowState.nextAtMs,
+        },
+      ]
+    })
+    .toSorted((a, b) => a.nextAtMs - b.nextAtMs)
+
   const standbyDailyGoals = input.rules.filter((rule) => {
     if (!rule.is_enabled || rule.rule_type !== 'daily_goal') return false
     if (rule.activated_date === todayKey) return false
@@ -1015,6 +1111,8 @@ export function projectRoutineGuide(input: RoutineGuideProjectionInput): Routine
     evaluatedRules,
     triggeredCards,
     upcomingRules,
+    dismissedRules,
+    waitingWindowRules,
     standbyDailyGoals,
     quickActionStatusMap: buildQuickActionStatusMap(evaluatedRules),
   }

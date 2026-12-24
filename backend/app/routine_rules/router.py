@@ -25,6 +25,11 @@ from app.routine_rules.schemas import (
     RoutineRuleState,
     RoutineRuleUpdateRequest,
 )
+from app.routine_rules.service import (
+    get_routine_rule_or_404,
+    publish_routine_rules_update,
+    set_routine_rule_dismissed,
+)
 from app.trackers.rbac import EDITOR_TRACKER_ROLES, get_tracker_access
 
 MAX_HISTORY_LOOKBACK_DAYS = 180
@@ -100,30 +105,6 @@ def _validate_activity_filters(
                     f"Activity Type '{activity_type.name}'"
                 ),
             )
-
-
-def _get_routine_rule_or_404(db: Session, tracker_id: int, rule_id: int) -> RoutineRule:
-    rule = db.scalar(
-        select(RoutineRule).where(
-            RoutineRule.id == rule_id,
-            RoutineRule.tracker_id == tracker_id,
-        )
-    )
-    if rule is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Routine rule not found")
-    return rule
-
-
-def _publish_routine_rules_update(
-    broker: TrackerEventBroker,
-    tracker_id: int,
-    reason: str,
-    rule_id: int | None = None,
-) -> None:
-    payload: dict[str, int | str] = {"tracker_id": tracker_id, "reason": reason}
-    if rule_id is not None:
-        payload["rule_id"] = rule_id
-    broker.publish(tracker_id, "routine_rules_updated", payload)
 
 
 @routine_rules_router.get("", response_model=list[RoutineRuleResponse])
@@ -241,7 +222,7 @@ def create_routine_rule(
     db.add(rule)
     db.commit()
     db.refresh(rule)
-    _publish_routine_rules_update(broker, tracker_id, "rule_created", rule.id)
+    publish_routine_rules_update(broker, tracker_id, "rule_created", rule.id)
     return rule
 
 
@@ -278,7 +259,7 @@ def reorder_routine_rules(
     db.commit()
     for rule in reordered:
         db.refresh(rule)
-    _publish_routine_rules_update(broker, tracker_id, "rules_reordered")
+    publish_routine_rules_update(broker, tracker_id, "rules_reordered")
     return reordered
 
 
@@ -295,7 +276,7 @@ def update_routine_rule(
     access = get_tracker_access(
         db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES
     )
-    rule = _get_routine_rule_or_404(db, tracker_id, rule_id)
+    rule = get_routine_rule_or_404(db, tracker_id, rule_id)
 
     updates = payload.model_dump(exclude_unset=True)
     for required_field in (
@@ -349,8 +330,38 @@ def update_routine_rule(
 
     db.commit()
     db.refresh(rule)
-    _publish_routine_rules_update(broker, tracker_id, "rule_updated", rule.id)
+    publish_routine_rules_update(broker, tracker_id, "rule_updated", rule.id)
     return rule
+
+
+@routine_rules_router.post("/{rule_id}/dismiss", response_model=RoutineRuleResponse)
+def dismiss_routine_rule(
+    tracker_id: int,
+    rule_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    current_member: Annotated[Member, Depends(get_current_member)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+) -> RoutineRule:
+    """Dismiss a routine rule for the current cycle (Editor or Owner only)."""
+    get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
+    return set_routine_rule_dismissed(
+        db, tracker_id, rule_id, current_member.id, broker, dismissed=True
+    )
+
+
+@routine_rules_router.post("/{rule_id}/restore", response_model=RoutineRuleResponse)
+def restore_routine_rule(
+    tracker_id: int,
+    rule_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    current_member: Annotated[Member, Depends(get_current_member)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+) -> RoutineRule:
+    """Restore a dismissed routine rule (Editor or Owner only)."""
+    get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
+    return set_routine_rule_dismissed(
+        db, tracker_id, rule_id, current_member.id, broker, dismissed=False
+    )
 
 
 @routine_rules_router.delete("/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -363,9 +374,9 @@ def delete_routine_rule(
 ) -> Response:
     """Delete a routine rule belonging to a Tracker (Editor or Owner only)."""
     get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
-    rule = _get_routine_rule_or_404(db, tracker_id, rule_id)
+    rule = get_routine_rule_or_404(db, tracker_id, rule_id)
 
     db.delete(rule)
     db.commit()
-    _publish_routine_rules_update(broker, tracker_id, "rule_deleted", rule_id)
+    publish_routine_rules_update(broker, tracker_id, "rule_deleted", rule_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

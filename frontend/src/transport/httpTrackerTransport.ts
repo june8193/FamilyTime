@@ -309,6 +309,18 @@ export function createHttpTrackerTransport(): TrackerTransport {
         fallbackError: '일과 규칙 순서를 변경하지 못했습니다.',
       }),
 
+    dismissRoutineRule: (trackerId, ruleId) =>
+      requestJson<RoutineRuleItem>(`/api/trackers/${trackerId}/routine-rules/${ruleId}/dismiss`, {
+        method: 'POST',
+        fallbackError: '일과 규칙을 해제하지 못했습니다.',
+      }),
+
+    restoreRoutineRule: (trackerId, ruleId) =>
+      requestJson<RoutineRuleItem>(`/api/trackers/${trackerId}/routine-rules/${ruleId}/restore`, {
+        method: 'POST',
+        fallbackError: '일과 규칙을 복원하지 못했습니다.',
+      }),
+
     listWorkoutRoutines: (trackerId) =>
       requestJson<WorkoutRoutine[]>(`/api/trackers/${trackerId}/workout-routines`, {
         fallbackError: '운동 루틴 목록을 불러오지 못했습니다.',
