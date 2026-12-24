@@ -57,11 +57,12 @@ describe('CreateTrackerModal', () => {
     expect(generalBtn).toHaveAttribute('aria-pressed', 'true')
     expect(screen.queryByLabelText('생년월일 (선택)')).not.toBeInTheDocument()
 
-    // Switch to diet -> birth_date hidden
-    const dietBtn = screen.getByRole('button', { name: /식단/ })
+    // Switch to diet -> birth_date hidden, label is 식단/수면
+    const dietBtn = screen.getByRole('button', { name: '식단/수면' })
     await user.click(dietBtn)
     expect(dietBtn).toHaveAttribute('aria-pressed', 'true')
     expect(screen.queryByLabelText('생년월일 (선택)')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('트래커 이름')).toHaveAttribute('placeholder', '예: 내 식단/수면')
 
     // Switch back to babycare -> birth_date visible
     await user.click(babycareBtn)

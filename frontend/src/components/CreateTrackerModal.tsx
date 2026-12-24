@@ -16,7 +16,7 @@ import { TrackerCategoryBadge } from './TrackerCategoryBadge'
 const CATEGORY_PLACEHOLDER: Record<TrackerCategory, string> = {
   babycare: '예: 장현 육아',
   workout: '예: 내 운동',
-  diet: '예: 내 식단',
+  diet: '예: 내 식단/수면',
   general: '예: 일상 기록',
 }
 

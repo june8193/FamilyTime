@@ -1,6 +1,6 @@
 # FamilyTime
 
-가족 구성원이 육아·식단·운동 등의 일상 기록과 실시간 타이머를 함께 관리하고 공유하는 라이프로그 도메인.
+가족 구성원이 육아·식단/수면·운동 등의 일상 기록과 실시간 타이머를 함께 관리하고 공유하는 라이프로그 도메인.
 
 ## Language
 
@@ -13,7 +13,7 @@ _Avoid_: User, Account, 사용자
 _Avoid_: Superuser, Root, 전체 관리자
 
 **Category (카테고리)**:
-트래커의 성격을 규정하는 도메인 분류(`babycare`(육아) · `workout`(운동) · `diet`(식단) · `general`(일반))로, 기본 제공 활동 유형과 템플릿·설정·통계 노출의 기준.
+트래커의 성격을 규정하는 도메인 분류(`babycare`(육아) · `workout`(운동) · `diet`(식단/수면) · `general`(일반))로, 기본 제공 활동 유형과 템플릿·설정·통계 노출의 기준.
 _Avoid_: Domain, Module, Tab
 
 **Tracker (트래커)**:

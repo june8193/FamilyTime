@@ -554,4 +554,85 @@ describe('Diet home summary bar and babycare cleanup', () => {
     expect(within(detailDialog).queryByRole('button', { name: '+ 주종 추가' })).not.toBeInTheDocument()
     expect(within(detailDialog).queryByRole('button', { name: '편집' })).not.toBeInTheDocument()
   })
+
+  it('logs sleep in a diet tracker via Active Timer and direct entry using the 21:00~06:00 default window', async () => {
+    vi.setSystemTime(new Date(2026, 11, 20, 19, 30, 0))
+    const user = userEvent.setup()
+    const dietWithSleep: TrackerDetail = {
+      ...DIET_TRACKER,
+      night_sleep_start: '21:00',
+      night_sleep_end: '06:00',
+      activity_types: [
+        ...DIET_ACTIVITY_TYPES,
+        {
+          id: 305,
+          tracker_id: null,
+          category: 'diet',
+          code: 'sleep',
+          name: '수면',
+          source_type: 'built-in',
+          supports_timer: true,
+          is_active: true,
+          display_order: 4,
+          color: 'indigo',
+          subtype_colors: { 밤잠: 'indigo', 낮잠: 'sky' },
+          field_schema: null,
+        },
+      ],
+    }
+
+    const transport = createInMemoryTrackerTransport({ trackers: [dietWithSleep] })
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    // 1. At 19:30 (outside diet 21:00~06:00 night window) -> Active Timer auto-suggests 낮잠
+    const quickBar = await screen.findByTestId('quick-action-bar')
+    await user.click(within(quickBar).getByRole('button', { name: /수면/ }))
+
+    await waitFor(async () => {
+      const timers = await transport.listTimers(30)
+      expect(timers).toHaveLength(1)
+      expect(timers[0].details).toEqual({ sleep_type: '낮잠' })
+    })
+
+    // Open ActiveTimerSheet to confirm diet legend (21:00~06:00), then stop via banner
+    const bannerSection = await screen.findByTestId('active-timers-section')
+    await user.click(within(bannerSection).getByRole('button', { name: /수면/ }))
+    const timerDialog = await screen.findByRole('dialog', { name: /수면/ })
+    expect(within(timerDialog).getByText(/21:00~06:00 밤잠 자동 제안/)).toBeInTheDocument()
+    await user.click(within(timerDialog).getByRole('button', { name: '닫기' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    await user.click(within(bannerSection).getByRole('button', { name: '종료' }))
+    await waitFor(async () => {
+      expect(await transport.listTimers(30)).toHaveLength(0)
+    })
+
+    const timeline = await screen.findByTestId('entries-timeline')
+    expect(within(timeline).getByText('낮잠')).toBeInTheDocument()
+
+    // 2. Direct time input via EntryDetailModal: changing startedAt to 21:30 auto-syncs to 밤잠
+    await user.click(within(timeline).getByRole('button', { name: /수면.*낮잠/ }))
+    const detailDialog = await screen.findByRole('dialog', { name: /수면 상세/ })
+    expect(within(detailDialog).getByText(/21:00~06:00 밤잠 자동 제안/)).toBeInTheDocument()
+    const startedInput = within(detailDialog).getByLabelText('시작 시각')
+    const endedInput = within(detailDialog).getByLabelText('종료 시각 (선택)')
+    fireEvent.change(startedInput, { target: { value: '2026-12-20T21:30' } })
+    fireEvent.change(endedInput, { target: { value: '2026-12-20T23:00' } })
+    expect(within(detailDialog).getByRole('radio', { name: '밤잠' })).toBeChecked()
+    await user.click(within(detailDialog).getByRole('button', { name: '저장' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    expect(within(timeline).getByText('밤잠')).toBeInTheDocument()
+  })
 })

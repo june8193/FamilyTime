@@ -37,7 +37,15 @@ def test_diet_tracker_creation_birth_date_isolation_and_category_immutability(
     assert body["category"] == "diet"
     assert body["name"] == "내 식단"
     assert body["birth_date"] is None
+    assert body["night_sleep_start"] == "21:00"
+    assert body["night_sleep_end"] == "06:00"
     tracker_id = body["id"]
+
+    # babycare tracker keeps 18:00~05:00 default
+    baby_res = client.post("/api/trackers", json={"category": "babycare", "name": "아기 육아"})
+    assert baby_res.status_code == 201
+    assert baby_res.json()["night_sleep_start"] == "18:00"
+    assert baby_res.json()["night_sleep_end"] == "05:00"
 
     # birth_date is rejected on diet tracker creation and update
     bad_create = client.post(
@@ -75,16 +83,21 @@ def _create_diet_tracker(
     return tracker_id, by_code
 
 
-def test_diet_tracker_exposes_three_builtin_activity_types_and_isolates_categories(
+def test_diet_tracker_exposes_four_builtin_activity_types_and_isolates_categories(
     client: TestClient, db_session: Session
 ) -> None:
     diet_tracker_id, by_code = _create_diet_tracker(client, db_session)
 
-    assert list(by_code.keys()) == ["meal", "snack", "alcohol"]
+    assert list(by_code.keys()) == ["meal", "snack", "alcohol", "sleep"]
     assert by_code["meal"]["name"] == "식사"
     assert by_code["snack"]["name"] == "간식"
     assert by_code["alcohol"]["name"] == "음주"
     assert by_code["alcohol"]["display_order"] == 3
+    assert by_code["sleep"]["name"] == "수면"
+    assert by_code["sleep"]["source_type"] == "built-in"
+    assert by_code["sleep"]["supports_timer"] is True
+    assert by_code["sleep"]["is_active"] is True
+    assert by_code["sleep"]["display_order"] == 4
     for code in ("meal", "snack", "alcohol"):
         assert by_code[code]["source_type"] == "built-in"
         assert by_code[code]["supports_timer"] is False
@@ -676,4 +689,160 @@ def test_alcohol_multi_select_drink_type_legacy_compat_deleted_option_and_ai_cop
     md = ai_res.json()["markdown"]
     assert "19:00 음주 (소주, 맥주, 하이볼, 소주 1병, 하이볼 1잔, 480kcal)" in md
     assert "20:00 음주 (와인, 2잔)" in md
+
+
+def test_migration_0032_seeds_diet_sleep_and_updates_default_night_window() -> None:
+    from pathlib import Path
+
+    import sqlalchemy as sa
+    from alembic.config import Config
+
+    from alembic import command
+    from app.db import create_db_engine
+
+    backend_dir = Path(__file__).resolve().parent.parent
+    engine = create_db_engine("sqlite:///:memory:")
+    try:
+        with engine.begin() as conn:
+            alembic_cfg = Config(str(backend_dir / "alembic.ini"))
+            alembic_cfg.set_main_option("script_location", str(backend_dir / "alembic"))
+            alembic_cfg.attributes["connection"] = conn
+            command.upgrade(alembic_cfg, "0031_tracker_activity_core_field_options")
+
+            # Seed three trackers before 0032:
+            # 1) diet with old default 18:00~05:00 -> should migrate to 21:00~06:00
+            # 2) diet with custom window 22:00~07:00 -> must stay 22:00~07:00
+            # 3) babycare with default 18:00~05:00 -> must stay 18:00~05:00
+            conn.execute(
+                sa.text(
+                    "INSERT INTO trackers "
+                    "(id, category, name, night_sleep_start, night_sleep_end, created_at, updated_at) "
+                    "VALUES "
+                    "(1, 'diet', '기본 식단', '18:00', '05:00', '2026-12-20T00:00:00+00:00', '2026-12-20T00:00:00+00:00'), "
+                    "(2, 'diet', '커스텀 식단', '22:00', '07:00', '2026-12-20T00:00:00+00:00', '2026-12-20T00:00:00+00:00'), "
+                    "(3, 'babycare', '아기 육아', '18:00', '05:00', '2026-12-20T00:00:00+00:00', '2026-12-20T00:00:00+00:00')"
+                )
+            )
+
+            command.upgrade(alembic_cfg, "0032_seed_diet_sleep_and_default_window")
+
+            sleep_row = conn.execute(
+                sa.text(
+                    "SELECT tracker_id, category, code, name, source_type, supports_timer, is_active, display_order "
+                    "FROM activity_types "
+                    "WHERE tracker_id IS NULL AND category = 'diet' AND code = 'sleep'"
+                )
+            ).mappings().one()
+            assert dict(sleep_row) == {
+                "tracker_id": None,
+                "category": "diet",
+                "code": "sleep",
+                "name": "수면",
+                "source_type": "built-in",
+                "supports_timer": 1,
+                "is_active": 1,
+                "display_order": 4,
+            }
+
+            def _load_windows() -> dict[int, tuple[str, str]]:
+                return {
+                    row["id"]: (row["night_sleep_start"], row["night_sleep_end"])
+                    for row in conn.execute(
+                        sa.text(
+                            "SELECT id, night_sleep_start, night_sleep_end "
+                            "FROM trackers ORDER BY id"
+                        )
+                    ).mappings()
+                }
+
+            assert _load_windows() == {
+                1: ("21:00", "06:00"),
+                2: ("22:00", "07:00"),
+                3: ("18:00", "05:00"),
+            }
+
+            # Downgrade reverts diet sleep type and 21:00~06:00 diet trackers only
+            command.downgrade(alembic_cfg, "0031_tracker_activity_core_field_options")
+            assert (
+                conn.execute(
+                    sa.text(
+                        "SELECT id FROM activity_types "
+                        "WHERE tracker_id IS NULL AND category = 'diet' AND code = 'sleep'"
+                    )
+                ).scalar()
+                is None
+            )
+            assert _load_windows() == {
+                1: ("18:00", "05:00"),
+                2: ("22:00", "07:00"),
+                3: ("18:00", "05:00"),
+            }
+    finally:
+        engine.dispose()
+
+
+def test_diet_sleep_timer_direct_entry_and_settings(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, by_code = _create_diet_tracker(client, db_session, "sleeper@family.org")
+    sleep_id = by_code["sleep"]["id"]
+
+    # Update night sleep settings on diet tracker
+    patch_res = client.patch(
+        f"/api/trackers/{tracker_id}/sleep-settings",
+        json={"night_sleep_start": "22:30", "night_sleep_end": "06:30"},
+    )
+    assert patch_res.status_code == 200
+    assert patch_res.json()["night_sleep_start"] == "22:30"
+    assert patch_res.json()["night_sleep_end"] == "06:30"
+
+    # Start & stop Active Timer for sleep
+    start_res = client.post(
+        f"/api/trackers/{tracker_id}/timers/start",
+        json={
+            "activity_type_id": sleep_id,
+            "started_at": "2026-12-20T14:00:00+00:00",
+            "details": {"sleep_type": "밤잠"},
+        },
+    )
+    assert start_res.status_code == 201
+    timer_id = start_res.json()["id"]
+    assert start_res.json()["ended_at"] is None
+    assert start_res.json()["details"] == {"sleep_type": "밤잠"}
+
+    stop_res = client.post(
+        f"/api/trackers/{tracker_id}/timers/{timer_id}/stop",
+        json={
+            "ended_at": "2026-12-20T21:30:00+00:00",
+            "details": {"sleep_type": "밤잠"},
+        },
+    )
+    assert stop_res.status_code == 200
+    assert stop_res.json()["ended_at"] == "2026-12-20T21:30:00Z"
+
+    # Direct sleep entry (nap) succeeds and invalid sleep_type fails with 422
+    nap_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": sleep_id,
+            "started_at": "2026-12-21T04:00:00+00:00",
+            "ended_at": "2026-12-21T04:45:00+00:00",
+            "details": {"sleep_type": "낮잠"},
+            "memo": "점심 후 쪽잠",
+        },
+    )
+    assert nap_res.status_code == 201
+    assert nap_res.json()["details"] == {"sleep_type": "낮잠"}
+
+    bad_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": sleep_id,
+            "started_at": "2026-12-21T05:00:00+00:00",
+            "ended_at": "2026-12-21T05:30:00+00:00",
+            "details": {"sleep_type": "새벽잠"},
+        },
+    )
+    assert bad_res.status_code == 422
+
 

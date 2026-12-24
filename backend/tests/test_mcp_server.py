@@ -981,6 +981,28 @@ def test_mcp_get_tracker_ai_copy_supports_presets_custom_and_validates_inputs(
         assert "엄마 식단" in diet_copy["markdown"]
         assert "연어 포케" in diet_copy["markdown"]
 
+        # get_tracker_detail on diet tracker includes built-in sleep and sleep window fields
+        diet_detail_res = _call_mcp_tool(
+            client,
+            mom_key,
+            session_id,
+            "get_tracker_detail",
+            arguments={"tracker_id": trackers["diet"].id},
+            request_id=61,
+        )
+        assert diet_detail_res["isError"] is False
+        diet_detail = json.loads(diet_detail_res["content"][0]["text"])
+        assert diet_detail["category"] == "diet"
+        assert diet_detail["night_sleep_start"] == "21:00"
+        assert diet_detail["night_sleep_end"] == "06:00"
+        diet_sleep = next(
+            (at for at in diet_detail["activity_types"] if at["code"] == "sleep"), None
+        )
+        assert diet_sleep is not None
+        assert diet_sleep["name"] == "수면"
+        assert diet_sleep["source_type"] == "built-in"
+        assert diet_sleep["supports_timer"] is True
+
         # Preset last_24h on workout, babycare, general
         for key, expected_text in (
             ("workout", "렛풀다운"),

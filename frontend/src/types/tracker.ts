@@ -27,7 +27,7 @@ export const TRACKER_CATEGORIES: readonly TrackerCategory[] = [
 export const TRACKER_CATEGORY_LABEL: Record<TrackerCategory, string> = {
   babycare: '육아',
   workout: '운동',
-  diet: '식단',
+  diet: '식단/수면',
   general: '일반',
 }
 

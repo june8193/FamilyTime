@@ -299,6 +299,96 @@ describe('TrackerSettingsView single-store integration via InMemoryTrackerTransp
     }
   })
 
+  it('restores diet night sleep default window to 21:00 ~ 06:00 when sleep activity exists', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/members') || url === '/api/members/directory') {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response('{}', { status: 404 })
+    })
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [
+        {
+          id: 400,
+          category: 'diet',
+          name: '내 식단',
+          birth_date: null,
+          my_role: 'Owner',
+          night_sleep_start: '22:30',
+          night_sleep_end: '06:30',
+          created_at: '2026-12-20T00:00:00Z',
+          updated_at: '2026-12-20T00:00:00Z',
+          activity_types: [
+            {
+              id: 401,
+              tracker_id: null,
+              category: 'diet',
+              code: 'meal',
+              name: '식사',
+              source_type: 'built-in',
+              supports_timer: false,
+              is_active: true,
+              display_order: 1,
+              field_schema: null,
+            },
+            {
+              id: 402,
+              tracker_id: null,
+              category: 'diet',
+              code: 'sleep',
+              name: '수면',
+              source_type: 'built-in',
+              supports_timer: true,
+              is_active: true,
+              display_order: 4,
+              field_schema: null,
+            },
+          ],
+        },
+      ],
+    })
+    const user = userEvent.setup()
+    render(
+      <TrackerShell
+        member={{
+          id: 1,
+          email: 'owner@family.org',
+          display_name: '준',
+          is_system_admin: true,
+        }}
+        isAdminRoute={false}
+        transport={transport}
+        onLogout={async () => {}}
+      />,
+    )
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await screen.findByRole('heading', { name: '내 식단' })
+    await user.click(within(sidebar).getByRole('button', { name: '트래커 설정' }))
+    const settingsView = await screen.findByTestId('tracker-settings-view')
+    await user.click(within(settingsView).getByRole('tab', { name: '활동 관리' }))
+
+    const sleepSection = await within(settingsView).findByRole('region', {
+      name: '밤잠 기준 시간대',
+    })
+    expect(within(sleepSection).getByLabelText('시작 시각')).toHaveValue('22:30')
+    expect(within(sleepSection).getByLabelText('종료 시각')).toHaveValue('06:30')
+
+    await user.click(within(sleepSection).getByRole('button', { name: '기본값 복원' }))
+    await waitFor(async () => {
+      const updated = await transport.getTracker(400)
+      expect(updated.night_sleep_start).toBe('21:00')
+      expect(updated.night_sleep_end).toBe('06:00')
+    })
+    expect(within(sleepSection).getByLabelText('시작 시각')).toHaveValue('21:00')
+    expect(within(sleepSection).getByLabelText('종료 시각')).toHaveValue('06:00')
+  })
+
   it('renders 경과 요약 배너 section in 활동 관리 across babycare, workout, and general (and empty active types guidance)', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)

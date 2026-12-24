@@ -114,6 +114,17 @@ const DIET_TRACKER: TrackerDetail = {
       display_order: 3,
       field_schema: null,
     },
+    {
+      id: 44,
+      tracker_id: null,
+      category: 'diet',
+      code: 'sleep',
+      name: '수면',
+      source_type: 'built-in',
+      supports_timer: true,
+      display_order: 4,
+      field_schema: null,
+    },
   ],
 }
 
@@ -289,7 +300,7 @@ describe('Category isolation for settings and category-specific elapsed banner',
     expect(within(mainColumn).getByTestId('diet-today-summary-bar')).toBeInTheDocument()
   })
 
-  it('isolates birth_date and night sleep settings to babycare trackers and saves via PATCH /api/trackers/{id}', async () => {
+  it('isolates birth_date to babycare and shows night sleep settings for babycare and diet with sleep', async () => {
     const patchPayloads: Array<{ url: string; body: unknown }> = []
     let trackersState = [
       {
@@ -405,12 +416,12 @@ describe('Category isolation for settings and category-specific elapsed banner',
     await user.click(screen.getByRole('tab', { name: '활동 관리' }))
     expect(screen.queryByText('밤잠 기준 시간대')).not.toBeInTheDocument()
 
-    // Switch to diet tracker -> birth_date & night sleep settings hidden
+    // Switch to diet tracker -> birth_date hidden, night sleep settings shown when sleep activity exists
     await user.click(within(sidebar).getByRole('button', { name: /내 식단/ }))
     await user.click(await screen.findByRole('tab', { name: '기본 · 권한' }))
     expect(screen.queryByLabelText('생년월일 (선택)')).not.toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: '활동 관리' }))
-    expect(screen.queryByText('밤잠 기준 시간대')).not.toBeInTheDocument()
+    expect(await screen.findByText('밤잠 기준 시간대')).toBeInTheDocument()
   })
 
   it('hides elapsed summary settings and routine-rules sub-tab for diet while keeping them for babycare and general', async () => {

@@ -191,6 +191,21 @@ describe('activityCatalog', () => {
       expect(
         resolveNightSleepWindow({ night_sleep_start: '18:30', night_sleep_end: '05:30' }),
       ).toEqual({ start: '18:30', end: '05:30' })
+      expect(resolveNightSleepWindow({ category: 'diet' })).toEqual({
+        start: '21:00',
+        end: '06:00',
+      })
+      expect(resolveNightSleepWindow({ category: 'babycare' })).toEqual({
+        start: '18:00',
+        end: '05:00',
+      })
+      expect(
+        resolveNightSleepWindow({
+          category: 'diet',
+          night_sleep_start: '22:00',
+          night_sleep_end: '07:00',
+        }),
+      ).toEqual({ start: '22:00', end: '07:00' })
 
       expect(
         buildDirectEntryDetails(

@@ -92,7 +92,8 @@ export function TrackerSettingsView({
   const isWorkoutTracker = tracker.category === 'workout'
   const supportsRoutineAndElapsed = supportsElapsedAndRoutineGuide(tracker.category)
   const showSleepSettings =
-    tracker.category === 'babycare' && tracker.activity_types.some((a) => a.code === 'sleep')
+    (tracker.category === 'babycare' || tracker.category === 'diet') &&
+    tracker.activity_types.some((a) => a.code === 'sleep')
   const visibleSubTabs = SETTINGS_SUB_TABS.filter((tab) => {
     if (tab.id === 'basic') return isOwner
     if (tab.id === 'activities') return canManageActivities
