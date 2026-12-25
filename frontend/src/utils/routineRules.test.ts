@@ -11,6 +11,7 @@ import {
   projectRoutineRuleListItems,
   projectRoutineRulePreview,
   routineRuleDraftReducer,
+  supportsRoutineRules,
 } from './routineRules'
 
 function makeRule(overrides: Partial<RoutineRuleItem> = {}): RoutineRuleItem {
@@ -3402,6 +3403,17 @@ describe('daily_goal draft, compile, preview, summary, and text filter matching'
     expect(
       findMatchingRestrictedRules(evaluatedList, 21, { drink_type: ['맥주'] }, nowMs),
     ).toHaveLength(0)
+  })
+})
+
+describe('supportsRoutineRules', () => {
+  it('enables routine rules for babycare, general, and diet while excluding workout', () => {
+    expect(supportsRoutineRules('babycare')).toBe(true)
+    expect(supportsRoutineRules('general')).toBe(true)
+    expect(supportsRoutineRules('diet')).toBe(true)
+    expect(supportsRoutineRules('workout')).toBe(false)
+    expect(supportsRoutineRules(null)).toBe(false)
+    expect(supportsRoutineRules(undefined)).toBe(false)
   })
 })
 

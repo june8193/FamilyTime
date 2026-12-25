@@ -11,6 +11,7 @@ import type {
   RoutineRuleTargetUnit,
   RoutineRuleType,
   SourceActivityFilters,
+  TrackerCategory,
 } from '../types/tracker'
 import {
   getActivitySelectFilterFields,
@@ -22,6 +23,13 @@ import {
   toLocalDateTimeInputValue as formatLocalDateTimeInput,
 } from './babycare'
 import { formatMinutesAsDuration } from './stats'
+
+/** Returns whether a Tracker Category supports routine rules and guide banners. */
+export function supportsRoutineRules(
+  category: TrackerCategory | null | undefined,
+): boolean {
+  return category === 'babycare' || category === 'general' || category === 'diet'
+}
 
 export interface RoutineEvaluationContext {
   entries: readonly EntryItem[]

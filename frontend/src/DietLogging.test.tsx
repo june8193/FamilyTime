@@ -260,7 +260,7 @@ describe('Diet home summary bar and babycare cleanup', () => {
     vi.useRealTimers()
   })
 
-  it('hides babycare elapsed banner and routine guide, renders today diet summary bar, and updates on add/edit/delete', async () => {
+  it('hides elapsed summary banner, renders routine guide below today diet summary bar, and updates on add/edit/delete', async () => {
     const user = userEvent.setup()
     const mondayAlcoholIso = new Date(2026, 11, 21, 20, 0, 0).toISOString()
     const prevSundayAlcoholIso = new Date(2026, 11, 20, 21, 0, 0).toISOString()
@@ -351,9 +351,12 @@ describe('Diet home summary bar and babycare cleanup', () => {
     expect(summaryBar).toBe(within(mainColumn).getByTestId('diet-today-summary-bar'))
     expect(within(summaryBar).getByRole('heading', { name: '오늘 식단/수면 요약' })).toBeInTheDocument()
 
-    // Babycare sections must not be rendered on diet home
+    // Elapsed summary banner stays hidden, while routine guide renders below diet summary bar
     expect(within(mainColumn).queryByRole('region', { name: '경과 요약' })).not.toBeInTheDocument()
-    expect(within(mainColumn).queryByRole('region', { name: '일과 가이드' })).not.toBeInTheDocument()
+    const routineGuide = within(mainColumn).getByRole('region', { name: '일과 가이드' })
+    expect(
+      summaryBar.compareDocumentPosition(routineGuide) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
 
     // Initial summary values: 0 meal/snack, 0분 sleep, 1 alcohol day this week, no calories, no water tile
     expect(within(summaryBar).getByText('오늘 식사·간식')).toBeInTheDocument()

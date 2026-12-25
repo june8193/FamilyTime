@@ -32,7 +32,8 @@ import {
 } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import { ActivityManagementSection } from './ActivityManagementSection'
-import { supportsElapsedAndRoutineGuide } from '../utils/elapsedSummary'
+import { supportsElapsedSummary } from '../utils/elapsedSummary'
+import { supportsRoutineRules } from '../utils/routineRules'
 import { TrackerElapsedSummarySettingsSection } from './TrackerElapsedSummarySettingsSection'
 import { TrackerMuscleGroupsSection } from './TrackerMuscleGroupsSection'
 import { TrackerNoticesManager } from './TrackerNoticesManager'
@@ -90,14 +91,15 @@ export function TrackerSettingsView({
   const isOwner = tracker.my_role === 'Owner'
   const canManageActivities = tracker.my_role === 'Owner' || tracker.my_role === 'Editor'
   const isWorkoutTracker = tracker.category === 'workout'
-  const supportsRoutineAndElapsed = supportsElapsedAndRoutineGuide(tracker.category)
+  const showElapsedSummarySettings = supportsElapsedSummary(tracker.category)
+  const showRoutineRules = supportsRoutineRules(tracker.category)
   const showSleepSettings =
     (tracker.category === 'babycare' || tracker.category === 'diet') &&
     tracker.activity_types.some((a) => a.code === 'sleep')
   const visibleSubTabs = SETTINGS_SUB_TABS.filter((tab) => {
     if (tab.id === 'basic') return isOwner
     if (tab.id === 'activities') return canManageActivities
-    if (tab.id === 'routine-rules') return supportsRoutineAndElapsed
+    if (tab.id === 'routine-rules') return showRoutineRules
     if (tab.id === 'workout-routines') return isWorkoutTracker
     return true
   })
@@ -436,7 +438,7 @@ export function TrackerSettingsView({
 
         {effectiveSubTab === 'activities' && canManageActivities && (
           <div className="divide-y divide-[var(--ft-border)] lg:divide-y-0 lg:space-y-6">
-            {supportsRoutineAndElapsed && (
+            {showElapsedSummarySettings && (
               <div className="px-4 py-4 lg:p-0">
                 <TrackerElapsedSummarySettingsSection
                   store={store}
@@ -464,7 +466,7 @@ export function TrackerSettingsView({
             )}
             <div
               className={
-                supportsRoutineAndElapsed || showSleepSettings || isWorkoutTracker
+                showElapsedSummarySettings || showSleepSettings || isWorkoutTracker
                   ? 'px-4 py-4 lg:border-t lg:border-[var(--ft-border)] lg:px-0 lg:pb-0 lg:pt-5'
                   : 'px-4 py-4 lg:p-0'
               }
@@ -485,7 +487,7 @@ export function TrackerSettingsView({
           />
         )}
 
-        {effectiveSubTab === 'routine-rules' && supportsRoutineAndElapsed && (
+        {effectiveSubTab === 'routine-rules' && showRoutineRules && (
           <TrackerRoutineRulesSection
             store={store}
             activityTypes={tracker.activity_types}
