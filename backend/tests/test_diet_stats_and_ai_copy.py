@@ -325,11 +325,12 @@ def test_diet_ai_copy_formats_summary_alcohol_days_optional_calories_and_timelin
     )
     assert res_no_cal.status_code == 200
     md_no_cal = res_no_cal.json()["markdown"]
-    assert "# 내 식단 식단 일지" in md_no_cal
+    assert "# 내 식단 식단/수면 일지" in md_no_cal
     assert "- 식사·간식: 총 2건 (식사 1건 · 간식 1건)" in md_no_cal
     assert "수분" not in md_no_cal
     assert "칼로리" not in md_no_cal
     assert "- 음주: 기간 내 0일 (0건) | 이번 주 1일 · 이번 달 2일" in md_no_cal
+    assert "- 총 수면시간: 0분 (밤잠 0분 / 낮잠 0분)" in md_no_cal
     assert "- 08:30 식사 (아침, 토스트) — 가볍게" in md_no_cal
     assert "- 15:00 간식 (바나나)" in md_no_cal
 
@@ -374,7 +375,8 @@ def test_diet_ai_copy_formats_summary_alcohol_days_optional_calories_and_timelin
         },
     )
     assert res_empty.status_code == 200
-    assert "- 기록된 식단이 없습니다." in res_empty.json()["markdown"]
+    assert "- 총 수면시간: 0분 (밤잠 0분 / 낮잠 0분)" in res_empty.json()["markdown"]
+    assert "- 기록된 식단·수면 내역이 없습니다." in res_empty.json()["markdown"]
 
     # 4) Active timer on diet tracker is included in summary and timeline without changing totals
     fasting_res = client.post(
@@ -665,3 +667,174 @@ def test_diet_stats_aggregates_midnight_split_sleep_matching_babycare(
             "memo": "주말 밤잠",
         },
     ]
+
+
+def test_diet_ai_copy_integrates_midnight_split_sleep_timeline_and_active_sleep_timer(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, _viewer, _outsider = _setup_diet_tracker(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    # Sleep starting before window (2026-12-18 22:00 ~ 2026-12-19 05:30 -> 330m on 12-19)
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["sleep"],
+        "2026-12-18T22:00:00+09:00",
+        {"sleep_type": "밤잠"},
+        ended_at="2026-12-19T05:30:00+09:00",
+    )
+    # Overnight sleep (2026-12-19 23:00 ~ 2026-12-20 06:30 -> 60m on 12-19, 390m on 12-20)
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["sleep"],
+        "2026-12-19T23:00:00+09:00",
+        {"sleep_type": "밤잠"},
+        memo="숙면",
+        ended_at="2026-12-20T06:30:00+09:00",
+    )
+    # Nap on 12-20 (13:00 ~ 13:45 -> 45m)
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["sleep"],
+        "2026-12-20T13:00:00+09:00",
+        {"sleep_type": "낮잠"},
+        ended_at="2026-12-20T13:45:00+09:00",
+    )
+    # Soft-deleted sleep on 12-20 (must be excluded)
+    deleted_sleep_id = _post_entry(
+        client,
+        tracker_id,
+        activity_map["sleep"],
+        "2026-12-20T16:00:00+09:00",
+        {"sleep_type": "낮잠"},
+        ended_at="2026-12-20T17:00:00+09:00",
+    )
+    assert client.delete(f"/api/trackers/{tracker_id}/entries/{deleted_sleep_id}").status_code == 200
+
+    # Meal, snack, alcohol on 12-20 interleaved with sleep
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["meal"],
+        "2026-12-20T08:00:00+09:00",
+        {"meal_type": "아침", "menu": "오트밀"},
+    )
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["snack"],
+        "2026-12-20T15:00:00+09:00",
+        {"menu": "요거트"},
+    )
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["alcohol"],
+        "2026-12-20T19:30:00+09:00",
+        {"drink_type": "맥주", "amount": "1캔"},
+    )
+
+    # 1) Sleep-only day (12-19) in custom range must not emit empty notice
+    res_sleep_only = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={
+            "preset": "custom",
+            "start_date": "2026-12-19",
+            "end_date": "2026-12-19",
+            "tz_offset_minutes": 540,
+        },
+    )
+    assert res_sleep_only.status_code == 200
+    md_sleep_only = res_sleep_only.json()["markdown"]
+    assert "# 내 식단 식단/수면 일지" in md_sleep_only
+    assert "- 총 수면시간: 6시간 30분 (밤잠 6시간 30분 / 낮잠 0분)" in md_sleep_only
+    assert "기록된 식단·수면 내역이 없습니다." not in md_sleep_only
+    assert (
+        "## 2026-12-19\n"
+        "- 00:00 ~ 05:30 수면 (밤잠, 5시간 30분)\n"
+        "- 23:00 ~ 24:00 수면 (밤잠, 1시간) — 숙면"
+    ) in md_sleep_only
+
+    # 2) Start ongoing overnight sleep active timer (2026-12-20 21:30 ~ ongoing)
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/timers/start",
+            json={
+                "activity_type_id": activity_map["sleep"],
+                "started_at": "2026-12-20T21:30:00+09:00",
+                "details": {"sleep_type": "밤잠"},
+                "memo": "밤수면 중",
+            },
+        ).status_code
+        == 201
+    )
+
+    # 3) last_7d ending 2026-12-21 06:30: completed total excludes active timer (900m night + 45m nap = 945m = 15h 45m)
+    res_7d = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={
+            "preset": "last_7d",
+            "now_iso": "2026-12-21T06:30:00+09:00",
+            "tz_offset_minutes": 540,
+        },
+    )
+    assert res_7d.status_code == 200
+    md_7d = res_7d.json()["markdown"]
+    assert "- 총 수면시간: 15시간 45분 (밤잠 15시간 / 낮잠 45분)" in md_7d
+    assert "- 진행 중: 수면 (밤잠, 21:30~, 9시간 경과)" in md_7d
+    assert "## 2026-12-18\n- 22:00 ~ 24:00 수면 (밤잠, 2시간)" in md_7d
+    assert (
+        "## 2026-12-20\n"
+        "- 00:00 ~ 06:30 수면 (밤잠, 6시간 30분) — 숙면\n"
+        "- 08:00 식사 (아침, 오트밀)\n"
+        "- 13:00 ~ 13:45 수면 (낮잠, 45분)\n"
+        "- 15:00 간식 (요거트)\n"
+        "- 19:30 음주 (맥주, 1캔)\n"
+        "- 21:30 ~ 24:00 수면 (밤잠, 2시간 30분) — 밤수면 중"
+    ) in md_7d
+    assert (
+        "## 2026-12-21\n"
+        "- 00:00 ~ 진행 중 수면 (밤잠, 6시간 30분 경과) — 밤수면 중"
+    ) in md_7d
+    assert "16:00 ~ 17:00" not in md_7d
+
+    # 4) today preset shows only today's split segment of the overnight active timer
+    res_today = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={
+            "preset": "today",
+            "now_iso": "2026-12-21T06:30:00+09:00",
+            "tz_offset_minutes": 540,
+        },
+    )
+    assert res_today.status_code == 200
+    md_today = res_today.json()["markdown"]
+    assert "- 총 수면시간: 0분 (밤잠 0분 / 낮잠 0분)" in md_today
+    assert "- 진행 중: 수면 (밤잠, 21:30~, 9시간 경과)" in md_today
+    assert "## 2026-12-20" not in md_today
+    assert (
+        "## 2026-12-21\n"
+        "- 00:00 ~ 진행 중 수면 (밤잠, 6시간 30분 경과) — 밤수면 중"
+    ) in md_today
+    assert "기록된 식단·수면 내역이 없습니다." not in md_today
+
+    # 5) Non-overlapping past custom range excludes the active timer
+    res_past = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={
+            "preset": "custom",
+            "start_date": "2026-12-14",
+            "end_date": "2026-12-15",
+            "now_iso": "2026-12-21T06:30:00+09:00",
+            "tz_offset_minutes": 540,
+        },
+    )
+    assert res_past.status_code == 200
+    md_past = res_past.json()["markdown"]
+    assert "진행 중" not in md_past
+    assert "- 기록된 식단·수면 내역이 없습니다." in md_past
