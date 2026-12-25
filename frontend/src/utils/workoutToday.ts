@@ -342,6 +342,26 @@ export function computeWorkoutSideBadge(
   }
 }
 
+/** Determines which side button (`'좌'` / `'우'`) to emphasize, or `null` for neutral styling.
+ *  1) If `goal_per_side` is active and only one side is incomplete, emphasize the incomplete side.
+ *  2) Otherwise if the latest Entry has a valid `side`, emphasize the opposite side.
+ *  3) Otherwise return `null` so both buttons share neutral styling. */
+export function computeRecommendedSide(
+  sideBadge: WorkoutSideBadgeState | null,
+  latestSide: unknown,
+): EntrySide | null {
+  if (sideBadge?.perSideGoal) {
+    const { leftAchieved, rightAchieved } = sideBadge.perSideGoal
+    if (leftAchieved !== rightAchieved) {
+      return leftAchieved ? '우' : '좌'
+    }
+  }
+  if (latestSide === '좌' || latestSide === '우') {
+    return getOppositeSide(latestSide)
+  }
+  return null
+}
+
 /** Formats the one-tap quick-log button label from the previous Entry's details.
  *  When `hasSideField` is true, prefixes the opposite side and also formats `duration_seconds`. */
 export function getWorkoutQuickLogLabel(

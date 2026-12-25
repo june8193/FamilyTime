@@ -3,6 +3,7 @@ import type { ActivityTypeItem } from '../types/tracker'
 import {
   applyStartedAtToEntryDraft,
   buildDirectEntryDetails,
+  buildDirectEntryPayload,
   formatEntrySummary,
   getActivitySelectFilterFields,
   getBuiltInCoreFields,
@@ -1097,6 +1098,47 @@ describe('activityCatalog', () => {
       })
       expect(copiedDraft.details.drink_type).toEqual(['하이볼', '소주'])
       expect(copiedDraft.details.amount).toBe('3잔')
+    })
+  })
+
+  describe('buildDirectEntryPayload', () => {
+    it('does not copy skipCopyPrevious fields (workout side) when copy_previous_entry is true', () => {
+      const sideWorkout = {
+        id: 77,
+        category: 'workout',
+        code: 'ankle_stretch',
+        name: '발목 스트레칭',
+        source_type: 'custom' as const,
+        supports_timer: true,
+        copy_previous_entry: true,
+        template_fields: {
+          sets: false,
+          reps: false,
+          duration_seconds: true,
+          side: true,
+          memo: true,
+        },
+        field_schema: null,
+      }
+      const payload = buildDirectEntryPayload(
+        sideWorkout,
+        {
+          breastfeeding_last_side: null,
+          formula_last_amount_ml: null,
+          latest_by_activity: {
+            '77': {
+              memo: '발목 주의',
+              details: { side: '우', duration_seconds: 30 },
+            },
+          },
+        },
+        new Date('2026-12-20T10:00:00Z'),
+        undefined,
+        true,
+      )
+      expect(payload.details).toEqual({ duration_seconds: 30 })
+      expect(payload.details.side).toBeUndefined()
+      expect(payload.memo).toBe('발목 주의')
     })
   })
 })

@@ -1237,6 +1237,7 @@ export function buildDirectEntryPayload(
   now: Date = new Date(),
   nightSleepWindow?: NightSleepWindow,
   isTimer: boolean = false,
+  detailsOverride?: Record<string, unknown>,
 ): { details: Record<string, unknown>; memo: string | null } {
   const defaults = buildDirectEntryDetails(
     activityType,
@@ -1246,11 +1247,22 @@ export function buildDirectEntryPayload(
   )
   const copied = getCopiedEntryTemplate(activityType, prefill)
   if (!copied) {
-    return { details: defaults, memo: null }
+    return {
+      details: detailsOverride ? { ...defaults, ...detailsOverride } : defaults,
+      memo: null,
+    }
   }
   const filtered = filterValidFieldDetails(activityType, copied.details)
+  const catalog = resolveActivityCatalog(activityType)
+  for (const field of catalog.fields) {
+    if (field.skipCopyPrevious) {
+      delete filtered[field.key]
+    }
+  }
   return {
-    details: { ...defaults, ...filtered },
+    details: detailsOverride
+      ? { ...defaults, ...filtered, ...detailsOverride }
+      : { ...defaults, ...filtered },
     memo: copied.memo ?? null,
   }
 }

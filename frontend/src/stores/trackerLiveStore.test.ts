@@ -836,6 +836,105 @@ describe('TrackerLiveStore', () => {
     toast.dispose()
   })
 
+  it('merges detailsOverride in startDirectTimer without letting copy_previous_entry clobber side, blocks duplicate in-flight taps, and rolls back on 409', async () => {
+    const sideWorkoutType: ActivityTypeItem = {
+      id: 42,
+      tracker_id: 100,
+      category: 'workout',
+      code: 'ankle_stretch',
+      name: '발목 스트레칭',
+      source_type: 'custom',
+      supports_timer: true,
+      copy_previous_entry: true,
+      template_fields: {
+        sets: false,
+        reps: false,
+        duration_seconds: true,
+        side: true,
+        memo: true,
+      },
+      display_order: 5,
+      field_schema: null,
+    }
+    const seed = makeSeed()
+    seed.trackers[0].activity_types.push(sideWorkoutType)
+    seed.entries = [
+      {
+        id: 1999,
+        tracker_id: 100,
+        activity_type_id: 42,
+        activity_type_code: 'ankle_stretch',
+        activity_type_name: '발목 스트레칭',
+        started_at: '2026-12-20T09:00:00Z',
+        ended_at: '2026-12-20T09:00:30Z',
+        memo: '이전 발목 메모',
+        details: { side: '좌', duration_seconds: 30 },
+        created_by: 1,
+        created_by_name: '장준',
+        updated_by: null,
+        updated_by_name: null,
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: '2026-12-20T09:00:00Z',
+        updated_at: '2026-12-20T09:00:30Z',
+      },
+    ]
+    const transport = createInMemoryTrackerTransport(seed)
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+
+    await store.loadTrackers()
+
+    const origStart = transport.startTimer.bind(transport)
+    let resolveStart!: (entry: EntryItem) => void
+    const startTimerSpy = vi.spyOn(transport, 'startTimer').mockImplementationOnce(
+      async (trackerId, payload) => {
+        const created = await origStart(trackerId, payload)
+        return new Promise<EntryItem>((resolve) => {
+          resolveStart = () => resolve(created)
+        })
+      },
+    )
+
+    const p1 = store.startDirectTimer(sideWorkoutType, { side: '우' })
+    await vi.waitFor(() => {
+      expect(startTimerSpy).toHaveBeenCalledTimes(1)
+      expect(typeof resolveStart).toBe('function')
+    })
+    const optSnap = store.getSnapshot()
+    expect(optSnap.activeTimers).toHaveLength(1)
+    expect(optSnap.activeTimers[0].details).toEqual({ duration_seconds: 30, side: '우' })
+    expect(optSnap.activeTimers[0].memo).toBe('이전 발목 메모')
+    expect(startTimerSpy.mock.calls[0][1].details).toEqual({ duration_seconds: 30, side: '우' })
+    expect(startTimerSpy.mock.calls[0][1].memo).toBe('이전 발목 메모')
+
+    // Duplicate tap while in-flight is ignored even with a different side override
+    await store.startDirectTimer(sideWorkoutType, { side: '좌' })
+    expect(startTimerSpy).toHaveBeenCalledTimes(1)
+
+    const tempTimer = optSnap.activeTimers[0]
+    resolveStart(tempTimer)
+    await p1
+
+    const serverTimerId = store.getSnapshot().activeTimers[0].id
+    expect(serverTimerId).toBeGreaterThan(0)
+    expect(store.getSnapshot().activeTimers[0].details.side).toBe('우')
+
+    // 409 rollback restores previous state cleanly and resyncs real server timer
+    const origPrefill = store.getSnapshot().prefill
+    startTimerSpy.mockRejectedValueOnce(new TransportError('이미 진행 중인 타이머가 있습니다.', 409))
+    await store.startDirectTimer(sideWorkoutType, { side: '좌' })
+    expect(store.getSnapshot().activeTimers).toHaveLength(1)
+    expect(store.getSnapshot().activeTimers[0].id).toBe(serverTimerId)
+    expect(store.getSnapshot().prefill.latest_by_activity?.['42']?.details.side).toBe(
+      origPrefill.latest_by_activity?.['42']?.details.side,
+    )
+    expect(toast.getSnapshot().alertToast).toBe('이미 진행 중인 타이머가 있습니다.')
+
+    toast.dispose()
+  })
+
   it('optimistically removes timer from banner and sets ended_at in timeline on stopTimer, confirms without 8-API refresh, and rolls back/syncs on failure or 409', async () => {
     const seed = makeSeed()
     const runningTimer: EntryItem = {

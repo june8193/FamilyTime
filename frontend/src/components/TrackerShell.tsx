@@ -5,6 +5,7 @@ import {
 } from '../controllers/appUpdateController'
 import { createToastController } from '../controllers/toastController'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
+import { scrollElementIntoView } from '../hooks/useHorizontalScrollFade'
 import { useThemePreference } from '../hooks/useThemePreference'
 import { useVisibilityNow } from '../hooks/useVisibilityNow'
 import { createTrackerLiveStore } from '../stores/trackerLiveStore'
@@ -15,6 +16,7 @@ import type { AiCopyResponse } from '../types/stats'
 import type {
   ActivityTypeItem,
   EntryItem,
+  EntrySide,
   MemberProfile,
 } from '../types/tracker'
 import { formatBabyAgeLabel } from '../utils/age'
@@ -22,6 +24,7 @@ import { copyAsyncTextWithGesture } from '../utils/clipboard'
 import { buildFieldPresetsController } from '../utils/presets'
 import {
   buildDirectEntryDetails,
+  buildDirectEntryPayload,
   getOppositeSide,
   resolveNightSleepWindow,
   requiresQuickEntryModal,
@@ -447,6 +450,38 @@ export function TrackerShell({
     void store.createDirectEntry(activityType)
   }
 
+  const handleFocusActiveTimer = (activityTypeId: number) => {
+    const runningTimer = activeTimers.find((t) => t.activity_type_id === activityTypeId)
+    const target =
+      (runningTimer
+        ? document.querySelector<HTMLElement>(`[data-testid="active-timer-${runningTimer.id}"]`)
+        : null) ?? document.querySelector<HTMLElement>('[data-testid="active-timers-section"]')
+    scrollElementIntoView(target, { block: 'center' })
+  }
+
+  const handleStartDirectTimerFromRoutine = async (
+    activityType: ActivityTypeItem,
+    side?: EntrySide,
+  ): Promise<void> => {
+    if (!activityType.supports_timer) return
+    if (activeTimers.some((t) => t.activity_type_id === activityType.id)) {
+      handleFocusActiveTimer(activityType.id)
+      return
+    }
+    const detailsOverride = side ? { side } : undefined
+    const { details: candidateDetails } = buildDirectEntryPayload(
+      activityType,
+      store.getSnapshot().prefill,
+      new Date(),
+      resolveNightSleepWindow(activeTracker),
+      true,
+      detailsOverride,
+    )
+    const confirmed = await confirmRestrictedAction(activityType, candidateDetails)
+    if (!confirmed) return
+    void store.startDirectTimer(activityType, detailsOverride)
+  }
+
   const handleQuickLogWorkoutActivity = async (activityType: ActivityTypeItem): Promise<void> => {
     const latest = store.getSnapshot().prefill.latest_by_activity?.[String(activityType.id)]
     if (!latest) return
@@ -767,6 +802,8 @@ export function TrackerShell({
                       onDeactivateRoutine={(routineId) => store.deactivateWorkoutRoutine(routineId)}
                       onSelectActivityType={(activityType) => void handleSelectActivityType(activityType)}
                       onQuickLogActivityType={handleQuickLogWorkoutActivity}
+                      onStartDirectTimer={handleStartDirectTimerFromRoutine}
+                      onFocusActiveTimer={handleFocusActiveTimer}
                       onSelectBenchmarkItem={(selection) => {
                         setQuickEntryBenchmarkContext(selection.context)
                         setQuickEntryActivityType(selection.activityType)

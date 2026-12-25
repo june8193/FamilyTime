@@ -95,7 +95,10 @@ export interface TrackerLiveStore {
   refreshTrackerData(): Promise<void>
   loadMoreEntries(): Promise<void>
   createDirectEntry(activityType: ActivityTypeItem): Promise<void>
-  startDirectTimer(activityType: ActivityTypeItem): Promise<void>
+  startDirectTimer(
+    activityType: ActivityTypeItem,
+    detailsOverride?: Record<string, unknown>,
+  ): Promise<void>
   createEntry(payload: EntryCreatePayload): Promise<string | null>
   startTimer(payload: TimerStartPayload): Promise<string | null>
   stopTimer(timer: EntryItem): Promise<void>
@@ -992,6 +995,7 @@ export function createTrackerLiveStore(
   const runOptimisticCreate = async (params: {
     activityType: ActivityTypeItem
     isTimer: boolean
+    detailsOverride?: Record<string, unknown>
     fallbackError: string
     commit: (
       trackerId: number,
@@ -1012,6 +1016,7 @@ export function createTrackerLiveStore(
       now,
       resolveNightSleepWindow(snapshot.activeTracker),
       params.isTimer,
+      params.detailsOverride,
     )
     const tempId = nextTempEntryId--
     const optimisticItem = buildOptimisticEntry(
@@ -1179,10 +1184,11 @@ export function createTrackerLiveStore(
       })
     },
 
-    startDirectTimer(activityType) {
+    startDirectTimer(activityType, detailsOverride) {
       return runOptimisticCreate({
         activityType,
         isTimer: true,
+        detailsOverride,
         fallbackError: '타이머 시작에 실패했습니다.',
         commit: (trackerId, startedAt, details, memo) =>
           transport.startTimer(trackerId, {

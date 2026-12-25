@@ -1,12 +1,14 @@
 import { useState, type ReactNode } from 'react'
 import type {
   ActivityTypeItem,
+  EntrySide,
   LatestEntryTemplate,
   TrackerRole,
   WorkoutRoutine,
 } from '../types/tracker'
 import { isActivityColorKey, resolveActivityTypeColor } from '../utils/activityColor'
 import {
+  computeRecommendedSide,
   computeWorkoutSideBadge,
   getWorkoutQuickLogLabel,
   WORKOUT_GOAL_UNIT_LABEL,
@@ -35,6 +37,11 @@ interface WorkoutTodaySectionProps {
   onDeactivateRoutine: (routineId: number) => Promise<unknown> | void
   onSelectActivityType: (activityType: ActivityTypeItem) => void
   onQuickLogActivityType?: (activityType: ActivityTypeItem) => Promise<unknown> | void
+  onStartDirectTimer?: (
+    activityType: ActivityTypeItem,
+    side?: EntrySide,
+  ) => Promise<unknown> | void
+  onFocusActiveTimer?: (activityTypeId: number) => void
   onSelectBenchmarkItem: (selection: WorkoutBenchmarkSelection) => void
   onOpenSettings: () => void
 }
@@ -233,6 +240,16 @@ function WorkoutRoutineItemRow({
 
 const ROUTINE_ITEM_ACTION_BUTTON_CLASS =
   'shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2 py-1 font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)] disabled:cursor-not-allowed disabled:opacity-60'
+const ROUTINE_ITEM_ACCENT_BUTTON_CLASS =
+  'shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] px-2 py-1 font-bold text-[var(--ft-accent-text)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60'
+const ROUTINE_ITEM_TIMER_VIEW_BUTTON_CLASS =
+  'shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] px-2 py-1 font-bold text-[var(--ft-timer-text)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60'
+
+interface RenderActivityActionsOptions {
+  sideBadge: WorkoutSideBadgeState | null
+  isTimerRunning: boolean
+  extraActions?: ReactNode
+}
 
 function WorkoutRegularActivityActions({
   activityType,
@@ -241,7 +258,11 @@ function WorkoutRegularActivityActions({
   pendingTimerActivityTypeIds,
   pendingQuickLogActivityTypeIds,
   latestByActivity,
+  sideBadge,
+  isTimerRunning,
   onQuickLog,
+  onStartDirectTimer,
+  onFocusActiveTimer,
   onSelectActivityType,
   extraActions,
 }: {
@@ -251,7 +272,14 @@ function WorkoutRegularActivityActions({
   pendingTimerActivityTypeIds?: ReadonlySet<number>
   pendingQuickLogActivityTypeIds: ReadonlySet<number>
   latestByActivity?: Record<string, LatestEntryTemplate>
+  sideBadge: WorkoutSideBadgeState | null
+  isTimerRunning: boolean
   onQuickLog: (activityType: ActivityTypeItem) => Promise<unknown> | void
+  onStartDirectTimer?: (
+    activityType: ActivityTypeItem,
+    side?: EntrySide,
+  ) => Promise<unknown> | void
+  onFocusActiveTimer?: (activityTypeId: number) => void
   onSelectActivityType: (activityType: ActivityTypeItem) => void
   extraActions?: ReactNode
 }) {
@@ -262,14 +290,18 @@ function WorkoutRegularActivityActions({
     ? pendingQuickLogActivityTypeIds.has(activityType.id)
     : false
   const isActionPending = isPendingTimer || isPendingQuickLog
-  const latestTemplate =
-    canEdit && activityType && !activityType.supports_timer
-      ? latestByActivity?.[String(activityType.id)]
-      : undefined
+  const textSizeClass = largeTextMode ? 'text-xs' : 'text-[11px]'
+  const latestEntry = activityType ? latestByActivity?.[String(activityType.id)] : undefined
+  const latestTemplate = canEdit && activityType && !activityType.supports_timer ? latestEntry : undefined
   const quickLogLabel =
     latestTemplate && activityType
       ? getWorkoutQuickLogLabel(latestTemplate.details, Boolean(activityType.template_fields?.side))
       : null
+  const showTimerControls = canEdit && Boolean(activityType?.supports_timer)
+  const hasSideField = Boolean(activityType?.template_fields?.side)
+  const recommendedSide = hasSideField
+    ? computeRecommendedSide(sideBadge, latestEntry?.details.side)
+    : null
 
   return (
     <>
@@ -279,12 +311,50 @@ function WorkoutRegularActivityActions({
           disabled={isActionPending}
           aria-busy={isPendingQuickLog || undefined}
           onClick={() => void onQuickLog(activityType)}
-          className={`shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] px-2 py-1 font-bold text-[var(--ft-accent-text)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 ${
-            largeTextMode ? 'text-xs' : 'text-[11px]'
-          }`}
+          className={`${ROUTINE_ITEM_ACCENT_BUTTON_CLASS} ${textSizeClass}`}
         >
           {quickLogLabel}
         </button>
+      )}
+      {showTimerControls && activityType && (
+        isTimerRunning ? (
+          <button
+            type="button"
+            onClick={() => onFocusActiveTimer?.(activityType.id)}
+            className={`${ROUTINE_ITEM_TIMER_VIEW_BUTTON_CLASS} ${textSizeClass}`}
+          >
+            타이머 보기
+          </button>
+        ) : hasSideField ? (
+          (['좌', '우'] as const).map((side) => {
+            const isRecommended = recommendedSide === side
+            return (
+              <button
+                key={side}
+                type="button"
+                disabled={isActionPending}
+                aria-busy={isPendingTimer || undefined}
+                data-recommended={isRecommended ? 'true' : undefined}
+                onClick={() => void onStartDirectTimer?.(activityType, side)}
+                className={`${
+                  isRecommended ? ROUTINE_ITEM_ACCENT_BUTTON_CLASS : ROUTINE_ITEM_ACTION_BUTTON_CLASS
+                } ${textSizeClass}`}
+              >
+                ▶ {side}
+              </button>
+            )
+          })
+        ) : (
+          <button
+            type="button"
+            disabled={isActionPending}
+            aria-busy={isPendingTimer || undefined}
+            onClick={() => void onStartDirectTimer?.(activityType)}
+            className={`${ROUTINE_ITEM_ACCENT_BUTTON_CLASS} ${textSizeClass}`}
+          >
+            ▶ 시작
+          </button>
+        )
       )}
       <button
         type="button"
@@ -292,9 +362,7 @@ function WorkoutRegularActivityActions({
         onClick={() => {
           if (activityType) onSelectActivityType(activityType)
         }}
-        className={`${ROUTINE_ITEM_ACTION_BUTTON_CLASS} ${
-          largeTextMode ? 'text-xs' : 'text-[11px]'
-        }`}
+        className={`${ROUTINE_ITEM_ACTION_BUTTON_CLASS} ${textSizeClass}`}
       >
         + 기록
       </button>
@@ -355,7 +423,10 @@ function WorkoutMuscleGroupItemRow({
   onTogglePicker: () => void
   onAddPendingActivity: (activityTypeId: number) => void
   onRemovePendingActivity: (activityTypeId: number) => void
-  renderActivityActions: (activityType: ActivityTypeItem, extraActions?: ReactNode) => ReactNode
+  renderActivityActions: (
+    activityType: ActivityTypeItem,
+    options: RenderActivityActionsOptions,
+  ) => ReactNode
 }) {
   const {
     item,
@@ -509,19 +580,21 @@ function WorkoutMuscleGroupItemRow({
                     ? `${row.currentValue}${WORKOUT_GOAL_UNIT_LABEL[goalType]}`
                     : `오늘 ${row.todayEntryCount}건`}
                 </span>
-                {renderActivityActions(
-                  row.activityType,
-                  row.isPending && canEdit ? (
-                    <button
-                      type="button"
-                      aria-label={`${row.activityType.name} 제거`}
-                      onClick={() => onRemovePendingActivity(row.activityType.id)}
-                      className="shrink-0 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-1 text-[11px] font-bold leading-none text-[var(--ft-text-muted)] transition hover:border-[var(--ft-border-strong)] hover:text-[var(--ft-text-primary)]"
-                    >
-                      ×
-                    </button>
-                  ) : undefined,
-                )}
+                {renderActivityActions(row.activityType, {
+                  sideBadge: row.sideBadge,
+                  isTimerRunning: Boolean(row.elapsedBadge?.isRunning),
+                  extraActions:
+                    row.isPending && canEdit ? (
+                      <button
+                        type="button"
+                        aria-label={`${row.activityType.name} 제거`}
+                        onClick={() => onRemovePendingActivity(row.activityType.id)}
+                        className="shrink-0 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-1 text-[11px] font-bold leading-none text-[var(--ft-text-muted)] transition hover:border-[var(--ft-border-strong)] hover:text-[var(--ft-text-primary)]"
+                      >
+                        ×
+                      </button>
+                    ) : undefined,
+                })}
               </div>
             </li>
           ))}
@@ -562,6 +635,8 @@ export function WorkoutTodaySection({
   onDeactivateRoutine,
   onSelectActivityType,
   onQuickLogActivityType,
+  onStartDirectTimer,
+  onFocusActiveTimer,
   onSelectBenchmarkItem,
   onOpenSettings,
 }: WorkoutTodaySectionProps) {
@@ -720,7 +795,7 @@ export function WorkoutTodaySection({
                   {items.map((itemProgress) => {
                     const renderActivityActions = (
                       activityType: ActivityTypeItem | null,
-                      extraActions?: ReactNode,
+                      options: RenderActivityActionsOptions,
                     ) => (
                       <WorkoutRegularActivityActions
                         activityType={activityType}
@@ -729,9 +804,13 @@ export function WorkoutTodaySection({
                         pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
                         pendingQuickLogActivityTypeIds={pendingQuickLogActivityTypeIds}
                         latestByActivity={latestByActivity}
+                        sideBadge={options.sideBadge}
+                        isTimerRunning={options.isTimerRunning}
                         onQuickLog={runQuickLogAction}
+                        onStartDirectTimer={onStartDirectTimer}
+                        onFocusActiveTimer={onFocusActiveTimer}
                         onSelectActivityType={onSelectActivityType}
-                        extraActions={extraActions}
+                        extraActions={options.extraActions}
                       />
                     )
 
@@ -805,7 +884,10 @@ export function WorkoutTodaySection({
                             )}
                           </>
                         }
-                        actionsContent={renderActivityActions(activityType)}
+                        actionsContent={renderActivityActions(activityType, {
+                          sideBadge,
+                          isTimerRunning: Boolean(elapsedBadge?.isRunning),
+                        })}
                         footerContent={
                           hasGoal ? (
                             <WorkoutGoalProgressBar

@@ -57,18 +57,28 @@ export function useHorizontalScrollFade<T extends HTMLElement = HTMLDivElement>(
 }
 
 /**
- * Scrolls an element into view along the inline axis while respecting
- * `prefers-reduced-motion` and guarding environments without `scrollIntoView`.
+ * Scrolls an element into view while respecting `prefers-reduced-motion`
+ * and guarding environments without `scrollIntoView`.
  */
-export function scrollElementIntoViewNearest(el: HTMLElement | null | undefined): void {
+export function scrollElementIntoView(
+  el: HTMLElement | null | undefined,
+  options: Pick<ScrollIntoViewOptions, 'block' | 'inline'> = {},
+): void {
   if (!el || typeof el.scrollIntoView !== 'function') return
   const prefersReducedMotion =
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   el.scrollIntoView({
-    block: 'nearest',
-    inline: 'nearest',
+    ...options,
     behavior: prefersReducedMotion ? 'auto' : 'smooth',
   })
+}
+
+/**
+ * Scrolls an element into view along the inline axis while respecting
+ * `prefers-reduced-motion` and guarding environments without `scrollIntoView`.
+ */
+export function scrollElementIntoViewNearest(el: HTMLElement | null | undefined): void {
+  scrollElementIntoView(el, { block: 'nearest', inline: 'nearest' })
 }
