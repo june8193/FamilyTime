@@ -252,7 +252,7 @@ wheels = [
 
 [[package]]
 name = "family-time-backend"
-version = "3.8.0"
+version = "3.9.0"
 source = { virtual = "." }
 dependencies = [
     { name = "alembic" },

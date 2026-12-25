@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [3.9.0] - 2026-12-25
+
+### Added
+- **운동(`workout`) 오늘의 운동 UI/UX 개선 — 2단 반응형 레이아웃, 인라인 실시간 타이머 및 완료 항목·루틴 간략 접기** ([상세 스펙](.backlog/done/workout-today-ux-improvements/spec.md))
+  - 직접 활동 행과 부위 하위 활동 행에서 상태 배지·액션 버튼을 묶던 통합 `shrink-0` 래퍼를 제거하고, 액션 버튼이 2개 이상인 항목은 1단(종목명·메모·상태 배지·목표 수치) + 진행률 바 + 2단(전용 우측 정렬 `flex-wrap` 액션 바)으로 분리해 좁은 모바일 화면(`360px`, `44px` 터치 타겟)의 버튼 이탈을 해소(단일 버튼 항목은 컴팩트 1줄 유지)
+  - 루틴 직접 항목과 부위 하위 활동 행에 실행 중인 `Active Timer`를 연결해 기존 정적 `진행 중` 배지·`타이머 보기` 버튼 대신 1초 단위 실시간 경과시간(좌/우 포함 예: `좌 00:23`, 탭 시 `ActiveTimerSheet` 오픈)과 직접 `종료` 버튼(`overdue` 시 보정 시트 분기, `pendingEntryIds` 비활성화, `Viewer` 역할 종료 버튼 숨김)을 인라인 제공
+  - 목표 달성 일반·`goal_per_side`·부위 항목 및 당일 측정 완료 PR 항목을 원래 순서에서 1줄 요약(`✓ 종목명 · 달성 수치`)으로 접고, 전 항목이 완료된 일반·PR 루틴 카드를 1줄 헤더(`✓ 루틴명 · 목표 달성 N/N` / `측정 완료 N/N`, `오늘 해제`는 펼쳤을 때 노출)로 접도록 개선(개별 탭 펼침·재접기, 추가 기록 후 자동 재접기, `목표 없음` 항목 비접힘 및 `Active Timer` 실행 중 자동 펼침 불변식 적용)
+
 ## [3.8.0] - 2026-12-25
 
 ### Added
