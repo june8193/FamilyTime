@@ -1467,6 +1467,47 @@ def _seed_routine_rules_mcp_context(db_session: Session) -> dict:
     }
 
 
+def _make_routine_rule(
+    tracker_id: int,
+    actor_id: int,
+    *,
+    name: str,
+    intent: str = "recommended",
+    rule_type: str = "temporary_guide",
+    source_activity_type_ids: list[int] | None = None,
+    target_activity_type_ids: list[int] | None = None,
+    anchor: str | None = None,
+    min_minutes: int | None = None,
+    active_window_start: str | None = None,
+    active_window_end: str | None = None,
+    message: str | None = None,
+    dismissed_at: datetime | None = None,
+    expires_at: datetime | None = None,
+    display_order: int = 0,
+) -> RoutineRule:
+    return RoutineRule(
+        tracker_id=tracker_id,
+        name=name,
+        intent=intent,
+        rule_type=rule_type,
+        source_activity_type_ids=source_activity_type_ids or [],
+        source_activity_filters={},
+        target_activity_type_ids=target_activity_type_ids or [],
+        target_activity_filters={},
+        anchor=anchor,
+        min_minutes=min_minutes,
+        active_window_start=active_window_start,
+        active_window_end=active_window_end,
+        message=message,
+        dismissed_at=dismissed_at,
+        expires_at=expires_at,
+        is_enabled=True,
+        display_order=display_order,
+        created_by=actor_id,
+        updated_by=actor_id,
+    )
+
+
 def test_mcp_list_routine_rules_and_tracker_detail_include_status_fields(
     db_session: Session, tmp_path: Path
 ) -> None:
@@ -1479,53 +1520,33 @@ def test_mcp_list_routine_rules_and_tracker_detail_include_status_fields(
     past_exp = now - timedelta(hours=2)
     dismissed_at = now - timedelta(minutes=15)
 
-    permanent_rule = RoutineRule(
-        tracker_id=tracker.id,
+    permanent_rule = _make_routine_rule(
+        tracker.id,
+        owner.id,
         name="정규 수유 간격",
-        intent="recommended",
         rule_type="elapsed_interval",
         source_activity_type_ids=[formula_at.id],
-        source_activity_filters={},
         target_activity_type_ids=[formula_at.id],
-        target_activity_filters={},
         anchor="start",
         min_minutes=180,
         dismissed_at=dismissed_at,
-        is_enabled=True,
         display_order=0,
-        created_by=owner.id,
-        updated_by=owner.id,
     )
-    active_temp = RoutineRule(
-        tracker_id=tracker.id,
+    active_temp = _make_routine_rule(
+        tracker.id,
+        owner.id,
         name="진료 안내",
-        intent="recommended",
-        rule_type="temporary_guide",
-        source_activity_type_ids=[],
-        source_activity_filters={},
-        target_activity_type_ids=[],
-        target_activity_filters={},
         expires_at=future_exp,
         message="오후 2시 소아과",
-        is_enabled=True,
         display_order=1,
-        created_by=owner.id,
-        updated_by=owner.id,
     )
-    expired_temp = RoutineRule(
-        tracker_id=tracker.id,
+    expired_temp = _make_routine_rule(
+        tracker.id,
+        owner.id,
         name="지난 임시 안내",
         intent="restricted",
-        rule_type="temporary_guide",
-        source_activity_type_ids=[],
-        source_activity_filters={},
-        target_activity_type_ids=[],
-        target_activity_filters={},
         expires_at=past_exp,
-        is_enabled=True,
         display_order=2,
-        created_by=owner.id,
-        updated_by=owner.id,
     )
     db_session.add_all([permanent_rule, active_temp, expired_temp])
     db_session.commit()
@@ -1779,20 +1800,12 @@ def test_mcp_create_temporary_routine_guide_crud_validation_rbac_and_sse(
         # Enforce 30 non-expired rule cap via shared service
         for idx in range(28):
             db_session.add(
-                RoutineRule(
-                    tracker_id=tracker.id,
+                _make_routine_rule(
+                    tracker.id,
+                    ctx_data["owner"].id,
                     name=f"규칙 {idx}",
-                    intent="recommended",
-                    rule_type="temporary_guide",
-                    source_activity_type_ids=[],
-                    source_activity_filters={},
-                    target_activity_type_ids=[],
-                    target_activity_filters={},
                     expires_at=datetime.now(UTC) + timedelta(hours=12),
-                    is_enabled=True,
                     display_order=idx + 2,
-                    created_by=ctx_data["owner"].id,
-                    updated_by=ctx_data["owner"].id,
                 )
             )
         db_session.commit()
@@ -1826,55 +1839,49 @@ def test_mcp_update_and_delete_temporary_guide_protect_permanent_rules_and_emit_
     renewed_exp = renewed_exp_dt.isoformat().replace("+00:00", "Z")
     past_exp = (now - timedelta(hours=1)).isoformat().replace("+00:00", "Z")
 
-    permanent_rule = RoutineRule(
-        tracker_id=tracker.id,
+    permanent_rule = _make_routine_rule(
+        tracker.id,
+        owner.id,
         name="정규 수유 간격",
-        intent="recommended",
         rule_type="elapsed_interval",
         source_activity_type_ids=[formula_at.id],
-        source_activity_filters={},
         target_activity_type_ids=[formula_at.id],
-        target_activity_filters={},
         anchor="start",
         min_minutes=180,
         message="유지되어야 함",
-        is_enabled=True,
         display_order=0,
-        created_by=owner.id,
-        updated_by=owner.id,
     )
-    temp_rule = RoutineRule(
-        tracker_id=tracker.id,
+    temp_rule = _make_routine_rule(
+        tracker.id,
+        owner.id,
         name="임시 투약 안내",
-        intent="recommended",
-        rule_type="temporary_guide",
-        source_activity_type_ids=[],
-        source_activity_filters={},
-        target_activity_type_ids=[],
-        target_activity_filters={},
         expires_at=future_exp_dt,
+        active_window_start="09:00",
+        active_window_end="18:00",
         message="초기 안내",
-        is_enabled=True,
         display_order=1,
-        created_by=owner.id,
-        updated_by=owner.id,
     )
-    expired_temp = RoutineRule(
-        tracker_id=tracker.id,
+    temp_interval = _make_routine_rule(
+        tracker.id,
+        owner.id,
+        name="임시 간격 규칙",
+        rule_type="elapsed_interval",
+        source_activity_type_ids=[formula_at.id],
+        target_activity_type_ids=[formula_at.id],
+        anchor="start",
+        min_minutes=120,
+        expires_at=future_exp_dt,
+        display_order=2,
+    )
+    expired_temp = _make_routine_rule(
+        tracker.id,
+        owner.id,
         name="만료된 임시 안내",
         intent="restricted",
-        rule_type="temporary_guide",
-        source_activity_type_ids=[],
-        source_activity_filters={},
-        target_activity_type_ids=[],
-        target_activity_filters={},
         expires_at=now - timedelta(hours=3),
-        is_enabled=True,
-        display_order=2,
-        created_by=owner.id,
-        updated_by=owner.id,
+        display_order=3,
     )
-    db_session.add_all([permanent_rule, temp_rule, expired_temp])
+    db_session.add_all([permanent_rule, temp_rule, temp_interval, expired_temp])
     db_session.commit()
 
     with _create_mcp_test_client(db_session, tmp_path) as client:
@@ -1965,6 +1972,49 @@ def test_mcp_update_and_delete_temporary_guide_protect_permanent_rules_and_emit_
         assert temp_rule.message == "초기 안내"
         assert temp_rule.expires_at is not None
 
+        # Explicit null clears nullable fields (message, active_window) and enables rule_type switching
+        clear_res = _call_mcp_tool(
+            client,
+            ctx_data["editor_key"],
+            editor_session,
+            "update_temporary_routine_guide",
+            arguments={
+                "tracker_id": tracker.id,
+                "rule_id": temp_rule.id,
+                "message": None,
+                "active_window_start": None,
+                "active_window_end": None,
+            },
+            request_id=310,
+        )
+        assert clear_res["isError"] is False
+        cleared = json.loads(clear_res["content"][0]["text"])
+        assert cleared["message"] is None
+        assert cleared["active_window_start"] is None
+        assert cleared["active_window_end"] is None
+
+        switch_res = _call_mcp_tool(
+            client,
+            ctx_data["editor_key"],
+            editor_session,
+            "update_temporary_routine_guide",
+            arguments={
+                "tracker_id": tracker.id,
+                "rule_id": temp_interval.id,
+                "rule_type": "temporary_guide",
+                "source_activity_type_ids": [],
+                "target_activity_type_ids": [],
+                "anchor": None,
+                "min_minutes": None,
+            },
+            request_id=311,
+        )
+        assert switch_res["isError"] is False
+        switched = json.loads(switch_res["content"][0]["text"])
+        assert switched["rule_type"] == "temporary_guide"
+        assert switched["anchor"] is None
+        assert switched["min_minutes"] is None
+
         # Update (omitting expires_at preserves it), renew expired temp rule, and delete with SSE
         def _mutate_all():
             u1 = _call_mcp_tool(
@@ -2044,6 +2094,40 @@ def test_mcp_update_and_delete_temporary_guide_protect_permanent_rules_and_emit_
         )
         assert missing_del["isError"] is True
 
+        # Renewing an expired temporary rule is rejected when 30 non-expired rules already exist
+        expired_cap_candidate = _make_routine_rule(
+            tracker.id,
+            owner.id,
+            name="부활 불가",
+            expires_at=now - timedelta(hours=1),
+            display_order=99,
+        )
+        db_session.add(expired_cap_candidate)
+        for idx in range(27):
+            db_session.add(
+                _make_routine_rule(
+                    tracker.id,
+                    owner.id,
+                    name=f"채우기 {idx}",
+                    expires_at=future_exp_dt,
+                    display_order=10 + idx,
+                )
+            )
+        db_session.commit()
+        revive_cap_res = _call_mcp_tool(
+            client,
+            ctx_data["editor_key"],
+            editor_session,
+            "update_temporary_routine_guide",
+            arguments={
+                "tracker_id": tracker.id,
+                "rule_id": expired_cap_candidate.id,
+                "expires_at": renewed_exp,
+            },
+            request_id=312,
+        )
+        assert revive_cap_res["isError"] is True
+
 
 def test_mcp_dismiss_and_restore_routine_rule_for_permanent_and_temp_rules_and_sse(
     db_session: Session, tmp_path: Path
@@ -2056,51 +2140,31 @@ def test_mcp_dismiss_and_restore_routine_rule_for_permanent_and_temp_rules_and_s
     db_session.add(other_tracker)
     db_session.flush()
 
-    permanent_rule = RoutineRule(
-        tracker_id=tracker.id,
+    permanent_rule = _make_routine_rule(
+        tracker.id,
+        owner.id,
         name="정규 수유 간격",
-        intent="recommended",
         rule_type="elapsed_interval",
         source_activity_type_ids=[formula_at.id],
-        source_activity_filters={},
         target_activity_type_ids=[formula_at.id],
-        target_activity_filters={},
         anchor="start",
         min_minutes=180,
-        is_enabled=True,
         display_order=0,
-        created_by=owner.id,
-        updated_by=owner.id,
     )
-    temp_rule = RoutineRule(
-        tracker_id=tracker.id,
+    temp_rule = _make_routine_rule(
+        tracker.id,
+        owner.id,
         name="임시 주의 안내",
         intent="restricted",
-        rule_type="temporary_guide",
-        source_activity_type_ids=[],
-        source_activity_filters={},
-        target_activity_type_ids=[],
-        target_activity_filters={},
         expires_at=datetime.now(UTC) + timedelta(hours=8),
-        is_enabled=True,
         display_order=1,
-        created_by=owner.id,
-        updated_by=owner.id,
     )
-    other_rule = RoutineRule(
-        tracker_id=other_tracker.id,
+    other_rule = _make_routine_rule(
+        other_tracker.id,
+        owner.id,
         name="타 트래커 안내",
-        intent="recommended",
-        rule_type="temporary_guide",
-        source_activity_type_ids=[],
-        source_activity_filters={},
-        target_activity_type_ids=[],
-        target_activity_filters={},
         expires_at=datetime.now(UTC) + timedelta(hours=8),
-        is_enabled=True,
         display_order=0,
-        created_by=owner.id,
-        updated_by=owner.id,
     )
     db_session.add_all([permanent_rule, temp_rule, other_rule])
     db_session.commit()

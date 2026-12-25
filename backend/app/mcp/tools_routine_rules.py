@@ -1,3 +1,6 @@
+import warnings
+from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import datetime
 from typing import Annotated, Any
 
@@ -6,6 +9,7 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field, ValidationError
+from pydantic.json_schema import PydanticJsonSchemaWarning
 
 from app.mcp.context import (
     READ_ONLY_TOOL_ANNOTATIONS,
@@ -37,25 +41,96 @@ from app.routine_rules.service import (
 )
 from app.trackers.rbac import EDITOR_TRACKER_ROLES
 
+
+class _UnsetType:
+    """Sentinel distinguishing omitted MCP update arguments from explicit null."""
+
+    def __repr__(self) -> str:
+        return "UNSET"
+
+
+_UNSET: Any = _UnsetType()
+
 RuleIdParam = Annotated[
     int,
     Field(description="Target Routine Rule ID (discover via list_routine_rules or get_tracker_detail)."),
 ]
+MessageParam = Annotated[
+    str | None,
+    Field(description="Optional guide message shown to Members (up to 160 characters; null clears)."),
+]
+TargetCountParam = Annotated[
+    int | None,
+    Field(description="Target count (1-99) for 'count_interval' or 'daily_goal' (null clears)."),
+]
+AnchorParam = Annotated[
+    RoutineRuleAnchor | None,
+    Field(
+        description="Elapsed reference anchor ('start' or 'end_or_start') for 'elapsed_interval' (null clears)."
+    ),
+]
+MinMinutesParam = Annotated[
+    int | None,
+    Field(description="Minimum elapsed minutes (1-2880) for 'elapsed_interval' (null clears)."),
+]
+MaxMinutesParam = Annotated[
+    int | None,
+    Field(
+        description=(
+            "Optional maximum elapsed minutes (> min_minutes, <= 2880) for 'elapsed_interval' (null clears)."
+        )
+    ),
+]
+ActiveWindowStartParam = Annotated[
+    str | None,
+    Field(
+        description="Optional active window start time in HH:MM format (requires active_window_end; null clears)."
+    ),
+]
+ActiveWindowEndParam = Annotated[
+    str | None,
+    Field(
+        description="Optional active window end time in HH:MM format (requires active_window_start; null clears)."
+    ),
+]
+DailyStartParam = Annotated[
+    str | None,
+    Field(description="Daily window start time in HH:MM format for 'daily_window' (null clears)."),
+]
+DailyEndParam = Annotated[
+    str | None,
+    Field(description="Daily window end time in HH:MM format for 'daily_window' (null clears)."),
+]
+MaxConsecutiveDaysParam = Annotated[
+    int | None,
+    Field(description="Maximum consecutive days (1-90) for 'consecutive_days' (null clears)."),
+]
+RestDaysParam = Annotated[
+    int | None,
+    Field(description="Required rest days (1-90) for 'consecutive_days' (null clears)."),
+]
+TargetUnitParam = Annotated[
+    RoutineRuleTargetUnit | None,
+    Field(description="Goal unit ('sets' or 'entries') for 'daily_goal' (null clears)."),
+]
+ActivatedDateParam = Annotated[
+    str | None,
+    Field(description="Optional activated local date (YYYY-MM-DD) for 'daily_goal' (null clears)."),
+]
 
 
-def _drop_null_default(schema: dict[str, Any]) -> None:
-    """Remove synthetic null defaults so optional non-nullable fields stay valid JSON Schema."""
-    if schema.get("default") is None and schema.get("type") != "null":
-        schema.pop("default", None)
-
-
-def _raise_tool_error(exc: Exception) -> None:
-    if isinstance(exc, HTTPException):
+@contextmanager
+def _translate_tool_errors() -> Generator[None, None, None]:
+    """Translate HTTP, validation, and domain errors into MCP ToolError responses."""
+    try:
+        yield
+    except HTTPException as exc:
         raise ToolError(str(exc.detail)) from exc
-    if isinstance(exc, ValidationError):
+    except ValidationError as exc:
         messages = "; ".join(err.get("msg", str(err)) for err in exc.errors())
         raise ToolError(messages) from exc
-    raise ToolError(str(exc)) from exc
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
 
 
 def register_routine_rule_tools(server: MCPServer) -> None:
@@ -67,7 +142,7 @@ def register_routine_rule_tools(server: MCPServer) -> None:
         ctx: Context,
     ) -> dict[str, Any]:
         """List all Routine Rules for a Tracker including dismissed, expiration, temporary, and expired status."""
-        with open_mcp_member_session(ctx) as (db, member):
+        with _translate_tool_errors(), open_mcp_member_session(ctx) as (db, member):
             access = require_mcp_tracker_access(db, tracker_id, member)
             now = utcnow()
             rules = list_routine_rules_for_tracker(db, access.tracker.id)
@@ -105,10 +180,7 @@ def register_routine_rule_tools(server: MCPServer) -> None:
                 )
             ),
         ] = "temporary_guide",
-        message: Annotated[
-            str | None,
-            Field(description="Optional guide message shown to Members (up to 160 characters)."),
-        ] = None,
+        message: MessageParam = None,
         source_activity_type_ids: Annotated[
             list[int] | None,
             Field(description="Source Activity Type IDs (must be empty for 'temporary_guide')."),
@@ -125,231 +197,129 @@ def register_routine_rule_tools(server: MCPServer) -> None:
             ActivityFilters | None,
             Field(description="Optional field filters keyed by target Activity Type ID string."),
         ] = None,
-        target_count: Annotated[
-            int | None,
-            Field(description="Target count (1-99) for 'count_interval' or 'daily_goal'."),
-        ] = None,
-        anchor: Annotated[
-            RoutineRuleAnchor | None,
-            Field(description="Elapsed reference anchor ('start' or 'end_or_start') for 'elapsed_interval'."),
-        ] = None,
-        min_minutes: Annotated[
-            int | None,
-            Field(description="Minimum elapsed minutes (1-2880) for 'elapsed_interval'."),
-        ] = None,
-        max_minutes: Annotated[
-            int | None,
-            Field(description="Optional maximum elapsed minutes (> min_minutes, <= 2880) for 'elapsed_interval'."),
-        ] = None,
-        active_window_start: Annotated[
-            str | None,
-            Field(description="Optional active window start time in HH:MM format (requires active_window_end)."),
-        ] = None,
-        active_window_end: Annotated[
-            str | None,
-            Field(description="Optional active window end time in HH:MM format (requires active_window_start)."),
-        ] = None,
-        daily_start: Annotated[
-            str | None,
-            Field(description="Daily window start time in HH:MM format for 'daily_window'."),
-        ] = None,
-        daily_end: Annotated[
-            str | None,
-            Field(description="Daily window end time in HH:MM format for 'daily_window'."),
-        ] = None,
-        max_consecutive_days: Annotated[
-            int | None,
-            Field(description="Maximum consecutive days (1-90) for 'consecutive_days'."),
-        ] = None,
-        rest_days: Annotated[
-            int | None,
-            Field(description="Required rest days (1-90) for 'consecutive_days'."),
-        ] = None,
-        target_unit: Annotated[
-            RoutineRuleTargetUnit | None,
-            Field(description="Goal unit ('sets' or 'entries') for 'daily_goal'."),
-        ] = None,
-        activated_date: Annotated[
-            str | None,
-            Field(description="Optional activated local date (YYYY-MM-DD) for 'daily_goal'."),
-        ] = None,
+        target_count: TargetCountParam = None,
+        anchor: AnchorParam = None,
+        min_minutes: MinMinutesParam = None,
+        max_minutes: MaxMinutesParam = None,
+        active_window_start: ActiveWindowStartParam = None,
+        active_window_end: ActiveWindowEndParam = None,
+        daily_start: DailyStartParam = None,
+        daily_end: DailyEndParam = None,
+        max_consecutive_days: MaxConsecutiveDaysParam = None,
+        rest_days: RestDaysParam = None,
+        target_unit: TargetUnitParam = None,
+        activated_date: ActivatedDateParam = None,
         is_enabled: Annotated[
             bool,
             Field(description="Whether the temporary rule is immediately enabled (default: true)."),
         ] = True,
     ) -> dict[str, Any]:
         """Create a temporary routine guide or temporary rule (expires_at required; Owner/Editor only)."""
-        with open_mcp_member_session(ctx) as (db, member):
-            try:
-                access = require_mcp_tracker_access(
-                    db, tracker_id, member, allowed_roles=EDITOR_TRACKER_ROLES
-                )
-                now = utcnow()
-                normalized_expires_at = ensure_future_expiration(expires_at, now=now)
-                payload = RoutineRuleCreateRequest(
-                    name=name,
-                    intent=intent,
-                    rule_type=rule_type,
-                    source_activity_type_ids=source_activity_type_ids or [],
-                    source_activity_filters=source_activity_filters or {},
-                    target_activity_type_ids=target_activity_type_ids or [],
-                    target_activity_filters=target_activity_filters or {},
-                    target_count=target_count,
-                    anchor=anchor,
-                    min_minutes=min_minutes,
-                    max_minutes=max_minutes,
-                    active_window_start=active_window_start,
-                    active_window_end=active_window_end,
-                    daily_start=daily_start,
-                    daily_end=daily_end,
-                    max_consecutive_days=max_consecutive_days,
-                    rest_days=rest_days,
-                    target_unit=target_unit,
-                    activated_date=activated_date,
-                    expires_at=normalized_expires_at,
-                    message=message,
-                    is_enabled=is_enabled,
-                )
-                broker = open_mcp_sse_broker(ctx)
-                rule = create_routine_rule_record(
-                    db, access.tracker, payload, member.id, broker, now=now
-                )
-                return serialize_routine_rule_with_status(rule, now=now)
-            except (HTTPException, ValidationError, ValueError) as exc:
-                _raise_tool_error(exc)
-                raise AssertionError("unreachable")  # pragma: no cover
+        with _translate_tool_errors(), open_mcp_member_session(ctx) as (db, member):
+            access = require_mcp_tracker_access(
+                db, tracker_id, member, allowed_roles=EDITOR_TRACKER_ROLES
+            )
+            now = utcnow()
+            normalized_expires_at = ensure_future_expiration(expires_at, now=now)
+            payload = RoutineRuleCreateRequest(
+                name=name,
+                intent=intent,
+                rule_type=rule_type,
+                source_activity_type_ids=source_activity_type_ids or [],
+                source_activity_filters=source_activity_filters or {},
+                target_activity_type_ids=target_activity_type_ids or [],
+                target_activity_filters=target_activity_filters or {},
+                target_count=target_count,
+                anchor=anchor,
+                min_minutes=min_minutes,
+                max_minutes=max_minutes,
+                active_window_start=active_window_start,
+                active_window_end=active_window_end,
+                daily_start=daily_start,
+                daily_end=daily_end,
+                max_consecutive_days=max_consecutive_days,
+                rest_days=rest_days,
+                target_unit=target_unit,
+                activated_date=activated_date,
+                expires_at=normalized_expires_at,
+                message=message,
+                is_enabled=is_enabled,
+            )
+            broker = open_mcp_sse_broker(ctx)
+            rule = create_routine_rule_record(
+                db, access.tracker, payload, member.id, broker, now=now
+            )
+            return serialize_routine_rule_with_status(rule, now=now)
 
-    @server.tool(annotations=WRITE_TOOL_ANNOTATIONS)
-    def update_temporary_routine_guide(
-        tracker_id: TrackerIdParam,
-        rule_id: RuleIdParam,
-        ctx: Context,
-        name: Annotated[
-            str,  # noqa: RUF013 - optional in schema, rejects explicit null
-            Field(
-                description="Updated short rule title (1-80 characters; cannot be null).",
-                json_schema_extra=_drop_null_default,
-            ),
-        ] = None,  # type: ignore[assignment]
-        intent: Annotated[
-            RoutineRuleIntent,
-            Field(
-                description="Updated guidance intent: 'recommended' or 'restricted' (cannot be null).",
-                json_schema_extra=_drop_null_default,
-            ),
-        ] = None,  # type: ignore[assignment]
-        rule_type: Annotated[
-            RoutineRuleType,
-            Field(
-                description="Updated rule type (cannot be null).",
-                json_schema_extra=_drop_null_default,
-            ),
-        ] = None,  # type: ignore[assignment]
-        expires_at: Annotated[
-            datetime,  # noqa: RUF013 - optional in schema, rejects explicit null
-            Field(
-                description=(
-                    "Updated future expiration timestamp in ISO-8601 format "
-                    "(cannot be null or in the past)."
+    # _UNSET sentinel preserves omitted vs explicit null semantics for PATCH-style updates;
+    # Pydantic excludes non-serializable defaults from JSON Schema, keeping the schema clean.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", PydanticJsonSchemaWarning)
+
+        @server.tool(annotations=WRITE_TOOL_ANNOTATIONS)
+        def update_temporary_routine_guide(
+            tracker_id: TrackerIdParam,
+            rule_id: RuleIdParam,
+            ctx: Context,
+            name: Annotated[
+                str,
+                Field(description="Updated short rule title (1-80 characters; cannot be null)."),
+            ] = _UNSET,
+            intent: Annotated[
+                RoutineRuleIntent,
+                Field(
+                    description="Updated guidance intent: 'recommended' or 'restricted' (cannot be null)."
                 ),
-                json_schema_extra=_drop_null_default,
-            ),
-        ] = None,  # type: ignore[assignment]
-        message: Annotated[
-            str | None,
-            Field(
-                description=(
-                    "Updated guide message (up to 160 characters; pass empty string to clear)."
-                )
-            ),
-        ] = None,
-        source_activity_type_ids: Annotated[
-            list[int],  # noqa: RUF013 - optional in schema, rejects explicit null
-            Field(
-                description="Updated source Activity Type IDs (cannot be null).",
-                json_schema_extra=_drop_null_default,
-            ),
-        ] = None,  # type: ignore[assignment]
-        source_activity_filters: Annotated[
-            ActivityFilters,
-            Field(
-                description="Updated source Activity Type filters (cannot be null).",
-                json_schema_extra=_drop_null_default,
-            ),
-        ] = None,  # type: ignore[assignment]
-        target_activity_type_ids: Annotated[
-            list[int],  # noqa: RUF013 - optional in schema, rejects explicit null
-            Field(
-                description="Updated target Activity Type IDs (cannot be null).",
-                json_schema_extra=_drop_null_default,
-            ),
-        ] = None,  # type: ignore[assignment]
-        target_activity_filters: Annotated[
-            ActivityFilters,
-            Field(
-                description="Updated target Activity Type filters (cannot be null).",
-                json_schema_extra=_drop_null_default,
-            ),
-        ] = None,  # type: ignore[assignment]
-        target_count: Annotated[
-            int | None,
-            Field(description="Updated target count (1-99) for 'count_interval' or 'daily_goal'."),
-        ] = None,
-        anchor: Annotated[
-            RoutineRuleAnchor | None,
-            Field(description="Updated anchor ('start' or 'end_or_start') for 'elapsed_interval'."),
-        ] = None,
-        min_minutes: Annotated[
-            int | None,
-            Field(description="Updated minimum elapsed minutes (1-2880) for 'elapsed_interval'."),
-        ] = None,
-        max_minutes: Annotated[
-            int | None,
-            Field(description="Updated maximum elapsed minutes for 'elapsed_interval'."),
-        ] = None,
-        active_window_start: Annotated[
-            str | None,
-            Field(description="Updated active window start time (HH:MM)."),
-        ] = None,
-        active_window_end: Annotated[
-            str | None,
-            Field(description="Updated active window end time (HH:MM)."),
-        ] = None,
-        daily_start: Annotated[
-            str | None,
-            Field(description="Updated daily window start time (HH:MM) for 'daily_window'."),
-        ] = None,
-        daily_end: Annotated[
-            str | None,
-            Field(description="Updated daily window end time (HH:MM) for 'daily_window'."),
-        ] = None,
-        max_consecutive_days: Annotated[
-            int | None,
-            Field(description="Updated maximum consecutive days (1-90) for 'consecutive_days'."),
-        ] = None,
-        rest_days: Annotated[
-            int | None,
-            Field(description="Updated required rest days (1-90) for 'consecutive_days'."),
-        ] = None,
-        target_unit: Annotated[
-            RoutineRuleTargetUnit | None,
-            Field(description="Updated goal unit ('sets' or 'entries') for 'daily_goal'."),
-        ] = None,
-        activated_date: Annotated[
-            str | None,
-            Field(description="Updated activated local date (YYYY-MM-DD) for 'daily_goal'."),
-        ] = None,
-        is_enabled: Annotated[
-            bool,  # noqa: RUF013 - optional in schema, rejects explicit null
-            Field(
-                description="Updated enabled flag (cannot be null).",
-                json_schema_extra=_drop_null_default,
-            ),
-        ] = None,  # type: ignore[assignment]
-    ) -> dict[str, Any]:
-        """Update a temporary routine rule (expires_at must remain set and in the future; permanent rules blocked; Owner/Editor only)."""
-        with open_mcp_member_session(ctx) as (db, member):
-            try:
+            ] = _UNSET,
+            rule_type: Annotated[
+                RoutineRuleType,
+                Field(description="Updated rule type (cannot be null)."),
+            ] = _UNSET,
+            expires_at: Annotated[
+                datetime,
+                Field(
+                    description=(
+                        "Updated future expiration timestamp in ISO-8601 format "
+                        "(cannot be null or in the past)."
+                    )
+                ),
+            ] = _UNSET,
+            message: MessageParam = _UNSET,
+            source_activity_type_ids: Annotated[
+                list[int],
+                Field(description="Updated source Activity Type IDs (cannot be null)."),
+            ] = _UNSET,
+            source_activity_filters: Annotated[
+                ActivityFilters,
+                Field(description="Updated source Activity Type filters (cannot be null)."),
+            ] = _UNSET,
+            target_activity_type_ids: Annotated[
+                list[int],
+                Field(description="Updated target Activity Type IDs (cannot be null)."),
+            ] = _UNSET,
+            target_activity_filters: Annotated[
+                ActivityFilters,
+                Field(description="Updated target Activity Type filters (cannot be null)."),
+            ] = _UNSET,
+            target_count: TargetCountParam = _UNSET,
+            anchor: AnchorParam = _UNSET,
+            min_minutes: MinMinutesParam = _UNSET,
+            max_minutes: MaxMinutesParam = _UNSET,
+            active_window_start: ActiveWindowStartParam = _UNSET,
+            active_window_end: ActiveWindowEndParam = _UNSET,
+            daily_start: DailyStartParam = _UNSET,
+            daily_end: DailyEndParam = _UNSET,
+            max_consecutive_days: MaxConsecutiveDaysParam = _UNSET,
+            rest_days: RestDaysParam = _UNSET,
+            target_unit: TargetUnitParam = _UNSET,
+            activated_date: ActivatedDateParam = _UNSET,
+            is_enabled: Annotated[
+                bool,
+                Field(description="Updated enabled flag (cannot be null)."),
+            ] = _UNSET,
+        ) -> dict[str, Any]:
+            """Update a temporary routine rule (expires_at must remain set and in the future; permanent rules blocked; explicit null clears nullable fields; Owner/Editor only)."""
+            with _translate_tool_errors(), open_mcp_member_session(ctx) as (db, member):
                 access = require_mcp_tracker_access(
                     db, tracker_id, member, allowed_roles=EDITOR_TRACKER_ROLES
                 )
@@ -380,8 +350,8 @@ def register_routine_rule_tools(server: MCPServer) -> None:
                     "activated_date": activated_date,
                     "is_enabled": is_enabled,
                 }
-                updates = {k: v for k, v in raw_updates.items() if v is not None}
-                if expires_at is not None:
+                updates = {k: v for k, v in raw_updates.items() if v is not _UNSET}
+                if expires_at is not _UNSET:
                     updates["expires_at"] = ensure_future_expiration(expires_at, now=now)
 
                 payload = RoutineRuleUpdateRequest(**updates)
@@ -390,9 +360,6 @@ def register_routine_rule_tools(server: MCPServer) -> None:
                     db, access.tracker, rule, payload, member.id, broker, now=now
                 )
                 return serialize_routine_rule_with_status(updated, now=now)
-            except (HTTPException, ValidationError, ValueError) as exc:
-                _raise_tool_error(exc)
-                raise AssertionError("unreachable")  # pragma: no cover
 
     @server.tool(annotations=WRITE_TOOL_ANNOTATIONS)
     def delete_temporary_routine_guide(
@@ -401,19 +368,15 @@ def register_routine_rule_tools(server: MCPServer) -> None:
         ctx: Context,
     ) -> dict[str, Any]:
         """Delete a temporary routine rule (permanent rules blocked; Owner/Editor only)."""
-        with open_mcp_member_session(ctx) as (db, member):
-            try:
-                access = require_mcp_tracker_access(
-                    db, tracker_id, member, allowed_roles=EDITOR_TRACKER_ROLES
-                )
-                rule = get_routine_rule_or_404(db, access.tracker.id, rule_id)
-                ensure_temporary_routine_rule(rule)
-                broker = open_mcp_sse_broker(ctx)
-                delete_routine_rule_record(db, access.tracker.id, rule, broker)
-                return {"deleted": True, "rule_id": rule_id, "tracker_id": access.tracker.id}
-            except (HTTPException, ValidationError, ValueError) as exc:
-                _raise_tool_error(exc)
-                raise AssertionError("unreachable")  # pragma: no cover
+        with _translate_tool_errors(), open_mcp_member_session(ctx) as (db, member):
+            access = require_mcp_tracker_access(
+                db, tracker_id, member, allowed_roles=EDITOR_TRACKER_ROLES
+            )
+            rule = get_routine_rule_or_404(db, access.tracker.id, rule_id)
+            ensure_temporary_routine_rule(rule)
+            broker = open_mcp_sse_broker(ctx)
+            delete_routine_rule_record(db, access.tracker.id, rule, broker)
+            return {"deleted": True, "rule_id": rule_id, "tracker_id": access.tracker.id}
 
     def _toggle_dismissed(
         tracker_id: int,
@@ -422,24 +385,20 @@ def register_routine_rule_tools(server: MCPServer) -> None:
         *,
         dismissed: bool,
     ) -> dict[str, Any]:
-        with open_mcp_member_session(ctx) as (db, member):
-            try:
-                access = require_mcp_tracker_access(
-                    db, tracker_id, member, allowed_roles=EDITOR_TRACKER_ROLES
-                )
-                broker = open_mcp_sse_broker(ctx)
-                rule = set_routine_rule_dismissed(
-                    db,
-                    access.tracker.id,
-                    rule_id,
-                    member.id,
-                    broker,
-                    dismissed=dismissed,
-                )
-                return serialize_routine_rule_with_status(rule, now=utcnow())
-            except (HTTPException, ValidationError, ValueError) as exc:
-                _raise_tool_error(exc)
-                raise AssertionError("unreachable")  # pragma: no cover
+        with _translate_tool_errors(), open_mcp_member_session(ctx) as (db, member):
+            access = require_mcp_tracker_access(
+                db, tracker_id, member, allowed_roles=EDITOR_TRACKER_ROLES
+            )
+            broker = open_mcp_sse_broker(ctx)
+            rule = set_routine_rule_dismissed(
+                db,
+                access.tracker.id,
+                rule_id,
+                member.id,
+                broker,
+                dismissed=dismissed,
+            )
+            return serialize_routine_rule_with_status(rule, now=utcnow())
 
     @server.tool(annotations=WRITE_TOOL_ANNOTATIONS)
     def dismiss_routine_rule(

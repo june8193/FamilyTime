@@ -39,7 +39,7 @@ def ensure_future_expiration(
     if expires_at is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="expires_at is required for temporary routine guides",
+            detail="expires_at is required",
         )
     normalized = ensure_utc(expires_at)
     cutoff = ensure_utc(now if now is not None else utcnow())
