@@ -29,11 +29,12 @@ import {
   resolveNightSleepWindow,
   requiresQuickEntryModal,
 } from '../utils/activityCatalog'
-import { supportsElapsedAndRoutineGuide } from '../utils/elapsedSummary'
+import { supportsElapsedSummary } from '../utils/elapsedSummary'
 import { projectDietTodaySummary } from '../utils/dietTodaySummary'
 import {
   findMatchingRestrictedRules,
   projectRoutineGuide,
+  supportsRoutineRules,
   toLocalDateKey,
   type RestrictedRuleWarningItem,
 } from '../utils/routineRules'
@@ -521,7 +522,8 @@ export function TrackerShell({
   const isBabycareTracker = activeTracker?.category === 'babycare'
   const isWorkoutTracker = activeTracker?.category === 'workout'
   const isDietTracker = activeTracker?.category === 'diet'
-  const supportsRoutineAndElapsed = supportsElapsedAndRoutineGuide(activeTracker?.category)
+  const showElapsedSummary = supportsElapsedSummary(activeTracker?.category)
+  const showRoutineRules = supportsRoutineRules(activeTracker?.category)
   const hasSummaryTab = Boolean(activeTracker)
   const canAccessTrackerSettings =
     activeTracker?.my_role === 'Owner' || activeTracker?.my_role === 'Editor'
@@ -729,48 +731,48 @@ export function TrackerShell({
                     }
                   />
 
-                  {supportsRoutineAndElapsed && (
-                    <>
-                      <ElapsedSummaryBanner
-                        trackerId={selectedTrackerId}
-                        category={activeTracker.category}
-                        elapsedSummaryKeys={activeTracker.elapsed_summary_keys ?? null}
-                        canEdit={canAccessTrackerSettings}
-                        activityTypes={orderedActivityTypes}
-                        entries={entries}
-                        activeTimers={activeTimers}
-                        onSaveKeys={(keys) =>
-                          store.updateElapsedSummarySettings({ elapsed_summary_keys: keys })
-                        }
-                      />
-
-                      <RoutineGuideSection
-                        triggeredCards={routineGuideProjection.triggeredCards}
-                        upcomingRules={routineGuideProjection.upcomingRules}
-                        dismissedRules={routineGuideProjection.dismissedRules}
-                        waitingWindowRules={routineGuideProjection.waitingWindowRules}
-                        standbyDailyGoals={routineGuideProjection.standbyDailyGoals}
-                        deactivatableRuleIds={activeDailyGoalRuleIds}
-                        largeTextMode={largeTextMode}
-                        canEdit={canAccessTrackerSettings}
-                        onOpenSettings={handleOpenRoutineSettings}
-                        onQuickAddTemporaryGuide={() => setQuickTempGuideOpen(true)}
-                        onActivateDailyGoal={(ruleId) =>
-                          store.updateRoutineRule(ruleId, { activated_date: toLocalDateKey(nowMs) })
-                        }
-                        onDeactivateDailyGoal={(ruleId) =>
-                          store.updateRoutineRule(ruleId, { activated_date: null })
-                        }
-                        onDismissRule={store.dismissRoutineRule}
-                        onRestoreRule={store.restoreRoutineRule}
-                      />
-                    </>
+                  {showElapsedSummary && (
+                    <ElapsedSummaryBanner
+                      trackerId={selectedTrackerId}
+                      category={activeTracker.category}
+                      elapsedSummaryKeys={activeTracker.elapsed_summary_keys ?? null}
+                      canEdit={canAccessTrackerSettings}
+                      activityTypes={orderedActivityTypes}
+                      entries={entries}
+                      activeTimers={activeTimers}
+                      onSaveKeys={(keys) =>
+                        store.updateElapsedSummarySettings({ elapsed_summary_keys: keys })
+                      }
+                    />
                   )}
 
                   {isDietTracker && (
                     <DietTodaySummaryBar
                       summary={dietTodaySummary}
                       largeTextMode={largeTextMode}
+                    />
+                  )}
+
+                  {showRoutineRules && (
+                    <RoutineGuideSection
+                      triggeredCards={routineGuideProjection.triggeredCards}
+                      upcomingRules={routineGuideProjection.upcomingRules}
+                      dismissedRules={routineGuideProjection.dismissedRules}
+                      waitingWindowRules={routineGuideProjection.waitingWindowRules}
+                      standbyDailyGoals={routineGuideProjection.standbyDailyGoals}
+                      deactivatableRuleIds={activeDailyGoalRuleIds}
+                      largeTextMode={largeTextMode}
+                      canEdit={canAccessTrackerSettings}
+                      onOpenSettings={handleOpenRoutineSettings}
+                      onQuickAddTemporaryGuide={() => setQuickTempGuideOpen(true)}
+                      onActivateDailyGoal={(ruleId) =>
+                        store.updateRoutineRule(ruleId, { activated_date: toLocalDateKey(nowMs) })
+                      }
+                      onDeactivateDailyGoal={(ruleId) =>
+                        store.updateRoutineRule(ruleId, { activated_date: null })
+                      }
+                      onDismissRule={store.dismissRoutineRule}
+                      onRestoreRule={store.restoreRoutineRule}
                     />
                   )}
 
@@ -817,7 +819,7 @@ export function TrackerShell({
                       largeTextMode={largeTextMode}
                       pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
                       ruleStatusByActivityTypeId={
-                        isDietTracker ? undefined : routineGuideProjection.quickActionStatusMap
+                        showRoutineRules ? routineGuideProjection.quickActionStatusMap : undefined
                       }
                       onOpenReorder={() => setReorderModalOpen(true)}
                       onSelectActivityType={(activityType) => void handleSelectActivityType(activityType)}
@@ -904,7 +906,7 @@ export function TrackerShell({
         />
       )}
 
-      {quickTempGuideOpen && activeTracker && supportsRoutineAndElapsed && (
+      {quickTempGuideOpen && activeTracker && showRoutineRules && (
         <RoutineRuleModal
           open={quickTempGuideOpen}
           initialRule={null}

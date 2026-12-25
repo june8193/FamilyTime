@@ -7,6 +7,7 @@ import {
   matchesElapsedSummaryKey,
   resolveElapsedSummaryKeys,
   shouldShowElapsedSummaryBanner,
+  supportsElapsedSummary,
 } from './elapsedSummary'
 
 function makeActivityType(
@@ -235,6 +236,17 @@ describe('elapsedSummary domain utilities', () => {
         { key: 'custom_clean', label: '마지막 청소', value: '1시간 전', isRunning: false },
         { key: 'custom_read', label: '마지막 독서', value: '-', isRunning: false },
       ])
+    })
+  })
+
+  describe('supportsElapsedSummary', () => {
+    it('enables elapsed summary only for babycare and general categories', () => {
+      expect(supportsElapsedSummary('babycare')).toBe(true)
+      expect(supportsElapsedSummary('general')).toBe(true)
+      expect(supportsElapsedSummary('diet')).toBe(false)
+      expect(supportsElapsedSummary('workout')).toBe(false)
+      expect(supportsElapsedSummary(null)).toBe(false)
+      expect(supportsElapsedSummary(undefined)).toBe(false)
     })
   })
 })

@@ -2493,3 +2493,94 @@ def test_mcp_dismiss_and_restore_routine_rule_for_permanent_and_temp_rules_and_s
             {"tracker_id": tracker.id, "reason": "rule_restored", "rule_id": permanent_rule.id},
             {"tracker_id": tracker.id, "reason": "rule_restored", "rule_id": temp_rule.id},
         ]
+
+
+def test_mcp_daily_window_target_activity_filters_validation(
+    db_session: Session, tmp_path: Path
+) -> None:
+    ctx_data = _seed_routine_rules_mcp_context(db_session)
+    tracker = ctx_data["tracker"]
+    sleep_at = _builtin_activity(db_session, "babycare", "sleep")
+    db_session.commit()
+    future_exp = (datetime.now(UTC) + timedelta(hours=12)).isoformat().replace("+00:00", "Z")
+
+    with _create_mcp_test_client(db_session, tmp_path) as client:
+        editor_session = _initialize_mcp_session(client, ctx_data["editor_key"])
+
+        # Valid create with target_activity_filters
+        created_res = _call_mcp_tool(
+            client,
+            ctx_data["editor_key"],
+            editor_session,
+            "create_temporary_routine_guide",
+            arguments={
+                "tracker_id": tracker.id,
+                "name": "오후 낮잠 제한",
+                "intent": "restricted",
+                "rule_type": "daily_window",
+                "target_activity_type_ids": [sleep_at.id],
+                "target_activity_filters": {str(sleep_at.id): {"sleep_type": [" 낮잠 ", "낮잠"]}},
+                "daily_start": "14:30",
+                "daily_end": "21:00",
+                "expires_at": future_exp,
+            },
+            request_id=501,
+        )
+        assert created_res["isError"] is False, created_res
+        created = json.loads(created_res["content"][0]["text"])
+        assert created["target_activity_filters"] == {str(sleep_at.id): {"sleep_type": ["낮잠"]}}
+        rule_id = created["id"]
+
+        # Invalid create with bad option -> ToolError
+        bad_create = _call_mcp_tool(
+            client,
+            ctx_data["editor_key"],
+            editor_session,
+            "create_temporary_routine_guide",
+            arguments={
+                "tracker_id": tracker.id,
+                "name": "잘못된 필터",
+                "intent": "restricted",
+                "rule_type": "daily_window",
+                "target_activity_type_ids": [sleep_at.id],
+                "target_activity_filters": {str(sleep_at.id): {"sleep_type": ["쪽잠"]}},
+                "daily_start": "14:30",
+                "daily_end": "21:00",
+                "expires_at": future_exp,
+            },
+            request_id=502,
+        )
+        assert bad_create["isError"] is True
+
+        # Invalid partial update clearing target_activity_type_ids while filter remains -> ToolError
+        bad_update_ids = _call_mcp_tool(
+            client,
+            ctx_data["editor_key"],
+            editor_session,
+            "update_temporary_routine_guide",
+            arguments={
+                "tracker_id": tracker.id,
+                "rule_id": rule_id,
+                "target_activity_type_ids": [],
+            },
+            request_id=503,
+        )
+        assert bad_update_ids["isError"] is True
+
+        # Valid partial update replacing target_activity_filters
+        good_update = _call_mcp_tool(
+            client,
+            ctx_data["editor_key"],
+            editor_session,
+            "update_temporary_routine_guide",
+            arguments={
+                "tracker_id": tracker.id,
+                "rule_id": rule_id,
+                "target_activity_filters": {str(sleep_at.id): {"sleep_type": ["밤잠"]}},
+            },
+            request_id=504,
+        )
+        assert good_update["isError"] is False, good_update
+        updated = json.loads(good_update["content"][0]["text"])
+        assert updated["target_activity_filters"] == {str(sleep_at.id): {"sleep_type": ["밤잠"]}}
+

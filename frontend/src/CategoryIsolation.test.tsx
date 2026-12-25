@@ -424,7 +424,7 @@ describe('Category isolation for settings and category-specific elapsed banner',
     expect(await screen.findByText('밤잠 기준 시간대')).toBeInTheDocument()
   })
 
-  it('hides elapsed summary settings and routine-rules sub-tab for diet while keeping them for babycare and general', async () => {
+  it('shows routine-rules sub-tab for diet while keeping elapsed summary settings hidden, and hides both for workout', async () => {
     const transport = createInMemoryTrackerTransport({
       trackers: [
         {
@@ -474,6 +474,7 @@ describe('Category isolation for settings and category-specific elapsed banner',
           ],
         },
         DIET_TRACKER,
+        WORKOUT_TRACKER,
       ],
     })
     const user = userEvent.setup()
@@ -501,10 +502,20 @@ describe('Category isolation for settings and category-specific elapsed banner',
     await user.click(screen.getByRole('tab', { name: '활동 관리' }))
     expect(await screen.findByText('경과 요약 배너')).toBeInTheDocument()
 
-    // Diet: 일과 규칙 sub-tab and 경과 요약 배너 settings hidden
+    // Diet: 일과 규칙 sub-tab visible, 경과 요약 배너 settings hidden, 밤잠 기준 시간대 kept
     await user.click(within(sidebar).getByRole('button', { name: /내 식단/ }))
     await waitFor(() => {
       expect(screen.getByRole('tab', { name: '활동 관리' })).toBeInTheDocument()
+    })
+    expect(screen.getByRole('tab', { name: '일과 규칙' })).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: '활동 관리' }))
+    expect(screen.queryByText('경과 요약 배너')).not.toBeInTheDocument()
+    expect(await screen.findByText('밤잠 기준 시간대')).toBeInTheDocument()
+
+    // Workout: both 일과 규칙 sub-tab and 경과 요약 배너 settings hidden
+    await user.click(within(sidebar).getByRole('button', { name: /내 운동/ }))
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: '운동 루틴' })).toBeInTheDocument()
     })
     expect(screen.queryByRole('tab', { name: '일과 규칙' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: '활동 관리' }))
