@@ -210,7 +210,7 @@ function isEntrySide(val: unknown): val is EntrySide {
 }
 
 /** Recommends the opposite side (`'좌'` ↔ `'우'`), defaulting to `'좌'`. */
-export function getOppositeSide(lastSide: EntrySide | null | undefined): EntrySide {
+export function getOppositeSide(lastSide: unknown): EntrySide {
   return lastSide === '좌' ? '우' : '좌'
 }
 

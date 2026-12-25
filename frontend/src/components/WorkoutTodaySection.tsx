@@ -7,11 +7,13 @@ import type {
 } from '../types/tracker'
 import { isActivityColorKey, resolveActivityTypeColor } from '../utils/activityColor'
 import {
+  computeWorkoutSideBadge,
   getWorkoutQuickLogLabel,
   WORKOUT_GOAL_UNIT_LABEL,
   type WorkoutBenchmarkModalContext,
   type WorkoutElapsedBadgeState,
   type WorkoutRegularMuscleGroupItemProgress,
+  type WorkoutSideBadgeState,
   type WorkoutTodayProjection,
 } from '../utils/workoutToday'
 import { ActivityIcon } from './ActivityIcon'
@@ -81,6 +83,22 @@ function WorkoutElapsedBadge({ badge }: { badge: WorkoutElapsedBadgeState | null
       className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
         badge.isRunning
           ? 'border border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] text-[var(--ft-timer-text)]'
+          : 'bg-[var(--ft-bg-muted)] text-[var(--ft-text-secondary)]'
+      }`}
+    >
+      {badge.label}
+    </span>
+  )
+}
+
+function WorkoutSideBadge({ badge }: { badge: WorkoutSideBadgeState | null }) {
+  if (!badge) return null
+  return (
+    <span
+      data-side-complete={badge.bothDone ? 'true' : undefined}
+      className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+        badge.bothDone
+          ? 'border border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
           : 'bg-[var(--ft-bg-muted)] text-[var(--ft-text-secondary)]'
       }`}
     >
@@ -222,7 +240,10 @@ function WorkoutRegularActivityActions({
     canEdit && activityType && !activityType.supports_timer
       ? latestByActivity?.[String(activityType.id)]
       : undefined
-  const quickLogLabel = latestTemplate ? getWorkoutQuickLogLabel(latestTemplate.details) : null
+  const quickLogLabel =
+    latestTemplate && activityType
+      ? getWorkoutQuickLogLabel(latestTemplate.details, Boolean(activityType.template_fields?.side))
+      : null
 
   return (
     <>
@@ -329,6 +350,7 @@ function WorkoutMuscleGroupItemRow({
       currentValue: rec.currentValue,
       todayEntryCount: rec.todayEntryCount,
       elapsedBadge: rec.elapsedBadge,
+      sideBadge: rec.sideBadge,
       isPending: false,
     })),
     ...pendingRows.map((at) => ({
@@ -336,6 +358,7 @@ function WorkoutMuscleGroupItemRow({
       currentValue: 0,
       todayEntryCount: 0,
       elapsedBadge: null,
+      sideBadge: computeWorkoutSideBadge(goalType, at, []),
       isPending: true,
     })),
   ]
@@ -435,6 +458,7 @@ function WorkoutMuscleGroupItemRow({
                 {row.activityType.name}
               </span>
               <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                <WorkoutSideBadge badge={row.sideBadge} />
                 <WorkoutElapsedBadge badge={row.elapsedBadge} />
                 <span
                   className={`font-semibold tabular-nums ${
@@ -707,6 +731,7 @@ export function WorkoutTodaySection({
                       todayEntryCount,
                       achieved,
                       elapsedBadge,
+                      sideBadge,
                     } = itemProgress
 
                     return (
@@ -717,6 +742,7 @@ export function WorkoutTodaySection({
                         largeTextMode={largeTextMode}
                         rightContent={
                           <>
+                            <WorkoutSideBadge badge={sideBadge} />
                             <WorkoutElapsedBadge badge={elapsedBadge} />
                             {hasGoal ? (
                               <span

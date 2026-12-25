@@ -1,6 +1,7 @@
 import type {
   ActivityTypeItem,
   EntryItem,
+  EntrySide,
   WorkoutBenchmarkUnit,
   WorkoutMuscleGroup,
   WorkoutRoutine,
@@ -8,12 +9,20 @@ import type {
   WorkoutRoutineItem,
 } from '../types/tracker'
 import { isActivityColorKey, type ActivityColorKey } from './activityColor'
+import { formatDurationSeconds, getOppositeSide } from './activityCatalog'
 import { formatElapsedSince, getLocalDateKey } from './babycare'
 import { toLocalDateKey } from './routineRules'
 
 export interface WorkoutElapsedBadgeState {
   label: string
   isRunning: boolean
+}
+
+export interface WorkoutSideBadgeState {
+  label: string
+  leftValue: number
+  rightValue: number
+  bothDone: boolean
 }
 
 export interface WorkoutRegularActivityItemProgress {
@@ -28,6 +37,7 @@ export interface WorkoutRegularActivityItemProgress {
   todayEntryCount: number
   achieved: boolean
   elapsedBadge: WorkoutElapsedBadgeState | null
+  sideBadge: WorkoutSideBadgeState | null
 }
 
 export interface WorkoutMuscleGroupActivityProgress {
@@ -36,6 +46,7 @@ export interface WorkoutMuscleGroupActivityProgress {
   todayEntryCount: number
   isTimerRunning: boolean
   elapsedBadge: WorkoutElapsedBadgeState | null
+  sideBadge: WorkoutSideBadgeState | null
 }
 
 export interface WorkoutRegularMuscleGroupItemProgress {
@@ -101,6 +112,7 @@ export const WORKOUT_GOAL_UNIT_LABEL: Record<WorkoutRoutineGoalType, string> = {
   none: '',
   reps: '회',
   sets: '세트',
+  seconds: '초',
   minutes: '분',
   count: '건',
 }
@@ -134,12 +146,20 @@ function getEntrySetsCount(entry: EntryItem): number {
   return 1
 }
 
-function getEntryMinutesCount(entry: EntryItem): number {
+function getPositiveNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
+}
+
+function getEntrySeconds(entry: EntryItem): number {
+  const durationSeconds = getPositiveNumber(entry.details.duration_seconds)
+  if (durationSeconds !== null) {
+    return durationSeconds
+  }
   if (entry.ended_at !== null) {
     const startMs = new Date(entry.started_at).getTime()
     const endMs = new Date(entry.ended_at).getTime()
     if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs) {
-      return Math.round((endMs - startMs) / 60_000)
+      return (endMs - startMs) / 1000
     }
   }
   if (
@@ -147,7 +167,7 @@ function getEntryMinutesCount(entry: EntryItem): number {
     Number.isFinite(entry.details.duration_minutes) &&
     entry.details.duration_minutes >= 0
   ) {
-    return Math.round(entry.details.duration_minutes)
+    return entry.details.duration_minutes * 60
   }
   return 0
 }
@@ -161,8 +181,10 @@ function computeRegularItemCurrentValue(
       return todayEntries.reduce((sum, entry) => sum + getEntryRepsCount(entry), 0)
     case 'sets':
       return todayEntries.reduce((sum, entry) => sum + getEntrySetsCount(entry), 0)
+    case 'seconds':
+      return Math.round(todayEntries.reduce((sum, entry) => sum + getEntrySeconds(entry), 0))
     case 'minutes':
-      return todayEntries.reduce((sum, entry) => sum + getEntryMinutesCount(entry), 0)
+      return Math.round(todayEntries.reduce((sum, entry) => sum + getEntrySeconds(entry), 0) / 60)
     case 'count':
     case 'none':
       return todayEntries.length
@@ -267,15 +289,58 @@ function resolveRoutineLastSetBadge(
   }
 }
 
-/** Formats the one-tap quick-log button label from the previous Entry's details. */
-export function getWorkoutQuickLogLabel(details: Record<string, unknown>): string {
-  if (typeof details.reps === 'number' && Number.isFinite(details.reps) && details.reps > 0) {
-    return `⚡ ${details.reps}회`
+function computeSideValue(
+  goalType: WorkoutRoutineGoalType,
+  entries: readonly EntryItem[],
+  side: EntrySide,
+): number {
+  return computeRegularItemCurrentValue(
+    goalType,
+    entries.filter((e) => e.details.side === side),
+  )
+}
+
+/** Formats the unit-aware left/right status badge for side-enabled workout activities. */
+export function computeWorkoutSideBadge(
+  goalType: WorkoutRoutineGoalType,
+  activityType: ActivityTypeItem | null,
+  todayEntries: readonly EntryItem[],
+): WorkoutSideBadgeState | null {
+  if (!activityType?.template_fields?.side) return null
+  const leftValue = computeSideValue(goalType, todayEntries, '좌')
+  const rightValue = computeSideValue(goalType, todayEntries, '우')
+  const unit = goalType === 'none' || goalType === 'count' ? '' : WORKOUT_GOAL_UNIT_LABEL[goalType]
+  return {
+    label: `좌 ${leftValue}${unit} · 우 ${rightValue}${unit}`,
+    leftValue,
+    rightValue,
+    bothDone: leftValue > 0 && rightValue > 0,
   }
-  if (Array.isArray(details.sets) && details.sets.length > 0) {
-    return `⚡ ${details.sets.length}세트`
+}
+
+/** Formats the one-tap quick-log button label from the previous Entry's details.
+ *  When `hasSideField` is true, prefixes the opposite side and also formats `duration_seconds`. */
+export function getWorkoutQuickLogLabel(
+  details: Record<string, unknown>,
+  hasSideField = false,
+): string {
+  const reps = getPositiveNumber(details.reps)
+  const durationSeconds = hasSideField ? getPositiveNumber(details.duration_seconds) : null
+  const setCount = Array.isArray(details.sets) && details.sets.length > 0 ? details.sets.length : null
+  const detailLabel =
+    reps !== null
+      ? `${reps}회`
+      : durationSeconds !== null
+        ? formatDurationSeconds(durationSeconds)
+        : setCount !== null
+          ? `${setCount}세트`
+          : null
+
+  if (hasSideField) {
+    const nextSide = getOppositeSide(details.side)
+    return detailLabel ? `⚡ ${nextSide} · ${detailLabel}` : `⚡ ${nextSide}`
   }
-  return '⚡ 직전 기록'
+  return detailLabel ? `⚡ ${detailLabel}` : '⚡ 직전 기록'
 }
 
 /** Projects standby/active workout routines, standalone quick-log activities, progress, and PRs for today. */
@@ -410,6 +475,7 @@ export function projectWorkoutToday({
             todayEntryCount: todayEntries.length,
             achieved,
             elapsedBadge: elapsedInfo.elapsedBadge,
+            sideBadge: computeWorkoutSideBadge(goalType, activityType, todayEntries),
           })
         } else if (item.muscle_group_id !== null && item.muscle_group_id !== undefined) {
           const muscleGroupId = item.muscle_group_id
@@ -445,6 +511,7 @@ export function projectWorkoutToday({
                 todayEntryCount: nonBenchmarkTodayEntries.length,
                 isTimerRunning,
                 elapsedBadge: activityElapsed.elapsedBadge,
+                sideBadge: computeWorkoutSideBadge(goalType, at, nonBenchmarkTodayEntries),
               })
             }
           }
