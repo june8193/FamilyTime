@@ -232,6 +232,25 @@ describe('Bottom sheets & EntryFieldsSection mobile responsive layout', () => {
     expect(startSection?.parentElement).toHaveClass('grid-cols-1')
     expect(startSection?.parentElement).not.toHaveClass('sm:grid-cols-2')
 
+    const endLabel = screen.getByText('종료 시각 (선택)')
+    const endNowBtn = screen.getByRole('button', { name: '종료 시각 지금' })
+    const endClearBtn = screen.getByRole('button', { name: '종료 시각 삭제' })
+    expect(endNowBtn).toHaveClass('shrink-0', 'whitespace-nowrap')
+    expect(endClearBtn).toHaveClass('shrink-0', 'whitespace-nowrap')
+    const endHeader = endLabel.closest('.flex-wrap')
+    expect(endHeader).toContainElement(endNowBtn)
+    expect(endHeader).toContainElement(endClearBtn)
+
+    const durationGroup = screen.getByRole('group', { name: '소요 시간 조절' })
+    expect(durationGroup).toHaveClass('grid', 'grid-cols-3', 'sm:grid-cols-6')
+    for (const label of ['-30', '-5', '-1', '+1', '+5', '+30']) {
+      expect(within(durationGroup).getByRole('button', { name: label })).toHaveClass(
+        'min-w-0',
+        'whitespace-nowrap',
+        'tabular-nums',
+      )
+    }
+
     unmount()
 
     render(

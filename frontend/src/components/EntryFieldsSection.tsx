@@ -12,8 +12,9 @@ import {
 } from '../utils/activityCatalog'
 import { formatDurationBetween } from '../utils/babycare'
 import type { FieldPresetsController, PresetApplyMode } from '../utils/presets'
+import { EndTimeField } from './EndTimeField'
 import { FieldPresetChips } from './FieldPresetChips'
-import { ENTRY_DATETIME_INPUT_CLASS, ENTRY_WARN_STATUS_CLASS } from './layoutStyles'
+import { ENTRY_WARN_STATUS_CLASS } from './layoutStyles'
 import { MultiSelectChipField } from './MultiSelectChipField'
 import { StartTimeField } from './StartTimeField'
 import { WorkoutSetsField } from './WorkoutSetsField'
@@ -367,34 +368,13 @@ export function EntryFieldsSection({
           onAdjustEndedAt={(nextEndedAt) => onChange({ endedAt: nextEndedAt })}
         />
         {supportsTimer && (
-          <div className="min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor={`${idPrefix}-ended-at`}
-                className="block text-xs font-semibold text-[var(--ft-text-secondary)]"
-              >
-                종료 시각 (선택)
-              </label>
-              {allowClearEndedAt && !readOnly && draft.endedAt !== '' && (
-                <button
-                  type="button"
-                  aria-label="종료 시각 삭제"
-                  onClick={() => onChange({ endedAt: '' })}
-                  className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--ft-danger-text)] hover:opacity-80"
-                >
-                  삭제
-                </button>
-              )}
-            </div>
-            <input
-              id={`${idPrefix}-ended-at`}
-              type="datetime-local"
-              disabled={readOnly}
-              value={draft.endedAt}
-              onChange={(e) => onChange({ endedAt: e.target.value })}
-              className={ENTRY_DATETIME_INPUT_CLASS}
-            />
-          </div>
+          <EndTimeField
+            startedAt={draft.startedAt}
+            value={draft.endedAt}
+            allowClearEndedAt={allowClearEndedAt}
+            readOnly={readOnly}
+            onChange={(nextEndedAt) => onChange({ endedAt: nextEndedAt })}
+          />
         )}
       </div>
 

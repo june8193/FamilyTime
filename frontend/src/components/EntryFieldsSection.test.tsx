@@ -423,3 +423,313 @@ describe('Start time relative nudge stepper and now button', () => {
     expect(screen.getByRole('status')).toHaveTextContent('현재 시각')
   })
 })
+
+describe('Timer end time now button and duration stepper', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('renders end time 지금 and 소요 시간 조절 only when supportsTimer is true, coexists with 삭제 per allowClearEndedAt, and hides all controls when readOnly', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-18T15:30:45'))
+
+    const onChange = vi.fn()
+    const { rerender } = render(
+      <EntryFieldsSection
+        activityType={{ code: 'diaper', field_schema: null }}
+        supportsTimer={false}
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T14:00', endedAt: '2026-12-18T14:30' }}
+        onChange={onChange}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByRole('button', { name: '종료 시각 지금' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '소요 시간 조절' })).not.toBeInTheDocument()
+
+    // supportsTimer=true with allowClearEndedAt=true shows both 지금 and 삭제
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        allowClearEndedAt
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T14:00', endedAt: '2026-12-18T14:30' }}
+        onChange={onChange}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: '종료 시각 지금' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '종료 시각 삭제' })).toBeInTheDocument()
+    const durationGroup = screen.getByRole('group', { name: '소요 시간 조절' })
+    for (const label of ['-30', '-5', '-1', '+1', '+5', '+30']) {
+      expect(within(durationGroup).getByRole('button', { name: label })).toBeInTheDocument()
+    }
+    expect(screen.getByTestId('entry-duration-display')).toHaveTextContent('소요 시간: 30분')
+
+    // Clicking 지금 sets endedAt = max(startedAt, floorToMinute(now))
+    fireEvent.click(screen.getByRole('button', { name: '종료 시각 지금' }))
+    expect(onChange).toHaveBeenLastCalledWith({ endedAt: '2026-12-18T15:30' })
+
+    // allowClearEndedAt=false hides 삭제 while keeping 지금
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        allowClearEndedAt={false}
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T14:00', endedAt: '2026-12-18T14:30' }}
+        onChange={onChange}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+    expect(screen.getByRole('button', { name: '종료 시각 지금' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '종료 시각 삭제' })).not.toBeInTheDocument()
+
+    // When startedAt is in the future, 지금 clamps to startedAt and shows status notice
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        allowClearEndedAt={false}
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T17:00', endedAt: '' }}
+        onChange={onChange}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '종료 시각 지금' }))
+    expect(onChange).toHaveBeenLastCalledWith({ endedAt: '2026-12-18T17:00' })
+    expect(screen.getByRole('status')).toHaveTextContent('시작 시각')
+
+    // readOnly hides 지금, 삭제, and 소요 시간 조절 while keeping entry-duration-display
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        readOnly
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T14:00', endedAt: '2026-12-18T14:30' }}
+        onChange={onChange}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: '종료 시각 지금' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '종료 시각 삭제' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '소요 시간 조절' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('entry-duration-display')).toHaveTextContent('소요 시간: 30분')
+  })
+
+  it('auto-fills empty endedAt from startedAt + delta, clamps + to floorToMinute(now), disables + when effective end >= now, and floors - at 0 minutes', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-18T15:30:45'))
+
+    const onChange = vi.fn()
+    const { rerender } = render(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T15:20', endedAt: '' }}
+        onChange={onChange}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+
+    const group = screen.getByRole('group', { name: '소요 시간 조절' })
+    // Empty endedAt disables all - buttons while + buttons stay enabled
+    for (const label of ['-30', '-5', '-1']) {
+      expect(within(group).getByRole('button', { name: label })).toBeDisabled()
+    }
+    for (const label of ['+1', '+5', '+30']) {
+      expect(within(group).getByRole('button', { name: label })).toBeEnabled()
+    }
+
+    // Auto-fill from empty endedAt: 15:20 + 5 = 15:25
+    fireEvent.click(within(group).getByRole('button', { name: '+5' }))
+    expect(onChange).toHaveBeenLastCalledWith({ endedAt: '2026-12-18T15:25' })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+    // Auto-fill +30 from 15:20 clamps to current minute 15:30 with role="status" notice
+    fireEvent.click(within(group).getByRole('button', { name: '+30' }))
+    expect(onChange).toHaveBeenLastCalledWith({ endedAt: '2026-12-18T15:30' })
+    expect(screen.getByRole('status')).toHaveTextContent('현재 시각')
+
+    // When endedAt reaches current minute 15:30, + buttons disable while - buttons enable
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T15:20', endedAt: '2026-12-18T15:30' }}
+        onChange={onChange}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+    for (const label of ['+1', '+5', '+30']) {
+      expect(within(group).getByRole('button', { name: label })).toBeDisabled()
+    }
+    for (const label of ['-30', '-5', '-1']) {
+      expect(within(group).getByRole('button', { name: label })).toBeEnabled()
+    }
+
+    // Advance time so + buttons re-enable on tick
+    vi.setSystemTime(new Date('2026-12-18T15:32:00'))
+    act(() => {
+      vi.advanceTimersByTime(15_000)
+    })
+    expect(within(group).getByRole('button', { name: '+1' })).toBeEnabled()
+
+    // Reset clock and test 0-minute lower bound floor on -30 from 10m duration
+    vi.setSystemTime(new Date('2026-12-18T15:30:45'))
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T15:20', endedAt: '2026-12-18T15:23' }}
+        onChange={onChange}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+    fireEvent.click(within(group).getByRole('button', { name: '-30' }))
+    expect(onChange).toHaveBeenLastCalledWith({ endedAt: '2026-12-18T15:20' })
+    expect(screen.getByRole('status')).toHaveTextContent('0분')
+
+    // At 0 minutes (endedAt === startedAt), - buttons are disabled and duration display is hidden
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T15:20', endedAt: '2026-12-18T15:20' }}
+        onChange={onChange}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+    for (const label of ['-30', '-5', '-1']) {
+      expect(within(group).getByRole('button', { name: label })).toBeDisabled()
+    }
+    expect(screen.queryByTestId('entry-duration-display')).not.toBeInTheDocument()
+
+    // Changing startedAt externally clears stale status message
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T15:15', endedAt: '2026-12-18T15:20' }}
+        onChange={onChange}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+    // Stepping from a manually entered future endedAt disables + and nudges - relative to future value
+    const endInput = screen.getByLabelText('종료 시각 (선택)')
+    fireEvent.change(endInput, { target: { value: '2026-12-18T17:00' } })
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T15:15', endedAt: '2026-12-18T17:00' }}
+        onChange={onChange}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+    expect(within(group).getByRole('button', { name: '+1' })).toBeDisabled()
+    fireEvent.click(within(group).getByRole('button', { name: '-5' }))
+    expect(onChange).toHaveBeenLastCalledWith({ endedAt: '2026-12-18T16:55' })
+
+    // When endedAt is empty and startedAt is already at/after now, + buttons are disabled
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T15:30', endedAt: '' }}
+        onChange={onChange}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+    for (const label of ['+1', '+5', '+30', '-30', '-5', '-1']) {
+      expect(within(group).getByRole('button', { name: label })).toBeDisabled()
+    }
+  })
+
+  it('supports all 6 duration nudge steps and clears status notice on manual input or clear click', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-18T18:00:00'))
+
+    const onChange = vi.fn()
+    render(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T12:00', endedAt: '2026-12-18T14:00' }}
+        onChange={onChange}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+
+    const group = screen.getByRole('group', { name: '소요 시간 조절' })
+    const expected: Array<[string, string]> = [
+      ['-30', '2026-12-18T13:30'],
+      ['-5', '2026-12-18T13:55'],
+      ['-1', '2026-12-18T13:59'],
+      ['+1', '2026-12-18T14:01'],
+      ['+5', '2026-12-18T14:05'],
+      ['+30', '2026-12-18T14:30'],
+    ]
+    for (const [label, expectedValue] of expected) {
+      fireEvent.click(within(group).getByRole('button', { name: label }))
+      expect(onChange).toHaveBeenLastCalledWith({ endedAt: expectedValue })
+    }
+
+    // Trigger status notice via future clamp, then clear via 종료 시각 삭제
+    vi.setSystemTime(new Date('2026-12-18T14:10:00'))
+    fireEvent.click(within(group).getByRole('button', { name: '+30' }))
+    expect(screen.getByRole('status')).toHaveTextContent('현재 시각')
+
+    fireEvent.click(screen.getByRole('button', { name: '종료 시각 삭제' }))
+    expect(onChange).toHaveBeenLastCalledWith({ endedAt: '' })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+    // Trigger status notice again, then clear via manual input change
+    fireEvent.click(within(group).getByRole('button', { name: '+30' }))
+    expect(screen.getByRole('status')).toHaveTextContent('현재 시각')
+    fireEvent.change(screen.getByLabelText('종료 시각 (선택)'), { target: { value: '2026-12-18T14:05' } })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('rebases a manually inverted endedAt (< startedAt) onto startedAt when nudging + and disables + if startedAt >= now', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-18T16:00:00'))
+
+    const onChange = vi.fn()
+    const { rerender } = render(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T14:00', endedAt: '2026-12-18T13:50' }}
+        onChange={onChange}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+
+    const group = screen.getByRole('group', { name: '소요 시간 조절' })
+    // - buttons are disabled because endedAt < startedAt
+    for (const label of ['-30', '-5', '-1']) {
+      expect(within(group).getByRole('button', { name: label })).toBeDisabled()
+    }
+    // +5 rebases from startedAt (14:00 + 5 = 14:05) and shows status notice
+    fireEvent.click(within(group).getByRole('button', { name: '+5' }))
+    expect(onChange).toHaveBeenLastCalledWith({ endedAt: '2026-12-18T14:05' })
+    expect(screen.getByRole('status')).toHaveTextContent('시작 시각')
+
+    // When startedAt >= now while endedAt is inverted (< startedAt), + buttons are disabled
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T16:00', endedAt: '2026-12-18T15:50' }}
+        onChange={onChange}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+    for (const label of ['+1', '+5', '+30', '-30', '-5', '-1']) {
+      expect(within(group).getByRole('button', { name: label })).toBeDisabled()
+    }
+  })
+})

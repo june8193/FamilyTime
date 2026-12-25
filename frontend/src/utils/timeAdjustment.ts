@@ -18,8 +18,21 @@ export interface StartTimeAdjustmentResult {
   statusMessage: string | null
 }
 
+export interface EndTimeAdjustmentOptions {
+  startedAt?: string
+  nowMs?: number
+}
+
+export interface EndTimeAdjustmentResult {
+  endedAt: string
+  statusMessage: string | null
+}
+
 const FUTURE_CLAMP_MESSAGE = '현재 시각 이후로 이동할 수 없어 현재 시각으로 맞췄습니다.'
 const END_TIME_ADJUSTED_MESSAGE = '종료 시각이 시작 시각보다 앞서 있어 시작 시각으로 맞췄습니다.'
+const DURATION_FLOOR_MESSAGE = '소요 시간은 0분 미만으로 줄일 수 없어 시작 시각으로 맞췄습니다.'
+const END_BEFORE_START_NOW_MESSAGE = '종료 시각이 시작 시각보다 앞설 수 없어 시작 시각으로 맞췄습니다.'
+const END_INVERTED_REBASE_MESSAGE = '종료 시각이 시작 시각보다 앞서 있어 시작 시각 기준으로 조정했습니다.'
 
 export const START_TIME_NUDGE_OPTIONS: readonly TimeNudgeOption[] = [
   { label: '-1H', deltaMinutes: -60 },
@@ -28,6 +41,15 @@ export const START_TIME_NUDGE_OPTIONS: readonly TimeNudgeOption[] = [
   { label: '+1분', deltaMinutes: 1 },
   { label: '+10분', deltaMinutes: 10 },
   { label: '+1H', deltaMinutes: 60 },
+]
+
+export const DURATION_NUDGE_OPTIONS: readonly TimeNudgeOption[] = [
+  { label: '-30', deltaMinutes: -30 },
+  { label: '-5', deltaMinutes: -5 },
+  { label: '-1', deltaMinutes: -1 },
+  { label: '+1', deltaMinutes: 1 },
+  { label: '+5', deltaMinutes: 5 },
+  { label: '+30', deltaMinutes: 30 },
 ]
 
 function floorToMinuteMs(source: Date | number = Date.now()): number {
@@ -49,6 +71,10 @@ export function isAtOrAfterNowMinute(value: string, nowMs: number = Date.now()):
   return valueMs >= floorToMinuteMs(nowMs)
 }
 
+function parseOptionalMinuteMs(value: string | undefined): number | null {
+  return value ? parseLocalDateTimeMinutesMs(value) : null
+}
+
 function buildStartTimeAdjustmentResult(
   nextStartedAtMs: number,
   options: StartTimeAdjustmentOptions,
@@ -59,8 +85,8 @@ function buildStartTimeAdjustmentResult(
   const messages: string[] = clampMessage ? [clampMessage] : []
 
   let adjustedEndedAt: string | undefined
-  if (options.supportsTimer && options.endedAt) {
-    const endedAtMs = parseLocalDateTimeMinutesMs(options.endedAt)
+  if (options.supportsTimer) {
+    const endedAtMs = parseOptionalMinuteMs(options.endedAt)
     if (endedAtMs !== null && endedAtMs < nextStartedAtMs) {
       adjustedEndedAt = startedAt
       messages.push(END_TIME_ADJUSTED_MESSAGE)
@@ -104,4 +130,85 @@ export function setStartTimeToNow(
   options: StartTimeAdjustmentOptions = {},
 ): StartTimeAdjustmentResult {
   return buildStartTimeAdjustmentResult(floorToMinuteMs(options.nowMs ?? Date.now()), options)
+}
+
+export function setEndTimeToNow(
+  options: EndTimeAdjustmentOptions = {},
+): EndTimeAdjustmentResult {
+  const nowMinuteMs = floorToMinuteMs(options.nowMs ?? Date.now())
+  const startedAtMs = parseOptionalMinuteMs(options.startedAt)
+  if (startedAtMs !== null && nowMinuteMs < startedAtMs) {
+    return {
+      endedAt: toLocalDateTimeInputValue(new Date(startedAtMs)),
+      statusMessage: END_BEFORE_START_NOW_MESSAGE,
+    }
+  }
+  return {
+    endedAt: toLocalDateTimeInputValue(new Date(nowMinuteMs)),
+    statusMessage: null,
+  }
+}
+
+function resolveEffectiveEndMs(
+  endedAtMs: number | null,
+  startedAtMs: number | null,
+): { baseMs: number | null; wasInverted: boolean } {
+  if (endedAtMs !== null && (startedAtMs === null || endedAtMs >= startedAtMs)) {
+    return { baseMs: endedAtMs, wasInverted: false }
+  }
+  return { baseMs: startedAtMs, wasInverted: endedAtMs !== null && startedAtMs !== null }
+}
+
+export function getEndTimeStepperState(
+  startedAt: string,
+  endedAt: string,
+  nowMs: number = Date.now(),
+): { plusDisabled: boolean; minusDisabled: boolean } {
+  const endedAtMs = parseLocalDateTimeMinutesMs(endedAt)
+  const startedAtMs = parseLocalDateTimeMinutesMs(startedAt)
+  const { baseMs } = resolveEffectiveEndMs(endedAtMs, startedAtMs)
+  const nowMinuteMs = floorToMinuteMs(nowMs)
+
+  return {
+    plusDisabled: baseMs === null || baseMs >= nowMinuteMs,
+    minusDisabled: endedAtMs === null || (startedAtMs !== null && endedAtMs <= startedAtMs),
+  }
+}
+
+export function nudgeEndTimeDuration(
+  endedAt: string,
+  deltaMinutes: number,
+  options: EndTimeAdjustmentOptions = {},
+): EndTimeAdjustmentResult | null {
+  const endedAtMs = parseLocalDateTimeMinutesMs(endedAt)
+  const startedAtMs = parseOptionalMinuteMs(options.startedAt)
+  const isIncrease = deltaMinutes > 0
+  const { baseMs, wasInverted } = isIncrease
+    ? resolveEffectiveEndMs(endedAtMs, startedAtMs)
+    : { baseMs: endedAtMs, wasInverted: false }
+
+  if (baseMs === null) return null
+
+  const boundMs = isIncrease
+    ? floorToMinuteMs(options.nowMs ?? Date.now())
+    : startedAtMs
+
+  if (boundMs !== null && (isIncrease ? baseMs >= boundMs : baseMs <= boundMs)) {
+    return { endedAt, statusMessage: null }
+  }
+
+  let nextMs = baseMs + deltaMinutes * 60_000
+  const messages: string[] = []
+  if (wasInverted) {
+    messages.push(END_INVERTED_REBASE_MESSAGE)
+  }
+  if (boundMs !== null && (isIncrease ? nextMs > boundMs : nextMs < boundMs)) {
+    nextMs = boundMs
+    messages.push(isIncrease ? FUTURE_CLAMP_MESSAGE : DURATION_FLOOR_MESSAGE)
+  }
+
+  return {
+    endedAt: toLocalDateTimeInputValue(new Date(nextMs)),
+    statusMessage: messages.length > 0 ? messages.join(' ') : null,
+  }
 }

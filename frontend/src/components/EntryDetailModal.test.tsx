@@ -585,3 +585,72 @@ describe('EntryDetailModal start time nudge and now controls', () => {
     expect(screen.queryByRole('group', { name: '시작 시각 상대 증감' })).not.toBeInTheDocument()
   })
 })
+
+describe('EntryDetailModal timer duration stepper and end time now button', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('adjusts duration with 지금 and 삭제 coexistence, updates entry-duration-display, saves corrected ended_at, and hides controls in Viewer mode', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-04-10T15:00:00'))
+
+    const onSave = vi.fn(async () => null)
+    const { unmount } = render(
+      <EntryDetailModal
+        entry={makeEntry({
+          id: 77,
+          started_at: '2026-04-10T14:00:00',
+          ended_at: '2026-04-10T14:20:00',
+        })}
+        canEdit={true}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onSave={onSave}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: '종료 시각 지금' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '종료 시각 삭제' })).toBeInTheDocument()
+    expect(screen.getByTestId('entry-duration-display')).toHaveTextContent('소요 시간: 20분')
+
+    // +30 from 14:20 -> 14:50 (50분)
+    const durationGroup = screen.getByRole('group', { name: '소요 시간 조절' })
+    fireEvent.click(within(durationGroup).getByRole('button', { name: '+30' }))
+    expect(screen.getByLabelText('종료 시각 (선택)')).toHaveValue('2026-04-10T14:50')
+    expect(screen.getByTestId('entry-duration-display')).toHaveTextContent('소요 시간: 50분')
+
+    // +30 again clamps to 15:00 (1시간) with notice
+    fireEvent.click(within(durationGroup).getByRole('button', { name: '+30' }))
+    expect(screen.getByLabelText('종료 시각 (선택)')).toHaveValue('2026-04-10T15:00')
+    expect(screen.getByTestId('entry-duration-display')).toHaveTextContent('소요 시간: 1시간')
+    expect(screen.getByRole('status')).toHaveTextContent('현재 시각')
+
+    fireEvent.click(screen.getByRole('button', { name: '저장' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave).toHaveBeenCalledWith(
+      77,
+      expect.objectContaining({
+        started_at: new Date('2026-04-10T14:00:00').toISOString(),
+        ended_at: new Date('2026-04-10T15:00:00').toISOString(),
+      }),
+    )
+    unmount()
+
+    render(
+      <EntryDetailModal
+        entry={makeEntry({ id: 78 })}
+        canEdit={false}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onSave={vi.fn(async () => null)}
+        onDelete={vi.fn()}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: '종료 시각 지금' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '종료 시각 삭제' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '소요 시간 조절' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('entry-duration-display')).toHaveTextContent('소요 시간: 1시간 20분')
+  })
+})

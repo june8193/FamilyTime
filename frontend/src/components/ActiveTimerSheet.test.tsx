@@ -274,4 +274,69 @@ describe('ActiveTimerSheet start time nudge and now controls', () => {
     expect(screen.queryByRole('button', { name: '시작 시각 지금' })).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: '시작 시각 상대 증감' })).not.toBeInTheDocument()
   })
+
+  it('shows end time 지금 without 종료 시각 삭제, adjusts duration, and stops with corrected timestamps', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-04-10T18:30:00'))
+
+    const onStopWithCorrection = vi.fn(async () => null)
+    const { unmount } = render(
+      <ActiveTimerSheet
+        timer={makeTimer({
+          id: 52,
+          activity_type_code: 'sleep',
+          activity_type_name: '수면',
+          started_at: '2026-04-10T18:00:00',
+          memo: null,
+          details: { sleep_type: '밤잠' },
+        })}
+        canEdit
+        onClose={vi.fn()}
+        onSaveProgress={vi.fn(async () => null)}
+        onStopWithCorrection={onStopWithCorrection}
+        onCancelTimer={vi.fn(async () => null)}
+      />,
+    )
+
+    // ActiveTimerSheet has allowClearEndedAt={false}: 지금 is visible, 삭제 is hidden
+    expect(screen.getByRole('button', { name: '종료 시각 지금' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '종료 시각 삭제' })).not.toBeInTheDocument()
+
+    // Click 지금 -> sets endedAt to current minute (18:30) and updates duration display
+    fireEvent.click(screen.getByRole('button', { name: '종료 시각 지금' }))
+    expect(screen.getByLabelText('종료 시각 (선택)')).toHaveValue('2026-04-10T18:30')
+    expect(screen.getByTestId('entry-duration-display')).toHaveTextContent('소요 시간: 30분')
+    expect(screen.queryByRole('button', { name: '종료 시각 삭제' })).not.toBeInTheDocument()
+
+    // Adjust duration by -5 then +1 -> 26 minutes (18:26)
+    const durationGroup = screen.getByRole('group', { name: '소요 시간 조절' })
+    fireEvent.click(within(durationGroup).getByRole('button', { name: '-5' }))
+    fireEvent.click(within(durationGroup).getByRole('button', { name: '+1' }))
+    expect(screen.getByLabelText('종료 시각 (선택)')).toHaveValue('2026-04-10T18:26')
+    expect(screen.getByTestId('entry-duration-display')).toHaveTextContent('소요 시간: 26분')
+
+    fireEvent.click(screen.getByRole('button', { name: '보정 후 종료' }))
+    await waitFor(() => expect(onStopWithCorrection).toHaveBeenCalledTimes(1))
+    expect(onStopWithCorrection).toHaveBeenCalledWith(
+      52,
+      expect.objectContaining({
+        started_at: new Date('2026-04-10T18:00:00').toISOString(),
+        ended_at: new Date('2026-04-10T18:26:00').toISOString(),
+      }),
+    )
+    unmount()
+
+    render(
+      <ActiveTimerSheet
+        timer={makeTimer({ id: 53 })}
+        canEdit={false}
+        onClose={vi.fn()}
+        onSaveProgress={vi.fn(async () => null)}
+        onStopWithCorrection={vi.fn(async () => null)}
+        onCancelTimer={vi.fn(async () => null)}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: '종료 시각 지금' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '소요 시간 조절' })).not.toBeInTheDocument()
+  })
 })

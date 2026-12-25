@@ -257,7 +257,7 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     expect(stoppedPayload).toBeNull()
 
     const sleepSheet = screen.getByRole('dialog', { name: /수면 타이머 보정/ })
-    const endedInput = within(sleepSheet).getByLabelText(/종료 시각/)
+    const endedInput = within(sleepSheet).getByLabelText('종료 시각 (선택)')
     await user.clear(endedInput)
     await user.type(endedInput, '2026-12-17T06:30')
     await user.click(within(sleepSheet).getByRole('button', { name: '보정 후 종료' }))
