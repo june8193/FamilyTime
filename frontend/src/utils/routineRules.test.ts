@@ -2330,6 +2330,29 @@ describe('compileRoutineRuleDraft & projectRoutineRulePreview', () => {
         is_enabled: true,
       },
     })
+
+    // daily_window with target_activity_filters compiles sanitized filters and clears when unchecked
+    const filteredDailyDraft = {
+      ...dailyDraft,
+      targetIds: [1, 99],
+      targetFilters: {
+        '1': { sleep_type: ['낮잠'] },
+        '99': { foo: ['bar'] },
+      },
+    }
+    const filteredDailyCompiled = compileRoutineRuleDraft(filteredDailyDraft, activityTypes)
+    expect(filteredDailyCompiled.ok && filteredDailyCompiled.payload.target_activity_filters).toEqual({
+      '1': { sleep_type: ['낮잠'] },
+    })
+
+    const clearedTargetDraft = routineRuleDraftReducer(filteredDailyDraft, {
+      type: 'set_use_separate_targets',
+      enabled: false,
+    })
+    expect(clearedTargetDraft.targetFilters).toEqual({})
+    const clearedDailyCompiled = compileRoutineRuleDraft(clearedTargetDraft, activityTypes)
+    expect(clearedDailyCompiled.ok && clearedDailyCompiled.payload.target_activity_type_ids).toEqual([])
+    expect(clearedDailyCompiled.ok && clearedDailyCompiled.payload.target_activity_filters).toEqual({})
   })
 
   it('projects real-time preview card model for elapsed_interval and daily_window drafts', () => {
@@ -3414,6 +3437,177 @@ describe('supportsRoutineRules', () => {
     expect(supportsRoutineRules('workout')).toBe(false)
     expect(supportsRoutineRules(null)).toBe(false)
     expect(supportsRoutineRules(undefined)).toBe(false)
+  })
+})
+
+describe('daily_window target_activity_filters', () => {
+  const sleepType = makeActivityType({ id: 305, code: 'sleep', name: '수면', supports_timer: true })
+  const mealType = makeActivityType({ id: 301, code: 'meal', name: '식사' })
+
+  it('completes recommended daily_window only when an in-window Entry matches target_activity_filters', () => {
+    const nightSleepRule = makeRule({
+      id: 41,
+      name: '취침 권장',
+      intent: 'recommended',
+      rule_type: 'daily_window',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [305],
+      target_activity_filters: { '305': { sleep_type: ['밤잠'] } },
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      daily_start: '22:00',
+      daily_end: '02:00',
+    })
+    const napInWindow = makeEntry({
+      id: 1,
+      activity_type_id: 305,
+      activity_type_code: 'sleep',
+      activity_type_name: '수면',
+      started_at: '2026-12-23T22:15:00',
+      details: { sleep_type: '낮잠' },
+    })
+    const deletedNightSleep = makeEntry({
+      id: 2,
+      activity_type_id: 305,
+      activity_type_code: 'sleep',
+      activity_type_name: '수면',
+      started_at: '2026-12-23T22:30:00',
+      deleted_at: '2026-12-23T22:35:00',
+      details: { sleep_type: '밤잠' },
+    })
+    const nightSleepInWindow = makeEntry({
+      id: 3,
+      activity_type_id: 305,
+      activity_type_code: 'sleep',
+      activity_type_name: '수면',
+      started_at: '2026-12-23T23:10:00',
+      details: { sleep_type: '밤잠' },
+    })
+
+    const nowMs = new Date('2026-12-24T00:30:00').getTime()
+    expect(
+      evaluateRoutineRules([nightSleepRule], {
+        entries: [napInWindow, deletedNightSleep],
+        activeTimers: [],
+        nowMs,
+      })[0]?.status,
+    ).toBe('active')
+
+    const completed = evaluateRoutineRules([nightSleepRule], {
+      entries: [napInWindow, nightSleepInWindow],
+      activeTimers: [],
+      nowMs,
+    })[0]
+    expect(completed?.status).toBe('upcoming')
+    expect(completed?.nextAtMs).toBe(new Date('2026-12-24T22:00:00').getTime())
+  })
+
+  it('suppresses daily_window via Active Timer only when timer details match target_activity_filters', () => {
+    const nightSleepRule = makeRule({
+      id: 42,
+      name: '취침 권장',
+      intent: 'recommended',
+      rule_type: 'daily_window',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [305],
+      target_activity_filters: { '305': { sleep_type: ['밤잠'] } },
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      daily_start: '22:00',
+      daily_end: '23:59',
+    })
+    const unfilteredRule = makeRule({
+      ...nightSleepRule,
+      id: 43,
+      target_activity_filters: {},
+    })
+    const napTimer = makeEntry({
+      id: 10,
+      activity_type_id: 305,
+      activity_type_code: 'sleep',
+      activity_type_name: '수면',
+      started_at: '2026-12-23T22:05:00',
+      ended_at: null,
+      details: { sleep_type: '낮잠' },
+    })
+    const nightTimer = makeEntry({
+      ...napTimer,
+      id: 11,
+      details: { sleep_type: '밤잠' },
+    })
+    const nowMs = new Date('2026-12-23T22:10:00').getTime()
+
+    // Non-matching nap timer does NOT suppress filtered rule, but DOES suppress unfiltered rule
+    const withNapTimer = evaluateRoutineRules([nightSleepRule, unfilteredRule], {
+      entries: [],
+      activeTimers: [napTimer],
+      nowMs,
+    })
+    expect(withNapTimer[0]?.status).toBe('active')
+    expect(withNapTimer[1]?.status).toBe('inactive')
+
+    // Matching night timer suppresses both
+    const withNightTimer = evaluateRoutineRules([nightSleepRule, unfilteredRule], {
+      entries: [],
+      activeTimers: [nightTimer],
+      nowMs,
+    })
+    expect(withNightTimer[0]?.status).toBe('inactive')
+    expect(withNightTimer[1]?.status).toBe('inactive')
+  })
+
+  it('matches restricted daily_window confirmation only for matching candidate details', () => {
+    const napCutoff = makeRule({
+      id: 44,
+      name: '낮잠 컷오프',
+      intent: 'restricted',
+      rule_type: 'daily_window',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [305],
+      target_activity_filters: { '305': { sleep_type: ['낮잠'] } },
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      daily_start: '14:30',
+      daily_end: '21:00',
+    })
+    const nowMs = new Date('2026-12-23T19:00:00').getTime()
+    const evaluated = evaluateRoutineRules([napCutoff], {
+      entries: [],
+      activeTimers: [],
+      nowMs,
+    })
+    expect(findMatchingRestrictedRules(evaluated, 305, { sleep_type: '낮잠' }, nowMs)).toHaveLength(1)
+    expect(findMatchingRestrictedRules(evaluated, 305, { sleep_type: '밤잠' }, nowMs)).toHaveLength(0)
+  })
+
+  it('formats daily_window summary with target detail filters', () => {
+    const napCutoff = makeRule({
+      id: 45,
+      rule_type: 'daily_window',
+      intent: 'restricted',
+      source_activity_type_ids: [],
+      target_activity_type_ids: [305],
+      target_activity_filters: { '305': { sleep_type: ['낮잠'] } },
+      anchor: null,
+      min_minutes: null,
+      max_minutes: null,
+      daily_start: '14:30',
+      daily_end: '21:00',
+    })
+    const mealRule = makeRule({
+      ...napCutoff,
+      id: 46,
+      target_activity_type_ids: [301],
+      target_activity_filters: { '301': { meal_type: ['아침', '점심'] } },
+      daily_start: '07:00',
+      daily_end: '14:00',
+    })
+    const items = projectRoutineRuleListItems([napCutoff, mealRule], [sleepType, mealType])
+    expect(items[0]?.summary).toBe('매일 14:30 ~ 21:00 · 대상: 수면(낮잠)')
+    expect(items[1]?.summary).toBe('매일 07:00 ~ 14:00 · 대상: 식사(아침·점심)')
   })
 })
 

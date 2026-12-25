@@ -817,7 +817,7 @@ def test_count_interval_and_legacy_cross_field_invariants(
         )
         assert res.status_code == 201, res.text
 
-    # elapsed_interval & daily_window reject non-empty target_activity_filters or non-null target_count
+    # elapsed_interval rejects non-empty target_activity_filters / target_count; daily_window rejects target_count
     invalid_legacy_payloads = [
         {
             "name": "수면 깨시",
@@ -837,16 +837,6 @@ def test_count_interval_and_legacy_cross_field_invariants(
             "target_count": 2,
             "anchor": "start",
             "min_minutes": 120,
-        },
-        {
-            "name": "야간 제한",
-            "intent": "restricted",
-            "rule_type": "daily_window",
-            "source_activity_type_ids": [],
-            "target_activity_type_ids": [bath_id],
-            "target_activity_filters": {str(bath_id): {"bath_type": ["물목욕"]}},
-            "daily_start": "21:00",
-            "daily_end": "06:00",
         },
         {
             "name": "야간 제한",
@@ -2688,6 +2678,262 @@ def test_delete_expired_routine_rules_rbac_filtering_and_sse(
     assert rule_events == [
         {"tracker_id": tracker_id, "reason": "expired_rules_deleted"},
     ]
+
+
+def test_daily_window_target_activity_filters_crud_validation_rbac_and_sse(
+    client: TestClient, db_session: Session
+) -> None:
+    owner = _make_member(db_session, "diet_owner@family.org", "준", is_admin=True)
+    editor = _make_member(db_session, "diet_editor@family.org", "가족")
+    viewer = _make_member(db_session, "diet_viewer@family.org", "뷰어")
+    outsider = _make_member(db_session, "diet_outsider@family.org", "외부인")
+
+    _login_as(client, db_session, owner)
+    tracker_res = client.post(
+        "/api/trackers",
+        json={"category": "diet", "name": "내 식단"},
+    )
+    assert tracker_res.status_code == 201
+    tracker_id = tracker_res.json()["id"]
+
+    for member, role in ((editor, "Editor"), (viewer, "Viewer")):
+        assert (
+            client.post(
+                f"/api/trackers/{tracker_id}/members",
+                json={"member_id": member.id, "role": role},
+            ).status_code
+            == 201
+        )
+
+    detail = client.get(f"/api/trackers/{tracker_id}").json()
+    activity_map = {at["code"]: at["id"] for at in detail["activity_types"]}
+    sleep_id = activity_map["sleep"]
+    meal_id = activity_map["meal"]
+    alcohol_id = activity_map["alcohol"]
+
+    # Custom text-field Activity Type for text filter validation
+    custom_res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={
+            "name": "음료",
+            "supports_timer": False,
+            "field_schema": [
+                {"key": "drink_name", "label": "음료명", "type": "text", "required": True, "max_length": 10},
+                {"key": "caffeine", "label": "카페인", "type": "boolean", "required": False},
+            ],
+        },
+    )
+    assert custom_res.status_code == 201
+    custom_id = custom_res.json()["id"]
+
+    # Normalization: trims whitespace, deduplicates preserving order, prunes empty per-activity dict
+    _login_as(client, db_session, editor)
+    create_res = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "낮잠 컷오프",
+            "intent": "restricted",
+            "rule_type": "daily_window",
+            "source_activity_type_ids": [],
+            "target_activity_type_ids": [sleep_id, meal_id],
+            "target_activity_filters": {
+                str(sleep_id): {"sleep_type": ["  낮잠  ", "낮잠"]},
+                str(meal_id): {},
+            },
+            "daily_start": "14:30",
+            "daily_end": "21:00",
+            "message": "오후 낮잠 금지",
+        },
+    )
+    assert create_res.status_code == 201, create_res.text
+    created = create_res.json()
+    rule_id = created["id"]
+    assert created["target_activity_type_ids"] == [sleep_id, meal_id]
+    assert created["target_activity_filters"] == {str(sleep_id): {"sleep_type": ["낮잠"]}}
+
+    # GET returns persisted target_activity_filters
+    listed = client.get(f"/api/trackers/{tracker_id}/routine-rules").json()
+    assert listed[0]["target_activity_filters"] == {str(sleep_id): {"sleep_type": ["낮잠"]}}
+
+    # Empty target_activity_type_ids stays allowed for daily_window
+    empty_target_res = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "스크린 오프",
+            "intent": "recommended",
+            "rule_type": "daily_window",
+            "target_activity_type_ids": [],
+            "target_activity_filters": {},
+            "daily_start": "22:30",
+            "daily_end": "23:30",
+        },
+    )
+    assert empty_target_res.status_code == 201, empty_target_res.text
+    assert empty_target_res.json()["target_activity_type_ids"] == []
+    assert empty_target_res.json()["target_activity_filters"] == {}
+
+    # Valid multi_select and text target_activity_filters on daily_window
+    multi_res = client.post(
+        f"/api/trackers/{tracker_id}/routine-rules",
+        json={
+            "name": "야간 음주·카페인 제한",
+            "intent": "restricted",
+            "rule_type": "daily_window",
+            "target_activity_type_ids": [alcohol_id, custom_id],
+            "target_activity_filters": {
+                str(alcohol_id): {"drink_type": ["소주", "맥주", "소주"]},
+                str(custom_id): {"drink_name": [" 아메리카노 ", "아메리카노"]},
+            },
+            "daily_start": "20:00",
+            "daily_end": "06:00",
+        },
+    )
+    assert multi_res.status_code == 201, multi_res.text
+    assert multi_res.json()["target_activity_filters"] == {
+        str(alcohol_id): {"drink_type": ["소주", "맥주"]},
+        str(custom_id): {"drink_name": ["아메리카노"]},
+    }
+
+    # Invalid POST payloads -> 422
+    base_daily = {
+        "name": "무효 시간대",
+        "intent": "restricted",
+        "rule_type": "daily_window",
+        "daily_start": "14:30",
+        "daily_end": "21:00",
+    }
+    invalid_posts = [
+        {**base_daily, "source_activity_type_ids": [sleep_id]},
+        {**base_daily, "source_activity_filters": {str(sleep_id): {"sleep_type": ["낮잠"]}}},
+        {
+            **base_daily,
+            "target_activity_type_ids": [],
+            "target_activity_filters": {str(sleep_id): {"sleep_type": ["낮잠"]}},
+        },
+        {
+            **base_daily,
+            "target_activity_type_ids": [meal_id],
+            "target_activity_filters": {str(sleep_id): {"sleep_type": ["낮잠"]}},
+        },
+        {
+            **base_daily,
+            "target_activity_type_ids": [sleep_id],
+            "target_activity_filters": {str(sleep_id): {"invalid_field": ["낮잠"]}},
+        },
+        {
+            **base_daily,
+            "target_activity_type_ids": [sleep_id],
+            "target_activity_filters": {str(sleep_id): {"sleep_type": ["쪽잠"]}},
+        },
+        {
+            **base_daily,
+            "target_activity_type_ids": [sleep_id],
+            "target_activity_filters": {str(sleep_id): {"sleep_type": []}},
+        },
+        {
+            **base_daily,
+            "target_activity_type_ids": [alcohol_id],
+            "target_activity_filters": {str(alcohol_id): {"drink_type": ["데킬라"]}},
+        },
+        {
+            **base_daily,
+            "target_activity_type_ids": [custom_id],
+            "target_activity_filters": {str(custom_id): {"drink_name": ["   "]}},
+        },
+        {
+            **base_daily,
+            "target_activity_type_ids": [meal_id],
+            "target_activity_filters": {str(meal_id): {"menu": ["가" * 121]}},
+        },
+        {
+            **base_daily,
+            "target_activity_type_ids": [custom_id],
+            "target_activity_filters": {str(custom_id): {"caffeine": ["true"]}},
+        },
+    ]
+    for payload in invalid_posts:
+        res = client.post(f"/api/trackers/{tracker_id}/routine-rules", json=payload)
+        assert res.status_code == 422, f"Expected 422 for {payload}, got {res.status_code}: {res.text}"
+
+    # Partial PATCH violations -> 422
+    invalid_patches = [
+        {"target_activity_type_ids": []},
+        {"target_activity_type_ids": [meal_id]},
+        {"target_activity_filters": {str(sleep_id): {"sleep_type": ["쪽잠"]}}},
+        {"target_activity_filters": {str(sleep_id): {"sleep_type": []}}},
+        {"target_activity_filters": {str(alcohol_id): {"drink_type": ["소주"]}}},
+        {"source_activity_type_ids": [sleep_id]},
+        {"source_activity_filters": {str(sleep_id): {"sleep_type": ["낮잠"]}}},
+        {"target_activity_filters": None},
+    ]
+    for patch_body in invalid_patches:
+        res = client.patch(
+            f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+            json=patch_body,
+        )
+        assert res.status_code == 422, f"Expected 422 for PATCH {patch_body}, got {res.status_code}: {res.text}"
+
+    # RBAC: Viewer -> 403, Outsider -> 404
+    _login_as(client, db_session, viewer)
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+            json={"target_activity_filters": {str(sleep_id): {"sleep_type": ["밤잠"]}}},
+        ).status_code
+        == 403
+    )
+    _login_as(client, db_session, outsider)
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+            json={"target_activity_filters": {str(sleep_id): {"sleep_type": ["밤잠"]}}},
+        ).status_code
+        == 404
+    )
+
+    # Valid PATCH emits routine_rules_updated SSE event and persists normalized filters
+    viewer_client = TestClient(client.app)
+    _login_as(viewer_client, db_session, viewer)
+    connected_event = threading.Event()
+    received_lines: list[str] = []
+
+    def _consume_sse() -> None:
+        with viewer_client.stream("GET", f"/api/trackers/{tracker_id}/events") as response:
+            assert response.status_code == 200
+            for line in response.iter_lines():
+                received_lines.append(line)
+                if line.startswith("event: connected"):
+                    connected_event.set()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(_consume_sse)
+        try:
+            assert connected_event.wait(timeout=3.0)
+            _login_as(client, db_session, editor)
+            patch_res = client.patch(
+                f"/api/trackers/{tracker_id}/routine-rules/{rule_id}",
+                json={
+                    "target_activity_type_ids": [sleep_id],
+                    "target_activity_filters": {str(sleep_id): {"sleep_type": [" 밤잠 ", "밤잠"]}},
+                },
+            )
+            assert patch_res.status_code == 200, patch_res.text
+            assert patch_res.json()["target_activity_filters"] == {
+                str(sleep_id): {"sleep_type": ["밤잠"]}
+            }
+        finally:
+            _login_as(client, db_session, owner)
+            client.patch(f"/api/admin/members/{viewer.id}", json={"is_active": False})
+            future.result(timeout=3.0)
+
+    event_lines = [line for line in received_lines if line == "event: routine_rules_updated"]
+    assert len(event_lines) == 1
+    data_lines = [line[len("data: ") :] for line in received_lines if line.startswith("data: ")]
+    rule_events = [json.loads(dl) for dl in data_lines if dl.strip() and "reason" in json.loads(dl)]
+    assert rule_events == [
+        {"tracker_id": tracker_id, "reason": "rule_updated", "rule_id": rule_id}
+    ]
+
 
 
 

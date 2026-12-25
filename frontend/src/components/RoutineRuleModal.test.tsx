@@ -641,4 +641,180 @@ describe('RoutineRuleModal', () => {
       )
     })
   })
+
+  it('exposes target select, multi_select, and text detail filters for daily_window, clears them on uncheck, and sanitizes stale options on edit', async () => {
+    const onSave = vi.fn(async () => null)
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+
+    const dietActivities: ActivityTypeItem[] = [
+      {
+        id: 305,
+        tracker_id: null,
+        category: 'diet',
+        code: 'sleep',
+        name: '수면',
+        source_type: 'built-in',
+        supports_timer: true,
+        is_active: true,
+        display_order: 1,
+        field_schema: null,
+      },
+      {
+        id: 304,
+        tracker_id: null,
+        category: 'diet',
+        code: 'alcohol',
+        name: '음주',
+        source_type: 'built-in',
+        supports_timer: false,
+        is_active: true,
+        display_order: 2,
+        field_schema: null,
+        core_field_options: { drink_type: ['소주', '맥주', '하이볼'] },
+      },
+      {
+        id: 310,
+        tracker_id: 30,
+        category: 'diet',
+        code: 'custom_drink',
+        name: '음료',
+        source_type: 'custom',
+        supports_timer: false,
+        is_active: true,
+        display_order: 3,
+        field_schema: [
+          { key: 'drink_name', label: '음료명', type: 'text', required: false },
+          { key: 'temp', label: '온도', type: 'select', required: false, options: ['아이스', '따뜻함'] },
+        ],
+      },
+    ]
+
+    const { unmount } = render(
+      <RoutineRuleModal
+        open
+        initialRule={null}
+        activityTypes={dietActivities}
+        presets={[
+          {
+            id: 1,
+            tracker_id: 30,
+            activity_type_id: 310,
+            field_key: 'drink_name',
+            value: '아메리카노',
+            display_order: 0,
+            created_by: 1,
+            created_at: '2026-12-20T00:00:00Z',
+            updated_at: '2026-12-20T00:00:00Z',
+          },
+        ]}
+        onClose={onClose}
+        onSave={onSave}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '일과 규칙 추가' })
+    await user.type(within(dialog).getByLabelText('규칙 이름'), '오후 카페인·낮잠 제한')
+    await user.click(within(dialog).getByRole('radio', { name: '제한' }))
+    await user.click(within(dialog).getByRole('radio', { name: '하루 고정 시간대' }))
+    await user.click(within(dialog).getByRole('checkbox', { name: '대상 활동 따로 지정' }))
+
+    const targetGroup = within(dialog).getByRole('group', { name: '대상 활동' })
+    await user.click(within(targetGroup).getByRole('checkbox', { name: '수면' }))
+    await user.click(within(targetGroup).getByRole('checkbox', { name: '음주' }))
+    await user.click(within(targetGroup).getByRole('checkbox', { name: '음료' }))
+
+    // Select filter
+    const sleepFilter = within(dialog).getByRole('group', { name: '대상 수면 세부 필터' })
+    expect(within(sleepFilter).getByRole('button', { name: '전체' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(within(sleepFilter).getByRole('button', { name: '낮잠' }))
+    expect(within(sleepFilter).getByRole('button', { name: '낮잠' })).toHaveAttribute('aria-pressed', 'true')
+
+    // Multi-select filter
+    const alcoholFilter = within(dialog).getByRole('group', { name: '대상 음주 세부 필터' })
+    await user.click(within(alcoholFilter).getByRole('button', { name: '소주' }))
+    await user.click(within(alcoholFilter).getByRole('button', { name: '하이볼' }))
+
+    // Text filter + preset chip
+    const drinkNameFilter = within(dialog).getByRole('group', { name: '대상 음료 · 음료명 세부 필터' })
+    await user.click(within(drinkNameFilter).getByRole('button', { name: '아메리카노' }))
+    expect(within(drinkNameFilter).getByRole('button', { name: '아메리카노' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+
+    // Unchecking target activity clears its filter
+    await user.click(within(targetGroup).getByRole('checkbox', { name: '음주' }))
+    expect(within(dialog).queryByRole('group', { name: '대상 음주 세부 필터' })).not.toBeInTheDocument()
+
+    // Unchecking separate targets hides filter UI and clears filters
+    await user.click(within(dialog).getByRole('checkbox', { name: '대상 활동 따로 지정' }))
+    expect(within(dialog).queryByRole('group', { name: '대상 수면 세부 필터' })).not.toBeInTheDocument()
+
+    // Re-checking separate targets shows filters reset to '전체'
+    await user.click(within(dialog).getByRole('checkbox', { name: '대상 활동 따로 지정' }))
+    const sleepFilterReset = within(dialog).getByRole('group', { name: '대상 수면 세부 필터' })
+    expect(within(sleepFilterReset).getByRole('button', { name: '전체' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(within(sleepFilterReset).getByRole('button', { name: '낮잠' }))
+
+    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          rule_type: 'daily_window',
+          target_activity_type_ids: [305, 310],
+          target_activity_filters: {
+            '305': { sleep_type: ['낮잠'] },
+          },
+        }),
+        null,
+      )
+    })
+    unmount()
+
+    // Edit mode sanitizes deleted custom option and displays warning notice
+    const onSaveEdit = vi.fn(async () => null)
+    render(
+      <RoutineRuleModal
+        open
+        initialRule={makeRule({
+          id: 55,
+          name: '음료 제한',
+          intent: 'restricted',
+          rule_type: 'daily_window',
+          source_activity_type_ids: [],
+          source_activity_filters: {},
+          target_activity_type_ids: [310],
+          target_activity_filters: { '310': { temp: ['삭제된온도', '아이스'] } },
+          anchor: null,
+          min_minutes: null,
+          max_minutes: null,
+          daily_start: '14:00',
+          daily_end: '21:00',
+        })}
+        activityTypes={dietActivities}
+        onClose={onClose}
+        onSave={onSaveEdit}
+      />,
+    )
+
+    const editDialog = screen.getByRole('dialog', { name: '일과 규칙 편집' })
+    expect(
+      within(editDialog).getByText(/변경되거나 삭제된 세부 옵션 필터는 선택에서 제외되었습니다/),
+    ).toBeInTheDocument()
+    const tempFilter = within(editDialog).getByRole('group', { name: '대상 음료 · 온도 세부 필터' })
+    expect(within(tempFilter).getByRole('button', { name: '아이스' })).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(within(editDialog).getByRole('button', { name: '규칙 저장' }))
+    await waitFor(() => {
+      expect(onSaveEdit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          rule_type: 'daily_window',
+          target_activity_type_ids: [310],
+          target_activity_filters: { '310': { temp: ['아이스'] } },
+        }),
+        55,
+      )
+    })
+  })
 })

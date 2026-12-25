@@ -480,6 +480,32 @@ export function RoutineRuleModal({
     return map
   }, [presets])
 
+  const handleToggleTargetFilter = (
+    activityTypeId: number,
+    fieldKey: string,
+    option: string | null,
+    allOptions: readonly string[],
+  ) =>
+    dispatch({
+      type: 'toggle_target_filter',
+      activityTypeId,
+      fieldKey,
+      option,
+      allOptions,
+    })
+
+  const handleChangeTargetTextFilter = (
+    activityTypeId: number,
+    fieldKey: string,
+    values: string[],
+  ) =>
+    dispatch({
+      type: 'set_target_text_filter',
+      activityTypeId,
+      fieldKey,
+      values,
+    })
+
   const previewCard = useMemo(
     () => projectRoutineRulePreview(draft, activityTypes, referenceNowMs),
     [draft, activityTypes, referenceNowMs],
@@ -928,23 +954,8 @@ export function RoutineRuleModal({
                     filters={draft.targetFilters}
                     presetsByActivityAndField={presetsByActivityAndField}
                     groupLabelPrefix="대상 "
-                    onToggleFilter={(activityTypeId, fieldKey, option, allOptions) =>
-                      dispatch({
-                        type: 'toggle_target_filter',
-                        activityTypeId,
-                        fieldKey,
-                        option,
-                        allOptions,
-                      })
-                    }
-                    onChangeTextFilter={(activityTypeId, fieldKey, values) =>
-                      dispatch({
-                        type: 'set_target_text_filter',
-                        activityTypeId,
-                        fieldKey,
-                        values,
-                      })
-                    }
+                    onToggleFilter={handleToggleTargetFilter}
+                    onChangeTextFilter={handleChangeTargetTextFilter}
                   />
                 </>
               )}
@@ -1013,6 +1024,17 @@ export function RoutineRuleModal({
                     selectedIds={draft.targetIds}
                     onToggle={(id) => dispatch({ type: 'toggle_target_id', activityTypeId: id })}
                   />
+                  {draft.ruleType === 'daily_window' && (
+                    <DetailFilterGroups
+                      title="대상 활동 세부 필터 (선택)"
+                      groups={targetFilterGroups}
+                      filters={draft.targetFilters}
+                      presetsByActivityAndField={presetsByActivityAndField}
+                      groupLabelPrefix="대상 "
+                      onToggleFilter={handleToggleTargetFilter}
+                      onChangeTextFilter={handleChangeTargetTextFilter}
+                    />
+                  )}
                   {draft.intent === 'recommended' && (
                     <p className="ft-text-xs text-[var(--ft-text-muted)]">
                       권장 규칙에서는 선택한 대상 활동이 기록되면 안내가 자동으로 해제됩니다.

@@ -551,4 +551,149 @@ describe('Diet tracker routine rules end-to-end', () => {
       expect(await transport.listTimers(30)).toHaveLength(1)
     })
   })
+
+  it('supports daily_window target_activity_filters end-to-end in diet settings, summary, confirmation, completion, and timer suppression', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    // 20:00 local time: outside night_sleep_start(21:00)..night_sleep_end(06:00), so direct sleep timer defaults to 낮잠
+    vi.setSystemTime(new Date(2026, 11, 23, 20, 0, 0))
+    const user = userEvent.setup()
+
+    const napEntryIso = new Date(2026, 11, 23, 19, 45, 0).toISOString()
+    const transport = createInMemoryTrackerTransport({
+      trackers: [makeDietTracker('Owner')],
+      entries: [
+        {
+          id: 901,
+          tracker_id: 30,
+          activity_type_id: 305,
+          activity_type_code: 'sleep',
+          activity_type_name: '수면',
+          started_at: napEntryIso,
+          ended_at: new Date(2026, 11, 23, 19, 55, 0).toISOString(),
+          memo: null,
+          details: { sleep_type: '낮잠' },
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: null,
+          updated_by_name: null,
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: napEntryIso,
+          updated_at: napEntryIso,
+        },
+      ],
+      routineRules: [
+        makeRule({
+          id: 10,
+          name: '취침 권장',
+          intent: 'recommended',
+          rule_type: 'daily_window',
+          source_activity_type_ids: [],
+          target_activity_type_ids: [305],
+          target_activity_filters: { '305': { sleep_type: ['밤잠'] } },
+          daily_start: '19:30',
+          daily_end: '23:30',
+          message: '밤잠 취침 준비하세요',
+          display_order: 0,
+        }),
+      ],
+    })
+
+    const { unmount } = render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    // 1. Create restricted daily_window rule: 수면(낮잠) 14:30 ~ 21:30
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+    const settingsView = await screen.findByTestId('tracker-settings-view')
+    await user.click(within(settingsView).getByRole('tab', { name: '일과 규칙' }))
+    await user.click(within(settingsView).getByRole('button', { name: '규칙 추가' }))
+
+    const modal = await screen.findByRole('dialog', { name: '일과 규칙 추가' })
+    await user.type(within(modal).getByLabelText('규칙 이름'), '오후 낮잠 금지')
+    await user.click(within(modal).getByRole('radio', { name: '제한' }))
+    await user.click(within(modal).getByRole('radio', { name: '하루 고정 시간대' }))
+    const startInput = within(modal).getByLabelText('시작 시각')
+    const endInput = within(modal).getByLabelText('종료 시각')
+    await user.clear(startInput)
+    await user.type(startInput, '14:30')
+    await user.clear(endInput)
+    await user.type(endInput, '21:30')
+    await user.click(within(modal).getByRole('checkbox', { name: '대상 활동 따로 지정' }))
+    await user.click(
+      within(within(modal).getByRole('group', { name: '대상 활동' })).getByRole('checkbox', {
+        name: '수면',
+      }),
+    )
+    const targetSleepFilters = within(modal).getByRole('group', { name: '대상 수면 세부 필터' })
+    await user.click(within(targetSleepFilters).getByRole('button', { name: '낮잠' }))
+    await user.click(within(modal).getByRole('button', { name: '규칙 저장' }))
+
+    const ruleList = await within(settingsView).findByTestId('routine-rules-list')
+    await waitFor(() => {
+      expect(within(ruleList).getByText('매일 14:30 ~ 21:30 · 대상: 수면(낮잠)')).toBeInTheDocument()
+    })
+
+    // 2. Return to home at 20:00 (낮잠): restricted modal fires for 낮잠
+    await user.click(within(sidebar).getByRole('button', { name: '기록' }))
+    const quickBar = await screen.findByTestId('quick-action-bar')
+    const guide = await screen.findByTestId('routine-guide-section')
+    expect(within(guide).getByText('취침 권장')).toBeInTheDocument()
+    expect(within(guide).getByText('오후 낮잠 금지')).toBeInTheDocument()
+
+    await user.click(within(quickBar).getByRole('button', { name: /수면/ }))
+    const confirmDialog = await screen.findByRole('dialog', { name: '수면 제한 규칙 확인' })
+    expect(within(confirmDialog).getByText('오후 낮잠 금지')).toBeInTheDocument()
+    await user.click(within(confirmDialog).getByRole('button', { name: '취소' }))
+    expect(await transport.listTimers(30)).toHaveLength(0)
+
+    unmount()
+
+    // 3. At 21:00 (inside night sleep window -> 밤잠): no confirmation warning, starts timer immediately,
+    //    and suppresses recommended 밤잠 rule while keeping 낮잠 rule active
+    vi.setSystemTime(new Date(2026, 11, 23, 21, 0, 0))
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const nightQuickBar = await screen.findByTestId('quick-action-bar')
+    const nightGuide = await screen.findByTestId('routine-guide-section')
+    await user.click(within(nightQuickBar).getByRole('button', { name: /수면/ }))
+
+    await waitFor(async () => {
+      expect(await transport.listTimers(30)).toHaveLength(1)
+    })
+    expect(screen.queryByRole('dialog', { name: '수면 제한 규칙 확인' })).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(within(nightGuide).queryByText('취침 권장')).not.toBeInTheDocument()
+      expect(within(nightGuide).getByText('오후 낮잠 금지')).toBeInTheDocument()
+    })
+
+    // 4. Stop the 밤잠 timer -> completed in-window 밤잠 Entry moves 취침 권장 to upcoming (다음 규칙)
+    const activeTimersSection = await screen.findByTestId('active-timers-section')
+    await user.click(within(activeTimersSection).getByRole('button', { name: '종료' }))
+    await waitFor(async () => {
+      expect(await transport.listTimers(30)).toHaveLength(0)
+    })
+    const statusExpandBtn = await within(nightGuide).findByRole('button', { name: /다음 규칙.*취침 권장.*내일 19:30 예정/ })
+    await user.click(statusExpandBtn)
+    expect(within(nightGuide).getByText(/매일 19:30 ~ 23:30/)).toBeInTheDocument()
+  })
 })

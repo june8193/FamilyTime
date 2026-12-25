@@ -69,8 +69,9 @@ def _validate_filter_side(
     rule_type: RoutineRuleType,
     field_name: str,
     ids_name: str,
+    require_ids: bool = True,
 ) -> None:
-    if not activity_type_ids:
+    if require_ids and not activity_type_ids:
         raise ValueError(f"{rule_type} requires at least one {ids_name}")
     allowed_keys = {str(aid) for aid in activity_type_ids}
     for aid_key, field_map in filters.items():
@@ -316,8 +317,14 @@ class RoutineRuleState:
             raise ValueError("daily_window requires empty source_activity_type_ids")
         if self.source_activity_filters:
             raise ValueError("daily_window requires empty source_activity_filters")
-        if self.target_activity_filters:
-            raise ValueError("daily_window requires empty target_activity_filters")
+        _validate_filter_side(
+            self.target_activity_type_ids,
+            self.target_activity_filters,
+            rule_type=self.rule_type,
+            field_name="target_activity_filters",
+            ids_name="target_activity_type_ids",
+            require_ids=False,
+        )
         if self.target_count is not None:
             raise ValueError("daily_window must not set target_count")
         _validate_time_window(

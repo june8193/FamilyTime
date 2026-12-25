@@ -534,11 +534,12 @@ function hasTargetEntryInWindow(
   targetIds: readonly number[],
   windowStartMs: number,
   windowEndMs: number,
+  targetActivityFilters?: ActivityDetailFilters,
 ): boolean {
   if (targetIds.length === 0) return false
   const targetSet = new Set(targetIds)
   for (const entry of entries) {
-    if (entry.deleted_at !== null || !targetSet.has(entry.activity_type_id)) continue
+    if (!matchesActivityWithFilters(entry, targetSet, targetActivityFilters)) continue
     const ms = new Date(entry.started_at).getTime()
     if (!Number.isNaN(ms) && ms >= windowStartMs && ms < windowEndMs) {
       return true
@@ -585,7 +586,9 @@ export function evaluateRoutineRule(
 
   if (targetIds.length > 0) {
     const targetSet = new Set(targetIds)
-    const hasRunningTargetTimer = context.activeTimers.some((t) => targetSet.has(t.activity_type_id))
+    const hasRunningTargetTimer = context.activeTimers.some((t) =>
+      matchesActivityWithFilters(t, targetSet, rule.target_activity_filters),
+    )
     if (hasRunningTargetTimer) {
       return inactiveResult(rule, targetIds)
     }
@@ -659,6 +662,7 @@ export function evaluateRoutineRule(
           targetIds,
           windowState.windowStartMs,
           windowState.windowEndMs,
+          rule.target_activity_filters,
         )
       ) {
         return {
@@ -1470,9 +1474,11 @@ export function formatRoutineRuleSummary(
   if (rule.rule_type === 'daily_window') {
     const windowText =
       rule.daily_start && rule.daily_end ? `매일 ${rule.daily_start} ~ ${rule.daily_end}` : '하루 고정 시간대'
-    const targets = rule.target_activity_type_ids
-      .map((id) => activeActivityNameById.get(id))
-      .filter((name): name is string => Boolean(name))
+    const targets = formatFilteredActivityList(
+      rule.target_activity_type_ids,
+      activeActivityNameById,
+      rule.target_activity_filters,
+    )
     return targets.length > 0 ? `${windowText} · 대상: ${targets.join(', ')}` : windowText
   }
 
@@ -1847,7 +1853,11 @@ export function routineRuleDraftReducer(
         ),
       }
     case 'set_use_separate_targets':
-      return { ...draft, useSeparateTargets: action.enabled }
+      return {
+        ...draft,
+        useSeparateTargets: action.enabled,
+        targetFilters: action.enabled ? draft.targetFilters : {},
+      }
     case 'toggle_target_id': {
       const wasSelected = draft.targetIds.includes(action.activityTypeId)
       return {
@@ -2041,6 +2051,19 @@ export interface CompileRoutineRuleDraftOptions {
   rejectPastExpirationNowMs?: number
 }
 
+function sanitizeFiltersForCompile(
+  filters: ActivityDetailFilters,
+  selectedIds: readonly number[],
+  activeTypeById: ReadonlyMap<number, ActivityTypeItem> | null,
+): ActivityDetailFilters {
+  if (selectedIds.length === 0) return {}
+  if (activeTypeById) {
+    return sanitizeActivityFilters(filters, selectedIds, activeTypeById).filters
+  }
+  const idSet = new Set(selectedIds.map(String))
+  return Object.fromEntries(Object.entries(filters).filter(([key]) => idSet.has(key)))
+}
+
 /** Validates a `RoutineRuleDraft` and compiles it into a `RoutineRulePayload` with mutually exclusive fields cleared. */
 export function compileRoutineRuleDraft(
   draft: RoutineRuleDraft,
@@ -2114,6 +2137,12 @@ export function compileRoutineRuleDraft(
       return { ok: false, error: '시작 시각과 종료 시각을 서로 다르게 입력해 주세요.' }
     }
 
+    const sanitizedTargetFilters = sanitizeFiltersForCompile(
+      draft.targetFilters,
+      effectiveTargets,
+      activeTypeById,
+    )
+
     return {
       ok: true,
       payload: {
@@ -2123,7 +2152,7 @@ export function compileRoutineRuleDraft(
         source_activity_type_ids: [],
         source_activity_filters: {},
         target_activity_type_ids: effectiveTargets,
-        target_activity_filters: {},
+        target_activity_filters: sanitizedTargetFilters,
         target_count: null,
         anchor: null,
         min_minutes: null,
@@ -2148,9 +2177,11 @@ export function compileRoutineRuleDraft(
     return { ok: false, error: '기준 활동을 1개 이상 선택해 주세요.' }
   }
 
-  const sanitizedFilters = activeTypeById
-    ? sanitizeActivityFilters(draft.sourceFilters, activeSourceIds, activeTypeById).filters
-    : draft.sourceFilters
+  const sanitizedFilters = sanitizeFiltersForCompile(
+    draft.sourceFilters,
+    activeSourceIds,
+    activeTypeById,
+  )
 
   if (draft.ruleType === 'daily_goal') {
     const parsedCount = parseBoundedInteger(
@@ -2258,9 +2289,11 @@ export function compileRoutineRuleDraft(
       return parsedCount
     }
 
-    const sanitizedTargetFilters = activeTypeById
-      ? sanitizeActivityFilters(draft.targetFilters, activeTargetIds, activeTypeById).filters
-      : draft.targetFilters
+    const sanitizedTargetFilters = sanitizeFiltersForCompile(
+      draft.targetFilters,
+      activeTargetIds,
+      activeTypeById,
+    )
 
     if (
       areActivityConditionsIdentical(
