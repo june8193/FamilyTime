@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [3.8.0] - 2026-12-25
+
+### Added
+- **운동 타이머 0초 시작, 좌/우 각각 목표 및 듀얼 원탭 시작** ([상세 스펙](.backlog/done/workout-timer-precision-and-side-goals/spec.md))
+  - 기록 모달의 `타이머 시작`이 분 단위 `시작 시각` 입력값의 초 절사(`:00`) 영향을 받지 않고 항상 클릭 시점(`0분 00초`)으로 `Active Timer`를 시작하도록 개선하고, `Active Timer` 보정 시트·`Entry` 상세 모달에서 수정하지 않은 `시작 시각`/`종료 시각`의 원본 초를 보존하며 유효 시각 기준으로 `소요 시간`을 표시
+  - 타임라인 및 상세 모달의 소요 시간 포맷을 확장해 1분 미만은 초 단위(`30초`), 1분 이상 10분 미만은 분+초(`1분 30초`, 정분은 `3분`), 10분 이상은 분 반올림(`12분`, `1시간 20분`)으로 표기
+  - `0035_workout_routine_item_goal_per_side` 마이그레이션으로 일반 운동 루틴의 `side` 지원 개별 활동에 `좌/우 각각 목표(goal_per_side)` 옵션을 추가(부적합 대상 `422` 검증 포함)하여 양쪽 모두 목표를 채워야 달성 처리하고, `오늘의 운동` 카드에 `50% + 50%` 상한 합산 진행바와 좌/우 진행 현황(`각 N초` 등)을 표시
+  - `오늘의 운동` 루틴 카드·부위 하위 활동 행의 타이머 지원 항목에 `▶ 좌`·`▶ 우` 듀얼 원탭 시작(`side` 미지원 종목은 `▶ 시작`, 미완료/반대편 방향 스마트 강조 및 제한 규칙 확인 포함)과 진행 중 상단 `Active Timer` 배너로 스크롤 이동하는 `타이머 보기` 버튼을 추가(`Viewer` 권한 비노출)
+- **식단/수면(`diet`) 트래커 일과 규칙 활성화 및 하루 고정 시간대 대상 세부 필터** ([상세 스펙](.backlog/done/diet-routine-rules/spec.md))
+  - 카테고리별 `경과 요약` 지원(`babycare`, `general`)과 `일과 규칙` 지원(`babycare`, `general`, `diet`)을 분리하여 `diet` 트래커에서 `경과 요약 배너`·설정은 숨김을 유지하면서 설정 `일과 규칙` 탭, 홈 `오늘 식단/수면 요약 바` 아래 `일과 가이드`(`+ 임시 가이드`, `규칙 설정`), `빠른 기록` 규칙 상태 배지 및 제한 규칙 확인 모달을 활성화
+  - `하루 고정 시간대(daily_window)` 규칙에서 기존 `target_activity_filters` JSON 컬럼을 활용해 대상 `Activity Type`의 세부 속성 필터(`select`, `multi_select`, `text`)를 지원(`POST`/`PATCH`·MCP 공통 교차 검증 및 정규화, 2단계 편집 모달 UI, 목록 요약 `대상: 수면(낮잠)` 표기, 무효 커스텀 옵션 자동 정리 안내)
+  - `daily_window` 세부 필터 기반의 정밀 평가를 적용해 필터 일치 기록·`Active Timer`일 때만 권장 규칙 자동 완료/억제 및 제한 규칙 확인 모달 경고를 표시(`수면(낮잠)` 차단 시 `수면(밤잠)` 허용 등)
+
 ## [3.7.0] - 2026-12-25
 
 ### Added
