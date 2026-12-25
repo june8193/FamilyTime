@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [3.6.0] - 2026-12-25
+
+### Added
+- **식단(`diet`) 트래커 카테고리 `식단/수면` 확대** ([상세 스펙](.backlog/done/expand-diet-sleep-category/spec.md))
+  - 내부 `Category` 코드(`diet`)는 유지하면서 UI 표시명·배지·선택기 및 `GLOSSARY.md` 용어를 `식단/수면`으로 전환하고, `0034_seed_diet_sleep_and_default_window` 마이그레이션으로 `diet`용 built-in `sleep` `Activity Type` 시드 및 기본 밤잠 기준 시간대(`21:00`~`06:00`)를 적용(기존 사용자 커스텀 시간대 및 `babycare` 기본값 `18:00`~`05:00` 유지, 트래커 설정에서 편집·기본값 복원 지원)
+  - 홈 상단 요약 바와 데스크톱 우측 요약 카드를 `오늘 식사·간식`, `오늘 수면`, `이번 주 음주` 3타일 구성으로 확장하고 AI 복사 버튼 라벨을 `AI 식단/수면 복사`로 갱신
+  - `diet` 통계 API·대시보드에 자정(`00:00`) 분할 수면 집계, `식단/수면 캘린더` 수면 인디케이터·선택 날짜 수면 항목, `일평균 수면`(평균 취침·기상 시각) KPI 및 `일별 수면시간 추이` 밤잠/낮잠 누적 바 차트(`SleepStackedBars`)를 추가
+  - `diet` AI 복사(HTTP API 및 MCP)를 `식단/수면 일지` 형식으로 통합하여 총/밤잠/낮잠 수면 요약과 자정 분할 완료 수면·진행 중 `Active Timer` 타임라인을 식사·간식·음주와 시간순으로 출력
+- **임시 일과 가이드, 규칙 1회 해제·복원 및 MCP 조작 지원** ([상세 스펙](.backlog/done/temp-routine-guide-mcp/spec.md))
+  - `0032_routine_rule_dismissed_at`·`0033_routine_rule_expires_at` 마이그레이션으로 `RoutineRule`에 1회 해제 시각(`dismissed_at`)과 만료 시각(`expires_at`)을 추가하고, 공통 서비스 계층(`backend/app/routine_rules/service.py`)으로 REST·MCP 검증 및 SSE(`routine_rules_updated`) 발행을 통합
+  - 현재 발동 사이클의 규칙 1회 해제·복원 API(`POST .../dismiss`, `POST .../restore`)와 규칙 유형별 자동 복귀, 가이드 카드·빠른 기록 배지·제한 확인 모달 억제 및 하단 접힌 영역(다음 규칙·이번 회차 해제됨·활성시간대 외 대기 중) 표시를 추가
+  - `temporary_guide`(임시 안내) 규칙 유형과 기록 탭 헤더 `+ 임시 가이드` 빠른 추가 모달(만료 프리셋 지원), 만료 규칙의 기록 탭 자동 숨김 및 30개 상한 제외, 설정 화면 `임시`/`만료됨` 배지·만료 갱신 재사용 및 만료 규칙 일괄 정리 API(`DELETE .../routine-rules/expired`)를 추가
+  - FamilyTime MCP 서버(`backend/app/mcp/tools_routine_rules.py`)에 임시 가이드 생성·수정·삭제 및 규칙 1회 해제·복원 도구를 추가(정규 영구 규칙 `expires_at IS NULL` 수정·삭제 차단, `Owner`/`Editor` RBAC 및 `routine_rules_updated` SSE 실시간 반영)
+
+### Fixed
+- **병합된 Alembic 마이그레이션 체인 정렬**: `expand_diet_tracker_categories`와 `temp_routine_guide_mcp` 머지 시 발생한 `0032` 이중 헤드를 해소하기 위해 `0032_seed_diet_sleep_and_default_window`를 `0034_seed_diet_sleep_and_default_window`(`down_revision = "0033_routine_rule_expires_at"`)로 재정렬
+
 ## [3.5.0] - 2026-12-23
 
 ### Added
