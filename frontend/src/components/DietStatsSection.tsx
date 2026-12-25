@@ -1,35 +1,89 @@
 import { useMemo, type ReactNode } from 'react'
-import type { CalendarMode, DietDailyItem, DietDayEntryItem, DietStatsPayload } from '../types/stats'
+import type {
+  CalendarMode,
+  DietDailyItem,
+  DietDayEntryItem,
+  DietSleepSegmentItem,
+  DietStatsPayload,
+} from '../types/stats'
 import type { ActivityTypeItem } from '../types/tracker'
 import { normalizeMultiSelectValues } from '../utils/activityCatalog'
-import { extractClockHhMm } from '../utils/stats'
+import { resolveEntryColor, resolveRoutineBlockColor } from '../utils/activityColor'
+import {
+  extractClockHhMm,
+  formatDailySleepSummary,
+  formatMinutesAsDuration,
+  formatRoutineBlockTimeRange,
+} from '../utils/stats'
 import { EDGE_CARD_SECTION_CLASS, EDGE_STRIP_SECTION_CLASS } from './layoutStyles'
-import { StatsCalendarPanel } from './StatsCalendarPanel'
+import { SleepStackedBars } from './SleepStackedBars'
+import { type CalendarDisplayEntry, StatsCalendarPanel } from './StatsCalendarPanel'
 
 const STATS_SECTION_CLASS = `${EDGE_CARD_SECTION_CLASS} py-4 lg:p-4`
 const KPI_TILE_CLASS =
   'min-w-0 rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3.5 lg:bg-[var(--ft-bg-surface)] lg:shadow-sm'
 
+type DietIndicatorKey = 'meal' | 'alcohol' | 'sleep'
+
+const DIET_INDICATOR_META: ReadonlyArray<{
+  key: DietIndicatorKey
+  legendLabel: string
+  colorClass: string
+}> = [
+  { key: 'meal', legendLabel: '식사', colorClass: 'bg-emerald-500' },
+  { key: 'alcohol', legendLabel: '음주', colorClass: 'bg-rose-500' },
+  { key: 'sleep', legendLabel: '수면', colorClass: 'bg-indigo-500' },
+]
+
+const DIET_INDICATOR_COLOR = Object.fromEntries(
+  DIET_INDICATOR_META.map((item) => [item.key, item.colorClass]),
+) as Record<DietIndicatorKey, string>
+
 interface DietIndicator {
-  key: 'meal' | 'alcohol'
+  key: DietIndicatorKey
   label: string
   colorClass: string
+}
+
+type DietCalendarRow = CalendarDisplayEntry & { id: string } & (
+    | { kind: 'entry'; entry: DietDayEntryItem }
+    | { kind: 'sleep'; segment: DietSleepSegmentItem }
+  )
+
+function getDaySleepMinutes(day: DietDailyItem): number {
+  return day.night_sleep_minutes + day.nap_sleep_minutes
 }
 
 function getDietDayIndicators(day: DietDailyItem): DietIndicator[] {
   const indicators: DietIndicator[] = []
   const mealAndSnack = day.meal_count + day.snack_count
   if (mealAndSnack > 0) {
-    indicators.push({ key: 'meal', label: `식사·간식 ${mealAndSnack}건`, colorClass: 'bg-emerald-500' })
+    indicators.push({
+      key: 'meal',
+      label: `식사·간식 ${mealAndSnack}건`,
+      colorClass: DIET_INDICATOR_COLOR.meal,
+    })
   }
   if (day.alcohol_count > 0) {
-    indicators.push({ key: 'alcohol', label: `음주 ${day.alcohol_count}건`, colorClass: 'bg-rose-500' })
+    indicators.push({
+      key: 'alcohol',
+      label: `음주 ${day.alcohol_count}건`,
+      colorClass: DIET_INDICATOR_COLOR.alcohol,
+    })
+  }
+  const sleepMinutes = getDaySleepMinutes(day)
+  if (sleepMinutes > 0) {
+    indicators.push({
+      key: 'sleep',
+      label: `수면 ${formatMinutesAsDuration(sleepMinutes)}`,
+      colorClass: DIET_INDICATOR_COLOR.sleep,
+    })
   }
   return indicators
 }
 
-function hasDietEntries(day: DietDailyItem): boolean {
-  return day.meal_count + day.snack_count > 0 || day.alcohol_count > 0
+function hasDietOrSleepEntries(day: DietDailyItem): boolean {
+  return day.meal_count + day.snack_count > 0 || day.alcohol_count > 0 || getDaySleepMinutes(day) > 0
 }
 
 function buildDayAriaLabel(day: DietDailyItem): string {
@@ -39,7 +93,75 @@ function buildDayAriaLabel(day: DietDailyItem): string {
     : `${day.date} (기록 없음)`
 }
 
-function formatDietEntryDetail(entry: DietDayEntryItem): string | null {
+function parseClockMinutes(isoTimestamp: string): number {
+  const clock = extractClockHhMm(isoTimestamp)
+  const [hh, mm] = clock.split(':').map(Number)
+  if (!Number.isFinite(hh) || !Number.isFinite(mm)) return 0
+  return hh * 60 + mm
+}
+
+function buildDietCalendarRows(
+  day: DietDailyItem | null,
+  sleepActivityType?: ActivityTypeItem,
+): DietCalendarRow[] {
+  if (!day) return []
+  const combined: Array<{ sortMinute: number; row: DietCalendarRow }> = (day.entries ?? []).map(
+    (entry) => ({
+      sortMinute: parseClockMinutes(entry.started_at),
+      row: {
+        kind: 'entry',
+        id: `entry-${entry.id}`,
+        activity_type_id: entry.activity_type_id,
+        code: entry.code,
+        name: entry.name,
+        color: entry.color,
+        memo: entry.memo,
+        entry,
+      },
+    }),
+  )
+  day.sleep_segments.forEach((segment, idx) => {
+    combined.push({
+      sortMinute: segment.start_minute,
+      row: {
+        kind: 'sleep',
+        id: `sleep-${day.date}-${segment.start_minute}-${segment.end_minute}-${idx}`,
+        activity_type_id: sleepActivityType?.id,
+        code: 'sleep',
+        name: segment.name,
+        color: resolveEntryColor(
+          { activity_type_code: 'sleep', details: { sleep_type: segment.sleep_type } },
+          sleepActivityType,
+        ),
+        memo: segment.memo ?? null,
+        segment,
+      },
+    })
+  })
+  return combined
+    .sort((a, b) => a.sortMinute - b.sortMinute || a.row.id.localeCompare(b.row.id))
+    .map((x) => x.row)
+}
+
+function formatDietRowTimeLabel(row: DietCalendarRow): string {
+  if (row.kind === 'sleep') {
+    return formatRoutineBlockTimeRange(
+      {
+        start_minute: row.segment.start_minute,
+        end_minute: row.segment.end_minute,
+        is_point: false,
+      },
+      row.segment.duration_minutes,
+    )
+  }
+  return extractClockHhMm(row.entry.started_at)
+}
+
+function formatDietRowDetail(row: DietCalendarRow): string | null {
+  if (row.kind === 'sleep') {
+    return row.segment.sleep_type
+  }
+  const { entry } = row
   const { details } = entry
   const parts: string[] = []
   if (entry.code === 'meal') {
@@ -122,30 +244,42 @@ export function DietStatsSection({
     () => Math.max(1, ...diet.daily.map((d) => d.meal_count + d.snack_count)),
     [diet.daily],
   )
+  const maxDailySleepMinutes = useMemo(
+    () => Math.max(60, ...diet.daily.map((d) => getDaySleepMinutes(d))),
+    [diet.daily],
+  )
+  const sleepActivityType = useMemo(
+    () => activityTypes?.find((at) => at.code === 'sleep'),
+    [activityTypes],
+  )
+  const nightSleepColor = resolveRoutineBlockColor({ kind: 'night_sleep' }, activityTypes)
+  const napSleepColor = resolveRoutineBlockColor({ kind: 'nap_sleep' }, activityTypes)
   const hasCaloriesSummary =
     diet.kpi.calorie_recorded_days > 0 && diet.kpi.avg_recorded_day_calories_kcal !== null
+  const sleepKpiSubtitle =
+    diet.kpi.avg_night_bedtime && diet.kpi.avg_night_waketime
+      ? `취침 ${diet.kpi.avg_night_bedtime} · 기상 ${diet.kpi.avg_night_waketime}`
+      : `밤잠 ${formatMinutesAsDuration(diet.kpi.avg_night_sleep_minutes)} · 낮잠 ${formatMinutesAsDuration(diet.kpi.avg_nap_sleep_minutes)}`
 
   return (
     <>
       <StatsCalendarPanel
-        title="식단 캘린더"
+        title="식단/수면 캘린더"
         headerRight={
           <div className="flex items-center gap-2.5 ft-text-xs text-[var(--ft-text-muted)]">
-            <span className="inline-flex items-center gap-1">
-              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-500" />
-              식사
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-rose-500" />
-              음주
-            </span>
+            {DIET_INDICATOR_META.map((item) => (
+              <span key={item.key} className="inline-flex items-center gap-1">
+                <span aria-hidden="true" className={`h-2 w-2 rounded-full ${item.colorClass}`} />
+                {item.legendLabel}
+              </span>
+            ))}
           </div>
         }
         calendarTestId="diet-calendar-grid"
         entriesTestId="diet-selected-day-entries"
         daily={diet.daily}
         calendarMode={calendarMode}
-        isActiveDay={hasDietEntries}
+        isActiveDay={hasDietOrSleepEntries}
         getDayAriaLabel={buildDayAriaLabel}
         renderDayIndicators={(day) => (
           <div className="flex items-center justify-center gap-1">
@@ -159,22 +293,33 @@ export function DietStatsSection({
             ))}
           </div>
         )}
-        getEntriesTitle={(date) => `${date} 식단 내역`}
-        getEntriesCountLabel={(day) => `${(day?.entries ?? []).length}건`}
-        getDayEntries={(day) => day?.entries ?? []}
-        emptyMessage="기록된 식단 내역이 없습니다."
+        getEntriesTitle={(date) => `${date} 식단/수면 내역`}
+        getEntriesCountLabel={(day) =>
+          `${(day?.entries?.length ?? 0) + (day?.sleep_segments.length ?? 0)}건`
+        }
+        getDayEntries={(day) => buildDietCalendarRows(day, sleepActivityType)}
+        emptyMessage="기록된 식단·수면 내역이 없습니다."
         activityTypes={activityTypes}
-        formatTimeLabel={(entry) => extractClockHhMm(entry.started_at)}
-        formatDetailSummary={formatDietEntryDetail}
+        formatTimeLabel={formatDietRowTimeLabel}
+        formatDetailSummary={formatDietRowDetail}
       />
 
-      {/* 1. 식단 · 음주 핵심 KPI 카드 */}
+      {/* 1. 식단 · 수면 · 음주 핵심 KPI 카드 */}
       <div className={EDGE_STRIP_SECTION_CLASS}>
         <div
           className={`grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 min-[360px]:gap-3 ${
-            hasCaloriesSummary ? 'sm:grid-cols-4' : 'sm:grid-cols-3'
+            hasCaloriesSummary ? 'sm:grid-cols-3 lg:grid-cols-5' : 'sm:grid-cols-4'
           }`}
         >
+          <div className={KPI_TILE_CLASS}>
+            <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">일평균 수면</p>
+            <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
+              {formatMinutesAsDuration(diet.kpi.avg_daily_sleep_minutes)}
+            </p>
+            <p className="mt-0.5 ft-text-xs text-[var(--ft-text-muted)] tabular-nums">
+              {sleepKpiSubtitle}
+            </p>
+          </div>
           <div className={KPI_TILE_CLASS}>
             <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">이번 주 음주</p>
             <p className="mt-1 text-base font-extrabold text-[var(--ft-text-primary)] tabular-nums">
@@ -216,7 +361,37 @@ export function DietStatsSection({
         </div>
       </div>
 
-      {/* 2. 주별 음주 빈도 */}
+      {/* 2. 일별 수면시간 추이 */}
+      <div className={STATS_SECTION_CLASS}>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">일별 수면시간 추이</h3>
+          <span className="ft-text-xs text-[var(--ft-text-muted)]">밤잠 / 낮잠 누적</span>
+        </div>
+        <ul className="space-y-2">
+          {diet.daily.map((day) => {
+            return (
+              <DietBarRow
+                key={day.date}
+                label={day.label}
+                summaryLabel={formatDailySleepSummary(day.night_sleep_minutes, day.nap_sleep_minutes)}
+                summaryWidthClass="sm:w-52"
+              >
+                <SleepStackedBars
+                  nightMinutes={day.night_sleep_minutes}
+                  napMinutes={day.nap_sleep_minutes}
+                  maxMinutes={maxDailySleepMinutes}
+                  nightColor={nightSleepColor}
+                  napColor={napSleepColor}
+                  nightTestId="diet-daily-sleep-night-bar"
+                  napTestId="diet-daily-sleep-nap-bar"
+                />
+              </DietBarRow>
+            )
+          })}
+        </ul>
+      </div>
+
+      {/* 3. 주별 음주 빈도 */}
       <div className={STATS_SECTION_CLASS}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">주별 음주 빈도</h3>
@@ -239,7 +414,7 @@ export function DietStatsSection({
         </ul>
       </div>
 
-      {/* 3. 최근 6개월 음주 추이 */}
+      {/* 4. 최근 6개월 음주 추이 */}
       <div className={STATS_SECTION_CLASS}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">최근 6개월 음주 추이</h3>
@@ -262,7 +437,7 @@ export function DietStatsSection({
         </ul>
       </div>
 
-      {/* 4. 일별 식사 · 간식 · 칼로리 추이 */}
+      {/* 5. 일별 식사 · 간식 · 칼로리 추이 */}
       <div className={STATS_SECTION_CLASS}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-[var(--ft-text-primary)]">일별 식사 · 간식 · 칼로리 추이</h3>

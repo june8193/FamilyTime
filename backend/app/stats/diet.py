@@ -6,17 +6,20 @@ from typing import Any
 from app.activity_types import ResolvedActivityType
 from app.models import ActivityType, Entry, ensure_utc
 from app.stats.aggregator import (
+    SleepSegment,
     WindowAggregationResult,
     WindowEntry,
     aggregate_date_range_metrics,
     validate_date_range,
 )
+from app.stats.engine import sleep_type_label, summarize_sleep_metrics
 from app.stats.schemas import (
     DietDailyItem,
     DietDayEntryItem,
     DietKpiSummary,
     DietMealTypeItem,
     DietMonthlyAlcoholItem,
+    DietSleepSegmentItem,
     DietStatsPayload,
     DietWeeklyItem,
     TrackerStatsResponse,
@@ -190,6 +193,17 @@ def _build_diet_day_entry_item(entry: WindowEntry) -> DietDayEntryItem:
     )
 
 
+def _build_diet_sleep_segment_item(seg: SleepSegment) -> DietSleepSegmentItem:
+    return DietSleepSegmentItem(
+        sleep_type=sleep_type_label(seg.is_night),
+        name=seg.name,
+        start_minute=seg.start_minute,
+        end_minute=seg.end_minute,
+        duration_minutes=seg.duration_minutes,
+        memo=seg.memo or None,
+    )
+
+
 def summarize_diet_window(
     agg: WindowAggregationResult,
     alcohol_summary: DietAlcoholSummary,
@@ -224,6 +238,9 @@ def summarize_diet_window(
             alcohol_days += 1
         alcohol_count += acc.alcohol_count
 
+        sorted_segments = sorted(
+            d.sleep_segments, key=lambda seg: (seg.start_minute, seg.end_minute)
+        )
         daily_items.append(
             DietDailyItem(
                 date=acc.day.isoformat(),
@@ -234,6 +251,11 @@ def summarize_diet_window(
                 has_calories=acc.has_calories,
                 alcohol_count=acc.alcohol_count,
                 alcohol_day=is_alcohol_day,
+                night_sleep_minutes=d.night_sleep_minutes,
+                nap_sleep_minutes=d.nap_sleep_minutes,
+                sleep_segments=[
+                    _build_diet_sleep_segment_item(seg) for seg in sorted_segments
+                ],
                 entries=[_build_diet_day_entry_item(entry) for entry in d.entries],
             )
         )
@@ -275,6 +297,8 @@ def summarize_diet_window(
         )
     ]
 
+    sleep_summary = summarize_sleep_metrics(agg)
+
     return DietStatsPayload(
         kpi=DietKpiSummary(
             active_days=active_days,
@@ -289,6 +313,15 @@ def summarize_diet_window(
             this_week_alcohol_count=alcohol_summary.this_week_count,
             this_month_alcohol_days=alcohol_summary.this_month_days,
             this_month_alcohol_count=alcohol_summary.this_month_count,
+            total_sleep_minutes=sleep_summary.total_sleep_minutes,
+            total_night_sleep_minutes=sleep_summary.total_night_sleep_minutes,
+            total_nap_sleep_minutes=sleep_summary.total_nap_sleep_minutes,
+            sleep_days=sleep_summary.sleep_days,
+            avg_daily_sleep_minutes=sleep_summary.avg_daily_sleep_minutes,
+            avg_night_sleep_minutes=sleep_summary.avg_night_sleep_minutes,
+            avg_nap_sleep_minutes=sleep_summary.avg_nap_sleep_minutes,
+            avg_night_bedtime=sleep_summary.avg_night_bedtime,
+            avg_night_waketime=sleep_summary.avg_night_waketime,
         ),
         weekly=weekly_items,
         monthly_alcohol=alcohol_summary.monthly_alcohol,

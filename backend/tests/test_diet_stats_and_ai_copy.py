@@ -39,16 +39,20 @@ def _post_entry(
     started_at: str,
     details: dict[str, object] | None = None,
     memo: str | None = None,
-) -> None:
+    ended_at: str | None = None,
+) -> int:
     payload: dict[str, object] = {
         "activity_type_id": activity_type_id,
         "started_at": started_at,
         "details": details or {},
     }
+    if ended_at is not None:
+        payload["ended_at"] = ended_at
     if memo is not None:
         payload["memo"] = memo
     res = client.post(f"/api/trackers/{tracker_id}/entries", json=payload)
     assert res.status_code == 201
+    return int(res.json()["id"])
 
 
 def test_diet_stats_aggregates_alcohol_days_6_months_and_daily_metrics(
@@ -485,3 +489,179 @@ def test_diet_stats_calendar_returns_daily_entries_for_week_and_month(
     assert len(month_daily["2026-12-05"]["entries"]) == 1
     assert month_daily["2026-12-05"]["entries"][0]["memo"] == "외식"
     assert len(month_daily["2026-12-15"]["entries"]) == 2
+
+
+def test_diet_stats_aggregates_midnight_split_sleep_matching_babycare(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, _viewer, _outsider = _setup_diet_tracker(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    # Also create a babycare tracker with identical sleep intervals to verify parity
+    baby_res = client.post(
+        "/api/trackers",
+        json={"category": "babycare", "name": "아기 육아", "birth_date": "2026-01-01"},
+    )
+    assert baby_res.status_code == 201
+    baby_id = baby_res.json()["id"]
+    baby_sleep_id = next(
+        at["id"] for at in client.get(f"/api/trackers/{baby_id}").json()["activity_types"] if at["code"] == "sleep"
+    )
+
+    sleep_intervals = [
+        # Crosses window start boundary (12-13 22:00 ~ 12-14 06:00 -> clamped to 12-14 00:00~06:00 = 360m)
+        ("2026-12-13T22:00:00+09:00", "2026-12-14T06:00:00+09:00", "밤잠", "숙면"),
+        # Overnight inside window (12-14 23:00 ~ 12-15 06:30 -> 60m on 12-14, 390m on 12-15)
+        ("2026-12-14T23:00:00+09:00", "2026-12-15T06:30:00+09:00", "밤잠", "새벽 기상"),
+        # Nap inside window (12-15 13:00 ~ 12-15 14:30 -> 90m)
+        ("2026-12-15T13:00:00+09:00", "2026-12-15T14:30:00+09:00", "낮잠", "점심 낮잠"),
+        # Crosses window end boundary (12-20 23:00 ~ 12-21 07:00 -> clamped to 12-20 23:00~24:00 = 60m)
+        ("2026-12-20T23:00:00+09:00", "2026-12-21T07:00:00+09:00", "밤잠", "주말 밤잠"),
+    ]
+    for start, end, sleep_type, memo in sleep_intervals:
+        _post_entry(
+            client,
+            tracker_id,
+            activity_map["sleep"],
+            start,
+            {"sleep_type": sleep_type},
+            memo=memo,
+            ended_at=end,
+        )
+        _post_entry(
+            client,
+            baby_id,
+            baby_sleep_id,
+            start,
+            {"sleep_type": sleep_type},
+            memo=memo,
+            ended_at=end,
+        )
+
+    # Meal on 12-15 only (12-14 and 12-20 are sleep-only days)
+    _post_entry(
+        client,
+        tracker_id,
+        activity_map["meal"],
+        "2026-12-15T08:00:00+09:00",
+        {"meal_type": "아침", "menu": "계란"},
+    )
+
+    # Soft-deleted sleep must be excluded
+    deleted_id = _post_entry(
+        client,
+        tracker_id,
+        activity_map["sleep"],
+        "2026-12-16T14:00:00+09:00",
+        {"sleep_type": "낮잠"},
+        ended_at="2026-12-16T15:00:00+09:00",
+    )
+    assert client.delete(f"/api/trackers/{tracker_id}/entries/{deleted_id}").status_code == 200
+
+    # Running sleep active timer must be excluded from completed stats
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/timers/start",
+            json={
+                "activity_type_id": activity_map["sleep"],
+                "started_at": "2026-12-17T22:00:00+09:00",
+                "details": {"sleep_type": "밤잠"},
+            },
+        ).status_code
+        == 201
+    )
+
+    params = {
+        "start_date": "2026-12-14",
+        "end_date": "2026-12-20",
+        "days": 7,
+        "tz_offset_minutes": 540,
+    }
+    diet_res = client.get(f"/api/trackers/{tracker_id}/stats", params=params)
+    baby_res = client.get(f"/api/trackers/{baby_id}/stats", params=params)
+    assert diet_res.status_code == 200
+    assert baby_res.status_code == 200
+
+    diet = diet_res.json()["diet"]
+    baby = baby_res.json()
+
+    # Sleep-only days do not inflate meal/snack/alcohol active_days
+    assert diet["kpi"]["active_days"] == 1
+    assert diet["kpi"]["total_meals"] == 1
+
+    # Totals & averages match babycare
+    assert diet["kpi"]["total_night_sleep_minutes"] == 870
+    assert diet["kpi"]["total_nap_sleep_minutes"] == 90
+    assert diet["kpi"]["total_sleep_minutes"] == 960
+    assert diet["kpi"]["sleep_days"] == 3
+    assert diet["kpi"]["avg_daily_sleep_minutes"] == baby["kpi"]["avg_daily_sleep_minutes"]
+    assert diet["kpi"]["avg_night_sleep_minutes"] == baby["kpi"]["avg_night_sleep_minutes"]
+    assert diet["kpi"]["avg_nap_sleep_minutes"] == baby["kpi"]["avg_nap_sleep_minutes"]
+    assert diet["kpi"]["avg_night_bedtime"] == baby["kpi"]["avg_night_bedtime"]
+    assert diet["kpi"]["avg_night_waketime"] == baby["kpi"]["avg_night_waketime"]
+    assert diet["kpi"]["avg_night_bedtime"] == "23:00"
+    assert diet["kpi"]["avg_night_waketime"] == "06:15"
+
+    # Per-day parity with babycare
+    diet_by_date = {d["date"]: d for d in diet["daily"]}
+    baby_by_date = {d["date"]: d for d in baby["daily"]}
+    for d_key in baby_by_date:
+        assert diet_by_date[d_key]["night_sleep_minutes"] == baby_by_date[d_key]["night_sleep_minutes"]
+        assert diet_by_date[d_key]["nap_sleep_minutes"] == baby_by_date[d_key]["nap_sleep_minutes"]
+
+    # Check midnight-split segments on 12-14 and 12-15
+    assert diet_by_date["2026-12-14"]["night_sleep_minutes"] == 420
+    assert diet_by_date["2026-12-14"]["nap_sleep_minutes"] == 0
+    assert diet_by_date["2026-12-14"]["sleep_segments"] == [
+        {
+            "sleep_type": "밤잠",
+            "name": "수면",
+            "start_minute": 0,
+            "end_minute": 360,
+            "duration_minutes": 360,
+            "memo": "숙면",
+        },
+        {
+            "sleep_type": "밤잠",
+            "name": "수면",
+            "start_minute": 1380,
+            "end_minute": 1440,
+            "duration_minutes": 60,
+            "memo": "새벽 기상",
+        },
+    ]
+
+    assert diet_by_date["2026-12-15"]["night_sleep_minutes"] == 390
+    assert diet_by_date["2026-12-15"]["nap_sleep_minutes"] == 90
+    assert diet_by_date["2026-12-15"]["sleep_segments"] == [
+        {
+            "sleep_type": "밤잠",
+            "name": "수면",
+            "start_minute": 0,
+            "end_minute": 390,
+            "duration_minutes": 390,
+            "memo": "새벽 기상",
+        },
+        {
+            "sleep_type": "낮잠",
+            "name": "수면",
+            "start_minute": 780,
+            "end_minute": 870,
+            "duration_minutes": 90,
+            "memo": "점심 낮잠",
+        },
+    ]
+    assert diet_by_date["2026-12-16"]["sleep_segments"] == []
+    assert diet_by_date["2026-12-17"]["sleep_segments"] == []
+    assert diet_by_date["2026-12-20"]["sleep_segments"] == [
+        {
+            "sleep_type": "밤잠",
+            "name": "수면",
+            "start_minute": 1380,
+            "end_minute": 1440,
+            "duration_minutes": 60,
+            "memo": "주말 밤잠",
+        },
+    ]

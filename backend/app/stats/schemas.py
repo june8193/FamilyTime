@@ -15,14 +15,19 @@ RoutineBlockKind = Literal[
 ]
 
 
-class StatsKpiSummary(BaseModel):
+class SleepKpiFields(BaseModel):
+    """Shared average sleep duration and night bedtime/waketime KPI fields."""
+
+    avg_daily_sleep_minutes: int = 0
+    avg_night_sleep_minutes: int = 0
+    avg_nap_sleep_minutes: int = 0
+    avg_night_bedtime: str | None = None
+    avg_night_waketime: str | None = None
+
+
+class StatsKpiSummary(SleepKpiFields):
     """Aggregated KPI metrics for the selected date range."""
 
-    avg_daily_sleep_minutes: int
-    avg_night_sleep_minutes: int
-    avg_nap_sleep_minutes: int
-    avg_night_bedtime: str | None
-    avg_night_waketime: str | None
     avg_meal_interval_minutes: int | None
     avg_daily_formula_ml: int
     total_formula_ml: int
@@ -228,7 +233,7 @@ class GeneralStatsPayload(BaseModel):
     daily: list[GeneralDailyItem]
 
 
-class DietKpiSummary(BaseModel):
+class DietKpiSummary(SleepKpiFields):
     """Aggregated KPI metrics for a diet Tracker over the selected date range."""
 
     active_days: int
@@ -243,6 +248,10 @@ class DietKpiSummary(BaseModel):
     this_week_alcohol_count: int
     this_month_alcohol_days: int
     this_month_alcohol_count: int
+    total_sleep_minutes: int = 0
+    total_night_sleep_minutes: int = 0
+    total_nap_sleep_minutes: int = 0
+    sleep_days: int = 0
 
 
 class DietWeeklyItem(BaseModel):
@@ -273,6 +282,17 @@ class DietDayEntryItem(ActivityStatsRef):
     memo: str | None = None
 
 
+class DietSleepSegmentItem(BaseModel):
+    """Midnight-split sleep segment belonging to a single local calendar day."""
+
+    sleep_type: Literal["밤잠", "낮잠"]
+    name: str = "수면"
+    start_minute: int
+    end_minute: int
+    duration_minutes: int
+    memo: str | None = None
+
+
 class DietDailyItem(BaseModel):
     """Per-day aggregated diet statistics."""
 
@@ -284,6 +304,9 @@ class DietDailyItem(BaseModel):
     has_calories: bool
     alcohol_count: int
     alcohol_day: bool
+    night_sleep_minutes: int = 0
+    nap_sleep_minutes: int = 0
+    sleep_segments: list[DietSleepSegmentItem] = Field(default_factory=list)
     entries: list[DietDayEntryItem] = Field(default_factory=list)
 
 

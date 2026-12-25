@@ -752,6 +752,7 @@ def test_mcp_get_tracker_stats_supports_all_categories_and_validates_inputs(
     mom, _, trackers, general_at = _seed_mcp_four_category_context(db_session)
     meal_at = _builtin_activity(db_session, "diet", "meal")
     snack_at = _builtin_activity(db_session, "diet", "snack")
+    diet_sleep_at = _builtin_activity(db_session, "diet", "sleep")
     squat_at = _custom_workout_activity(
         db_session, trackers["workout"].id, "strength", "스쿼트", template_fields={"sets": True}
     )
@@ -774,6 +775,27 @@ def test_mcp_get_tracker_stats_supports_all_categories_and_validates_inputs(
                 started_at=datetime(2026, 12, 2, 4, 0, tzinfo=UTC),
                 ended_at=datetime(2026, 12, 2, 4, 0, tzinfo=UTC),
                 details={"menu": "견과류"},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            # Overnight night sleep: 2026-12-01 23:00 KST ~ 2026-12-02 06:30 KST
+            Entry(
+                tracker_id=trackers["diet"].id,
+                activity_type_id=diet_sleep_at.id,
+                started_at=datetime(2026, 12, 1, 14, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 1, 21, 30, tzinfo=UTC),
+                details={"sleep_type": "밤잠"},
+                memo="숙면",
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            # Nap: 2026-12-02 13:00 KST ~ 2026-12-02 13:45 KST
+            Entry(
+                tracker_id=trackers["diet"].id,
+                activity_type_id=diet_sleep_at.id,
+                started_at=datetime(2026, 12, 2, 4, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 2, 4, 45, tzinfo=UTC),
+                details={"sleep_type": "낮잠"},
                 created_by=mom.id,
                 updated_by=mom.id,
             ),
@@ -821,7 +843,7 @@ def test_mcp_get_tracker_stats_supports_all_categories_and_validates_inputs(
             "get_tracker_stats",
             arguments={
                 "tracker_id": trackers["diet"].id,
-                "start_date": "2026-12-02",
+                "start_date": "2026-12-01",
                 "end_date": "2026-12-02",
                 "time_zone": "Asia/Seoul",
             },
@@ -833,6 +855,46 @@ def test_mcp_get_tracker_stats_supports_all_categories_and_validates_inputs(
         assert diet_stats["diet"]["kpi"]["total_meals"] == 1
         assert diet_stats["diet"]["kpi"]["total_snacks"] == 1
         assert diet_stats["diet"]["kpi"]["total_calories_kcal"] == 650
+        assert diet_stats["diet"]["kpi"]["total_night_sleep_minutes"] == 450
+        assert diet_stats["diet"]["kpi"]["total_nap_sleep_minutes"] == 45
+        assert diet_stats["diet"]["kpi"]["total_sleep_minutes"] == 495
+        assert diet_stats["diet"]["kpi"]["sleep_days"] == 2
+        assert diet_stats["diet"]["kpi"]["avg_daily_sleep_minutes"] == 248
+        assert diet_stats["diet"]["kpi"]["avg_night_bedtime"] == "23:00"
+        assert diet_stats["diet"]["kpi"]["avg_night_waketime"] == "06:30"
+        diet_by_date = {d["date"]: d for d in diet_stats["diet"]["daily"]}
+        assert diet_by_date["2026-12-01"]["night_sleep_minutes"] == 60
+        assert diet_by_date["2026-12-01"]["nap_sleep_minutes"] == 0
+        assert diet_by_date["2026-12-01"]["sleep_segments"] == [
+            {
+                "sleep_type": "밤잠",
+                "name": "수면",
+                "start_minute": 1380,
+                "end_minute": 1440,
+                "duration_minutes": 60,
+                "memo": "숙면",
+            }
+        ]
+        assert diet_by_date["2026-12-02"]["night_sleep_minutes"] == 390
+        assert diet_by_date["2026-12-02"]["nap_sleep_minutes"] == 45
+        assert diet_by_date["2026-12-02"]["sleep_segments"] == [
+            {
+                "sleep_type": "밤잠",
+                "name": "수면",
+                "start_minute": 0,
+                "end_minute": 390,
+                "duration_minutes": 390,
+                "memo": "숙면",
+            },
+            {
+                "sleep_type": "낮잠",
+                "name": "수면",
+                "start_minute": 780,
+                "end_minute": 825,
+                "duration_minutes": 45,
+                "memo": None,
+            },
+        ]
 
         workout_res = _call_mcp_tool(
             client,
