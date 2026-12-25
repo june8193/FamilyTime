@@ -17,7 +17,7 @@ jobs:
       - family-time-gh-runner
     defaults:
       run:
-        working-directory: /Users/seongeunhong/Desktop/local_repo/family-time
+        working-directory: /Users/jun/Desktop/localrepo/family-time
 
     steps:
       - name: Sync Latest Master & Install Dependencies
