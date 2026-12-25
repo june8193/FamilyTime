@@ -113,7 +113,7 @@ function WorkoutSideBadge({ badge }: { badge: WorkoutSideBadgeState | null }) {
       { key: 'right', label: rightLabel, achieved: rightAchieved },
     ]
     return (
-      <span className="inline-flex items-center gap-1">
+      <span className="inline-flex max-w-full flex-wrap items-center gap-1">
         {pills.map((pill) => (
           <span
             key={pill.key}
@@ -200,6 +200,42 @@ function WorkoutRoutineCardShell({
   )
 }
 
+function WorkoutActivityRowLayout({
+  leftContent,
+  statusContent,
+  actionsContent,
+  footerContent,
+  twoTierActions,
+  actionBarMarginClass = 'mt-2',
+}: {
+  leftContent: ReactNode
+  statusContent: ReactNode
+  actionsContent: ReactNode
+  footerContent?: ReactNode
+  twoTierActions: boolean
+  actionBarMarginClass?: string
+}) {
+  return (
+    <>
+      <div className="flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2">
+        {leftContent}
+        <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
+          {statusContent}
+          {!twoTierActions && actionsContent}
+        </div>
+      </div>
+      {footerContent}
+      {twoTierActions && (
+        <div
+          className={`${actionBarMarginClass} flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5`}
+        >
+          {actionsContent}
+        </div>
+      )}
+    </>
+  )
+}
+
 function WorkoutRoutineItemRow({
   activityName,
   note,
@@ -207,6 +243,7 @@ function WorkoutRoutineItemRow({
   rightContent,
   actionsContent,
   footerContent,
+  twoTierActions = false,
 }: {
   activityName: string
   note: string | null
@@ -214,28 +251,77 @@ function WorkoutRoutineItemRow({
   rightContent: ReactNode
   actionsContent: ReactNode
   footerContent?: ReactNode
+  twoTierActions?: boolean
 }) {
   return (
-    <li className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-3 py-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <span
-            className={`font-semibold text-[var(--ft-text-primary)] ${
-              largeTextMode ? 'text-sm' : 'text-xs'
-            }`}
-          >
-            {activityName}
-          </span>
-          {note && <span className="ml-1.5 ft-text-xs text-[var(--ft-text-muted)]">{note}</span>}
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          {rightContent}
-          {actionsContent}
-        </div>
-      </div>
-      {footerContent}
+    <li className="min-w-0 max-w-full rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-3 py-2">
+      <WorkoutActivityRowLayout
+        leftContent={
+          <div className="min-w-0">
+            <span
+              className={`font-semibold text-[var(--ft-text-primary)] ${
+                largeTextMode ? 'text-sm' : 'text-xs'
+              }`}
+            >
+              {activityName}
+            </span>
+            {note && <span className="ml-1.5 ft-text-xs text-[var(--ft-text-muted)]">{note}</span>}
+          </div>
+        }
+        statusContent={rightContent}
+        actionsContent={actionsContent}
+        footerContent={footerContent}
+        twoTierActions={twoTierActions}
+      />
     </li>
   )
+}
+
+interface RegularActivityActionState {
+  quickLogLabel: string | null
+  showTimerControls: boolean
+  hasSideField: boolean
+  recommendedSide: EntrySide | null
+  hasMultipleActions: boolean
+}
+
+function resolveRegularActivityActionState({
+  activityType,
+  canEdit,
+  latestByActivity,
+  sideBadge,
+  hasExtraActions = false,
+}: {
+  activityType: ActivityTypeItem | null
+  canEdit: boolean
+  latestByActivity?: Record<string, LatestEntryTemplate>
+  sideBadge: WorkoutSideBadgeState | null
+  hasExtraActions?: boolean
+}): RegularActivityActionState {
+  const latestEntry = activityType ? latestByActivity?.[String(activityType.id)] : undefined
+  const latestTemplate =
+    canEdit && activityType && !activityType.supports_timer ? latestEntry : undefined
+  const quickLogLabel =
+    latestTemplate && activityType
+      ? getWorkoutQuickLogLabel(latestTemplate.details, Boolean(activityType.template_fields?.side))
+      : null
+  const showTimerControls = canEdit && Boolean(activityType?.supports_timer)
+  const hasSideField = Boolean(activityType?.template_fields?.side)
+  const recommendedSide = hasSideField
+    ? computeRecommendedSide(sideBadge, latestEntry?.details.side)
+    : null
+  const hasMultipleActions =
+    Boolean(quickLogLabel && activityType) ||
+    (showTimerControls && Boolean(activityType)) ||
+    hasExtraActions
+
+  return {
+    quickLogLabel,
+    showTimerControls,
+    hasSideField,
+    recommendedSide,
+    hasMultipleActions,
+  }
 }
 
 const ROUTINE_ITEM_ACTION_BUTTON_CLASS =
@@ -251,14 +337,18 @@ interface RenderActivityActionsOptions {
   extraActions?: ReactNode
 }
 
+interface RenderedActivityActions {
+  node: ReactNode
+  twoTier: boolean
+}
+
 function WorkoutRegularActivityActions({
   activityType,
   canEdit,
   largeTextMode,
   pendingTimerActivityTypeIds,
   pendingQuickLogActivityTypeIds,
-  latestByActivity,
-  sideBadge,
+  actionState,
   isTimerRunning,
   onQuickLog,
   onStartDirectTimer,
@@ -271,8 +361,7 @@ function WorkoutRegularActivityActions({
   largeTextMode: boolean
   pendingTimerActivityTypeIds?: ReadonlySet<number>
   pendingQuickLogActivityTypeIds: ReadonlySet<number>
-  latestByActivity?: Record<string, LatestEntryTemplate>
-  sideBadge: WorkoutSideBadgeState | null
+  actionState: RegularActivityActionState
   isTimerRunning: boolean
   onQuickLog: (activityType: ActivityTypeItem) => Promise<unknown> | void
   onStartDirectTimer?: (
@@ -291,17 +380,7 @@ function WorkoutRegularActivityActions({
     : false
   const isActionPending = isPendingTimer || isPendingQuickLog
   const textSizeClass = largeTextMode ? 'text-xs' : 'text-[11px]'
-  const latestEntry = activityType ? latestByActivity?.[String(activityType.id)] : undefined
-  const latestTemplate = canEdit && activityType && !activityType.supports_timer ? latestEntry : undefined
-  const quickLogLabel =
-    latestTemplate && activityType
-      ? getWorkoutQuickLogLabel(latestTemplate.details, Boolean(activityType.template_fields?.side))
-      : null
-  const showTimerControls = canEdit && Boolean(activityType?.supports_timer)
-  const hasSideField = Boolean(activityType?.template_fields?.side)
-  const recommendedSide = hasSideField
-    ? computeRecommendedSide(sideBadge, latestEntry?.details.side)
-    : null
+  const { quickLogLabel, showTimerControls, hasSideField, recommendedSide } = actionState
 
   return (
     <>
@@ -426,7 +505,7 @@ function WorkoutMuscleGroupItemRow({
   renderActivityActions: (
     activityType: ActivityTypeItem,
     options: RenderActivityActionsOptions,
-  ) => ReactNode
+  ) => RenderedActivityActions
 }) {
   const {
     item,
@@ -475,40 +554,48 @@ function WorkoutMuscleGroupItemRow({
   ]
 
   return (
-    <li className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-3 py-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <span
-            aria-hidden="true"
-            data-activity-color={muscleGroupColor}
-            className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-[var(--ft-at-border)] bg-[var(--ft-at-bar)]"
-          />
-          <span
-            className={`font-semibold text-[var(--ft-text-primary)] ${
-              largeTextMode ? 'text-sm' : 'text-xs'
-            }`}
-          >
-            {muscleGroupName}
-          </span>
-          {item.note && <span className="ml-0.5 ft-text-xs text-[var(--ft-text-muted)]">{item.note}</span>}
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          <WorkoutElapsedBadge badge={elapsedBadge} />
-          {hasGoal ? (
+    <li className="min-w-0 max-w-full rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-3 py-2">
+      <WorkoutActivityRowLayout
+        leftContent={
+          <div className="flex min-w-0 items-center gap-1.5">
             <span
-              className={`font-bold tabular-nums ${
-                achieved ? 'text-[var(--ft-accent-text)]' : 'text-[var(--ft-text-secondary)]'
-              } ${largeTextMode ? 'text-xs' : 'text-[11px]'}`}
+              aria-hidden="true"
+              data-activity-color={muscleGroupColor}
+              className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-[var(--ft-at-border)] bg-[var(--ft-at-bar)]"
+            />
+            <span
+              className={`font-semibold text-[var(--ft-text-primary)] ${
+                largeTextMode ? 'text-sm' : 'text-xs'
+              }`}
             >
-              {currentValue} / {goalValue}
-              {WORKOUT_GOAL_UNIT_LABEL[goalType]}
+              {muscleGroupName}
             </span>
-          ) : (
-            <span className="ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
-              오늘 {todayEntryCount}건
-            </span>
-          )}
-          {canEdit && (
+            {item.note && (
+              <span className="ml-0.5 ft-text-xs text-[var(--ft-text-muted)]">{item.note}</span>
+            )}
+          </div>
+        }
+        statusContent={
+          <>
+            <WorkoutElapsedBadge badge={elapsedBadge} />
+            {hasGoal ? (
+              <span
+                className={`font-bold tabular-nums ${
+                  achieved ? 'text-[var(--ft-accent-text)]' : 'text-[var(--ft-text-secondary)]'
+                } ${largeTextMode ? 'text-xs' : 'text-[11px]'}`}
+              >
+                {currentValue} / {goalValue}
+                {WORKOUT_GOAL_UNIT_LABEL[goalType]}
+              </span>
+            ) : (
+              <span className="ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
+                오늘 {todayEntryCount}건
+              </span>
+            )}
+          </>
+        }
+        actionsContent={
+          canEdit && (
             <button
               type="button"
               aria-expanded={isPickerOpen}
@@ -519,11 +606,15 @@ function WorkoutMuscleGroupItemRow({
             >
               + 활동 추가
             </button>
-          )}
-        </div>
-      </div>
-
-      {hasGoal && <WorkoutGoalProgressBar currentValue={currentValue} goalValue={goalValue} />}
+          )
+        }
+        footerContent={
+          hasGoal ? (
+            <WorkoutGoalProgressBar currentValue={currentValue} goalValue={goalValue} />
+          ) : undefined
+        }
+        twoTierActions={false}
+      />
 
       {isPickerOpen && canEdit && (
         <div
@@ -556,48 +647,63 @@ function WorkoutMuscleGroupItemRow({
 
       {visibleRows.length > 0 && (
         <ul className="mt-2 space-y-1.5 border-t border-[var(--ft-border)] pt-2">
-          {visibleRows.map((row) => (
-            <li
-              key={row.activityType.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-[var(--ft-bg-subtle)] px-2.5 py-1.5"
-            >
-              <span
-                className={`min-w-0 font-medium text-[var(--ft-text-primary)] ${
-                  largeTextMode ? 'text-xs' : 'text-[11px]'
-                }`}
+          {visibleRows.map((row) => {
+            const hasExtraActions = row.isPending && canEdit
+            const { node: actionsContent, twoTier: twoTierActions } = renderActivityActions(
+              row.activityType,
+              {
+                sideBadge: row.sideBadge,
+                isTimerRunning: Boolean(row.elapsedBadge?.isRunning),
+                extraActions: hasExtraActions ? (
+                  <button
+                    type="button"
+                    aria-label={`${row.activityType.name} 제거`}
+                    onClick={() => onRemovePendingActivity(row.activityType.id)}
+                    className="shrink-0 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-1 text-[11px] font-bold leading-none text-[var(--ft-text-muted)] transition hover:border-[var(--ft-border-strong)] hover:text-[var(--ft-text-primary)]"
+                  >
+                    ×
+                  </button>
+                ) : undefined,
+              },
+            )
+
+            return (
+              <li
+                key={row.activityType.id}
+                className="min-w-0 max-w-full rounded-md bg-[var(--ft-bg-subtle)] px-2.5 py-1.5"
               >
-                {row.activityType.name}
-              </span>
-              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                <WorkoutSideBadge badge={row.sideBadge} />
-                <WorkoutElapsedBadge badge={row.elapsedBadge} />
-                <span
-                  className={`font-semibold tabular-nums ${
-                    row.isPending ? 'text-[var(--ft-text-muted)]' : 'text-[var(--ft-text-secondary)]'
-                  } ${largeTextMode ? 'text-xs' : 'text-[11px]'}`}
-                >
-                  {hasGoal
-                    ? `${row.currentValue}${WORKOUT_GOAL_UNIT_LABEL[goalType]}`
-                    : `오늘 ${row.todayEntryCount}건`}
-                </span>
-                {renderActivityActions(row.activityType, {
-                  sideBadge: row.sideBadge,
-                  isTimerRunning: Boolean(row.elapsedBadge?.isRunning),
-                  extraActions:
-                    row.isPending && canEdit ? (
-                      <button
-                        type="button"
-                        aria-label={`${row.activityType.name} 제거`}
-                        onClick={() => onRemovePendingActivity(row.activityType.id)}
-                        className="shrink-0 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-1 text-[11px] font-bold leading-none text-[var(--ft-text-muted)] transition hover:border-[var(--ft-border-strong)] hover:text-[var(--ft-text-primary)]"
+                <WorkoutActivityRowLayout
+                  leftContent={
+                    <span
+                      className={`min-w-0 font-medium text-[var(--ft-text-primary)] ${
+                        largeTextMode ? 'text-xs' : 'text-[11px]'
+                      }`}
+                    >
+                      {row.activityType.name}
+                    </span>
+                  }
+                  statusContent={
+                    <>
+                      <WorkoutSideBadge badge={row.sideBadge} />
+                      <WorkoutElapsedBadge badge={row.elapsedBadge} />
+                      <span
+                        className={`font-semibold tabular-nums ${
+                          row.isPending ? 'text-[var(--ft-text-muted)]' : 'text-[var(--ft-text-secondary)]'
+                        } ${largeTextMode ? 'text-xs' : 'text-[11px]'}`}
                       >
-                        ×
-                      </button>
-                    ) : undefined,
-                })}
-              </div>
-            </li>
-          ))}
+                        {hasGoal
+                          ? `${row.currentValue}${WORKOUT_GOAL_UNIT_LABEL[goalType]}`
+                          : `오늘 ${row.todayEntryCount}건`}
+                      </span>
+                    </>
+                  }
+                  actionsContent={actionsContent}
+                  twoTierActions={twoTierActions}
+                  actionBarMarginClass="mt-1.5"
+                />
+              </li>
+            )
+          })}
         </ul>
       )}
     </li>
@@ -796,23 +902,34 @@ export function WorkoutTodaySection({
                     const renderActivityActions = (
                       activityType: ActivityTypeItem | null,
                       options: RenderActivityActionsOptions,
-                    ) => (
-                      <WorkoutRegularActivityActions
-                        activityType={activityType}
-                        canEdit={canEdit}
-                        largeTextMode={largeTextMode}
-                        pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
-                        pendingQuickLogActivityTypeIds={pendingQuickLogActivityTypeIds}
-                        latestByActivity={latestByActivity}
-                        sideBadge={options.sideBadge}
-                        isTimerRunning={options.isTimerRunning}
-                        onQuickLog={runQuickLogAction}
-                        onStartDirectTimer={onStartDirectTimer}
-                        onFocusActiveTimer={onFocusActiveTimer}
-                        onSelectActivityType={onSelectActivityType}
-                        extraActions={options.extraActions}
-                      />
-                    )
+                    ): RenderedActivityActions => {
+                      const actionState = resolveRegularActivityActionState({
+                        activityType,
+                        canEdit,
+                        latestByActivity,
+                        sideBadge: options.sideBadge,
+                        hasExtraActions: Boolean(options.extraActions),
+                      })
+                      return {
+                        twoTier: actionState.hasMultipleActions,
+                        node: (
+                          <WorkoutRegularActivityActions
+                            activityType={activityType}
+                            canEdit={canEdit}
+                            largeTextMode={largeTextMode}
+                            pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
+                            pendingQuickLogActivityTypeIds={pendingQuickLogActivityTypeIds}
+                            actionState={actionState}
+                            isTimerRunning={options.isTimerRunning}
+                            onQuickLog={runQuickLogAction}
+                            onStartDirectTimer={onStartDirectTimer}
+                            onFocusActiveTimer={onFocusActiveTimer}
+                            onSelectActivityType={onSelectActivityType}
+                            extraActions={options.extraActions}
+                          />
+                        ),
+                      }
+                    }
 
                     if (itemProgress.targetKind === 'muscle_group') {
                       return (
@@ -855,12 +972,19 @@ export function WorkoutTodaySection({
                       sideBadge,
                     } = itemProgress
 
+                    const { node: actionsContent, twoTier: twoTierActions } =
+                      renderActivityActions(activityType, {
+                        sideBadge,
+                        isTimerRunning: Boolean(elapsedBadge?.isRunning),
+                      })
+
                     return (
                       <WorkoutRoutineItemRow
                         key={item.id}
                         activityName={activityName}
                         note={item.note}
                         largeTextMode={largeTextMode}
+                        twoTierActions={twoTierActions}
                         rightContent={
                           <>
                             <WorkoutSideBadge badge={sideBadge} />
@@ -884,10 +1008,7 @@ export function WorkoutTodaySection({
                             )}
                           </>
                         }
-                        actionsContent={renderActivityActions(activityType, {
-                          sideBadge,
-                          isTimerRunning: Boolean(elapsedBadge?.isRunning),
-                        })}
+                        actionsContent={actionsContent}
                         footerContent={
                           hasGoal ? (
                             <WorkoutGoalProgressBar

@@ -93,6 +93,64 @@ function getRoutineItemRow(container: HTMLElement, activityName: string): HTMLEl
   return row
 }
 
+function expectTwoTierMultiActionRow(
+  row: HTMLElement,
+  {
+    statusText,
+    buttons,
+    expectProgressBar = false,
+  }: { statusText: string; buttons: readonly string[]; expectProgressBar?: boolean },
+): void {
+  const statusEl = within(row).getByText(statusText)
+  const statusWrapper = statusEl.parentElement!
+  const firstBtn = within(row).getByRole('button', { name: buttons[0] })
+  const actionBar = firstBtn.parentElement!
+
+  expect(row).toHaveClass('min-w-0', 'max-w-full')
+  expect(statusWrapper).not.toHaveClass('shrink-0')
+  expect(statusWrapper).toHaveClass('min-w-0', 'max-w-full', 'flex-wrap')
+  expect(actionBar).not.toHaveClass('shrink-0')
+  expect(actionBar).toHaveClass('flex-wrap', 'justify-end', 'min-w-0', 'max-w-full')
+  expect(actionBar).not.toBe(statusWrapper)
+  expect(actionBar).not.toContainElement(statusEl)
+  for (const label of buttons) {
+    expect(actionBar).toContainElement(within(row).getByRole('button', { name: label }))
+  }
+  if (expectProgressBar) {
+    const progressBar = within(row).getByRole('progressbar')
+    expect(
+      statusWrapper.compareDocumentPosition(progressBar) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      progressBar.compareDocumentPosition(actionBar) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  } else {
+    expect(
+      statusWrapper.compareDocumentPosition(actionBar) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  }
+}
+
+function expectCompactSingleActionRow(
+  row: HTMLElement,
+  {
+    statusText,
+    buttonName,
+    expectDisabled = false,
+  }: { statusText: string; buttonName: string; expectDisabled?: boolean },
+): HTMLElement {
+  const statusEl = within(row).getByText(statusText)
+  const btn = within(row).getByRole('button', { name: buttonName })
+  if (expectDisabled) {
+    expect(btn).toBeDisabled()
+  }
+  expect(row).toHaveClass('min-w-0', 'max-w-full')
+  expect(btn.parentElement).toBe(statusEl.parentElement)
+  expect(btn.parentElement).not.toHaveClass('shrink-0')
+  expect(btn.parentElement).toHaveClass('min-w-0', 'max-w-full', 'flex-wrap')
+  return btn
+}
+
 describe('Workout home unified today section', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -3837,5 +3895,511 @@ describe('Workout home unified today section', () => {
         value: originalMatchMedia,
       })
     }
+  })
+
+  it('uses two-tier wrapped layout without combined shrink-0 wrapper for multi-action direct rows and keeps single-action direct rows compact', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+
+    const sideTimer: ActivityTypeItem = {
+      id: 901,
+      tracker_id: 20,
+      category: 'workout',
+      code: 'side_timer_layout',
+      name: '종아리 스트레칭 아주 긴 종목명',
+      source_type: 'custom',
+      supports_timer: true,
+      is_active: true,
+      standalone: false,
+      template_fields: { sets: false, reps: false, duration_seconds: true, side: true, memo: true },
+      display_order: 1,
+      field_schema: null,
+    }
+    const plainTimer: ActivityTypeItem = {
+      id: 902,
+      tracker_id: 20,
+      category: 'workout',
+      code: 'plain_timer_layout',
+      name: '플랭크',
+      source_type: 'custom',
+      supports_timer: true,
+      is_active: true,
+      standalone: false,
+      template_fields: { sets: false, reps: false, duration_seconds: true, side: false, memo: true },
+      display_order: 2,
+      field_schema: null,
+    }
+    const quickLogActivity: ActivityTypeItem = {
+      id: 903,
+      tracker_id: 20,
+      category: 'workout',
+      code: 'quick_layout',
+      name: '푸시업',
+      source_type: 'custom',
+      supports_timer: false,
+      is_active: true,
+      standalone: false,
+      template_fields: { sets: false, reps: true, memo: true },
+      display_order: 3,
+      field_schema: null,
+    }
+    const singleActionActivity: ActivityTypeItem = {
+      id: 904,
+      tracker_id: 20,
+      category: 'workout',
+      code: 'single_layout',
+      name: '턱걸이',
+      source_type: 'custom',
+      supports_timer: false,
+      is_active: true,
+      standalone: false,
+      template_fields: { sets: false, reps: true, memo: true },
+      display_order: 4,
+      field_schema: null,
+    }
+    const regularRoutine: WorkoutRoutine = {
+      id: 501,
+      tracker_id: 20,
+      name: '레이아웃 루틴',
+      routine_type: 'regular',
+      color: 'teal',
+      memo: null,
+      display_order: 1,
+      activated_date: '2026-12-20',
+      items: [
+        {
+          id: 5011,
+          routine_id: 501,
+          activity_type_id: 901,
+          goal_type: 'seconds',
+          goal_value: 30,
+          goal_per_side: true,
+          metric_unit: null,
+          note: '양쪽 번갈아',
+          display_order: 1,
+        },
+        {
+          id: 5012,
+          routine_id: 501,
+          activity_type_id: 902,
+          goal_type: 'seconds',
+          goal_value: 60,
+          metric_unit: null,
+          note: null,
+          display_order: 2,
+        },
+        {
+          id: 5013,
+          routine_id: 501,
+          activity_type_id: 903,
+          goal_type: 'reps',
+          goal_value: 50,
+          metric_unit: null,
+          note: null,
+          display_order: 3,
+        },
+        {
+          id: 5014,
+          routine_id: 501,
+          activity_type_id: 904,
+          goal_type: 'reps',
+          goal_value: 20,
+          metric_unit: null,
+          note: null,
+          display_order: 4,
+        },
+      ],
+      created_by: 1,
+      updated_by: 1,
+      created_at: '2026-12-19T00:00:00Z',
+      updated_at: '2026-12-19T00:00:00Z',
+    }
+    const benchmarkRoutine: WorkoutRoutine = {
+      id: 502,
+      tracker_id: 20,
+      name: '측정 루틴',
+      routine_type: 'benchmark',
+      color: 'amber',
+      memo: null,
+      display_order: 2,
+      activated_date: '2026-12-20',
+      items: [
+        {
+          id: 5021,
+          routine_id: 502,
+          activity_type_id: 904,
+          goal_type: null,
+          goal_value: null,
+          metric_unit: '회',
+          note: null,
+          display_order: 1,
+        },
+      ],
+      created_by: 1,
+      updated_by: 1,
+      created_at: '2026-12-19T00:00:00Z',
+      updated_at: '2026-12-19T00:00:00Z',
+    }
+    const entries = [
+      {
+        id: 6001,
+        tracker_id: 20,
+        activity_type_id: 903,
+        activity_type_code: 'quick_layout',
+        activity_type_name: '푸시업',
+        started_at: new Date(2026, 11, 19, 9, 0, 0).toISOString(),
+        ended_at: new Date(2026, 11, 19, 9, 1, 0).toISOString(),
+        memo: null,
+        details: { reps: 15 },
+        created_by: 1,
+        created_by_name: '장준',
+        updated_by: null,
+        updated_by_name: null,
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: '2026-12-19T00:00:00Z',
+        updated_at: '2026-12-19T00:00:00Z',
+      },
+    ]
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [
+        {
+          ...WORKOUT_TRACKER,
+          activity_types: [sideTimer, plainTimer, quickLogActivity, singleActionActivity],
+        },
+      ],
+      workoutRoutines: [regularRoutine, benchmarkRoutine],
+      entries,
+    })
+
+    const { unmount } = render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const regularCard = await screen.findByTestId('workout-routine-card-501')
+
+    // Multi-action rows: tier 1 (info + status) -> progressbar -> tier 2 (right-aligned wrapped action bar)
+    const multiActionSpecs = [
+      { name: '종아리 스트레칭 아주 긴 종목명', statusText: '각 30초', buttons: ['▶ 좌', '▶ 우', '+ 기록'] },
+      { name: '플랭크', statusText: '0 / 60초', buttons: ['▶ 시작', '+ 기록'] },
+      { name: '푸시업', statusText: '0 / 50회', buttons: ['⚡ 15회', '+ 기록'] },
+    ]
+    for (const spec of multiActionSpecs) {
+      expectTwoTierMultiActionRow(getRoutineItemRow(regularCard, spec.name), {
+        statusText: spec.statusText,
+        buttons: spec.buttons,
+        expectProgressBar: true,
+      })
+    }
+
+    // Single-action direct regular row (+ 기록 only): compact 1-line layout, no shrink-0 wrapper
+    expectCompactSingleActionRow(getRoutineItemRow(regularCard, '턱걸이'), {
+      statusText: '0 / 20회',
+      buttonName: '+ 기록',
+    })
+
+    // Single-action benchmark row (+ 측정 only): compact 1-line layout, no shrink-0 wrapper
+    const benchCard = screen.getByTestId('workout-routine-card-502')
+    expectCompactSingleActionRow(getRoutineItemRow(benchCard, '턱걸이'), {
+      statusText: 'PR 없음',
+      buttonName: '+ 측정',
+    })
+
+    unmount()
+
+    // Viewer mode: only disabled + 기록 button -> compact 1-line layout without shrink-0 wrapper
+    const viewerTransport = createInMemoryTrackerTransport({
+      trackers: [
+        {
+          ...WORKOUT_TRACKER,
+          my_role: 'Viewer',
+          activity_types: [sideTimer],
+        },
+      ],
+      workoutRoutines: [{ ...regularRoutine, items: [regularRoutine.items[0]] }],
+      entries: [],
+    })
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={viewerTransport}
+      />,
+    )
+    const viewerCard = await screen.findByTestId('workout-routine-card-501')
+    expectCompactSingleActionRow(getRoutineItemRow(viewerCard, '종아리 스트레칭 아주 긴 종목명'), {
+      statusText: '각 30초',
+      buttonName: '+ 기록',
+      expectDisabled: true,
+    })
+  })
+
+  it('uses two-tier wrapped layout without combined shrink-0 wrapper for multi-action muscle group child rows and keeps header and single-action child rows compact', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    const coreGroup: WorkoutMuscleGroup = {
+      id: 80,
+      tracker_id: 20,
+      name: '코어',
+      color: 'cyan',
+      display_order: 1,
+      created_at: '2026-12-19T00:00:00Z',
+      updated_at: '2026-12-19T00:00:00Z',
+    }
+    const mgSideTimer: ActivityTypeItem = {
+      id: 951,
+      tracker_id: 20,
+      category: 'workout',
+      code: 'mg_side_timer_layout',
+      name: '사이드 플랭크',
+      source_type: 'custom',
+      supports_timer: true,
+      is_active: true,
+      standalone: false,
+      muscle_group_id: 80,
+      template_fields: { sets: false, reps: false, duration_seconds: true, side: true, memo: true },
+      display_order: 1,
+      field_schema: null,
+    }
+    const mgQuickLog: ActivityTypeItem = {
+      id: 952,
+      tracker_id: 20,
+      category: 'workout',
+      code: 'mg_quick_layout',
+      name: '크런치',
+      source_type: 'custom',
+      supports_timer: false,
+      is_active: true,
+      standalone: false,
+      muscle_group_id: 80,
+      template_fields: { sets: false, reps: true, memo: true },
+      display_order: 2,
+      field_schema: null,
+    }
+    const mgPendingNoTimer: ActivityTypeItem = {
+      id: 953,
+      tracker_id: 20,
+      category: 'workout',
+      code: 'mg_pending_layout',
+      name: '데드버그',
+      source_type: 'custom',
+      supports_timer: false,
+      is_active: true,
+      standalone: false,
+      muscle_group_id: 80,
+      template_fields: { sets: false, reps: true, memo: true },
+      display_order: 3,
+      field_schema: null,
+    }
+    const mgSingleAction: ActivityTypeItem = {
+      id: 954,
+      tracker_id: 20,
+      category: 'workout',
+      code: 'mg_single_layout',
+      name: '버드독',
+      source_type: 'custom',
+      supports_timer: false,
+      is_active: true,
+      standalone: false,
+      muscle_group_id: 80,
+      template_fields: { sets: false, reps: true, memo: true },
+      display_order: 4,
+      field_schema: null,
+    }
+    const routine: WorkoutRoutine = {
+      id: 503,
+      tracker_id: 20,
+      name: '부위 레이아웃 루틴',
+      routine_type: 'regular',
+      color: 'cyan',
+      memo: null,
+      display_order: 1,
+      activated_date: '2026-12-20',
+      items: [
+        {
+          id: 5031,
+          routine_id: 503,
+          activity_type_id: null,
+          muscle_group_id: 80,
+          goal_type: 'seconds',
+          goal_value: 90,
+          metric_unit: null,
+          note: '집중',
+          display_order: 1,
+        },
+      ],
+      created_by: 1,
+      updated_by: 1,
+      created_at: '2026-12-19T00:00:00Z',
+      updated_at: '2026-12-19T00:00:00Z',
+    }
+    const entries = [
+      {
+        id: 6101,
+        tracker_id: 20,
+        activity_type_id: 951,
+        activity_type_code: 'mg_side_timer_layout',
+        activity_type_name: '사이드 플랭크',
+        started_at: new Date(2026, 11, 20, 9, 0, 0).toISOString(),
+        ended_at: new Date(2026, 11, 20, 9, 0, 20).toISOString(),
+        memo: null,
+        details: { side: '좌', duration_seconds: 20 },
+        created_by: 1,
+        created_by_name: '장준',
+        updated_by: null,
+        updated_by_name: null,
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: '2026-12-20T00:00:00Z',
+        updated_at: '2026-12-20T00:00:20Z',
+      },
+      {
+        id: 6102,
+        tracker_id: 20,
+        activity_type_id: 952,
+        activity_type_code: 'mg_quick_layout',
+        activity_type_name: '크런치',
+        started_at: new Date(2026, 11, 20, 9, 5, 0).toISOString(),
+        ended_at: new Date(2026, 11, 20, 9, 5, 30).toISOString(),
+        memo: null,
+        details: { reps: 12 },
+        created_by: 1,
+        created_by_name: '장준',
+        updated_by: null,
+        updated_by_name: null,
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: '2026-12-20T00:05:00Z',
+        updated_at: '2026-12-20T00:05:30Z',
+      },
+    ]
+
+    // Use a separate transport where 954 is recorded today but has NO latestByActivity entry
+    const transport = createInMemoryTrackerTransport({
+      trackers: [
+        {
+          ...WORKOUT_TRACKER,
+          activity_types: [mgSideTimer, mgQuickLog, mgPendingNoTimer, mgSingleAction],
+        },
+      ],
+      muscleGroups: [coreGroup],
+      workoutRoutines: [routine],
+      entries: [
+        ...entries,
+        {
+          id: 6103,
+          tracker_id: 20,
+          activity_type_id: 954,
+          activity_type_code: 'mg_single_layout',
+          activity_type_name: '버드독',
+          started_at: new Date(2026, 11, 20, 9, 10, 0).toISOString(),
+          ended_at: new Date(2026, 11, 20, 9, 10, 15).toISOString(),
+          memo: null,
+          details: {},
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: null,
+          updated_by_name: null,
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-20T00:10:00Z',
+          updated_at: '2026-12-20T00:10:15Z',
+        },
+      ],
+    })
+    const origGetPrefill = transport.getPrefill.bind(transport)
+    vi.spyOn(transport, 'getPrefill').mockImplementation(async (trackerId) => {
+      const prefill = await origGetPrefill(trackerId)
+      const latestByActivity = { ...prefill.latest_by_activity }
+      delete latestByActivity['954']
+      return { ...prefill, latest_by_activity: latestByActivity }
+    })
+
+    const { unmount } = render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const card = await screen.findByTestId('workout-routine-card-503')
+    const mgRow = getRoutineItemRow(card, '코어')
+
+    // Header row (+ 활동 추가 only): compact 1-line layout, no shrink-0 wrapper
+    const addActivityBtn = expectCompactSingleActionRow(mgRow, {
+      statusText: '65 / 90초',
+      buttonName: '+ 활동 추가',
+    })
+
+    // Add pending child row (데드버그 -> + 기록 & × remove = 2 buttons -> 2-tier)
+    await user.click(addActivityBtn)
+    await user.click(
+      within(within(mgRow).getByRole('region', { name: '코어 활동 선택' })).getByRole('button', {
+        name: '데드버그',
+      }),
+    )
+
+    const multiChildSpecs = [
+      { name: '사이드 플랭크', statusText: '20초', buttons: ['▶ 좌', '▶ 우', '+ 기록'] },
+      { name: '크런치', statusText: '30초', buttons: ['⚡ 12회', '+ 기록'] },
+      { name: '데드버그', statusText: '0초', buttons: ['+ 기록', '데드버그 제거'] },
+    ]
+    for (const spec of multiChildSpecs) {
+      expectTwoTierMultiActionRow(getRoutineItemRow(mgRow, spec.name), {
+        statusText: spec.statusText,
+        buttons: spec.buttons,
+      })
+    }
+
+    // Single-action child row (버드독 -> + 기록 only): compact 1-line layout, no shrink-0 wrapper
+    expectCompactSingleActionRow(getRoutineItemRow(mgRow, '버드독'), {
+      statusText: '15초',
+      buttonName: '+ 기록',
+    })
+
+    unmount()
+
+    // Viewer mode on muscle group child row: single disabled + 기록 stays compact 1-line
+    const viewerTransport = createInMemoryTrackerTransport({
+      trackers: [
+        {
+          ...WORKOUT_TRACKER,
+          my_role: 'Viewer',
+          activity_types: [mgSideTimer],
+        },
+      ],
+      muscleGroups: [coreGroup],
+      workoutRoutines: [routine],
+      entries: [entries[0]],
+    })
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={viewerTransport}
+      />,
+    )
+    const viewerCard = await screen.findByTestId('workout-routine-card-503')
+    expectCompactSingleActionRow(getRoutineItemRow(viewerCard, '사이드 플랭크'), {
+      statusText: '20초',
+      buttonName: '+ 기록',
+      expectDisabled: true,
+    })
   })
 })
