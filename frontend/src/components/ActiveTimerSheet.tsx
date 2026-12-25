@@ -6,6 +6,7 @@ import type { FieldPresetsController } from '../utils/presets'
 import type { EntryItem } from '../types/tracker'
 import {
   serializeEntryDraftDetails,
+  serializeEntryDraftPayload,
   type ActivityTypeDescriptor,
   type NightSleepWindow,
 } from '../utils/activityCatalog'
@@ -44,7 +45,7 @@ export function ActiveTimerSheet({
     code: timer.activity_type_code,
     field_schema: null,
   }
-  const { draft, patchDraft, handleStartedAtChange } = useEntryDraft({
+  const { draft, patchDraft, handleStartedAtChange, effectiveTimes } = useEntryDraft({
     activityType,
     entry: timer,
     isActiveTimer: true,
@@ -70,12 +71,11 @@ export function ActiveTimerSheet({
 
   const handleStopWithCorrection = async (e: FormEvent) => {
     e.preventDefault()
+    const payload = serializeEntryDraftPayload(activityType, draft, undefined, effectiveTimes)
     await runTimerAction(() =>
       onStopWithCorrection(timer.id, {
-        started_at: fromLocalDateTimeInputValue(draft.startedAt),
-        ended_at: fromLocalDateTimeInputValue(draft.endedAt),
-        memo: draft.memo.trim() || null,
-        details: serializeEntryDraftDetails(activityType, draft),
+        ...payload,
+        ended_at: payload.ended_at ?? undefined,
       }),
     )
   }
@@ -83,7 +83,7 @@ export function ActiveTimerSheet({
   const handleSaveStartOnly = async () => {
     await runTimerAction(() =>
       onSaveProgress(timer.id, {
-        started_at: fromLocalDateTimeInputValue(draft.startedAt),
+        started_at: effectiveTimes.startedAt ?? fromLocalDateTimeInputValue(draft.startedAt),
         memo: draft.memo.trim() || null,
         details: serializeEntryDraftDetails(activityType, draft),
       }),
@@ -117,6 +117,7 @@ export function ActiveTimerSheet({
             activityType={activityType}
             supportsTimer
             draft={draft}
+            durationTimes={effectiveTimes}
             nightSleepWindow={nightSleepWindow}
             readOnly={!canEdit}
             allowClearEndedAt={false}

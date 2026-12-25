@@ -283,4 +283,45 @@ describe('Timer duration stepper and end time now button E2E via TrackerShell', 
       }),
     )
   })
+
+  it('starts Active Timer at exact click timestamp even when modal started_at is truncated or modified', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-18T16:00:42.500'))
+
+    const onStartTimer = vi.fn(async () => null)
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    render(
+      <QuickEntryModal
+        activityType={BABYCARE_TYPES[0]}
+        onClose={vi.fn()}
+        onCreateEntry={vi.fn(async () => null)}
+        onStartTimer={onStartTimer}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: /수면 기록/ })
+    expect(within(dialog).getByLabelText('시작 시각')).toHaveValue('2026-12-18T16:00')
+
+    // User nudges start time back to a past minute in the modal
+    await user.click(
+      within(within(dialog).getByRole('group', { name: '시작 시각 상대 증감' })).getByRole('button', {
+        name: '-1H',
+      }),
+    )
+    expect(within(dialog).getByLabelText('시작 시각')).toHaveValue('2026-12-18T15:00')
+
+    // Advance clock before clicking 타이머 시작 to prove click-time ISO is used
+    const clickTime = new Date('2026-12-18T16:01:15.250')
+    vi.setSystemTime(clickTime)
+
+    await user.click(within(dialog).getByRole('button', { name: '타이머 시작' }))
+    await waitFor(() => expect(onStartTimer).toHaveBeenCalledTimes(1))
+
+    expect(onStartTimer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        started_at: clickTime.toISOString(),
+      }),
+    )
+  })
 })

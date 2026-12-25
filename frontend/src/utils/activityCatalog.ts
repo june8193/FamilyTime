@@ -11,7 +11,12 @@ import type {
   WorkoutTemplateFields,
 } from '../types/tracker'
 import type { ActivityColorKey } from './activityColor'
-import { fromLocalDateTimeInputValue, toLocalDateTimeInputValue } from './babycare'
+import {
+  formatDurationSeconds,
+  fromLocalDateTimeInputValue,
+  toLocalDateTimeInputValue,
+} from './babycare'
+export { formatDurationSeconds }
 import type { PresetApplyMode } from './presets'
 
 export type ActivityTypeDescriptor = Pick<ActivityTypeItem, 'code' | 'field_schema'> & {
@@ -225,15 +230,6 @@ export function formatSideSummary(val: unknown): string | null {
 /** Returns the number when finite and strictly positive, or `null` otherwise. */
 export function getPositiveNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
-}
-
-/** Formats a non-negative duration in seconds as `30초`, `2분`, or `1분 30초`. */
-export function formatDurationSeconds(totalSeconds: number): string {
-  const secs = Math.max(0, Math.round(totalSeconds))
-  if (secs < 60) return `${secs}초`
-  const mins = Math.floor(secs / 60)
-  const rem = secs % 60
-  return rem === 0 ? `${mins}분` : `${mins}분 ${rem}초`
 }
 
 function getLatestSideForActivity(
@@ -1150,18 +1146,37 @@ export function serializeEntryDraftDetails(
   return out
 }
 
+export interface EntryTimeOverrides {
+  startedAt?: string | null
+  endedAt?: string | null
+}
+
+export interface SerializedEntryDraftPayload {
+  started_at: string
+  ended_at: string | null
+  memo: string | null
+  details: Record<string, unknown>
+  activity_type_id?: number
+}
+
 /** Serializes a full `EntryDraft` into the request body for Entry create/update/stop APIs. */
 export function serializeEntryDraftPayload(
   activityType: ActivityTypeDescriptor,
   draft: EntryDraft,
   activityTypeId?: number,
-): Record<string, unknown> {
-  const payload: Record<string, unknown> = {
-    started_at: fromLocalDateTimeInputValue(draft.startedAt),
-    ended_at:
-      activityType.supports_timer !== false && draft.endedAt
-        ? fromLocalDateTimeInputValue(draft.endedAt)
-        : null,
+  timeOverrides?: EntryTimeOverrides,
+): SerializedEntryDraftPayload {
+  const endedAt =
+    activityType.supports_timer === false
+      ? null
+      : timeOverrides && 'endedAt' in timeOverrides
+        ? (timeOverrides.endedAt ?? null)
+        : draft.endedAt
+          ? fromLocalDateTimeInputValue(draft.endedAt)
+          : null
+  const payload: SerializedEntryDraftPayload = {
+    started_at: timeOverrides?.startedAt ?? fromLocalDateTimeInputValue(draft.startedAt),
+    ended_at: endedAt,
     memo: draft.memo.trim() || null,
     details: serializeEntryDraftDetails(activityType, draft),
   }

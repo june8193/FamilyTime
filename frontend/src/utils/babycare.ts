@@ -49,6 +49,15 @@ export function formatLocalDateTime(iso: string): string {
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`
 }
 
+/** Formats a non-negative duration in seconds as `30초`, `2분`, or `1분 30초`. */
+export function formatDurationSeconds(totalSeconds: number): string {
+  const secs = Math.max(0, Math.round(totalSeconds))
+  if (secs < 60) return `${secs}초`
+  const mins = Math.floor(secs / 60)
+  const rem = secs % 60
+  return rem === 0 ? `${mins}분` : `${mins}분 ${rem}초`
+}
+
 export function formatDurationBetween(
   startedAt: string,
   endedAt: string | null | undefined,
@@ -57,8 +66,13 @@ export function formatDurationBetween(
   const startMs = new Date(startedAt).getTime()
   const endMs = new Date(endedAt).getTime()
   if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs <= startMs) return null
-  const roundedMinutes = Math.round((endMs - startMs) / 60_000)
-  if (roundedMinutes <= 0) return null
+  const diffMs = endMs - startMs
+  const totalSeconds = Math.round(diffMs / 1000)
+  if (totalSeconds <= 0) return null
+  if (totalSeconds < 600) {
+    return formatDurationSeconds(totalSeconds)
+  }
+  const roundedMinutes = Math.round(diffMs / 60_000)
   return formatMinutesAsDuration(roundedMinutes)
 }
 

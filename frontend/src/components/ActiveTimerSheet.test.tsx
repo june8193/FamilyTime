@@ -186,6 +186,147 @@ describe('ActiveTimerSheet draft codec integration', () => {
     expect(await screen.findByText('이미 종료된 타이머입니다.')).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
   })
+
+  it('preserves original started_at seconds when only side or memo is changed on save and stop, and applies edited started_at when changed', async () => {
+    const originalStartedAt = '2026-12-18T02:00:27.500Z'
+    const onSaveProgress = vi.fn(async () => null)
+    const onStopWithCorrection = vi.fn(async () => null)
+
+    const { unmount } = render(
+      <ActiveTimerSheet
+        timer={makeTimer({
+          id: 60,
+          activity_type_code: 'custom_stretch',
+          activity_type_name: '스트레칭',
+          started_at: originalStartedAt,
+          memo: null,
+          details: { side: '좌' },
+        })}
+        activityType={{
+          code: 'custom_stretch',
+          category: 'workout',
+          template_fields: { sets: false, reps: false, side: true, memo: true },
+          field_schema: null,
+        }}
+        canEdit
+        onClose={vi.fn()}
+        onSaveProgress={onSaveProgress}
+        onStopWithCorrection={onStopWithCorrection}
+        onCancelTimer={vi.fn(async () => null)}
+      />,
+    )
+
+    fireEvent.click(within(screen.getByRole('group', { name: '방향' })).getByRole('radio', { name: '우' }))
+    fireEvent.change(screen.getByLabelText('메모 (선택)'), { target: { value: '목 이완' } })
+
+    fireEvent.click(screen.getByRole('button', { name: '진행 정보 저장' }))
+    await waitFor(() => expect(onSaveProgress).toHaveBeenCalledTimes(1))
+    expect(onSaveProgress).toHaveBeenCalledWith(
+      60,
+      expect.objectContaining({
+        started_at: originalStartedAt,
+        memo: '목 이완',
+        details: { side: '우' },
+      }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '보정 후 종료' }))
+    await waitFor(() => expect(onStopWithCorrection).toHaveBeenCalledTimes(1))
+    expect(onStopWithCorrection).toHaveBeenCalledWith(
+      60,
+      expect.objectContaining({
+        started_at: originalStartedAt,
+        memo: '목 이완',
+        details: { side: '우' },
+      }),
+    )
+    unmount()
+
+    const onSaveEdited = vi.fn(async () => null)
+    render(
+      <ActiveTimerSheet
+        timer={makeTimer({
+          id: 61,
+          activity_type_code: 'custom_stretch',
+          activity_type_name: '스트레칭',
+          started_at: originalStartedAt,
+          memo: null,
+          details: { side: '좌' },
+        })}
+        activityType={{
+          code: 'custom_stretch',
+          category: 'workout',
+          template_fields: { sets: false, reps: false, side: true, memo: true },
+          field_schema: null,
+        }}
+        canEdit
+        onClose={vi.fn()}
+        onSaveProgress={onSaveEdited}
+        onStopWithCorrection={vi.fn(async () => null)}
+        onCancelTimer={vi.fn(async () => null)}
+      />,
+    )
+
+    fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: '2026-12-18T10:55' } })
+    fireEvent.click(screen.getByRole('button', { name: '진행 정보 저장' }))
+    await waitFor(() => expect(onSaveEdited).toHaveBeenCalledTimes(1))
+    expect(onSaveEdited).toHaveBeenCalledWith(
+      61,
+      expect.objectContaining({
+        started_at: new Date('2026-12-18T10:55').toISOString(),
+      }),
+    )
+  })
+
+  it('preserves mount-time ended_at seconds when stopping within the same minute so ended_at >= started_at', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const startedAt = '2026-12-18T02:00:20.000Z'
+      const openedAt = '2026-12-18T02:00:50.000Z'
+      vi.setSystemTime(new Date(openedAt))
+
+      const onStopWithCorrection = vi.fn(async () => null)
+      render(
+        <ActiveTimerSheet
+          timer={makeTimer({
+            id: 62,
+            activity_type_code: 'custom_stretch',
+            activity_type_name: '스트레칭',
+            started_at: startedAt,
+            memo: null,
+            details: { side: '좌' },
+          })}
+          activityType={{
+            code: 'custom_stretch',
+            category: 'workout',
+            template_fields: { sets: false, reps: false, side: true, memo: true },
+            field_schema: null,
+          }}
+          canEdit
+          onClose={vi.fn()}
+          onSaveProgress={vi.fn(async () => null)}
+          onStopWithCorrection={onStopWithCorrection}
+          onCancelTimer={vi.fn(async () => null)}
+        />,
+      )
+
+      expect(screen.getByTestId('entry-duration-display')).toHaveTextContent('소요 시간: 30초')
+      fireEvent.click(within(screen.getByRole('group', { name: '방향' })).getByRole('radio', { name: '우' }))
+      fireEvent.click(screen.getByRole('button', { name: '보정 후 종료' }))
+
+      await waitFor(() => expect(onStopWithCorrection).toHaveBeenCalledTimes(1))
+      expect(onStopWithCorrection).toHaveBeenCalledWith(
+        62,
+        expect.objectContaining({
+          started_at: startedAt,
+          ended_at: openedAt,
+          details: { side: '우' },
+        }),
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('ActiveTimerSheet start time nudge and now controls', () => {

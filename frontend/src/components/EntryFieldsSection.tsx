@@ -7,6 +7,7 @@ import {
   type CatalogFieldDescriptor,
   type EntryDraft,
   type EntryDraftDetailValue,
+  type EntryTimeOverrides,
   type NightSleepWindow,
   type WorkoutSetDraft,
 } from '../utils/activityCatalog'
@@ -23,6 +24,7 @@ interface EntryFieldsSectionProps {
   activityType: ActivityTypeDescriptor
   supportsTimer: boolean
   draft: EntryDraft
+  durationTimes?: EntryTimeOverrides
   prefill?: EntryPrefillHints
   nightSleepWindow?: NightSleepWindow
   readOnly?: boolean
@@ -135,6 +137,7 @@ export function EntryFieldsSection({
   activityType,
   supportsTimer,
   draft,
+  durationTimes,
   prefill,
   nightSleepWindow,
   readOnly = false,
@@ -338,7 +341,10 @@ export function EntryFieldsSection({
   const fieldBlocks = groupFieldsForLayout(catalog.fields)
   const durationText =
     supportsTimer && draft.startedAt && draft.endedAt
-      ? formatDurationBetween(draft.startedAt, draft.endedAt)
+      ? formatDurationBetween(
+          durationTimes?.startedAt ?? draft.startedAt,
+          durationTimes?.endedAt ?? draft.endedAt,
+        )
       : null
 
   return (

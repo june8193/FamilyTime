@@ -654,3 +654,172 @@ describe('EntryDetailModal timer duration stepper and end time now button', () =
     expect(screen.getByTestId('entry-duration-display')).toHaveTextContent('소요 시간: 1시간 20분')
   })
 })
+
+describe('EntryDetailModal original timestamp seconds preservation', () => {
+  it('shows exact seconds duration on open and preserves unmodified started_at and ended_at independently on save', async () => {
+    const originalStart = '2026-04-10T04:00:15.000Z'
+    const originalEnd = '2026-04-10T04:00:45.000Z'
+    const stretchType = {
+      code: 'custom_stretch',
+      category: 'workout' as const,
+      supports_timer: true,
+      template_fields: { sets: false, reps: false, side: true, memo: true },
+      field_schema: null,
+    }
+
+    const onSaveBothPreserved = vi.fn(async () => null)
+    const { unmount } = render(
+      <EntryDetailModal
+        entry={makeEntry({
+          id: 201,
+          activity_type_code: 'custom_stretch',
+          activity_type_name: '스트레칭',
+          started_at: originalStart,
+          ended_at: originalEnd,
+          memo: null,
+          details: { side: '좌' },
+        })}
+        activityType={stretchType}
+        canEdit={true}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onSave={onSaveBothPreserved}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByTestId('entry-duration-display')).toHaveTextContent('소요 시간: 30초')
+    fireEvent.click(within(screen.getByRole('group', { name: '방향' })).getByRole('radio', { name: '우' }))
+    fireEvent.change(screen.getByLabelText('메모 (선택)'), { target: { value: '가볍게' } })
+    fireEvent.click(screen.getByRole('button', { name: '저장' }))
+
+    await waitFor(() => expect(onSaveBothPreserved).toHaveBeenCalledTimes(1))
+    expect(onSaveBothPreserved).toHaveBeenCalledWith(
+      201,
+      expect.objectContaining({
+        started_at: originalStart,
+        ended_at: originalEnd,
+        memo: '가볍게',
+        details: { side: '우' },
+      }),
+    )
+    unmount()
+
+    // Edit only startedAt -> ended_at seconds preserved, duration updates from effective times
+    const onSaveStartEdited = vi.fn(async () => null)
+    const shiftIsoToLocalInput = (iso: string, deltaMinutes: number) =>
+      expectedLocalDateTime(
+        new Date(new Date(iso).getTime() + deltaMinutes * 60_000).toISOString(),
+      ).replace(' ', 'T')
+    const initialMinuteInput = shiftIsoToLocalInput(originalStart, 0)
+    const oneMinuteBeforeStart = shiftIsoToLocalInput(originalStart, -1)
+    const twoMinutesAfterStart = shiftIsoToLocalInput(originalStart, 2)
+    const { unmount: unmount2 } = render(
+      <EntryDetailModal
+        entry={makeEntry({
+          id: 202,
+          activity_type_code: 'custom_stretch',
+          activity_type_name: '스트레칭',
+          started_at: originalStart,
+          ended_at: originalEnd,
+          memo: null,
+          details: { side: '좌' },
+        })}
+        activityType={stretchType}
+        canEdit={true}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onSave={onSaveStartEdited}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: oneMinuteBeforeStart } })
+    expect(screen.getByTestId('entry-duration-display')).toHaveTextContent('소요 시간: 1분 45초')
+    fireEvent.click(screen.getByRole('button', { name: '저장' }))
+
+    await waitFor(() => expect(onSaveStartEdited).toHaveBeenCalledTimes(1))
+    expect(onSaveStartEdited).toHaveBeenCalledWith(
+      202,
+      expect.objectContaining({
+        started_at: new Date(oneMinuteBeforeStart).toISOString(),
+        ended_at: originalEnd,
+      }),
+    )
+    unmount2()
+
+    // Edit only endedAt -> started_at seconds preserved, duration updates from effective times
+    const onSaveEndEdited = vi.fn(async () => null)
+    const { unmount: unmount3 } = render(
+      <EntryDetailModal
+        entry={makeEntry({
+          id: 203,
+          activity_type_code: 'custom_stretch',
+          activity_type_name: '스트레칭',
+          started_at: originalStart,
+          ended_at: originalEnd,
+          memo: null,
+          details: { side: '좌' },
+        })}
+        activityType={stretchType}
+        canEdit={true}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onSave={onSaveEndEdited}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    fireEvent.change(screen.getByLabelText('종료 시각 (선택)'), { target: { value: twoMinutesAfterStart } })
+    expect(screen.getByTestId('entry-duration-display')).toHaveTextContent('소요 시간: 1분 45초')
+    fireEvent.click(screen.getByRole('button', { name: '저장' }))
+
+    await waitFor(() => expect(onSaveEndEdited).toHaveBeenCalledTimes(1))
+    expect(onSaveEndEdited).toHaveBeenCalledWith(
+      203,
+      expect.objectContaining({
+        started_at: originalStart,
+        ended_at: new Date(twoMinutesAfterStart).toISOString(),
+      }),
+    )
+    unmount3()
+
+    // Restoring startedAt to initial minute preserves original seconds, clearing endedAt sends null
+    const onSaveClearedEnd = vi.fn(async () => null)
+    render(
+      <EntryDetailModal
+        entry={makeEntry({
+          id: 204,
+          activity_type_code: 'custom_stretch',
+          activity_type_name: '스트레칭',
+          started_at: originalStart,
+          ended_at: originalEnd,
+          memo: null,
+          details: { side: '좌' },
+        })}
+        activityType={stretchType}
+        canEdit={true}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onSave={onSaveClearedEnd}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    const startInput = screen.getByLabelText('시작 시각')
+    fireEvent.change(startInput, { target: { value: oneMinuteBeforeStart } })
+    fireEvent.change(startInput, { target: { value: initialMinuteInput } })
+    fireEvent.change(screen.getByLabelText('종료 시각 (선택)'), { target: { value: '' } })
+    expect(screen.queryByTestId('entry-duration-display')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '저장' }))
+
+    await waitFor(() => expect(onSaveClearedEnd).toHaveBeenCalledTimes(1))
+    expect(onSaveClearedEnd).toHaveBeenCalledWith(
+      204,
+      expect.objectContaining({
+        started_at: originalStart,
+        ended_at: null,
+      }),
+    )
+  })
+})

@@ -63,7 +63,7 @@ export function EntryDetailModal({
         field_schema: null,
         supports_timer: supportsTimer,
       }
-  const { draft, patchDraft, handleStartedAtChange } = useEntryDraft({
+  const { draft, patchDraft, handleStartedAtChange, effectiveTimes } = useEntryDraft({
     activityType,
     entry,
     nightSleepWindow,
@@ -80,7 +80,10 @@ export function EntryDetailModal({
     setError(null)
     setSubmitting(true)
     try {
-      const err = await onSave(entry.id, serializeEntryDraftPayload(activityType, draft))
+      const err = await onSave(
+        entry.id,
+        serializeEntryDraftPayload(activityType, draft, undefined, effectiveTimes),
+      )
       if (err) {
         setError(err)
         return
@@ -129,6 +132,7 @@ export function EntryDetailModal({
             activityType={activityType}
             supportsTimer={supportsTimer}
             draft={draft}
+            durationTimes={effectiveTimes}
             nightSleepWindow={nightSleepWindow}
             readOnly={!canEdit}
             hadSavedEndedAt={Boolean(entry.ended_at)}

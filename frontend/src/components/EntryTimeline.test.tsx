@@ -491,6 +491,46 @@ describe('EntryTimeline duration display', () => {
         started_at: '2026-04-10T09:00:00',
         ended_at: '2026-04-10T09:00:00',
       }),
+      makeEntry({
+        id: 210,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: '2026-04-10T09:10:00',
+        ended_at: '2026-04-10T09:11:00',
+      }),
+      makeEntry({
+        id: 211,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: '2026-04-10T09:12:00',
+        ended_at: '2026-04-10T09:13:30',
+      }),
+      makeEntry({
+        id: 212,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: '2026-04-10T09:15:00',
+        ended_at: '2026-04-10T09:24:59',
+      }),
+      makeEntry({
+        id: 213,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: '2026-04-10T09:25:00',
+        ended_at: '2026-04-10T09:35:00',
+      }),
+      makeEntry({
+        id: 214,
+        activity_type_id: 1,
+        activity_type_code: 'sleep',
+        activity_type_name: '수면',
+        started_at: '2026-04-10T09:40:00',
+        ended_at: '2026-04-10T09:52:20',
+      }),
     ]
 
     render(
@@ -507,14 +547,19 @@ describe('EntryTimeline duration display', () => {
     expect(within(screen.getByTestId('entry-row-203')).getByText('10:00 ~ 12:00 (2시간)')).toBeInTheDocument()
     expect(within(screen.getByTestId('entry-row-204')).getByText('22:10 ~ 07:05 (8시간 55분)')).toBeInTheDocument()
     expect(within(screen.getByTestId('entry-row-205')).getByText('09:00')).toBeInTheDocument()
-    expect(within(screen.getByTestId('entry-row-206')).getByText('09:00 ~ 09:00')).toBeInTheDocument()
-    expect(within(screen.getByTestId('entry-row-207')).getByText('09:00 ~ 09:00 (1분)')).toBeInTheDocument()
+    expect(within(screen.getByTestId('entry-row-206')).getByText('09:00 ~ 09:00 (25초)')).toBeInTheDocument()
+    expect(within(screen.getByTestId('entry-row-207')).getByText('09:00 ~ 09:00 (40초)')).toBeInTheDocument()
     expect(within(screen.getByTestId('entry-row-208')).getByText('09:00 ~ 진행 중')).toBeInTheDocument()
     expect(within(screen.getByTestId('entry-row-208')).getByTestId('entry-in-progress-badge')).toHaveTextContent(
       '진행 중',
     )
     expect(within(screen.getByTestId('entry-row-209')).getByText('09:00')).toBeInTheDocument()
     expect(within(screen.getByTestId('entry-row-209')).queryByTestId('entry-in-progress-badge')).not.toBeInTheDocument()
+    expect(within(screen.getByTestId('entry-row-210')).getByText('09:10 ~ 09:11 (1분)')).toBeInTheDocument()
+    expect(within(screen.getByTestId('entry-row-211')).getByText('09:12 ~ 09:13 (1분 30초)')).toBeInTheDocument()
+    expect(within(screen.getByTestId('entry-row-212')).getByText('09:15 ~ 09:24 (9분 59초)')).toBeInTheDocument()
+    expect(within(screen.getByTestId('entry-row-213')).getByText('09:25 ~ 09:35 (10분)')).toBeInTheDocument()
+    expect(within(screen.getByTestId('entry-row-214')).getByText('09:40 ~ 09:52 (12분)')).toBeInTheDocument()
   })
 
   it('renders only single HH:mm for non-timer entries even when ended_at !== started_at', () => {

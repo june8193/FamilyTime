@@ -119,7 +119,12 @@ export function QuickEntryModal({
     }
     const common = await confirmAndBuildCommonFields()
     if (!common) return
-    await submitModalAction(() => onStartTimer(common))
+    await submitModalAction(() =>
+      onStartTimer({
+        ...common,
+        started_at: new Date().toISOString(),
+      }),
+    )
   }
 
   return (
