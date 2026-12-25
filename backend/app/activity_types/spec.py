@@ -4,7 +4,12 @@ from typing import Any, Literal, TypedDict, get_args
 
 FieldKind = Literal["text", "number", "select", "multi_select", "boolean", "workout_sets"]
 
-WORKOUT_TEMPLATE_DETAIL_KEYS: tuple[Literal["sets", "reps"], ...] = ("sets", "reps")
+WORKOUT_TEMPLATE_DETAIL_KEYS: tuple[Literal["sets", "reps", "duration_seconds", "side"], ...] = (
+    "sets",
+    "reps",
+    "duration_seconds",
+    "side",
+)
 
 
 class WorkoutTemplateFieldsMap(TypedDict):
@@ -12,6 +17,8 @@ class WorkoutTemplateFieldsMap(TypedDict):
 
     sets: bool
     reps: bool
+    duration_seconds: bool
+    side: bool
     memo: bool
 
 _WORKOUT_SET_ALLOWED_KEYS = frozenset({"weight_kg", "reps"})
@@ -573,6 +580,27 @@ def _build_template_fields(
                 required=False,
                 integer_only=True,
                 min_value=1,
+            )
+        )
+    if template_fields.get("duration_seconds") is True:
+        fields.append(
+            FieldSpec(
+                key="duration_seconds",
+                label="duration_seconds",
+                field_type="number",
+                required=False,
+                integer_only=True,
+                min_value=1,
+            )
+        )
+    if template_fields.get("side") is True:
+        fields.append(
+            FieldSpec(
+                key="side",
+                label="side",
+                field_type="select",
+                required=False,
+                options=("좌", "우"),
             )
         )
     return fields

@@ -62,6 +62,8 @@ export interface CustomFieldDefinition {
 export interface WorkoutTemplateFields {
   sets: boolean
   reps: boolean
+  duration_seconds?: boolean
+  side?: boolean
   memo: boolean
 }
 
@@ -134,7 +136,8 @@ export interface EntryItem {
 }
 
 export type SleepType = '낮잠' | '밤잠'
-export type BreastfeedingSide = '좌' | '우'
+export type EntrySide = '좌' | '우'
+export type BreastfeedingSide = EntrySide
 export type DiaperType = '소변' | '대변' | '혼합'
 export type MealType = '아침' | '점심' | '저녁' | '야식'
 export type DrinkType = '맥주' | '소주' | '와인' | '위스키' | '기타'

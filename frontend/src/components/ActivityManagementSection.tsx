@@ -371,6 +371,8 @@ function CustomFieldSchemaEditor({
 const DEFAULT_WORKOUT_TEMPLATE_FIELDS: WorkoutTemplateFields = {
   sets: false,
   reps: false,
+  duration_seconds: false,
+  side: false,
   memo: true,
 }
 
@@ -381,6 +383,8 @@ function resolveInitialTemplateFields(
     return {
       sets: Boolean(activityType.template_fields.sets),
       reps: Boolean(activityType.template_fields.reps),
+      duration_seconds: Boolean(activityType.template_fields.duration_seconds),
+      side: Boolean(activityType.template_fields.side),
       memo: activityType.template_fields.memo !== false,
     }
   }
@@ -396,6 +400,8 @@ function getWorkoutTemplateReservedKeys(
   const keys = new Set<string>()
   if (templateFields.sets) keys.add('sets')
   if (templateFields.reps) keys.add('reps')
+  if (templateFields.duration_seconds) keys.add('duration_seconds')
+  if (templateFields.side) keys.add('side')
   return keys.size > 0 ? keys : undefined
 }
 
@@ -414,6 +420,8 @@ const WORKOUT_TEMPLATE_FIELD_OPTIONS: ReadonlyArray<{
 }> = [
   { key: 'sets', label: '세트(중량/횟수)' },
   { key: 'reps', label: '횟수' },
+  { key: 'duration_seconds', label: '시간(초)' },
+  { key: 'side', label: '좌/우 방향' },
   { key: 'memo', label: '메모' },
 ]
 

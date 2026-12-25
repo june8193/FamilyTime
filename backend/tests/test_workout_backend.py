@@ -523,7 +523,13 @@ def test_custom_workout_activity_template_fields_standalone_and_prefill(
     created = create_res.json()
     assert created["name"] == "푸시업"
     assert created["standalone"] is True
-    assert created["template_fields"] == {"sets": True, "reps": True, "memo": False}
+    assert created["template_fields"] == {
+        "sets": True,
+        "reps": True,
+        "duration_seconds": False,
+        "side": False,
+        "memo": False,
+    }
     assert created["copy_previous_entry"] is True
     assert len(created["field_schema"]) == 4
 
@@ -620,12 +626,216 @@ def test_custom_workout_activity_template_fields_standalone_and_prefill(
     )
     assert patch_at.status_code == 200
     assert patch_at.json()["standalone"] is False
-    assert patch_at.json()["template_fields"] == {"sets": False, "reps": True, "memo": True}
+    assert patch_at.json()["template_fields"] == {
+        "sets": False,
+        "reps": True,
+        "duration_seconds": False,
+        "side": False,
+        "memo": True,
+    }
 
     # Now prefill filters out removed `sets` field
     prefill_after = client.get(f"/api/trackers/{tracker_id}/entries/prefill")
     assert prefill_after.status_code == 200
     assert "sets" not in prefill_after.json()["latest_by_activity"][str(at_id)]["details"]
+
+
+def test_custom_workout_activity_side_and_duration_seconds_template_fields(
+    client: TestClient, db_session: Session
+) -> None:
+    from app.models import ActivityType
+
+    tracker_id, _ = _create_workout_tracker(client, db_session)
+
+    # Create custom workout activity with side + duration_seconds ON
+    create_res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={
+            "name": "하프 닐링 발목 밀기",
+            "supports_timer": False,
+            "standalone": True,
+            "template_fields": {
+                "sets": False,
+                "reps": False,
+                "duration_seconds": True,
+                "side": True,
+                "memo": True,
+            },
+            "color": "teal",
+        },
+    )
+    assert create_res.status_code == 201
+    created = create_res.json()
+    assert created["template_fields"] == {
+        "sets": False,
+        "reps": False,
+        "duration_seconds": True,
+        "side": True,
+        "memo": True,
+    }
+    at_id = created["id"]
+
+    # Legacy DB row missing duration_seconds and side defaults both to False
+    legacy = ActivityType(
+        tracker_id=tracker_id,
+        category="workout",
+        code="custom_legacy_tpl",
+        name="레거시 운동",
+        source_type="custom",
+        supports_timer=False,
+        is_active=True,
+        copy_previous_entry=True,
+        standalone=False,
+        template_fields={"sets": True, "reps": False, "memo": True},
+        display_order=99,
+        field_schema=[],
+    )
+    db_session.add(legacy)
+    db_session.commit()
+    db_session.refresh(legacy)
+
+    detail_res = client.get(f"/api/trackers/{tracker_id}")
+    assert detail_res.status_code == 200
+    legacy_resp = next(at for at in detail_res.json()["activity_types"] if at["id"] == legacy.id)
+    assert legacy_resp["template_fields"] == {
+        "sets": True,
+        "reps": False,
+        "duration_seconds": False,
+        "side": False,
+        "memo": True,
+    }
+
+    # Reject custom field key colliding with active side or duration_seconds (create)
+    for colliding_key, tpl in (
+        ("side", {"sets": False, "reps": False, "duration_seconds": False, "side": True, "memo": True}),
+        ("duration_seconds", {"sets": False, "reps": False, "duration_seconds": True, "side": False, "memo": True}),
+    ):
+        collide_res = client.post(
+            f"/api/trackers/{tracker_id}/activity-types",
+            json={
+                "name": f"충돌 {colliding_key}",
+                "template_fields": tpl,
+                "field_schema": [{"key": colliding_key, "label": "충돌", "type": "text"}],
+            },
+        )
+        assert collide_res.status_code == 422, f"Expected 422 for colliding key {colliding_key}"
+
+    # Reject custom field key colliding on PATCH
+    patch_collide = client.patch(
+        f"/api/trackers/{tracker_id}/activity-types/{at_id}",
+        json={"field_schema": [{"key": "side", "label": "방향", "type": "text"}]},
+    )
+    assert patch_collide.status_code == 422
+
+    # Valid entry with side + duration_seconds
+    entry_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": at_id,
+            "started_at": "2026-12-25T10:00:00+00:00",
+            "details": {"side": "좌", "duration_seconds": 30},
+        },
+    )
+    assert entry_res.status_code == 201
+    assert entry_res.json()["details"] == {"side": "좌", "duration_seconds": 30}
+
+    # Both side and duration_seconds are optional (empty details and benchmark PR entry allowed)
+    empty_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": at_id,
+            "started_at": "2026-12-25T10:05:00+00:00",
+            "details": {},
+        },
+    )
+    assert empty_res.status_code == 201
+    bench_res = client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": at_id,
+            "started_at": "2026-12-25T10:10:00+00:00",
+            "details": {"is_benchmark": True, "metric_value": 60, "unit": "초"},
+        },
+    )
+    assert bench_res.status_code == 201
+
+    # Invalid side or duration_seconds -> 422
+    for bad_details in (
+        {"side": "양쪽"},
+        {"side": ""},
+        {"side": 1},
+        {"duration_seconds": 0},
+        {"duration_seconds": -30},
+        {"duration_seconds": 30.5},
+        {"duration_seconds": True},
+        {"duration_seconds": "30"},
+    ):
+        bad_entry = client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": at_id,
+                "started_at": "2026-12-25T10:15:00+00:00",
+                "details": bad_details,
+            },
+        )
+        assert bad_entry.status_code == 422, f"Expected 422 for {bad_details}"
+
+    # duration_seconds supports field presets (int >= 1)
+    preset_ok = client.post(
+        f"/api/trackers/{tracker_id}/presets",
+        json={"activity_type_id": at_id, "field_key": "duration_seconds", "value": "30"},
+    )
+    assert preset_ok.status_code == 201
+    assert preset_ok.json()["value"] == "30"
+    for bad_preset in ("0", "-10", "12.5", "abc"):
+        preset_bad = client.post(
+            f"/api/trackers/{tracker_id}/presets",
+            json={"activity_type_id": at_id, "field_key": "duration_seconds", "value": bad_preset},
+        )
+        assert preset_bad.status_code == 422, f"Expected 422 for preset {bad_preset}"
+
+    # Prefill latest_by_activity preserves side and duration_seconds (non-benchmark latest)
+    client.post(
+        f"/api/trackers/{tracker_id}/entries",
+        json={
+            "activity_type_id": at_id,
+            "started_at": "2026-12-25T10:20:00+00:00",
+            "details": {"side": "우", "duration_seconds": 45},
+        },
+    )
+    prefill_res = client.get(f"/api/trackers/{tracker_id}/entries/prefill")
+    assert prefill_res.status_code == 200
+    assert prefill_res.json()["latest_by_activity"][str(at_id)]["details"] == {
+        "side": "우",
+        "duration_seconds": 45,
+    }
+
+    # Turning side & duration_seconds OFF removes them from prefill
+    patch_off = client.patch(
+        f"/api/trackers/{tracker_id}/activity-types/{at_id}",
+        json={
+            "template_fields": {
+                "sets": False,
+                "reps": False,
+                "duration_seconds": False,
+                "side": False,
+                "memo": True,
+            }
+        },
+    )
+    assert patch_off.status_code == 200
+    assert patch_off.json()["template_fields"] == {
+        "sets": False,
+        "reps": False,
+        "duration_seconds": False,
+        "side": False,
+        "memo": True,
+    }
+    prefill_after = client.get(f"/api/trackers/{tracker_id}/entries/prefill")
+    assert prefill_after.status_code == 200
+    latest_after = prefill_after.json()["latest_by_activity"][str(at_id)]["details"]
+    assert "side" not in latest_after
+    assert "duration_seconds" not in latest_after
 
 
 def test_builtin_benchmark_hide_toggle_preserves_entries(

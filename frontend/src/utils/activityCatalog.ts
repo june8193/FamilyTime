@@ -1,10 +1,10 @@
 import type { ActivityColorUpdatePayload } from '../transport/trackerTransport'
 import type {
   ActivityTypeItem,
-  BreastfeedingSide,
   CustomFieldDefinition,
   EntryItem,
   EntryPrefillHints,
+  EntrySide,
   MealType,
   SleepType,
   WorkoutSet,
@@ -115,6 +115,8 @@ export interface CatalogFieldDescriptor extends Omit<CustomFieldDefinition, 'typ
   legend?: string
   formatLegend?: (ctx: { nightSleepWindow?: NightSleepWindow; category?: string | null }) => string
   legendHint?: (prefill?: EntryPrefillHints) => string | null
+  formatSummaryValue?: (value: unknown) => string | null
+  skipCopyPrevious?: boolean
   rowGroup?: string
   tone?: 'blue' | 'pink' | 'teal'
   layout?: 'grid-2' | 'grid-3' | 'wrap'
@@ -201,11 +203,41 @@ export function applyStartedAtToEntryDraft(
   }
 }
 
-/** Recommends the opposite breastfeeding side (`'좌'` ↔ `'우'`), defaulting to `'좌'`. */
-export function getOppositeBreastfeedingSide(
-  lastSide: BreastfeedingSide | null | undefined,
-): BreastfeedingSide {
+const SIDE_OPTIONS: readonly EntrySide[] = ['좌', '우']
+
+function isEntrySide(val: unknown): val is EntrySide {
+  return val === '좌' || val === '우'
+}
+
+/** Recommends the opposite side (`'좌'` ↔ `'우'`), defaulting to `'좌'`. */
+export function getOppositeSide(lastSide: EntrySide | null | undefined): EntrySide {
   return lastSide === '좌' ? '우' : '좌'
+}
+
+function formatOppositeSideHint(lastSide: EntrySide | null | undefined): string | null {
+  return lastSide ? `직전: ${lastSide} → 반대편(${getOppositeSide(lastSide)}) 추천` : null
+}
+
+function formatSideSummary(val: unknown): string | null {
+  return isEntrySide(val) ? `${val}측` : null
+}
+
+/** Formats a non-negative duration in seconds as `30초`, `2분`, or `1분 30초`. */
+export function formatDurationSeconds(totalSeconds: number): string {
+  const secs = Math.max(0, Math.round(totalSeconds))
+  if (secs < 60) return `${secs}초`
+  const mins = Math.floor(secs / 60)
+  const rem = secs % 60
+  return rem === 0 ? `${mins}분` : `${mins}분 ${rem}초`
+}
+
+function getLatestSideForActivity(
+  activityType: ActivityTypeDescriptor,
+  prefill?: EntryPrefillHints,
+): EntrySide | null {
+  if (activityType.id === undefined) return null
+  const side = prefill?.latest_by_activity?.[String(activityType.id)]?.details.side
+  return isEntrySide(side) ? side : null
 }
 
 function toNumberField(
@@ -351,14 +383,11 @@ const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
         filterLabel: '방향',
         type: 'select',
         required: true,
-        options: ['좌', '우'],
+        options: [...SIDE_OPTIONS],
         display_mode: 'chip',
         tone: 'pink',
         layout: 'grid-2',
-        legendHint: (prefill) =>
-          prefill?.breastfeeding_last_side
-            ? `직전: ${prefill.breastfeeding_last_side} → 반대편(${getOppositeBreastfeedingSide(prefill.breastfeeding_last_side)}) 추천`
-            : null,
+        legendHint: (prefill) => formatOppositeSideHint(prefill?.breastfeeding_last_side),
         supportsPreset: false,
         subtypeColorKey: true,
         subtypeResetLabels: { 좌: '대표색 따름', 우: '대표색 따름' },
@@ -370,9 +399,8 @@ const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
     recommendedColorPreset: { color: 'orange', subtype_colors: { 좌: 'orange', 우: 'pink' } },
     memoLabel: '메모 (선택)',
     resolveDefaultFieldValue: (key, ctx) =>
-      key === 'side' ? getOppositeBreastfeedingSide(ctx.prefill?.breastfeeding_last_side) : undefined,
-    formatDetailsSummary: (entry) =>
-      typeof entry.details.side === 'string' ? `${entry.details.side}측` : '',
+      key === 'side' ? getOppositeSide(ctx.prefill?.breastfeeding_last_side) : undefined,
+    formatDetailsSummary: (entry) => formatSideSummary(entry.details.side) ?? '',
   },
   formula: {
     code: 'formula',
@@ -740,8 +768,9 @@ function createDefaultCatalog(
 }
 
 function buildWorkoutTemplateCatalogFields(
-  templateFields: WorkoutTemplateFields | null | undefined,
+  activityType: ActivityTypeDescriptor,
 ): CatalogFieldDescriptor[] {
+  const templateFields = activityType.template_fields
   if (!templateFields) return []
   const fields: CatalogFieldDescriptor[] = []
   if (templateFields.sets) {
@@ -766,6 +795,42 @@ function buildWorkoutTemplateCatalogFields(
         errorMessage: '1 이상의 정수를 입력하세요.',
       }),
     )
+  }
+  if (templateFields.duration_seconds) {
+    fields.push({
+      ...toNumberField({
+        key: 'duration_seconds',
+        label: '시간',
+        required: false,
+        unit: '초',
+        min: 1,
+        step: '1',
+        inputMode: 'numeric',
+        errorMessage: '1 이상의 정수를 입력하세요.',
+      }),
+      formatSummaryValue: (val) =>
+        typeof val === 'number' && Number.isFinite(val) && val > 0
+          ? formatDurationSeconds(val)
+          : null,
+    })
+  }
+  if (templateFields.side) {
+    fields.push({
+      key: 'side',
+      label: '방향',
+      filterLabel: '방향',
+      type: 'select',
+      required: false,
+      options: [...SIDE_OPTIONS],
+      display_mode: 'chip',
+      tone: 'blue',
+      layout: 'grid-2',
+      legendHint: (prefill) =>
+        formatOppositeSideHint(getLatestSideForActivity(activityType, prefill)),
+      supportsPreset: false,
+      formatSummaryValue: formatSideSummary,
+      skipCopyPrevious: true,
+    })
   }
   return fields
 }
@@ -799,17 +864,27 @@ export function resolveActivityCatalog(
     return builtIn
   }
 
-  const templateCatalogFields = buildWorkoutTemplateCatalogFields(activityType.template_fields)
+  const templateCatalogFields = buildWorkoutTemplateCatalogFields(activityType)
   const customFields = Array.isArray(activityType.field_schema)
     ? activityType.field_schema.map(normalizeCustomField)
     : []
   const showMemo = activityType.template_fields ? activityType.template_fields.memo : true
 
-  return createDefaultCatalog(
+  const baseCatalog = createDefaultCatalog(
     activityType.code,
     [...templateCatalogFields, ...customFields],
     showMemo,
   )
+  if (!activityType.template_fields?.side) {
+    return baseCatalog
+  }
+  return {
+    ...baseCatalog,
+    resolveDefaultFieldValue: (key, ctx) =>
+      key === 'side'
+        ? getOppositeSide(getLatestSideForActivity(activityType, ctx.prefill))
+        : undefined,
+  }
 }
 
 function sanitizeWorkoutSets(rawVal: unknown): WorkoutSet[] | undefined {
@@ -979,7 +1054,11 @@ export function hydrateEntryDraft(options: HydrateEntryDraftOptions): EntryDraft
       prefill,
       nightSleepWindow,
     })
-    if (filteredCopied && Object.hasOwn(filteredCopied, field.key)) {
+    if (
+      !field.skipCopyPrevious &&
+      filteredCopied &&
+      Object.hasOwn(filteredCopied, field.key)
+    ) {
       const hydrated = hydrateFieldValue(field, filteredCopied[field.key], defaultVal)
       if (hydrated !== undefined) {
         details[field.key] = hydrated
@@ -1164,7 +1243,10 @@ function formatCatalogFieldsSummary(
   for (const field of fields) {
     const val = details[field.key]
     if (val === undefined || val === null || val === '') continue
-    if (field.type === 'workout_sets') {
+    if (field.formatSummaryValue) {
+      const formatted = field.formatSummaryValue(val)
+      if (formatted) parts.push(formatted)
+    } else if (field.type === 'workout_sets') {
       const summary = summarizeWorkoutSets({ sets: val })
       if (summary.setCount > 0) {
         const vol = formatWorkoutVolumeLabel(summary)

@@ -156,6 +156,7 @@ export function QuickEntryModal({
             activityType={activityType}
             supportsTimer={activityType.supports_timer}
             draft={draft}
+            prefill={prefill}
             nightSleepWindow={nightSleepWindow}
             presets={fieldPresets}
             onUpdateCoreFieldOptions={onUpdateCoreFieldOptions}

@@ -9,7 +9,7 @@ import {
   getBuiltInDefaultColor,
   getBuiltInRecommendedColorPresets,
   getEntrySubtypeDetailKey,
-  getOppositeBreastfeedingSide,
+  getOppositeSide,
   getOverdueThresholdMs,
   getSubtypeColorOptions,
   getSupportedPresetFields,
@@ -224,10 +224,10 @@ describe('activityCatalog', () => {
         ),
       ).toEqual({ sleep_type: '밤잠' })
 
-      expect(getOppositeBreastfeedingSide('좌')).toBe('우')
-      expect(getOppositeBreastfeedingSide('우')).toBe('좌')
-      expect(getOppositeBreastfeedingSide(null)).toBe('좌')
-      expect(getOppositeBreastfeedingSide(undefined)).toBe('좌')
+      expect(getOppositeSide('좌')).toBe('우')
+      expect(getOppositeSide('우')).toBe('좌')
+      expect(getOppositeSide(null)).toBe('좌')
+      expect(getOppositeSide(undefined)).toBe('좌')
     })
   })
 
@@ -757,6 +757,82 @@ describe('activityCatalog', () => {
           memo: null,
         }),
       ).toBe('푸시업 · 30회')
+    })
+
+    it('supports workout duration_seconds and side template fields (format, presets, optional existing hydration)', () => {
+      const stretchType: ActivityTypeItem = {
+        id: 205,
+        tracker_id: 1,
+        category: 'workout',
+        code: 'ankle_stretch',
+        name: '발목 스트레칭',
+        source_type: 'custom',
+        supports_timer: false,
+        is_active: true,
+        display_order: 2,
+        color: 'teal',
+        copy_previous_entry: true,
+        template_fields: {
+          sets: false,
+          reps: false,
+          duration_seconds: true,
+          side: true,
+          memo: true,
+        },
+        field_schema: [],
+      }
+
+      expect(getSupportedPresetFields(stretchType).map((f) => f.key)).toEqual([
+        'duration_seconds',
+        'memo',
+      ])
+
+      expect(
+        formatEntrySummary(
+          {
+            activity_type_id: 205,
+            activity_type_code: 'ankle_stretch',
+            details: { duration_seconds: 30, side: '좌' },
+            memo: null,
+          },
+          [stretchType],
+        ),
+      ).toBe('30초 · 좌측')
+      expect(
+        formatEntrySummary(
+          {
+            activity_type_id: 205,
+            activity_type_code: 'ankle_stretch',
+            details: { duration_seconds: 60, side: '우' },
+            memo: null,
+          },
+          [stretchType],
+        ),
+      ).toBe('1분 · 우측')
+      expect(
+        formatEntrySummary(
+          {
+            activity_type_id: 205,
+            activity_type_code: 'ankle_stretch',
+            details: { duration_seconds: 90, side: '우' },
+            memo: null,
+          },
+          [stretchType],
+        ),
+      ).toBe('1분 30초 · 우측')
+
+      // Existing benchmark PR entry on the same Activity Type stays empty for side & duration_seconds
+      const existingDraft = hydrateEntryDraft({
+        activityType: stretchType,
+        entry: {
+          started_at: '2026-12-25T08:00:00.000Z',
+          ended_at: '2026-12-25T08:00:00.000Z',
+          memo: null,
+          details: { is_benchmark: true, metric_value: 60, unit: '초' },
+        },
+      })
+      expect(existingDraft.details.side).toBe('')
+      expect(existingDraft.details.duration_seconds).toBe('')
     })
 
     it('hydrates, serializes, presets, and copies previous entry for benchmark', () => {
