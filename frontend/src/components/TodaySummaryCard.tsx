@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
 import type { TrackerStatsResponse } from '../types/stats'
 import type { ActivityTypeItem } from '../types/tracker'
+import { DIET_TODAY_SUMMARY_TITLE } from '../utils/dietTodaySummary'
 import { fetchTrackerStats, formatMinutesAsDuration, getLocalDateString } from '../utils/stats'
+import { DietTodaySummaryTiles } from './DietTodaySummaryBar'
 import { RoutineBlockStrip } from './RoutineBlockStrip'
 import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
 
 const AI_COPY_BUTTON_LABEL: Record<string, string> = {
   workout: 'AI 운동 복사',
-  diet: 'AI 식단 복사',
+  diet: 'AI 식단/수면 복사',
   general: 'AI 복사',
   babycare: 'AI 일과 복사',
 }
@@ -16,6 +18,7 @@ interface TodaySummaryCardProps {
   trackerId: number | null
   refreshTrigger: string
   activityTypes?: ActivityTypeItem[]
+  dietTodaySleepMinutes?: number
   onOpenAiCopy?: () => void
 }
 
@@ -23,6 +26,7 @@ export function TodaySummaryCard({
   trackerId,
   refreshTrigger,
   activityTypes,
+  dietTodaySleepMinutes = 0,
   onOpenAiCopy,
 }: TodaySummaryCardProps) {
   const [todayStats, setTodayStats] = useState<TrackerStatsResponse | null>(null)
@@ -63,7 +67,7 @@ export function TodaySummaryCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <h2 className="shrink-0 text-xs font-bold text-[var(--ft-text-secondary)]">
-            {isWorkoutStats ? '오늘 운동 요약' : '오늘 요약'}
+            {isWorkoutStats ? '오늘 운동 요약' : isDietStats ? DIET_TODAY_SUMMARY_TITLE : '오늘 요약'}
           </h2>
           <span className="truncate ft-text-xs font-medium text-[var(--ft-text-muted)] tabular-nums">{todayStr}</span>
         </div>
@@ -84,22 +88,13 @@ export function TodaySummaryCard({
         </p>
       ) : isDietStats && dietDay && activeStats?.diet ? (
         <div className="mt-3 space-y-2">
-          <div className="grid grid-cols-2 gap-2">
-            {[
-              { label: '오늘 식사·간식', value: `${dietDay.meal_count + dietDay.snack_count}건` },
-              { label: '이번 주 음주', value: `${activeStats.diet.kpi.this_week_alcohol_days}일` },
-            ].map((tile) => (
-              <div
-                key={tile.label}
-                className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5"
-              >
-                <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">{tile.label}</p>
-                <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
-                  {tile.value}
-                </p>
-              </div>
-            ))}
-          </div>
+          <DietTodaySummaryTiles
+            counts={{
+              mealSnackCount: dietDay.meal_count + dietDay.snack_count,
+              todaySleepMinutes: dietTodaySleepMinutes,
+              thisWeekAlcoholDays: activeStats.diet.kpi.this_week_alcohol_days,
+            }}
+          />
           {dietDay.has_calories && (
             <p className="ft-text-xs font-medium text-[var(--ft-text-secondary)] tabular-nums">
               오늘 기록된 칼로리:{' '}

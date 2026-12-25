@@ -289,7 +289,7 @@ export function EntryFieldsSection({
 
       const hint = field.legendHint?.(prefill) ?? null
       const chipLegend =
-        field.formatLegend?.({ nightSleepWindow }) ??
+        field.formatLegend?.({ nightSleepWindow, category: activityType.category }) ??
         field.legend ??
         (isCustomField ? labelText : field.label)
       return (

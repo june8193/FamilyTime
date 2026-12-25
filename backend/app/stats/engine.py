@@ -1,5 +1,7 @@
 import math
+from dataclasses import dataclass
 from datetime import UTC, datetime, tzinfo
+from typing import Literal
 
 from app.models import ActivityType, Entry
 from app.stats.aggregator import (
@@ -44,9 +46,56 @@ def circular_mean_hhmm(datetimes: list[datetime]) -> str | None:
     return f"{hours:02d}:{minutes:02d}"
 
 
+def sleep_type_label(is_night: bool) -> Literal["밤잠", "낮잠"]:
+    """Return the Korean sleep_type label for a night/nap segment."""
+    return "밤잠" if is_night else "낮잠"
+
+
+@dataclass(frozen=True)
+class SleepSummaryMetrics:
+    """Shared sleep totals and daily/bedtime/waketime averages across a window."""
+
+    sleep_days: int
+    total_sleep_minutes: int
+    total_night_sleep_minutes: int
+    total_nap_sleep_minutes: int
+    avg_daily_sleep_minutes: int
+    avg_night_sleep_minutes: int
+    avg_nap_sleep_minutes: int
+    avg_night_bedtime: str | None
+    avg_night_waketime: str | None
+
+
+def summarize_sleep_metrics(agg: WindowAggregationResult) -> SleepSummaryMetrics:
+    """Compute shared sleep totals, sleep_days, and circular bedtime/waketime averages."""
+    sleep_days = 0
+    total_sleep = 0
+    total_night = 0
+    total_nap = 0
+    for d in agg.daily:
+        day_sleep = d.night_sleep_minutes + d.nap_sleep_minutes
+        if day_sleep > 0:
+            sleep_days += 1
+            total_sleep += day_sleep
+            total_night += d.night_sleep_minutes
+            total_nap += d.nap_sleep_minutes
+
+    return SleepSummaryMetrics(
+        sleep_days=sleep_days,
+        total_sleep_minutes=total_sleep,
+        total_night_sleep_minutes=total_night,
+        total_nap_sleep_minutes=total_nap,
+        avg_daily_sleep_minutes=round(total_sleep / sleep_days) if sleep_days > 0 else 0,
+        avg_night_sleep_minutes=round(total_night / sleep_days) if sleep_days > 0 else 0,
+        avg_nap_sleep_minutes=round(total_nap / sleep_days) if sleep_days > 0 else 0,
+        avg_night_bedtime=circular_mean_hhmm(agg.night_bedtimes),
+        avg_night_waketime=circular_mean_hhmm(agg.night_waketimes),
+    )
+
+
 def _format_sleep_block(seg: SleepSegment) -> RoutineBlockItem:
     kind: RoutineBlockKind = "night_sleep" if seg.is_night else "nap_sleep"
-    label = "밤잠" if seg.is_night else "낮잠"
+    label = sleep_type_label(seg.is_night)
     return RoutineBlockItem(
         kind=kind,
         label=label,
@@ -128,11 +177,7 @@ def format_tracker_stats(
     """Format a WindowAggregationResult into KPIs, daily trends, and 24h routine blocks."""
     daily: list[DailyStatsItem] = []
     routine_days: list[RoutineDayItem] = []
-    sleep_days = 0
     formula_days = 0
-    total_sleep = 0
-    total_night = 0
-    total_nap = 0
     total_formula_ml = 0
     total_meal_count = 0
     total_diaper_count = 0
@@ -141,12 +186,6 @@ def format_tracker_stats(
         day_sleep = d.night_sleep_minutes + d.nap_sleep_minutes
         day_meals = d.formula_count + d.breastfeeding_count + d.baby_food_count
         day_diapers = d.diaper_pee_count + d.diaper_poop_count + d.diaper_mixed_count
-
-        if day_sleep > 0:
-            sleep_days += 1
-            total_sleep += day_sleep
-            total_night += d.night_sleep_minutes
-            total_nap += d.nap_sleep_minutes
 
         if d.formula_ml > 0:
             formula_days += 1
@@ -193,12 +232,13 @@ def format_tracker_stats(
         ]
         avg_meal_interval = round(sum(intervals) / len(intervals))
 
+    sleep_summary = summarize_sleep_metrics(agg)
     kpi = StatsKpiSummary(
-        avg_daily_sleep_minutes=round(total_sleep / sleep_days) if sleep_days > 0 else 0,
-        avg_night_sleep_minutes=round(total_night / sleep_days) if sleep_days > 0 else 0,
-        avg_nap_sleep_minutes=round(total_nap / sleep_days) if sleep_days > 0 else 0,
-        avg_night_bedtime=circular_mean_hhmm(agg.night_bedtimes),
-        avg_night_waketime=circular_mean_hhmm(agg.night_waketimes),
+        avg_daily_sleep_minutes=sleep_summary.avg_daily_sleep_minutes,
+        avg_night_sleep_minutes=sleep_summary.avg_night_sleep_minutes,
+        avg_nap_sleep_minutes=sleep_summary.avg_nap_sleep_minutes,
+        avg_night_bedtime=sleep_summary.avg_night_bedtime,
+        avg_night_waketime=sleep_summary.avg_night_waketime,
         avg_meal_interval_minutes=avg_meal_interval,
         avg_daily_formula_ml=round(total_formula_ml / formula_days) if formula_days > 0 else 0,
         total_formula_ml=total_formula_ml,

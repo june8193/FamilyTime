@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import type { TrackerLiveStore } from '../stores/trackerLiveStore'
 import type { TrackerDetail } from '../types/tracker'
-import { DEFAULT_NIGHT_SLEEP_WINDOW, resolveNightSleepWindow } from '../utils/activityCatalog'
+import { getDefaultNightSleepWindow, resolveNightSleepWindow } from '../utils/activityCatalog'
 
 interface TrackerSleepSettingsSectionProps {
   store: TrackerLiveStore
@@ -18,6 +18,7 @@ export function TrackerSleepSettingsSection({
   const startInputId = useId()
   const endInputId = useId()
 
+  const defaultWindow = getDefaultNightSleepWindow(tracker.category)
   const resolved = resolveNightSleepWindow(tracker)
   const windowKey = `${resolved.start}-${resolved.end}`
   const [prevWindowKey, setPrevWindowKey] = useState(windowKey)
@@ -61,9 +62,9 @@ export function TrackerSleepSettingsSection({
   }
 
   const handleResetDefault = () => {
-    setStart(DEFAULT_NIGHT_SLEEP_WINDOW.start)
-    setEnd(DEFAULT_NIGHT_SLEEP_WINDOW.end)
-    void submitWindow(DEFAULT_NIGHT_SLEEP_WINDOW.start, DEFAULT_NIGHT_SLEEP_WINDOW.end)
+    setStart(defaultWindow.start)
+    setEnd(defaultWindow.end)
+    void submitWindow(defaultWindow.start, defaultWindow.end)
   }
 
   return (

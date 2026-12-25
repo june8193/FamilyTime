@@ -752,6 +752,7 @@ def test_mcp_get_tracker_stats_supports_all_categories_and_validates_inputs(
     mom, _, trackers, general_at = _seed_mcp_four_category_context(db_session)
     meal_at = _builtin_activity(db_session, "diet", "meal")
     snack_at = _builtin_activity(db_session, "diet", "snack")
+    diet_sleep_at = _builtin_activity(db_session, "diet", "sleep")
     squat_at = _custom_workout_activity(
         db_session, trackers["workout"].id, "strength", "스쿼트", template_fields={"sets": True}
     )
@@ -774,6 +775,27 @@ def test_mcp_get_tracker_stats_supports_all_categories_and_validates_inputs(
                 started_at=datetime(2026, 12, 2, 4, 0, tzinfo=UTC),
                 ended_at=datetime(2026, 12, 2, 4, 0, tzinfo=UTC),
                 details={"menu": "견과류"},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            # Overnight night sleep: 2026-12-01 23:00 KST ~ 2026-12-02 06:30 KST
+            Entry(
+                tracker_id=trackers["diet"].id,
+                activity_type_id=diet_sleep_at.id,
+                started_at=datetime(2026, 12, 1, 14, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 1, 21, 30, tzinfo=UTC),
+                details={"sleep_type": "밤잠"},
+                memo="숙면",
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            # Nap: 2026-12-02 13:00 KST ~ 2026-12-02 13:45 KST
+            Entry(
+                tracker_id=trackers["diet"].id,
+                activity_type_id=diet_sleep_at.id,
+                started_at=datetime(2026, 12, 2, 4, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 2, 4, 45, tzinfo=UTC),
+                details={"sleep_type": "낮잠"},
                 created_by=mom.id,
                 updated_by=mom.id,
             ),
@@ -821,7 +843,7 @@ def test_mcp_get_tracker_stats_supports_all_categories_and_validates_inputs(
             "get_tracker_stats",
             arguments={
                 "tracker_id": trackers["diet"].id,
-                "start_date": "2026-12-02",
+                "start_date": "2026-12-01",
                 "end_date": "2026-12-02",
                 "time_zone": "Asia/Seoul",
             },
@@ -833,6 +855,46 @@ def test_mcp_get_tracker_stats_supports_all_categories_and_validates_inputs(
         assert diet_stats["diet"]["kpi"]["total_meals"] == 1
         assert diet_stats["diet"]["kpi"]["total_snacks"] == 1
         assert diet_stats["diet"]["kpi"]["total_calories_kcal"] == 650
+        assert diet_stats["diet"]["kpi"]["total_night_sleep_minutes"] == 450
+        assert diet_stats["diet"]["kpi"]["total_nap_sleep_minutes"] == 45
+        assert diet_stats["diet"]["kpi"]["total_sleep_minutes"] == 495
+        assert diet_stats["diet"]["kpi"]["sleep_days"] == 2
+        assert diet_stats["diet"]["kpi"]["avg_daily_sleep_minutes"] == 248
+        assert diet_stats["diet"]["kpi"]["avg_night_bedtime"] == "23:00"
+        assert diet_stats["diet"]["kpi"]["avg_night_waketime"] == "06:30"
+        diet_by_date = {d["date"]: d for d in diet_stats["diet"]["daily"]}
+        assert diet_by_date["2026-12-01"]["night_sleep_minutes"] == 60
+        assert diet_by_date["2026-12-01"]["nap_sleep_minutes"] == 0
+        assert diet_by_date["2026-12-01"]["sleep_segments"] == [
+            {
+                "sleep_type": "밤잠",
+                "name": "수면",
+                "start_minute": 1380,
+                "end_minute": 1440,
+                "duration_minutes": 60,
+                "memo": "숙면",
+            }
+        ]
+        assert diet_by_date["2026-12-02"]["night_sleep_minutes"] == 390
+        assert diet_by_date["2026-12-02"]["nap_sleep_minutes"] == 45
+        assert diet_by_date["2026-12-02"]["sleep_segments"] == [
+            {
+                "sleep_type": "밤잠",
+                "name": "수면",
+                "start_minute": 0,
+                "end_minute": 390,
+                "duration_minutes": 390,
+                "memo": "숙면",
+            },
+            {
+                "sleep_type": "낮잠",
+                "name": "수면",
+                "start_minute": 780,
+                "end_minute": 825,
+                "duration_minutes": 45,
+                "memo": None,
+            },
+        ]
 
         workout_res = _call_mcp_tool(
             client,
@@ -981,6 +1043,28 @@ def test_mcp_get_tracker_ai_copy_supports_presets_custom_and_validates_inputs(
         assert "엄마 식단" in diet_copy["markdown"]
         assert "연어 포케" in diet_copy["markdown"]
 
+        # get_tracker_detail on diet tracker includes built-in sleep and sleep window fields
+        diet_detail_res = _call_mcp_tool(
+            client,
+            mom_key,
+            session_id,
+            "get_tracker_detail",
+            arguments={"tracker_id": trackers["diet"].id},
+            request_id=61,
+        )
+        assert diet_detail_res["isError"] is False
+        diet_detail = json.loads(diet_detail_res["content"][0]["text"])
+        assert diet_detail["category"] == "diet"
+        assert diet_detail["night_sleep_start"] == "21:00"
+        assert diet_detail["night_sleep_end"] == "06:00"
+        diet_sleep = next(
+            (at for at in diet_detail["activity_types"] if at["code"] == "sleep"), None
+        )
+        assert diet_sleep is not None
+        assert diet_sleep["name"] == "수면"
+        assert diet_sleep["source_type"] == "built-in"
+        assert diet_sleep["supports_timer"] is True
+
         # Preset last_24h on workout, babycare, general
         for key, expected_text in (
             ("workout", "렛풀다운"),
@@ -1061,6 +1145,140 @@ def test_mcp_get_tracker_ai_copy_includes_active_timer(
         assert "- 진행 중: 수면 (밤잠, 21:30~, 9시간 경과)" in md
         assert "## 2026-12-16\n- 21:30 ~ 24:00 수면 (밤잠, 2시간 30분)" in md
         assert "## 2026-12-17\n- 00:00 ~ 진행 중 수면 (밤잠, 6시간 30분 경과)" in md
+
+
+def test_mcp_get_tracker_ai_copy_diet_sleep_summary_timeline_and_active_timer(
+    db_session: Session, tmp_path: Path
+) -> None:
+    mom, _, trackers, _general_at = _seed_mcp_four_category_context(db_session)
+    meal_at = _builtin_activity(db_session, "diet", "meal")
+    snack_at = _builtin_activity(db_session, "diet", "snack")
+    alcohol_at = _builtin_activity(db_session, "diet", "alcohol")
+    diet_sleep_at = _builtin_activity(db_session, "diet", "sleep")
+
+    db_session.add_all(
+        [
+            # Completed overnight night sleep: 2026-12-15 23:00 KST ~ 2026-12-16 06:30 KST (60m + 390m = 450m)
+            Entry(
+                tracker_id=trackers["diet"].id,
+                activity_type_id=diet_sleep_at.id,
+                started_at=datetime(2026, 12, 15, 14, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 15, 21, 30, tzinfo=UTC),
+                details={"sleep_type": "밤잠"},
+                memo="숙면",
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            # Meal at 08:00 KST
+            Entry(
+                tracker_id=trackers["diet"].id,
+                activity_type_id=meal_at.id,
+                started_at=datetime(2026, 12, 15, 23, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 15, 23, 0, tzinfo=UTC),
+                details={"meal_type": "아침", "menu": "오트밀"},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            # Nap: 2026-12-16 13:00 KST ~ 13:45 KST (45m)
+            Entry(
+                tracker_id=trackers["diet"].id,
+                activity_type_id=diet_sleep_at.id,
+                started_at=datetime(2026, 12, 16, 4, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 16, 4, 45, tzinfo=UTC),
+                details={"sleep_type": "낮잠"},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            # Snack at 15:00 KST
+            Entry(
+                tracker_id=trackers["diet"].id,
+                activity_type_id=snack_at.id,
+                started_at=datetime(2026, 12, 16, 6, 0, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 16, 6, 0, tzinfo=UTC),
+                details={"menu": "아몬드"},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            # Alcohol at 19:30 KST
+            Entry(
+                tracker_id=trackers["diet"].id,
+                activity_type_id=alcohol_at.id,
+                started_at=datetime(2026, 12, 16, 10, 30, tzinfo=UTC),
+                ended_at=datetime(2026, 12, 16, 10, 30, tzinfo=UTC),
+                details={"drink_type": "맥주", "amount": "1캔"},
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+            # Ongoing overnight sleep active timer: 2026-12-16 21:30 KST ~ ongoing
+            Entry(
+                tracker_id=trackers["diet"].id,
+                activity_type_id=diet_sleep_at.id,
+                started_at=datetime(2026, 12, 16, 12, 30, tzinfo=UTC),
+                ended_at=None,
+                details={"sleep_type": "밤잠"},
+                memo="야간 수면 중",
+                created_by=mom.id,
+                updated_by=mom.id,
+            ),
+        ]
+    )
+    db_session.commit()
+    _, mom_key = create_member_api_key(db_session, mom, "Mom MCP")
+
+    with _create_mcp_test_client(db_session, tmp_path) as client:
+        session_id = _initialize_mcp_session(client, mom_key)
+
+        res = _call_mcp_tool(
+            client,
+            mom_key,
+            session_id,
+            "get_tracker_ai_copy",
+            arguments={
+                "tracker_id": trackers["diet"].id,
+                "preset": "last_3d",
+                "now_iso": "2026-12-16T21:30:00Z",  # 2026-12-17 06:30 KST
+                "time_zone": "Asia/Seoul",
+            },
+            request_id=64,
+        )
+        assert res["isError"] is False
+        md = json.loads(res["content"][0]["text"])["markdown"]
+        assert "# 엄마 식단 식단/수면 일지" in md
+        assert "- 총 수면시간: 8시간 15분 (밤잠 7시간 30분 / 낮잠 45분)" in md
+        assert "- 진행 중: 수면 (밤잠, 21:30~, 9시간 경과)" in md
+        assert "## 2026-12-15\n- 23:00 ~ 24:00 수면 (밤잠, 1시간) — 숙면" in md
+        assert (
+            "## 2026-12-16\n"
+            "- 00:00 ~ 06:30 수면 (밤잠, 6시간 30분) — 숙면\n"
+            "- 08:00 식사 (아침, 오트밀)\n"
+            "- 13:00 ~ 13:45 수면 (낮잠, 45분)\n"
+            "- 15:00 간식 (아몬드)\n"
+            "- 19:30 음주 (맥주, 1캔)\n"
+            "- 21:30 ~ 24:00 수면 (밤잠, 2시간 30분) — 야간 수면 중"
+        ) in md
+        assert "## 2026-12-17\n- 00:00 ~ 진행 중 수면 (밤잠, 6시간 30분 경과) — 야간 수면 중" in md
+
+        # Empty custom range without overlapping entries or active timers
+        empty_res = _call_mcp_tool(
+            client,
+            mom_key,
+            session_id,
+            "get_tracker_ai_copy",
+            arguments={
+                "tracker_id": trackers["diet"].id,
+                "preset": "custom",
+                "start_date": "2026-12-10",
+                "end_date": "2026-12-11",
+                "now_iso": "2026-12-16T21:30:00Z",
+                "time_zone": "Asia/Seoul",
+            },
+            request_id=65,
+        )
+        assert empty_res["isError"] is False
+        empty_md = json.loads(empty_res["content"][0]["text"])["markdown"]
+        assert "# 엄마 식단 식단/수면 일지" in empty_md
+        assert "- 총 수면시간: 0분 (밤잠 0분 / 낮잠 0분)" in empty_md
+        assert "- 기록된 식단·수면 내역이 없습니다." in empty_md
 
 
 def _seed_admin_and_regular_mcp_keys(

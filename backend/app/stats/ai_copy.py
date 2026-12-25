@@ -205,6 +205,18 @@ def _format_generic_bullet(entry: WindowEntry) -> str:
     return f"{start_str} {entry.name}{suffix}"
 
 
+def _format_total_sleep_summary_line(
+    total_sleep_minutes: int,
+    night_sleep_minutes: int,
+    nap_sleep_minutes: int,
+) -> str:
+    return (
+        f"- 총 수면시간: {format_duration_ko(total_sleep_minutes)} "
+        f"(밤잠 {format_duration_ko(night_sleep_minutes)} / "
+        f"낮잠 {format_duration_ko(nap_sleep_minutes)})"
+    )
+
+
 def _build_babycare_summary_lines(agg: WindowAggregationResult) -> list[str]:
     totals = agg.totals
     total_sleep = totals.night_sleep_minutes + totals.nap_sleep_minutes
@@ -218,10 +230,10 @@ def _build_babycare_summary_lines(agg: WindowAggregationResult) -> list[str]:
             f"({format_duration_ko(totals.breastfeeding_minutes)}) | "
             f"이유식: {totals.baby_food_count}회"
         ),
-        (
-            f"- 총 수면시간: {format_duration_ko(total_sleep)} "
-            f"(밤잠 {format_duration_ko(totals.night_sleep_minutes)} / "
-            f"낮잠 {format_duration_ko(totals.nap_sleep_minutes)})"
+        _format_total_sleep_summary_line(
+            total_sleep,
+            totals.night_sleep_minutes,
+            totals.nap_sleep_minutes,
         ),
         (
             f"- 기저귀: 총 {total_diaper}회 "
@@ -594,21 +606,25 @@ def _append_chronological_entry_bullets(
     empty_message: str,
     default_formatter: Callable[[WindowEntry], str] = _format_generic_bullet,
     active_bullets_by_day: dict[date, list[tuple[int, str]]] | None = None,
+    *,
+    include_sleep_segments: bool = False,
 ) -> None:
     has_bullets = False
     for day_metrics in agg.daily:
-        day_active = (active_bullets_by_day or {}).get(day_metrics.day, [])
-        if not day_metrics.entries and not day_active:
-            continue
-        has_bullets = True
-        lines.extend(["", f"## {day_metrics.day.isoformat()}"])
-        day_bullets = list(day_active)
+        day_bullets = list((active_bullets_by_day or {}).get(day_metrics.day, []))
+        if include_sleep_segments:
+            for seg in day_metrics.sleep_segments:
+                day_bullets.append((seg.start_minute, _format_sleep_segment_bullet(seg)))
         for entry in day_metrics.entries:
             formatter = formatters.get(entry.code, default_formatter)
             body = formatter(entry)
             bullet = f"- {body} — {entry.memo}" if entry.memo else f"- {body}"
             start_min = entry.start_local.hour * 60 + entry.start_local.minute
             day_bullets.append((start_min, bullet))
+        if not day_bullets:
+            continue
+        has_bullets = True
+        lines.extend(["", f"## {day_metrics.day.isoformat()}"])
         for _, bullet in sorted(day_bullets, key=lambda item: item[0]):
             lines.append(bullet)
 
@@ -747,10 +763,17 @@ def _build_diet_ai_copy_markdown(
         f"- 음주: 기간 내 {kpi.alcohol_days}일 ({kpi.alcohol_count}건) | "
         f"이번 주 {kpi.this_week_alcohol_days}일 · 이번 달 {kpi.this_month_alcohol_days}일"
     )
+    summary_lines.append(
+        _format_total_sleep_summary_line(
+            kpi.total_sleep_minutes,
+            kpi.total_night_sleep_minutes,
+            kpi.total_nap_sleep_minutes,
+        )
+    )
     summary_lines.extend(active_section.summary_lines)
 
     lines = [
-        f"# {tracker_name} 식단 일지",
+        f"# {tracker_name} 식단/수면 일지",
         f"기간: {window.start_label} ~ {window.end_label}",
         "",
         "## 요약",
@@ -760,8 +783,9 @@ def _build_diet_ai_copy_markdown(
         lines,
         agg,
         _DIET_BULLET_FORMATTERS,
-        "- 기록된 식단이 없습니다.",
+        "- 기록된 식단·수면 내역이 없습니다.",
         active_bullets_by_day=active_section.bullets_by_day,
+        include_sleep_segments=True,
     )
     return "\n".join(lines)
 
@@ -854,28 +878,12 @@ def build_ai_copy_markdown(
         *summary_lines,
     ]
 
-    has_bullets = False
-    for day_metrics in agg.daily:
-        bullets: list[tuple[int, str]] = list(
-            active_section.bullets_by_day.get(day_metrics.day, [])
-        )
-        for seg in day_metrics.sleep_segments:
-            bullets.append((seg.start_minute, _format_sleep_segment_bullet(seg)))
-
-        for entry in day_metrics.entries:
-            formatter = _NON_SLEEP_FORMATTERS.get(entry.code, _format_generic_bullet)
-            body = formatter(entry)
-            bullet = f"- {body} — {entry.memo}" if entry.memo else f"- {body}"
-            start_min = entry.start_local.hour * 60 + entry.start_local.minute
-            bullets.append((start_min, bullet))
-
-        if bullets:
-            has_bullets = True
-            lines.extend(["", f"## {day_metrics.day.isoformat()}"])
-            for _, bullet in sorted(bullets, key=lambda item: item[0]):
-                lines.append(bullet)
-
-    if not has_bullets:
-        lines.extend(["", "- 기록된 일과가 없습니다."])
-
+    _append_chronological_entry_bullets(
+        lines,
+        agg,
+        _NON_SLEEP_FORMATTERS,
+        "- 기록된 일과가 없습니다.",
+        active_bullets_by_day=active_section.bullets_by_day,
+        include_sleep_segments=True,
+    )
     return "\n".join(lines)

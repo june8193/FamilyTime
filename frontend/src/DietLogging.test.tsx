@@ -347,15 +347,19 @@ describe('Diet home summary bar and babycare cleanup', () => {
     )
 
     const mainColumn = await screen.findByTestId('main-column')
-    const summaryBar = await within(mainColumn).findByTestId('diet-today-summary-bar')
+    const summaryBar = await within(mainColumn).findByRole('region', { name: '오늘 식단/수면 요약' })
+    expect(summaryBar).toBe(within(mainColumn).getByTestId('diet-today-summary-bar'))
+    expect(within(summaryBar).getByRole('heading', { name: '오늘 식단/수면 요약' })).toBeInTheDocument()
 
     // Babycare sections must not be rendered on diet home
     expect(within(mainColumn).queryByRole('region', { name: '경과 요약' })).not.toBeInTheDocument()
     expect(within(mainColumn).queryByRole('region', { name: '일과 가이드' })).not.toBeInTheDocument()
 
-    // Initial summary values: 0 meal/snack, 1 alcohol day this week, no calories, no water tile
+    // Initial summary values: 0 meal/snack, 0분 sleep, 1 alcohol day this week, no calories, no water tile
     expect(within(summaryBar).getByText('오늘 식사·간식')).toBeInTheDocument()
     expect(within(summaryBar).getByText('0건')).toBeInTheDocument()
+    expect(within(summaryBar).getByText('오늘 수면')).toBeInTheDocument()
+    expect(within(summaryBar).getByText('0분')).toBeInTheDocument()
     expect(within(summaryBar).queryByText('오늘 수분')).not.toBeInTheDocument()
     expect(within(summaryBar).getByText('이번 주 음주')).toBeInTheDocument()
     expect(within(summaryBar).getByText('1일')).toBeInTheDocument()
@@ -553,5 +557,173 @@ describe('Diet home summary bar and babycare cleanup', () => {
     expect(within(detailDialog).getByRole('checkbox', { name: '소주' })).toBeDisabled()
     expect(within(detailDialog).queryByRole('button', { name: '+ 주종 추가' })).not.toBeInTheDocument()
     expect(within(detailDialog).queryByRole('button', { name: '편집' })).not.toBeInTheDocument()
+  })
+
+  it('logs sleep in a diet tracker via Active Timer and direct entry using the 21:00~06:00 default window', async () => {
+    vi.setSystemTime(new Date(2026, 11, 20, 19, 30, 0))
+    const user = userEvent.setup()
+    const dietWithSleep: TrackerDetail = {
+      ...DIET_TRACKER,
+      night_sleep_start: '21:00',
+      night_sleep_end: '06:00',
+      activity_types: [
+        ...DIET_ACTIVITY_TYPES,
+        {
+          id: 305,
+          tracker_id: null,
+          category: 'diet',
+          code: 'sleep',
+          name: '수면',
+          source_type: 'built-in',
+          supports_timer: true,
+          is_active: true,
+          display_order: 4,
+          color: 'indigo',
+          subtype_colors: { 밤잠: 'indigo', 낮잠: 'sky' },
+          field_schema: null,
+        },
+      ],
+    }
+
+    const transport = createInMemoryTrackerTransport({ trackers: [dietWithSleep] })
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    // 1. At 19:30 (outside diet 21:00~06:00 night window) -> Active Timer auto-suggests 낮잠
+    const quickBar = await screen.findByTestId('quick-action-bar')
+    await user.click(within(quickBar).getByRole('button', { name: /수면/ }))
+
+    await waitFor(async () => {
+      const timers = await transport.listTimers(30)
+      expect(timers).toHaveLength(1)
+      expect(timers[0].details).toEqual({ sleep_type: '낮잠' })
+    })
+
+    // Open ActiveTimerSheet to confirm diet legend (21:00~06:00), then stop via banner
+    const bannerSection = await screen.findByTestId('active-timers-section')
+    await user.click(within(bannerSection).getByRole('button', { name: /수면/ }))
+    const timerDialog = await screen.findByRole('dialog', { name: /수면/ })
+    expect(within(timerDialog).getByText(/21:00~06:00 밤잠 자동 제안/)).toBeInTheDocument()
+    await user.click(within(timerDialog).getByRole('button', { name: '닫기' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    await user.click(within(bannerSection).getByRole('button', { name: '종료' }))
+    await waitFor(async () => {
+      expect(await transport.listTimers(30)).toHaveLength(0)
+    })
+
+    const timeline = await screen.findByTestId('entries-timeline')
+    expect(within(timeline).getByText('낮잠')).toBeInTheDocument()
+
+    // 2. Direct time input via EntryDetailModal: changing startedAt to 21:30 auto-syncs to 밤잠
+    await user.click(within(timeline).getByRole('button', { name: /수면.*낮잠/ }))
+    const detailDialog = await screen.findByRole('dialog', { name: /수면 상세/ })
+    expect(within(detailDialog).getByText(/21:00~06:00 밤잠 자동 제안/)).toBeInTheDocument()
+    const startedInput = within(detailDialog).getByLabelText('시작 시각')
+    const endedInput = within(detailDialog).getByLabelText('종료 시각 (선택)')
+    fireEvent.change(startedInput, { target: { value: '2026-12-20T21:30' } })
+    fireEvent.change(endedInput, { target: { value: '2026-12-20T23:00' } })
+    expect(within(detailDialog).getByRole('radio', { name: '밤잠' })).toBeChecked()
+    await user.click(within(detailDialog).getByRole('button', { name: '저장' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    expect(within(timeline).getByText('밤잠')).toBeInTheDocument()
+  })
+
+  it('shows midnight-split completed sleep duration on DietTodaySummaryBar and excludes active sleep timers', async () => {
+    const overnightStart = new Date(2026, 11, 22, 23, 30, 0).toISOString()
+    const overnightEnd = new Date(2026, 11, 23, 7, 0, 0).toISOString()
+    const activeStart = new Date(2026, 11, 23, 11, 30, 0).toISOString()
+    const dietWithSleep: TrackerDetail = {
+      ...DIET_TRACKER,
+      night_sleep_start: '21:00',
+      night_sleep_end: '06:00',
+      activity_types: [
+        ...DIET_ACTIVITY_TYPES,
+        {
+          id: 305,
+          tracker_id: null,
+          category: 'diet',
+          code: 'sleep',
+          name: '수면',
+          source_type: 'built-in',
+          supports_timer: true,
+          is_active: true,
+          display_order: 4,
+          color: 'indigo',
+          subtype_colors: { 밤잠: 'indigo', 낮잠: 'sky' },
+          field_schema: null,
+        },
+      ],
+    }
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [dietWithSleep],
+      entries: [
+        {
+          id: 2001,
+          tracker_id: 30,
+          activity_type_id: 305,
+          activity_type_code: 'sleep',
+          activity_type_name: '수면',
+          started_at: overnightStart,
+          ended_at: overnightEnd,
+          memo: null,
+          details: { sleep_type: '밤잠' },
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: null,
+          updated_by_name: null,
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: overnightStart,
+          updated_at: overnightEnd,
+        },
+        {
+          id: 2002,
+          tracker_id: 30,
+          activity_type_id: 305,
+          activity_type_code: 'sleep',
+          activity_type_name: '수면',
+          started_at: activeStart,
+          ended_at: null,
+          memo: null,
+          details: { sleep_type: '낮잠' },
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: null,
+          updated_by_name: null,
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: activeStart,
+          updated_at: activeStart,
+        },
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const summaryBar = await screen.findByRole('region', { name: '오늘 식단/수면 요약' })
+    expect(within(summaryBar).getByText('오늘 수면')).toBeInTheDocument()
+    expect(within(summaryBar).getByText('7시간')).toBeInTheDocument()
   })
 })

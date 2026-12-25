@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import type { ActivityStatsRef, CalendarDayEntryBase, CalendarMode } from '../types/stats'
+import type { ActivityStatsRef, CalendarMode } from '../types/stats'
 import type { ActivityTypeItem } from '../types/tracker'
 import { type ActivityColorKey, buildActivityColorResolver } from '../utils/activityColor'
 import {
@@ -13,9 +13,15 @@ import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
 
 const STATS_SECTION_CLASS = `${EDGE_CARD_SECTION_CLASS} py-4 lg:p-4`
 
+export interface CalendarDisplayEntry extends Omit<ActivityStatsRef, 'activity_type_id'> {
+  id: number | string
+  activity_type_id?: number
+  memo?: string | null
+}
+
 interface StatsCalendarPanelProps<
   TDay extends { date: string },
-  TEntry extends CalendarDayEntryBase,
+  TEntry extends CalendarDisplayEntry,
 > {
   title: string
   headerRight: ReactNode
@@ -40,7 +46,7 @@ interface StatsCalendarPanelProps<
 
 export function StatsCalendarPanel<
   TDay extends { date: string },
-  TEntry extends CalendarDayEntryBase,
+  TEntry extends CalendarDisplayEntry,
 >({
   title,
   headerRight,

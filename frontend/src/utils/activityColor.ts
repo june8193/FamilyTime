@@ -142,10 +142,10 @@ export function resolveRoutineBlockColor(
 
 export function buildActivityColorResolver(
   activityTypes?: readonly (ActivityTypeColorSource & { id: number })[],
-): (item: { activity_type_id: number; code: string; color?: string | null }) => ActivityColorKey {
+): (item: { activity_type_id?: number; code: string; color?: string | null }) => ActivityColorKey {
   const byId = new Map((activityTypes ?? []).map((at) => [at.id, at]))
   return (item) => {
-    const source = byId.get(item.activity_type_id)
+    const source = item.activity_type_id !== undefined ? byId.get(item.activity_type_id) : undefined
     return resolveActivityTypeColor({
       code: item.code,
       color: item.color ?? source?.color,

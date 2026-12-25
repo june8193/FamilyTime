@@ -83,6 +83,15 @@ function makeDietStatsResponse(hasCalories: boolean): TrackerStatsResponse & {
         this_week_alcohol_count: 3,
         this_month_alcohol_days: 4,
         this_month_alcohol_count: 5,
+        total_sleep_minutes: 495,
+        total_night_sleep_minutes: 450,
+        total_nap_sleep_minutes: 45,
+        sleep_days: 1,
+        avg_daily_sleep_minutes: 495,
+        avg_night_sleep_minutes: 450,
+        avg_nap_sleep_minutes: 45,
+        avg_night_bedtime: '23:00',
+        avg_night_waketime: '06:30',
       },
       weekly: [
         {
@@ -110,6 +119,34 @@ function makeDietStatsResponse(hasCalories: boolean): TrackerStatsResponse & {
           has_calories: hasCalories,
           alcohol_count: 1,
           alcohol_day: true,
+          night_sleep_minutes: 450,
+          nap_sleep_minutes: 45,
+          sleep_segments: [
+            {
+              sleep_type: '밤잠',
+              name: '수면',
+              start_minute: 0,
+              end_minute: 390,
+              duration_minutes: 390,
+              memo: '숙면',
+            },
+            {
+              sleep_type: '낮잠',
+              name: '수면',
+              start_minute: 780,
+              end_minute: 825,
+              duration_minutes: 45,
+              memo: null,
+            },
+            {
+              sleep_type: '밤잠',
+              name: '수면',
+              start_minute: 1380,
+              end_minute: 1440,
+              duration_minutes: 60,
+              memo: null,
+            },
+          ],
         },
       ],
       meal_types: [
@@ -126,71 +163,125 @@ describe('Diet TodaySummaryCard, StatsDashboard, and AI copy', () => {
     vi.restoreAllMocks()
   })
 
-  it('renders diet TodaySummaryCard with conditional calories and opens AI 식단 복사 modal', async () => {
-    const user = userEvent.setup()
-    let hasCalories = false
+  it('renders diet TodaySummaryCard with 3 tiles, conditional calories, midnight-split sleep, and opens AI 식단/수면 복사 modal', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 12, 0, 0))
+    try {
+      const user = userEvent.setup()
+      let hasCalories = false
 
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = typeof input === 'string' ? input : input.toString()
-      if (url.includes('/api/trackers/400/stats/ai-copy')) {
-        return jsonResponse({
-          tracker_id: 400,
-          preset: 'last_24h',
-          start_at: '2026-12-19 13:00',
-          end_at: '2026-12-20 13:00',
-          markdown: '# 내 식단 식단 일지\n\n## 요약\n- 식사·간식: 총 3건 (식사 2건 · 간식 1건)',
-        })
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = typeof input === 'string' ? input : input.toString()
+        if (url.includes('/api/trackers/400/stats/ai-copy')) {
+          return jsonResponse({
+            tracker_id: 400,
+            preset: 'last_24h',
+            start_at: '2026-12-19 13:00',
+            end_at: '2026-12-20 13:00',
+            markdown: '# 내 식단 식단/수면 일지\n\n## 요약\n- 식사·간식: 총 3건 (식사 2건 · 간식 1건)',
+          })
+        }
+        if (url.includes('/api/trackers/400/stats')) {
+          return jsonResponse(makeDietStatsResponse(hasCalories))
+        }
+        return jsonResponse({ detail: 'not mocked' }, 404)
+      })
+
+      const transport = createInMemoryTrackerTransport({ trackers: [DIET_TRACKER] })
+      const { unmount } = render(
+        <TrackerShell
+          member={{ id: 1, email: 'dieter@family.org', display_name: '준', is_system_admin: false }}
+          isAdminRoute={false}
+          onLogout={vi.fn().mockResolvedValue(undefined)}
+          transport={transport}
+        />,
+      )
+
+      const sidebar = await screen.findByTestId('desktop-sidebar')
+      await user.click(within(sidebar).getByRole('button', { name: '요약·통계' }))
+
+      const summaryCard = await screen.findByTestId('today-summary-card')
+      await waitFor(() => {
+        expect(within(summaryCard).getByText('오늘 식사·간식')).toBeInTheDocument()
+      })
+      expect(within(summaryCard).getByRole('heading', { name: '오늘 식단/수면 요약' })).toBeInTheDocument()
+      expect(within(summaryCard).getByText('3건')).toBeInTheDocument()
+      expect(within(summaryCard).getByText('오늘 수면')).toBeInTheDocument()
+      expect(within(summaryCard).getByText('0분')).toBeInTheDocument()
+      expect(within(summaryCard).queryByText('오늘 수분')).not.toBeInTheDocument()
+      expect(within(summaryCard).getByText('이번 주 음주')).toBeInTheDocument()
+      expect(within(summaryCard).getByText('2일')).toBeInTheDocument()
+      expect(within(summaryCard).queryByText(/kcal/i)).not.toBeInTheDocument()
+
+      const aiCopyBtn = within(summaryCard).getByRole('button', { name: 'AI 식단/수면 복사' })
+      await user.click(aiCopyBtn)
+      const dialog = await screen.findByRole('dialog')
+      expect(within(dialog).getByTestId('ai-copy-preview')).toHaveTextContent('# 내 식단 식단/수면 일지')
+      await user.click(within(dialog).getByRole('button', { name: '닫기' }))
+      unmount()
+
+      // When calories ARE recorded today and overnight sleep exists, show both
+      hasCalories = true
+      const overnightStart = new Date(2026, 11, 19, 23, 30, 0).toISOString()
+      const overnightEnd = new Date(2026, 11, 20, 7, 0, 0).toISOString()
+      const dietWithSleep: TrackerDetail = {
+        ...DIET_TRACKER,
+        activity_types: [
+          ...DIET_TRACKER.activity_types,
+          {
+            id: 44,
+            tracker_id: null,
+            category: 'diet',
+            code: 'sleep',
+            name: '수면',
+            source_type: 'built-in',
+            supports_timer: true,
+            display_order: 4,
+            field_schema: null,
+          },
+        ],
       }
-      if (url.includes('/api/trackers/400/stats')) {
-        return jsonResponse(makeDietStatsResponse(hasCalories))
-      }
-      return jsonResponse({ detail: 'not mocked' }, 404)
-    })
-
-    const transport = createInMemoryTrackerTransport({ trackers: [DIET_TRACKER] })
-    const { unmount } = render(
-      <TrackerShell
-        member={{ id: 1, email: 'dieter@family.org', display_name: '준', is_system_admin: false }}
-        isAdminRoute={false}
-        onLogout={vi.fn().mockResolvedValue(undefined)}
-        transport={transport}
-      />,
-    )
-
-    const sidebar = await screen.findByTestId('desktop-sidebar')
-    await user.click(within(sidebar).getByRole('button', { name: '요약·통계' }))
-
-    const summaryCard = await screen.findByTestId('today-summary-card')
-    await waitFor(() => {
-      expect(within(summaryCard).getByText('오늘 식사·간식')).toBeInTheDocument()
-    })
-    expect(within(summaryCard).getByText('3건')).toBeInTheDocument()
-    expect(within(summaryCard).queryByText('오늘 수분')).not.toBeInTheDocument()
-    expect(within(summaryCard).getByText('이번 주 음주')).toBeInTheDocument()
-    expect(within(summaryCard).getByText('2일')).toBeInTheDocument()
-    expect(within(summaryCard).queryByText(/kcal/i)).not.toBeInTheDocument()
-
-    const aiCopyBtn = within(summaryCard).getByRole('button', { name: 'AI 식단 복사' })
-    await user.click(aiCopyBtn)
-    const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByTestId('ai-copy-preview')).toHaveTextContent('# 내 식단 식단 일지')
-    await user.click(within(dialog).getByRole('button', { name: '닫기' }))
-    unmount()
-
-    // When calories ARE recorded today, secondary calorie display appears
-    hasCalories = true
-    render(
-      <TrackerShell
-        member={{ id: 1, email: 'dieter@family.org', display_name: '준', is_system_admin: false }}
-        isAdminRoute={false}
-        onLogout={vi.fn().mockResolvedValue(undefined)}
-        transport={createInMemoryTrackerTransport({ trackers: [DIET_TRACKER] })}
-      />,
-    )
-    await user.click(within(await screen.findByTestId('desktop-sidebar')).getByRole('button', { name: '요약·통계' }))
-    await waitFor(() => {
-      expect(within(screen.getByTestId('today-summary-card')).getByText(/620kcal/)).toBeInTheDocument()
-    })
+      render(
+        <TrackerShell
+          member={{ id: 1, email: 'dieter@family.org', display_name: '준', is_system_admin: false }}
+          isAdminRoute={false}
+          onLogout={vi.fn().mockResolvedValue(undefined)}
+          transport={createInMemoryTrackerTransport({
+            trackers: [dietWithSleep],
+            entries: [
+              {
+                id: 901,
+                tracker_id: 400,
+                activity_type_id: 44,
+                activity_type_code: 'sleep',
+                activity_type_name: '수면',
+                started_at: overnightStart,
+                ended_at: overnightEnd,
+                memo: null,
+                details: { sleep_type: '밤잠' },
+                created_by: 1,
+                created_by_name: '준',
+                updated_by: null,
+                updated_by_name: null,
+                deleted_at: null,
+                deleted_by: null,
+                deleted_by_name: null,
+                created_at: overnightStart,
+                updated_at: overnightEnd,
+              },
+            ],
+          })}
+        />,
+      )
+      await user.click(within(await screen.findByTestId('desktop-sidebar')).getByRole('button', { name: '요약·통계' }))
+      await waitFor(() => {
+        const card = screen.getByTestId('today-summary-card')
+        expect(within(card).getByText(/620kcal/)).toBeInTheDocument()
+        expect(within(card).getByText('7시간')).toBeInTheDocument()
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('renders diet StatsDashboard with weekly/monthly alcohol KPIs, 6-month trend, drink types, daily trend, and meal types', async () => {
@@ -227,6 +318,16 @@ describe('Diet TodaySummaryCard, StatsDashboard, and AI copy', () => {
     expect(within(dashboard).queryByText('일평균 수분')).not.toBeInTheDocument()
     expect(within(dashboard).getByText('925kcal')).toBeInTheDocument()
 
+    // Sleep KPI card and daily stacked sleep bar chart
+    expect(within(dashboard).getByText('일평균 수면')).toBeInTheDocument()
+    expect(within(dashboard).getByText('8시간 15분')).toBeInTheDocument()
+    expect(within(dashboard).getByText('취침 23:00 · 기상 06:30')).toBeInTheDocument()
+    expect(within(dashboard).getByText('일별 수면시간 추이')).toBeInTheDocument()
+    expect(within(dashboard).getByText('밤잠 / 낮잠 누적')).toBeInTheDocument()
+    expect(within(dashboard).getByText('8시간 15분 (밤잠 7시간 30분 · 낮잠 45분)')).toBeInTheDocument()
+    expect(within(dashboard).getByTestId('diet-daily-sleep-night-bar')).toBeInTheDocument()
+    expect(within(dashboard).getByTestId('diet-daily-sleep-nap-bar')).toBeInTheDocument()
+
     expect(within(dashboard).getByText('주별 음주 빈도')).toBeInTheDocument()
     expect(within(dashboard).getByText('2일 · 3건')).toBeInTheDocument()
     expect(within(dashboard).getByText('4일 · 5건')).toBeInTheDocument()
@@ -257,6 +358,26 @@ describe('Diet TodaySummaryCard, StatsDashboard, and AI copy', () => {
             has_calories: true,
             alcohol_count: 1,
             alcohol_day: true,
+            night_sleep_minutes: 390,
+            nap_sleep_minutes: 45,
+            sleep_segments: [
+              {
+                sleep_type: '밤잠',
+                name: '수면',
+                start_minute: 0,
+                end_minute: 390,
+                duration_minutes: 390,
+                memo: '숙면',
+              },
+              {
+                sleep_type: '낮잠',
+                name: '수면',
+                start_minute: 780,
+                end_minute: 825,
+                duration_minutes: 45,
+                memo: null,
+              },
+            ],
             entries: [
               {
                 id: 101,
@@ -281,6 +402,39 @@ describe('Diet TodaySummaryCard, StatsDashboard, and AI copy', () => {
             ],
           }
         }
+        if (d === '2026-12-16') {
+          return {
+            date: d,
+            label: '12/16',
+            meal_count: 0,
+            snack_count: 0,
+            calories_kcal: 0,
+            has_calories: false,
+            alcohol_count: 0,
+            alcohol_day: false,
+            night_sleep_minutes: 120,
+            nap_sleep_minutes: 0,
+            sleep_segments: [
+              {
+                sleep_type: '밤잠',
+                name: '수면',
+                start_minute: 1380,
+                end_minute: 1440,
+                duration_minutes: 60,
+                memo: null,
+              },
+              {
+                sleep_type: '밤잠',
+                name: '수면',
+                start_minute: 60,
+                end_minute: 240,
+                duration_minutes: 120,
+                memo: 'DST 보정',
+              },
+            ],
+            entries: [],
+          }
+        }
         return {
           date: d,
           label: d.slice(5).replace('-', '/'),
@@ -290,6 +444,9 @@ describe('Diet TodaySummaryCard, StatsDashboard, and AI copy', () => {
           has_calories: false,
           alcohol_count: 0,
           alcohol_day: false,
+          night_sleep_minutes: 0,
+          nap_sleep_minutes: 0,
+          sleep_segments: [],
           entries: [],
         }
       })
@@ -365,30 +522,64 @@ describe('Diet TodaySummaryCard, StatsDashboard, and AI copy', () => {
     expect(within(dashboard).getByRole('button', { name: '월간' })).toHaveAttribute('aria-pressed', 'false')
     expect(within(dashboard).queryByRole('button', { name: '7일' })).not.toBeInTheDocument()
 
+    // Calendar heading & legend updated to 식단/수면
+    expect(within(dashboard).getByRole('heading', { name: '식단/수면 캘린더' })).toBeInTheDocument()
+    const calendarHeader = within(dashboard).getByRole('heading', { name: '식단/수면 캘린더' }).parentElement!
+    expect(within(calendarHeader).getByText('식사')).toBeInTheDocument()
+    expect(within(calendarHeader).getByText('음주')).toBeInTheDocument()
+    expect(within(calendarHeader).getByText('수면')).toBeInTheDocument()
+
     // 7 day cells in weekly view
     const calendarGrid = within(dashboard).getByTestId('diet-calendar-grid')
     const dayButtons = within(calendarGrid).getAllByRole('button')
     expect(dayButtons).toHaveLength(7)
 
-    // 2026-12-15 shows meal and alcohol indicators (no water)
+    // 2026-12-15 shows meal, alcohol, and sleep indigo indicators (no water)
     const dec15Button = within(calendarGrid).getByRole('button', { name: /2026-12-15/ })
     expect(dec15Button.querySelector('[data-diet-indicator="meal"]')).toBeInTheDocument()
     expect(dec15Button.querySelector('[data-diet-indicator="water"]')).not.toBeInTheDocument()
     expect(dec15Button.querySelector('[data-diet-indicator="alcohol"]')).toBeInTheDocument()
+    const dec15SleepDot = dec15Button.querySelector('[data-diet-indicator="sleep"]')
+    expect(dec15SleepDot).toBeInTheDocument()
+    expect(dec15SleepDot?.className).toContain('bg-indigo-500')
 
-    // Click 2026-12-15 -> shows selected day's diet entries
+    // Sleep-only day 2026-12-16 also shows sleep indicator
+    const dec16Button = within(calendarGrid).getByRole('button', { name: /2026-12-16/ })
+    expect(dec16Button.querySelector('[data-diet-indicator="sleep"]')).toBeInTheDocument()
+    expect(dec16Button.querySelector('[data-diet-indicator="meal"]')).not.toBeInTheDocument()
+
+    // Click 2026-12-15 -> shows selected day's diet and sleep entries in chronological order
     await user.click(dec15Button)
     const selectedCard = within(dashboard).getByTestId('diet-selected-day-entries')
-    expect(within(selectedCard).getByText('2026-12-15 식단 내역')).toBeInTheDocument()
-    expect(within(selectedCard).getByText('2건')).toBeInTheDocument()
+    expect(within(selectedCard).getByText('2026-12-15 식단/수면 내역')).toBeInTheDocument()
+    expect(within(selectedCard).getByText('4건')).toBeInTheDocument()
+    expect(within(selectedCard).getByText('00:00 ~ 06:30 (6시간 30분)')).toBeInTheDocument()
+    expect(within(selectedCard).getByText('밤잠')).toBeInTheDocument()
+    expect(within(selectedCard).getByText('숙면')).toBeInTheDocument()
+    expect(within(selectedCard).getByText('13:00 ~ 13:45 (45분)')).toBeInTheDocument()
+    expect(within(selectedCard).getByText('낮잠')).toBeInTheDocument()
     expect(within(selectedCard).getByText('아침 · 오트밀 · 450kcal')).toBeInTheDocument()
     expect(within(selectedCard).getByText('단백질 추가')).toBeInTheDocument()
     expect(within(selectedCard).getByText('맥주 · 500ml')).toBeInTheDocument()
+    const itemTexts = within(selectedCard)
+      .getAllByRole('listitem')
+      .map((li) => li.textContent ?? '')
+    expect(itemTexts[0]).toContain('00:00 ~ 06:30')
+    expect(itemTexts[1]).toContain('08:30')
+    expect(itemTexts[2]).toContain('13:00 ~ 13:45')
+    expect(itemTexts[3]).toContain('20:00')
+
+    // Click sleep-only day 2026-12-16 -> shows backend duration_minutes (DST-safe) and midnight-split 23:00 ~ 24:00 segment
+    await user.click(dec16Button)
+    expect(within(selectedCard).getByText('2026-12-16 식단/수면 내역')).toBeInTheDocument()
+    expect(within(selectedCard).getByText('2건')).toBeInTheDocument()
+    expect(within(selectedCard).getByText('01:00 ~ 04:00 (2시간)')).toBeInTheDocument()
+    expect(within(selectedCard).getByText('23:00 ~ 24:00 (1시간)')).toBeInTheDocument()
 
     // Click empty day 2026-12-14 -> shows empty state
     await user.click(within(calendarGrid).getByRole('button', { name: /2026-12-14/ }))
-    expect(within(selectedCard).getByText('2026-12-14 식단 내역')).toBeInTheDocument()
-    expect(within(selectedCard).getByText('기록된 식단 내역이 없습니다.')).toBeInTheDocument()
+    expect(within(selectedCard).getByText('2026-12-14 식단/수면 내역')).toBeInTheDocument()
+    expect(within(selectedCard).getByText('기록된 식단·수면 내역이 없습니다.')).toBeInTheDocument()
 
     // Existing summary metrics remain below
     expect(within(dashboard).getByText('이번 주 음주')).toBeInTheDocument()

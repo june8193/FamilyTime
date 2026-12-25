@@ -50,7 +50,7 @@ interface TrackerCategoryBadgeProps {
 }
 
 /**
- * Compact category icon + label badge for a Tracker (`육아`, `운동`, `식단`, `일반`).
+ * Compact category icon + label badge for a Tracker (`육아`, `운동`, `식단/수면`, `일반`).
  */
 export function TrackerCategoryBadge({ category, className = '' }: TrackerCategoryBadgeProps) {
   const safeCategory: TrackerCategory = category in TRACKER_CATEGORY_LABEL ? category : 'general'

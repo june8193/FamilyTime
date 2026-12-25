@@ -52,18 +52,32 @@ export const DEFAULT_NIGHT_SLEEP_WINDOW: NightSleepWindow = {
   end: '05:00',
 }
 
+export const DEFAULT_DIET_NIGHT_SLEEP_WINDOW: NightSleepWindow = {
+  start: '21:00',
+  end: '06:00',
+}
+
+/** Returns the default night sleep window for a Tracker category (`diet`: `21:00`–`06:00`, otherwise `18:00`–`05:00`). */
+export function getDefaultNightSleepWindow(category?: string | null): NightSleepWindow {
+  return category === 'diet' ? DEFAULT_DIET_NIGHT_SLEEP_WINDOW : DEFAULT_NIGHT_SLEEP_WINDOW
+}
+
 const HHMM_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
 
-/** Normalizes a Tracker's night sleep window, falling back to `18:00`–`05:00` if invalid. */
+/** Normalizes a Tracker's night sleep window, falling back to the category default if invalid. */
 export function resolveNightSleepWindow(
-  source?: { night_sleep_start?: string | null; night_sleep_end?: string | null } | null,
+  source?: {
+    category?: string | null
+    night_sleep_start?: string | null
+    night_sleep_end?: string | null
+  } | null,
 ): NightSleepWindow {
   const start = source?.night_sleep_start ?? ''
   const end = source?.night_sleep_end ?? ''
   if (HHMM_PATTERN.test(start) && HHMM_PATTERN.test(end) && start !== end) {
     return { start, end }
   }
-  return DEFAULT_NIGHT_SLEEP_WINDOW
+  return getDefaultNightSleepWindow(source?.category)
 }
 
 function parseMinutesOfDay(hhmm: string): number {
@@ -99,7 +113,7 @@ export interface CatalogFieldDescriptor extends Omit<CustomFieldDefinition, 'typ
   filterLabel?: string
   filterOptions?: readonly string[]
   legend?: string
-  formatLegend?: (ctx: { nightSleepWindow?: NightSleepWindow }) => string
+  formatLegend?: (ctx: { nightSleepWindow?: NightSleepWindow; category?: string | null }) => string
   legendHint?: (prefill?: EntryPrefillHints) => string | null
   rowGroup?: string
   tone?: 'blue' | 'pink' | 'teal'
@@ -299,8 +313,9 @@ const BUILT_IN_CATALOG: Readonly<Record<string, ResolvedActivityCatalog>> = {
         key: 'sleep_type',
         label: '수면 구분',
         legend: '수면 구분 (18:00~05:00 밤잠 자동 제안)',
-        formatLegend: ({ nightSleepWindow }) => {
+        formatLegend: ({ nightSleepWindow, category }) => {
           const w = resolveNightSleepWindow({
+            category,
             night_sleep_start: nightSleepWindow?.start,
             night_sleep_end: nightSleepWindow?.end,
           })

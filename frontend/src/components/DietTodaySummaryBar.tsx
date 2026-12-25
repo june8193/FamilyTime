@@ -1,5 +1,42 @@
-import type { DietTodaySummary } from '../utils/dietTodaySummary'
+import {
+  DIET_TODAY_SUMMARY_TITLE,
+  buildDietTodaySummaryTiles,
+  type DietTodaySummary,
+  type DietTodaySummaryCounts,
+} from '../utils/dietTodaySummary'
 import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
+
+interface DietTodaySummaryTilesProps {
+  counts: DietTodaySummaryCounts
+  largeTextMode?: boolean
+}
+
+export function DietTodaySummaryTiles({
+  counts,
+  largeTextMode = false,
+}: DietTodaySummaryTilesProps) {
+  const tiles = buildDietTodaySummaryTiles(counts)
+
+  return (
+    <div className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-3">
+      {tiles.map((tile) => (
+        <div
+          key={tile.label}
+          className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5"
+        >
+          <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">{tile.label}</p>
+          <p
+            className={`mt-1 font-bold text-[var(--ft-text-primary)] tabular-nums ${
+              largeTextMode ? 'text-sm' : 'text-xs'
+            }`}
+          >
+            {tile.value}
+          </p>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 interface DietTodaySummaryBarProps {
   summary: DietTodaySummary
@@ -7,15 +44,10 @@ interface DietTodaySummaryBarProps {
 }
 
 export function DietTodaySummaryBar({ summary, largeTextMode }: DietTodaySummaryBarProps) {
-  const tiles = [
-    { label: '오늘 식사·간식', value: `${summary.mealSnackCount}건` },
-    { label: '이번 주 음주', value: `${summary.thisWeekAlcoholDays}일` },
-  ]
-
   return (
     <section
       data-testid="diet-today-summary-bar"
-      aria-label="오늘 식단 요약"
+      aria-label={DIET_TODAY_SUMMARY_TITLE}
       className={`${EDGE_CARD_SECTION_CLASS} py-3.5 lg:p-4`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -25,7 +57,7 @@ export function DietTodaySummaryBar({ summary, largeTextMode }: DietTodaySummary
               largeTextMode ? 'text-sm' : 'text-xs'
             }`}
           >
-            오늘 식단 요약
+            {DIET_TODAY_SUMMARY_TITLE}
           </h2>
           <span className="truncate ft-text-xs font-medium text-[var(--ft-text-muted)] tabular-nums">
             {summary.todayKey}
@@ -41,22 +73,8 @@ export function DietTodaySummaryBar({ summary, largeTextMode }: DietTodaySummary
         )}
       </div>
 
-      <div className="mt-2.5 grid grid-cols-2 gap-2">
-        {tiles.map((tile) => (
-          <div
-            key={tile.label}
-            className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5"
-          >
-            <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">{tile.label}</p>
-            <p
-              className={`mt-1 font-bold text-[var(--ft-text-primary)] tabular-nums ${
-                largeTextMode ? 'text-sm' : 'text-xs'
-              }`}
-            >
-              {tile.value}
-            </p>
-          </div>
-        ))}
+      <div className="mt-2.5">
+        <DietTodaySummaryTiles counts={summary} largeTextMode={largeTextMode} />
       </div>
     </section>
   )

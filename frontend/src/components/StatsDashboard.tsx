@@ -4,6 +4,7 @@ import type { ActivityTypeItem, TrackerCategory } from '../types/tracker'
 import { resolveRoutineBlockColor, resolveSubtypeColorOverride } from '../utils/activityColor'
 import {
   fetchTrackerStats,
+  formatDailySleepSummary,
   formatMinutesAsDuration,
   getLocalDateString,
   getMonthBounds,
@@ -15,6 +16,7 @@ import {
 import { DietStatsSection } from './DietStatsSection'
 import { GeneralStatsSection } from './GeneralStatsSection'
 import { RoutineBlockStrip, RoutineHourAxis } from './RoutineBlockStrip'
+import { SleepStackedBars } from './SleepStackedBars'
 import { WorkoutStatsSection } from './WorkoutStatsSection'
 import {
   EDGE_CARD_SECTION_CLASS,
@@ -362,20 +364,17 @@ export function StatsDashboard({
                 <DailyBarRow
                   key={day.date}
                   dateLabel={day.label}
-                  summaryLabel={`${formatMinutesAsDuration(day.total_sleep_minutes)} (밤잠 ${formatMinutesAsDuration(day.night_sleep_minutes)} · 낮잠 ${formatMinutesAsDuration(day.nap_sleep_minutes)})`}
+                  summaryLabel={formatDailySleepSummary(day.night_sleep_minutes, day.nap_sleep_minutes)}
                   summaryWidthClass="sm:w-52"
                 >
-                  <div
-                    data-testid="daily-sleep-night-bar"
-                    data-activity-color={nightSleepColor}
-                    className="bg-[var(--ft-at-bar)]"
-                    style={{ width: `${(day.night_sleep_minutes / maxSleepMinutes) * 100}%` }}
-                  />
-                  <div
-                    data-testid="daily-sleep-nap-bar"
-                    data-activity-color={napSleepColor}
-                    className="bg-[var(--ft-at-bar)]"
-                    style={{ width: `${(day.nap_sleep_minutes / maxSleepMinutes) * 100}%` }}
+                  <SleepStackedBars
+                    nightMinutes={day.night_sleep_minutes}
+                    napMinutes={day.nap_sleep_minutes}
+                    maxMinutes={maxSleepMinutes}
+                    nightColor={nightSleepColor}
+                    napColor={napSleepColor}
+                    nightTestId="daily-sleep-night-bar"
+                    napTestId="daily-sleep-nap-bar"
                   />
                 </DailyBarRow>
               ))}

@@ -50,15 +50,23 @@ export function formatMinuteOfDay(minute: number): string {
   return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`
 }
 
+export function formatDailySleepSummary(nightMinutes: number, napMinutes: number): string {
+  const totalMinutes = nightMinutes + napMinutes
+  return `${formatMinutesAsDuration(totalMinutes)} (밤잠 ${formatMinutesAsDuration(nightMinutes)} · 낮잠 ${formatMinutesAsDuration(napMinutes)})`
+}
+
 export function formatRoutineBlockTimeRange(
   block: Pick<RoutineBlockItem, 'start_minute' | 'end_minute' | 'is_point'>,
+  durationMinutesOverride?: number,
 ): string {
   const start = formatMinuteOfDay(block.start_minute)
   if (block.is_point || block.end_minute <= block.start_minute) {
     return start
   }
   const range = `${start} ~ ${formatMinuteOfDay(block.end_minute)}`
-  const durationMinutes = Math.round(block.end_minute - block.start_minute)
+  const durationMinutes = Math.round(
+    durationMinutesOverride ?? block.end_minute - block.start_minute,
+  )
   return durationMinutes > 0
     ? `${range} (${formatMinutesAsDuration(durationMinutes)})`
     : range

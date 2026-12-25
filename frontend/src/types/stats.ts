@@ -8,12 +8,15 @@ export type RoutineBlockKind =
   | 'baby_food'
   | 'diaper'
 
-export interface StatsKpiSummary {
+export interface SleepKpiFields {
   avg_daily_sleep_minutes: number
   avg_night_sleep_minutes: number
   avg_nap_sleep_minutes: number
   avg_night_bedtime: string | null
   avg_night_waketime: string | null
+}
+
+export interface StatsKpiSummary extends SleepKpiFields {
   avg_meal_interval_minutes: number | null
   avg_daily_formula_ml: number
   total_formula_ml: number
@@ -186,7 +189,7 @@ export interface GeneralStatsPayload {
   daily: GeneralDailyItem[]
 }
 
-export interface DietKpiSummary {
+export interface DietKpiSummary extends SleepKpiFields {
   active_days: number
   total_meals: number
   total_snacks: number
@@ -199,6 +202,10 @@ export interface DietKpiSummary {
   this_week_alcohol_count: number
   this_month_alcohol_days: number
   this_month_alcohol_count: number
+  total_sleep_minutes: number
+  total_night_sleep_minutes: number
+  total_nap_sleep_minutes: number
+  sleep_days: number
 }
 
 export interface DietWeeklyItem {
@@ -217,6 +224,15 @@ export interface DietMonthlyAlcoholItem {
 
 export type DietDayEntryItem = CalendarDayEntryBase
 
+export interface DietSleepSegmentItem {
+  sleep_type: '밤잠' | '낮잠'
+  name: string
+  start_minute: number
+  end_minute: number
+  duration_minutes: number
+  memo?: string | null
+}
+
 export interface DietDailyItem {
   date: string
   label: string
@@ -226,6 +242,9 @@ export interface DietDailyItem {
   has_calories: boolean
   alcohol_count: number
   alcohol_day: boolean
+  night_sleep_minutes: number
+  nap_sleep_minutes: number
+  sleep_segments: DietSleepSegmentItem[]
   entries?: DietDayEntryItem[]
 }
 

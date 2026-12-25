@@ -122,6 +122,30 @@ class TrackerCategory(StrEnum):
     GENERAL = "general"
 
 
+DEFAULT_NIGHT_SLEEP_START = "18:00"
+DEFAULT_NIGHT_SLEEP_END = "05:00"
+DEFAULT_DIET_NIGHT_SLEEP_START = "21:00"
+DEFAULT_DIET_NIGHT_SLEEP_END = "06:00"
+
+
+def default_night_sleep_window(category: TrackerCategory | str) -> tuple[str, str]:
+    """Return default (night_sleep_start, night_sleep_end) for a Tracker category."""
+    raw = category.value if isinstance(category, TrackerCategory) else category
+    if raw == TrackerCategory.DIET.value:
+        return (DEFAULT_DIET_NIGHT_SLEEP_START, DEFAULT_DIET_NIGHT_SLEEP_END)
+    return (DEFAULT_NIGHT_SLEEP_START, DEFAULT_NIGHT_SLEEP_END)
+
+
+def _default_night_sleep_start(context: Any) -> str:
+    category = context.get_current_parameters().get("category", "")
+    return default_night_sleep_window(category)[0]
+
+
+def _default_night_sleep_end(context: Any) -> str:
+    category = context.get_current_parameters().get("category", "")
+    return default_night_sleep_window(category)[1]
+
+
 class Tracker(Base):
     """Independent Tracker (트래커) for a Category."""
 
@@ -132,10 +156,16 @@ class Tracker(Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     birth_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     night_sleep_start: Mapped[str] = mapped_column(
-        String(5), default="18:00", server_default=text("'18:00'"), nullable=False
+        String(5),
+        default=_default_night_sleep_start,
+        server_default=text(f"'{DEFAULT_NIGHT_SLEEP_START}'"),
+        nullable=False,
     )
     night_sleep_end: Mapped[str] = mapped_column(
-        String(5), default="05:00", server_default=text("'05:00'"), nullable=False
+        String(5),
+        default=_default_night_sleep_end,
+        server_default=text(f"'{DEFAULT_NIGHT_SLEEP_END}'"),
+        nullable=False,
     )
     elapsed_summary_keys: Mapped[list[str] | None] = mapped_column(
         JSON, default=None, nullable=True
