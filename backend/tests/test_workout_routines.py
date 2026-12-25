@@ -601,3 +601,111 @@ def test_regular_routine_supports_muscle_group_targets_mixed_validation_and_casc
         (activity_ids["푸시업"], None),
         (None, back_id),
     ]
+
+
+def test_regular_routine_supports_seconds_goal_type_and_rejects_invalid_payloads(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_ids, owner, _, _, _ = _setup_workout_tracker(client, db_session)
+    _login_as(client, db_session, owner)
+
+    stretch_res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={
+            "name": "하프 닐링 발목 밀기",
+            "supports_timer": False,
+            "standalone": False,
+            "template_fields": {
+                "sets": False,
+                "reps": False,
+                "duration_seconds": True,
+                "side": True,
+                "memo": True,
+            },
+            "color": "teal",
+            "field_schema": [],
+        },
+    )
+    assert stretch_res.status_code == 201
+    stretch_id = stretch_res.json()["id"]
+
+    # Create regular routine with goal_type: "seconds"
+    create_res = client.post(
+        f"/api/trackers/{tracker_id}/workout-routines",
+        json={
+            "name": "발목 스트레칭",
+            "routine_type": "regular",
+            "items": [
+                {
+                    "activity_type_id": stretch_id,
+                    "goal_type": "seconds",
+                    "goal_value": 60,
+                    "note": "좌/우 각 30초",
+                }
+            ],
+        },
+    )
+    assert create_res.status_code == 201
+    created = create_res.json()
+    assert created["items"][0]["goal_type"] == "seconds"
+    assert created["items"][0]["goal_value"] == 60
+
+    # Read back via list endpoint
+    list_res = client.get(f"/api/trackers/{tracker_id}/workout-routines")
+    assert list_res.status_code == 200
+    found = next(r for r in list_res.json() if r["id"] == created["id"])
+    assert found["items"][0]["goal_type"] == "seconds"
+    assert found["items"][0]["goal_value"] == 60
+
+    # Update goal_value via PATCH
+    patch_res = client.patch(
+        f"/api/trackers/{tracker_id}/workout-routines/{created['id']}",
+        json={
+            "items": [
+                {
+                    "activity_type_id": stretch_id,
+                    "goal_type": "seconds",
+                    "goal_value": 90,
+                }
+            ]
+        },
+    )
+    assert patch_res.status_code == 200
+    assert patch_res.json()["items"][0]["goal_type"] == "seconds"
+    assert patch_res.json()["items"][0]["goal_value"] == 90
+
+    # Reject benchmark routine with goal_type: "seconds"
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/workout-routines",
+            json={
+                "name": "잘못된 측정 루틴",
+                "routine_type": "benchmark",
+                "items": [
+                    {
+                        "activity_type_id": activity_ids["푸시업"],
+                        "goal_type": "seconds",
+                        "goal_value": 60,
+                        "metric_unit": "초",
+                    }
+                ],
+            },
+        ).status_code
+        == 422
+    )
+
+    # Reject missing, zero, or negative goal_value for goal_type: "seconds"
+    for bad_item in (
+        {"activity_type_id": stretch_id, "goal_type": "seconds"},
+        {"activity_type_id": stretch_id, "goal_type": "seconds", "goal_value": 0},
+        {"activity_type_id": stretch_id, "goal_type": "seconds", "goal_value": -30},
+    ):
+        bad_res = client.post(
+            f"/api/trackers/{tracker_id}/workout-routines",
+            json={
+                "name": "잘못된 초 목표",
+                "routine_type": "regular",
+                "items": [bad_item],
+            },
+        )
+        assert bad_res.status_code == 422, f"Expected 422 for {bad_item}"

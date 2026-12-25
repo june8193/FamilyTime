@@ -361,4 +361,86 @@ describe('Workout routines settings and category branching', () => {
     expect(within(updatedRow).getByText('푸시업 50회')).toBeInTheDocument()
     expect(within(updatedRow).queryByText(/가슴 12세트/)).not.toBeInTheDocument()
   })
+
+  it('creates, edits, summarizes, and displays a seconds goal routine on 오늘의 운동', async () => {
+    const user = userEvent.setup()
+    const ankleStretch: ActivityTypeItem = {
+      id: 205,
+      tracker_id: 20,
+      category: 'workout',
+      code: 'ankle_stretch',
+      name: '하프 닐링 발목 밀기',
+      source_type: 'custom',
+      supports_timer: false,
+      is_active: true,
+      copy_previous_entry: true,
+      standalone: false,
+      template_fields: {
+        sets: false,
+        reps: false,
+        duration_seconds: true,
+        side: true,
+        memo: true,
+      },
+      display_order: 3,
+      color: 'teal',
+      field_schema: [],
+    }
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...makeWorkoutTracker('Owner'), activity_types: [...WORKOUT_ACTIVITIES, ankleStretch] }],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        transport={transport}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+      />,
+    )
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+    const settingsView = await screen.findByRole('region', { name: '트래커 설정' })
+    await user.click(within(settingsView).getByRole('tab', { name: '운동 루틴' }))
+
+    await user.click(within(settingsView).getByRole('button', { name: '루틴 추가' }))
+    const dialog = await screen.findByRole('dialog', { name: '운동 루틴 추가' })
+    await user.type(within(dialog).getByLabelText('루틴 이름'), '발목 스트레칭')
+    await user.click(within(dialog).getByRole('button', { name: '+ 활동 추가' }))
+    await user.selectOptions(within(dialog).getByLabelText('활동 1'), '205')
+    const goalSelect = within(dialog).getByLabelText('목표 유형 1')
+    expect(within(goalSelect).getByRole('option', { name: '시간(초)' })).toBeInTheDocument()
+    await user.selectOptions(goalSelect, 'seconds')
+    await user.type(within(dialog).getByLabelText('목표 값 1'), '60')
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '운동 루틴 추가' })).not.toBeInTheDocument()
+    })
+    const row = within(settingsView).getByText('발목 스트레칭').closest('li')!
+    expect(within(row).getByText('하프 닐링 발목 밀기 60초')).toBeInTheDocument()
+
+    // Edit goal to 90초
+    await user.click(within(row).getByRole('button', { name: '발목 스트레칭 수정' }))
+    const editDialog = await screen.findByRole('dialog', { name: '운동 루틴 수정' })
+    const valueInput = within(editDialog).getByLabelText('목표 값 1')
+    await user.clear(valueInput)
+    await user.type(valueInput, '90')
+    await user.click(within(editDialog).getByRole('button', { name: '저장' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '운동 루틴 수정' })).not.toBeInTheDocument()
+    })
+    const updatedRow = within(settingsView).getByText('발목 스트레칭').closest('li')!
+    expect(within(updatedRow).getByText('하프 닐링 발목 밀기 90초')).toBeInTheDocument()
+
+    // Return to 기록 home and activate routine
+    await user.click(within(sidebar).getByRole('button', { name: '기록' }))
+    const topBar = await screen.findByTestId('workout-today-top-bar')
+    await user.click(within(topBar).getByRole('button', { name: '+ 발목 스트레칭' }))
+
+    const card = (await screen.findByRole('heading', { name: '발목 스트레칭' })).closest('article')!
+    expect(within(card).getByText('0 / 90초')).toBeInTheDocument()
+  })
 })

@@ -22,6 +22,7 @@ import { copyAsyncTextWithGesture } from '../utils/clipboard'
 import { buildFieldPresetsController } from '../utils/presets'
 import {
   buildDirectEntryDetails,
+  getOppositeSide,
   resolveNightSleepWindow,
   requiresQuickEntryModal,
 } from '../utils/activityCatalog'
@@ -450,6 +451,9 @@ export function TrackerShell({
     const latest = store.getSnapshot().prefill.latest_by_activity?.[String(activityType.id)]
     if (!latest) return
     const details = structuredClone(latest.details)
+    if (activityType.template_fields?.side) {
+      details.side = getOppositeSide(latest.details.side)
+    }
     const confirmed = await confirmRestrictedAction(activityType, details)
     if (!confirmed) return
     const errorMessage = await store.createEntry({

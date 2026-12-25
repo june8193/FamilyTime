@@ -431,7 +431,13 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
     const createdPushup = afterCreate.find((a) => a.name === '푸시업')
     expect(createdPushup).toBeDefined()
     expect(createdPushup?.standalone).toBe(true)
-    expect(createdPushup?.template_fields).toEqual({ sets: true, reps: true, memo: false })
+    expect(createdPushup?.template_fields).toEqual({
+      sets: true,
+      reps: true,
+      duration_seconds: false,
+      side: false,
+      memo: false,
+    })
     expect(createdPushup?.copy_previous_entry).toBe(true)
 
     // Edit the custom workout activity (toggle sets OFF, memo ON, standalone OFF)
@@ -448,7 +454,13 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
         await transport.listActivityTypes(WORKOUT_TRACKER.id, { includeInactive: true })
       ).find((a) => a.name === '푸시업')
       expect(updated?.standalone).toBe(false)
-      expect(updated?.template_fields).toEqual({ sets: false, reps: true, memo: true })
+      expect(updated?.template_fields).toEqual({
+        sets: false,
+        reps: true,
+        duration_seconds: false,
+        side: false,
+        memo: true,
+      })
     })
 
     // Hide built-in strength activity
@@ -581,5 +593,274 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
     await waitFor(() => {
       expect(within(timeline).queryByText(/12회 · 와이드/)).not.toBeInTheDocument()
     })
+  })
+
+  it('creates and edits custom workout activity with duration_seconds and side template options', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    )
+    const user = userEvent.setup()
+    const transport = createInMemoryTrackerTransport({
+      trackers: [WORKOUT_TRACKER],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+    const settingsView = await screen.findByTestId('tracker-settings-view')
+    await user.click(within(settingsView).getByRole('tab', { name: '활동 관리' }))
+
+    // Legacy activity omitting duration_seconds and side opens with both unchecked
+    const strengthSummary = within(settingsView).getByText('근력 운동').closest('summary')!
+    await user.click(strengthSummary)
+    const strengthForm = strengthSummary.closest('details')!.querySelector('form')!
+    expect(within(strengthForm).getByLabelText('시간(초)')).not.toBeChecked()
+    expect(within(strengthForm).getByLabelText('좌/우 방향')).not.toBeChecked()
+
+    // Create new stretching activity with 시간(초) and 좌/우 방향 ON
+    await user.click(within(settingsView).getByRole('button', { name: '+ 새 활동 추가' }))
+    const nameInput = within(settingsView).getByLabelText('활동 유형 이름')
+    const createForm = nameInput.closest('form')!
+    await user.type(nameInput, '하프 닐링 발목 밀기')
+    await user.click(within(createForm).getByLabelText('시간(초)'))
+    await user.click(within(createForm).getByLabelText('좌/우 방향'))
+    await user.click(within(createForm).getByRole('button', { name: '활동 추가' }))
+
+    await waitFor(() => {
+      expect(within(settingsView).getByText('하프 닐링 발목 밀기')).toBeInTheDocument()
+    })
+
+    const afterCreate = await transport.listActivityTypes(WORKOUT_TRACKER.id, { includeInactive: true })
+    const created = afterCreate.find((a) => a.name === '하프 닐링 발목 밀기')
+    expect(created?.template_fields).toEqual({
+      sets: false,
+      reps: false,
+      duration_seconds: true,
+      side: true,
+      memo: true,
+    })
+
+    // Toggle duration_seconds OFF on edit
+    const ankleSummary = within(settingsView).getByText('하프 닐링 발목 밀기').closest('summary')!
+    await user.click(ankleSummary)
+    const ankleForm = ankleSummary.closest('details')!.querySelector('form')!
+    expect(within(ankleForm).getByLabelText('시간(초)')).toBeChecked()
+    expect(within(ankleForm).getByLabelText('좌/우 방향')).toBeChecked()
+    await user.click(within(ankleForm).getByLabelText('시간(초)'))
+    await user.click(within(ankleForm).getByRole('button', { name: '저장' }))
+
+    await waitFor(async () => {
+      const updated = (
+        await transport.listActivityTypes(WORKOUT_TRACKER.id, { includeInactive: true })
+      ).find((a) => a.name === '하프 닐링 발목 밀기')
+      expect(updated?.template_fields).toEqual({
+        sets: false,
+        reps: false,
+        duration_seconds: false,
+        side: true,
+        memo: true,
+      })
+    })
+  }, 15000)
+
+  it('auto-selects opposite side with recommendation badge while copying duration_seconds, reps, sets, memo and applying duration_seconds preset', async () => {
+    const user = userEvent.setup()
+    const ankleStretch: ActivityTypeItem = {
+      id: 301,
+      tracker_id: WORKOUT_TRACKER.id,
+      category: 'workout',
+      code: 'custom_ankle_stretch',
+      name: '하프 닐링 발목 밀기',
+      source_type: 'custom',
+      supports_timer: false,
+      is_active: true,
+      copy_previous_entry: true,
+      standalone: true,
+      template_fields: {
+        sets: true,
+        reps: true,
+        duration_seconds: true,
+        side: true,
+        memo: true,
+      },
+      display_order: 5,
+      color: 'teal',
+      field_schema: [],
+    }
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...WORKOUT_TRACKER, activity_types: [...WORKOUT_ACTIVITY_TYPES, ankleStretch] }],
+      presets: [
+        {
+          id: 10,
+          tracker_id: WORKOUT_TRACKER.id,
+          activity_type_id: 301,
+          field_key: 'duration_seconds',
+          value: '30',
+          display_order: 1,
+          created_by: MEMBER.id,
+          created_at: '2026-12-25T00:00:00Z',
+          updated_at: '2026-12-25T00:00:00Z',
+        },
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const quickBar = await screen.findByTestId('workout-today-top-bar')
+
+    // 1st open (no previous entry): defaults to 좌 with no recommendation badge
+    await user.click(within(quickBar).getByRole('button', { name: '하프 닐링 발목 밀기' }))
+    const firstDialog = await screen.findByRole('dialog')
+    const firstSideGroup = within(firstDialog).getByRole('group', { name: /방향/ })
+    expect(within(firstSideGroup).getByRole('radio', { name: '좌' })).toBeChecked()
+    expect(within(firstDialog).queryByText(/직전:/)).not.toBeInTheDocument()
+
+    // Apply duration_seconds preset chip (30) and enter reps, sets, memo
+    await user.click(within(firstDialog).getByRole('button', { name: '30' }))
+    expect(within(firstDialog).getByLabelText('시간 (초, 선택)')).toHaveValue(30)
+    await user.type(within(firstDialog).getByLabelText('횟수 (회, 선택)'), '5')
+    await user.type(within(firstDialog).getByLabelText('1세트 중량 (kg)'), '10')
+    await user.type(within(firstDialog).getByLabelText('1세트 횟수'), '8')
+    await user.type(within(firstDialog).getByLabelText('메모 (선택)'), '발목 천천히')
+    await user.click(within(firstDialog).getByRole('button', { name: '기록 저장' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    // 2nd open (previous entry side=좌): auto-selects 우 with badge and copies other fields
+    await user.click(within(quickBar).getByRole('button', { name: '하프 닐링 발목 밀기' }))
+    const secondDialog = await screen.findByRole('dialog')
+    const secondSideGroup = within(secondDialog).getByRole('group', { name: /방향/ })
+    expect(within(secondSideGroup).getByRole('radio', { name: '우' })).toBeChecked()
+    expect(within(secondDialog).getByText('직전: 좌 → 반대편(우) 추천')).toBeInTheDocument()
+    expect(within(secondDialog).getByLabelText('시간 (초, 선택)')).toHaveValue(30)
+    expect(within(secondDialog).getByLabelText('횟수 (회, 선택)')).toHaveValue(5)
+    expect(within(secondDialog).getByLabelText('1세트 중량 (kg)')).toHaveValue(10)
+    expect(within(secondDialog).getByLabelText('1세트 횟수')).toHaveValue(8)
+    expect(within(secondDialog).getByLabelText('메모 (선택)')).toHaveValue('발목 천천히')
+
+    await user.click(within(secondDialog).getByRole('button', { name: '기록 저장' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    // 3rd open (previous entry side=우): flips back to 좌 with badge
+    await user.click(within(quickBar).getByRole('button', { name: '하프 닐링 발목 밀기' }))
+    const thirdDialog = await screen.findByRole('dialog')
+    const thirdSideGroup = within(thirdDialog).getByRole('group', { name: /방향/ })
+    expect(within(thirdSideGroup).getByRole('radio', { name: '좌' })).toBeChecked()
+    expect(within(thirdDialog).getByText('직전: 우 → 반대편(좌) 추천')).toBeInTheDocument()
+  })
+
+  it('displays and edits side and duration_seconds in EntryDetailModal, ActiveTimerSheet, and timeline', async () => {
+    const user = userEvent.setup()
+    const calfStretch: ActivityTypeItem = {
+      id: 302,
+      tracker_id: WORKOUT_TRACKER.id,
+      category: 'workout',
+      code: 'custom_calf_stretch',
+      name: '종아리 늘리기',
+      source_type: 'custom',
+      supports_timer: true,
+      is_active: true,
+      copy_previous_entry: true,
+      standalone: true,
+      template_fields: {
+        sets: false,
+        reps: false,
+        duration_seconds: true,
+        side: true,
+        memo: true,
+      },
+      display_order: 6,
+      color: 'teal',
+      field_schema: [],
+    }
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...WORKOUT_TRACKER, activity_types: [...WORKOUT_ACTIVITY_TYPES, calfStretch] }],
+      entries: [
+        {
+          id: 700,
+          tracker_id: WORKOUT_TRACKER.id,
+          activity_type_id: 302,
+          activity_type_code: 'custom_calf_stretch',
+          activity_type_name: '종아리 늘리기',
+          started_at: '2026-12-25T09:00:00Z',
+          ended_at: '2026-12-25T09:00:30Z',
+          memo: null,
+          details: { duration_seconds: 30, side: '좌' },
+          created_by: MEMBER.id,
+          created_by_name: MEMBER.display_name,
+          updated_by: MEMBER.id,
+          updated_by_name: MEMBER.display_name,
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-25T09:00:00Z',
+          updated_at: '2026-12-25T09:00:30Z',
+        },
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    // 1. Timeline shows formatted summary (30초 · 좌측) and EntryDetailModal edits to 90초 (1분 30초) · 우측
+    const timeline = await screen.findByTestId('entries-timeline')
+    const entryRow = await within(timeline).findByText('30초 · 좌측')
+    await user.click(entryRow)
+    const detailDialog = await screen.findByRole('dialog')
+    expect(within(detailDialog).getByLabelText('시간 (초, 선택)')).toHaveValue(30)
+    expect(within(within(detailDialog).getByRole('group', { name: /방향/ })).getByRole('radio', { name: '좌' })).toBeChecked()
+
+    await user.clear(within(detailDialog).getByLabelText('시간 (초, 선택)'))
+    await user.type(within(detailDialog).getByLabelText('시간 (초, 선택)'), '90')
+    await user.click(within(within(detailDialog).getByRole('group', { name: /방향/ })).getByRole('radio', { name: '우' }))
+    await user.click(within(detailDialog).getByRole('button', { name: '저장' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(within(timeline).getByText('1분 30초 · 우측')).toBeInTheDocument()
+
+    // 2. Start Active Timer with opposite side (좌) and copied duration_seconds (90), then edit in ActiveTimerSheet
+    const quickBar = await screen.findByTestId('workout-today-top-bar')
+    await user.click(within(quickBar).getByRole('button', { name: '종아리 늘리기' }))
+    const startDialog = await screen.findByRole('dialog')
+    expect(within(within(startDialog).getByRole('group', { name: /방향/ })).getByRole('radio', { name: '좌' })).toBeChecked()
+    expect(within(startDialog).getByLabelText('시간 (초, 선택)')).toHaveValue(90)
+    await user.click(within(startDialog).getByRole('button', { name: '타이머 시작' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    const banner = await screen.findByTestId('active-timers-section')
+    const bannerSummary = within(banner).getByText(/1분 30초 · 좌측/)
+    await user.click(bannerSummary)
+    const timerDialog = await screen.findByRole('dialog')
+    await user.clear(within(timerDialog).getByLabelText('시간 (초, 선택)'))
+    await user.type(within(timerDialog).getByLabelText('시간 (초, 선택)'), '45')
+    await user.click(within(within(timerDialog).getByRole('group', { name: /방향/ })).getByRole('radio', { name: '우' }))
+    await user.click(within(timerDialog).getByRole('button', { name: '보정 후 종료' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(within(timeline).getByText('45초 · 우측')).toBeInTheDocument()
   })
 })

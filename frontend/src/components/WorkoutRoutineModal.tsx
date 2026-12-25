@@ -17,6 +17,7 @@ const GOAL_TYPE_OPTIONS: readonly { value: WorkoutRoutineGoalType; label: string
   { value: 'none', label: '없음' },
   { value: 'reps', label: '횟수' },
   { value: 'sets', label: '세트' },
+  { value: 'seconds', label: '시간(초)' },
   { value: 'minutes', label: '시간(분)' },
   { value: 'count', label: '건수(완료)' },
 ]

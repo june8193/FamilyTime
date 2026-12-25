@@ -181,6 +181,8 @@ class WorkoutTemplateFields(BaseModel):
 
     sets: bool = False
     reps: bool = False
+    duration_seconds: bool = False
+    side: bool = False
     memo: bool = True
 
 

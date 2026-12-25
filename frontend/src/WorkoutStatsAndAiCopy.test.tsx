@@ -564,4 +564,178 @@ describe('Workout tracker calendar summary, stats dashboard, and AI copy', () =>
     expect(Array.from(bars).some((el) => el.style.width === '80%')).toBe(true)
     expect(mgSection.querySelector('[data-activity-color="slate"]')).toBeInTheDocument()
   })
+
+  it('formats side and duration_seconds cleanly in daily workout entries without exposing raw keys', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-18T12:00:00+09:00'))
+
+    const ankleTracker: TrackerDetail = {
+      ...WORKOUT_TRACKER,
+      activity_types: [
+        ...WORKOUT_TRACKER.activity_types,
+        {
+          id: 203,
+          tracker_id: 200,
+          category: 'workout',
+          code: 'custom_ankle',
+          name: '발목 스트레칭',
+          source_type: 'custom',
+          supports_timer: true,
+          standalone: true,
+          color: 'emerald',
+          display_order: 3,
+          template_fields: {
+            sets: false,
+            reps: false,
+            duration_seconds: true,
+            side: true,
+            memo: true,
+          },
+          field_schema: null,
+        },
+      ],
+    }
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [ankleTracker],
+    })
+    const statsWithSideAndSeconds: TrackerStatsResponse = {
+      tracker_id: 200,
+      category: 'workout',
+      start_date: '2026-12-14',
+      end_date: '2026-12-20',
+      days: 7,
+      daily: [],
+      routine_days: [],
+      workout: {
+        kpi: {
+          active_days: 1,
+          streak_days: 1,
+          weekly_frequency: 1.0,
+          total_workouts: 3,
+          total_sets: 0,
+          total_volume_kg: 0,
+        },
+        weekly: [],
+        daily: WEEK_DATES.map((d) =>
+          d === '2026-12-18'
+            ? {
+                date: d,
+                label: '12/18',
+                workout_count: 3,
+                total_sets: 0,
+                total_volume_kg: 0,
+                activities: [
+                  {
+                    activity_type_id: 203,
+                    code: 'custom_ankle',
+                    name: '발목 스트레칭',
+                    color: 'emerald',
+                    count: 3,
+                  },
+                ],
+                entries: [
+                  {
+                    id: 11,
+                    activity_type_id: 203,
+                    code: 'custom_ankle',
+                    name: '발목 스트레칭',
+                    color: 'emerald',
+                    started_at: '2026-12-18T08:00:00+09:00',
+                    ended_at: '2026-12-18T08:00:00+09:00',
+                    duration_minutes: 0,
+                    details: { side: '좌', duration_seconds: 30 },
+                    memo: null,
+                  },
+                  {
+                    id: 12,
+                    activity_type_id: 203,
+                    code: 'custom_ankle',
+                    name: '발목 스트레칭',
+                    color: 'emerald',
+                    started_at: '2026-12-18T08:05:00+09:00',
+                    ended_at: '2026-12-18T08:05:00+09:00',
+                    duration_minutes: 0,
+                    details: { side: '우', duration_seconds: 60 },
+                    memo: null,
+                  },
+                  {
+                    id: 13,
+                    activity_type_id: 203,
+                    code: 'custom_ankle',
+                    name: '발목 스트레칭',
+                    color: 'emerald',
+                    started_at: '2026-12-18T08:20:00+09:00',
+                    ended_at: '2026-12-18T08:25:00+09:00',
+                    duration_minutes: 5,
+                    details: { side: '우', duration_seconds: 90 },
+                    memo: null,
+                  },
+                ],
+              }
+            : {
+                date: d,
+                label: d.slice(5).replace('-', '/'),
+                workout_count: 0,
+                total_sets: 0,
+                total_volume_kg: 0,
+                activities: [],
+                entries: [],
+              },
+        ),
+        by_activity_type: [
+          {
+            activity_type_id: 203,
+            code: 'custom_ankle',
+            name: '발목 스트레칭',
+            color: 'emerald',
+            count: 3,
+            total_sets: 0,
+            total_reps: 0,
+            total_volume_kg: 0,
+            total_duration_minutes: 3,
+            share_pct: 100,
+          },
+        ],
+        benchmarks: [],
+      },
+    }
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/trackers/200/stats?')) {
+        return jsonResponse(statsWithSideAndSeconds)
+      }
+      return jsonResponse({ detail: 'Not found' }, 404)
+    })
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(
+      <TrackerShell
+        member={{ id: 1, email: 'dad@family.org', display_name: '아빠', is_system_admin: false }}
+        isAdminRoute={false}
+        onLogout={vi.fn().mockResolvedValue(undefined)}
+        transport={transport}
+      />,
+    )
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(within(sidebar).getByRole('button', { name: '요약·통계' }))
+
+    const dayDetails = await screen.findByTestId('workout-selected-day-entries')
+    expect(within(dayDetails).getByText('좌측 · 30초')).toBeInTheDocument()
+    expect(within(dayDetails).getByText('우측 · 1분')).toBeInTheDocument()
+    expect(within(dayDetails).getByText('우측 · 1분 30초')).toBeInTheDocument()
+    expect(within(dayDetails).getByText('08:20 ~ 08:25')).toBeInTheDocument()
+    expect(within(dayDetails).queryByText(/\(5분\)/)).not.toBeInTheDocument()
+    expect(dayDetails.textContent).not.toContain('duration_seconds')
+    expect(dayDetails.textContent).not.toContain('side')
+
+    const activitySection = within(await screen.findByTestId('stats-dashboard')).getByTestId(
+      'workout-activity-summary',
+    )
+    expect(within(activitySection).getByText('3회 · 3분 (100%)')).toBeInTheDocument()
+    expect(activitySection.textContent).not.toContain('duration_seconds')
+    expect(activitySection.textContent).not.toContain('side')
+  })
 })

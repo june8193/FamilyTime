@@ -5,6 +5,11 @@ import type {
   WorkoutStatsPayload,
 } from '../types/stats'
 import type { ActivityTypeItem } from '../types/tracker'
+import {
+  formatDurationSeconds,
+  formatSideSummary,
+  getPositiveNumber,
+} from '../utils/activityCatalog'
 import { buildActivityColorResolver, isActivityColorKey } from '../utils/activityColor'
 import { extractClockHhMm, formatMinutesAsDuration } from '../utils/stats'
 import { EDGE_CARD_SECTION_CLASS, EDGE_STRIP_SECTION_CLASS } from './layoutStyles'
@@ -34,8 +39,13 @@ function formatBenchmarkDelta(delta: number | null, unit: string): string | null
 function formatEntryTimeLabel(entry: WorkoutDayEntryItem): string {
   const start = extractClockHhMm(entry.started_at)
   const end = extractClockHhMm(entry.ended_at)
-  if (entry.duration_minutes > 0 && end && end !== start) {
-    return `${start} ~ ${end} (${formatMinutesAsDuration(entry.duration_minutes)})`
+  if (end && end !== start) {
+    if (getPositiveNumber(entry.details.duration_seconds) !== null) {
+      return `${start} ~ ${end}`
+    }
+    if (entry.duration_minutes > 0) {
+      return `${start} ~ ${end} (${formatMinutesAsDuration(entry.duration_minutes)})`
+    }
   }
   return start
 }
@@ -45,6 +55,8 @@ const KNOWN_SUMMARY_DETAIL_KEYS = new Set([
   'body_part',
   'sets',
   'reps',
+  'duration_seconds',
+  'side',
   'distance_km',
   'calories_kcal',
   'is_benchmark',
@@ -76,6 +88,14 @@ function formatEntryDetailSummary(entry: WorkoutDayEntryItem): string | null {
     parts.push(`${details.sets.length}세트`)
   } else if (typeof details.reps === 'number' && details.reps > 0) {
     parts.push(`${details.reps}회`)
+  }
+  const sideLabel = formatSideSummary(details.side)
+  if (sideLabel) {
+    parts.push(sideLabel)
+  }
+  const durationSeconds = getPositiveNumber(details.duration_seconds)
+  if (durationSeconds !== null) {
+    parts.push(formatDurationSeconds(durationSeconds))
   }
   if (typeof details.distance_km === 'number' && details.distance_km > 0) {
     parts.push(`${details.distance_km}km`)

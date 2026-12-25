@@ -2091,4 +2091,726 @@ describe('Workout home unified today section', () => {
       ).not.toBeInTheDocument()
     })
   })
+
+  it('accumulates seconds and minutes goals without double-counting or per-entry minute rounding', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+
+    const ankleStretch: ActivityTypeItem = {
+      id: 210,
+      tracker_id: 20,
+      category: 'workout',
+      code: 'ankle_stretch',
+      name: '발목 스트레칭',
+      source_type: 'custom',
+      supports_timer: true,
+      is_active: true,
+      standalone: false,
+      template_fields: {
+        sets: false,
+        reps: false,
+        duration_seconds: true,
+        side: false,
+        memo: true,
+      },
+      display_order: 3,
+      field_schema: null,
+    }
+    const calfStretch: ActivityTypeItem = {
+      id: 211,
+      tracker_id: 20,
+      category: 'workout',
+      code: 'calf_stretch',
+      name: '종아리 늘리기',
+      source_type: 'custom',
+      supports_timer: false,
+      is_active: true,
+      standalone: false,
+      template_fields: {
+        sets: false,
+        reps: false,
+        duration_seconds: true,
+        side: false,
+        memo: true,
+      },
+      display_order: 4,
+      field_schema: null,
+    }
+    const routines: WorkoutRoutine[] = [
+      {
+        id: 70,
+        tracker_id: 20,
+        name: '가동성 루틴',
+        routine_type: 'regular',
+        color: 'teal',
+        memo: null,
+        display_order: 1,
+        activated_date: '2026-12-20',
+        items: [
+          {
+            id: 701,
+            routine_id: 70,
+            activity_type_id: 210,
+            goal_type: 'seconds',
+            goal_value: 90,
+            metric_unit: null,
+            note: null,
+            display_order: 1,
+          },
+          {
+            id: 702,
+            routine_id: 70,
+            activity_type_id: 211,
+            goal_type: 'minutes',
+            goal_value: 2,
+            metric_unit: null,
+            note: null,
+            display_order: 2,
+          },
+        ],
+        created_by: 1,
+        updated_by: 1,
+        created_at: '2026-12-19T00:00:00Z',
+        updated_at: '2026-12-19T00:00:00Z',
+      },
+    ]
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...WORKOUT_TRACKER, activity_types: [...WORKOUT_ACTIVITIES, ankleStretch, calfStretch] }],
+      workoutRoutines: routines,
+      entries: [
+        // Entry with BOTH duration_seconds (30) and ended_at - started_at (300s): duration_seconds wins
+        {
+          id: 970,
+          tracker_id: 20,
+          activity_type_id: 210,
+          activity_type_code: 'ankle_stretch',
+          activity_type_name: '발목 스트레칭',
+          started_at: new Date(2026, 11, 20, 9, 0, 0).toISOString(),
+          ended_at: new Date(2026, 11, 20, 9, 5, 0).toISOString(),
+          memo: null,
+          details: { duration_seconds: 30 },
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: 1,
+          updated_by_name: '장준',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-20T00:00:00Z',
+          updated_at: '2026-12-20T00:00:00Z',
+        },
+        // Completed Active Timer (45s) without duration_seconds
+        {
+          id: 971,
+          tracker_id: 20,
+          activity_type_id: 210,
+          activity_type_code: 'ankle_stretch',
+          activity_type_name: '발목 스트레칭',
+          started_at: new Date(2026, 11, 20, 9, 10, 0).toISOString(),
+          ended_at: new Date(2026, 11, 20, 9, 10, 45).toISOString(),
+          memo: null,
+          details: {},
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: 1,
+          updated_by_name: '장준',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-20T00:10:00Z',
+          updated_at: '2026-12-20T00:10:00Z',
+        },
+        // Two 30s entries for minutes goal -> sums to 60s -> 1분 (not 0 or 2분)
+        {
+          id: 972,
+          tracker_id: 20,
+          activity_type_id: 211,
+          activity_type_code: 'calf_stretch',
+          activity_type_name: '종아리 늘리기',
+          started_at: new Date(2026, 11, 20, 9, 20, 0).toISOString(),
+          ended_at: null,
+          memo: null,
+          details: { duration_seconds: 30 },
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: 1,
+          updated_by_name: '장준',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-20T00:20:00Z',
+          updated_at: '2026-12-20T00:20:00Z',
+        },
+        {
+          id: 973,
+          tracker_id: 20,
+          activity_type_id: 211,
+          activity_type_code: 'calf_stretch',
+          activity_type_name: '종아리 늘리기',
+          started_at: new Date(2026, 11, 20, 9, 21, 0).toISOString(),
+          ended_at: null,
+          memo: null,
+          details: { duration_seconds: 30 },
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: 1,
+          updated_by_name: '장준',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-20T00:21:00Z',
+          updated_at: '2026-12-20T00:21:00Z',
+        },
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const card = await screen.findByTestId('workout-routine-card-70')
+    expect(within(getRoutineItemRow(card, '발목 스트레칭')).getByText('75 / 90초')).toBeInTheDocument()
+    expect(within(getRoutineItemRow(card, '종아리 늘리기')).getByText('1 / 2분')).toBeInTheDocument()
+  })
+
+  it('shows unit-aware left/right status badges for side-enabled individual and muscle-group child activities with both-sides highlight', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    const makeSideActivity = (
+      id: number,
+      code: string,
+      name: string,
+      extra?: Partial<ActivityTypeItem>,
+    ): ActivityTypeItem => ({
+      id,
+      tracker_id: 20,
+      category: 'workout',
+      code,
+      name,
+      source_type: 'custom',
+      supports_timer: false,
+      is_active: true,
+      standalone: false,
+      template_fields: {
+        sets: false,
+        reps: false,
+        duration_seconds: true,
+        side: true,
+        memo: true,
+      },
+      display_order: id,
+      field_schema: null,
+      ...extra,
+    })
+
+    const muscleGroups: WorkoutMuscleGroup[] = [
+      {
+        id: 50,
+        tracker_id: 20,
+        name: '하체',
+        color: 'teal',
+        display_order: 1,
+        created_at: '2026-12-19T00:00:00Z',
+        updated_at: '2026-12-19T00:00:00Z',
+      },
+    ]
+
+    const activities: ActivityTypeItem[] = [
+      makeSideActivity(301, 'sec_side', '발목 밀기'),
+      makeSideActivity(302, 'min_side', '종아리 스트레칭'),
+      makeSideActivity(303, 'rep_side', '원암 덤벨 로우', {
+        template_fields: { sets: false, reps: true, duration_seconds: false, side: true, memo: true },
+      }),
+      makeSideActivity(304, 'set_side', '원레그 스쿼트', {
+        template_fields: { sets: true, reps: false, duration_seconds: false, side: true, memo: true },
+        muscle_group_id: 50,
+      }),
+      makeSideActivity(305, 'cnt_side', '고관절 열기'),
+      makeSideActivity(306, 'none_side', '자유 균형잡기'),
+      makeSideActivity(307, 'mg_pending_side', '사이드 플랭크', { muscle_group_id: 50 }),
+      {
+        id: 308,
+        tracker_id: 20,
+        category: 'workout',
+        code: 'no_side',
+        name: '양측 스트레칭',
+        source_type: 'custom',
+        supports_timer: false,
+        is_active: true,
+        standalone: false,
+        template_fields: { sets: false, reps: false, duration_seconds: true, side: false, memo: true },
+        display_order: 308,
+        field_schema: null,
+      },
+    ]
+
+    const makeEntry = (
+      id: number,
+      activity: ActivityTypeItem,
+      details: Record<string, unknown>,
+    ) => ({
+      id,
+      tracker_id: 20,
+      activity_type_id: activity.id,
+      activity_type_code: activity.code,
+      activity_type_name: activity.name,
+      started_at: new Date(2026, 11, 20, 9, id - 1000, 0).toISOString(),
+      ended_at: null,
+      memo: null,
+      details,
+      created_by: 1,
+      created_by_name: '장준',
+      updated_by: 1,
+      updated_by_name: '장준',
+      deleted_at: null,
+      deleted_by: null,
+      deleted_by_name: null,
+      created_at: '2026-12-20T00:00:00Z',
+      updated_at: '2026-12-20T00:00:00Z',
+    })
+
+    const routines: WorkoutRoutine[] = [
+      {
+        id: 80,
+        tracker_id: 20,
+        name: '편측 루틴',
+        routine_type: 'regular',
+        color: 'teal',
+        memo: null,
+        display_order: 1,
+        activated_date: '2026-12-20',
+        items: [
+          { id: 801, routine_id: 80, activity_type_id: 301, goal_type: 'seconds', goal_value: 60, metric_unit: null, note: null, display_order: 1 },
+          { id: 802, routine_id: 80, activity_type_id: 302, goal_type: 'minutes', goal_value: 2, metric_unit: null, note: null, display_order: 2 },
+          { id: 803, routine_id: 80, activity_type_id: 303, goal_type: 'reps', goal_value: 20, metric_unit: null, note: null, display_order: 3 },
+          { id: 804, routine_id: 80, activity_type_id: null, muscle_group_id: 50, goal_type: 'sets', goal_value: 4, metric_unit: null, note: null, display_order: 4 },
+          { id: 805, routine_id: 80, activity_type_id: 305, goal_type: 'count', goal_value: 2, metric_unit: null, note: null, display_order: 5 },
+          { id: 806, routine_id: 80, activity_type_id: 306, goal_type: 'none', goal_value: null, metric_unit: null, note: null, display_order: 6 },
+          { id: 807, routine_id: 80, activity_type_id: 308, goal_type: 'seconds', goal_value: 60, metric_unit: null, note: null, display_order: 7 },
+        ],
+        created_by: 1,
+        updated_by: 1,
+        created_at: '2026-12-19T00:00:00Z',
+        updated_at: '2026-12-19T00:00:00Z',
+      },
+    ]
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...WORKOUT_TRACKER, activity_types: activities }],
+      muscleGroups,
+      workoutRoutines: routines,
+      entries: [
+        makeEntry(1001, activities[0], { side: '좌', duration_seconds: 30 }),
+        makeEntry(1002, activities[1], { side: '좌', duration_seconds: 30 }),
+        makeEntry(1003, activities[2], { side: '좌', reps: 10 }),
+        makeEntry(1004, activities[2], { side: '우', reps: 10 }),
+        makeEntry(1005, activities[3], { side: '좌', sets: [{ reps: 8 }, { reps: 8 }] }),
+        makeEntry(1006, activities[4], { side: '좌', duration_seconds: 20 }),
+        makeEntry(1007, activities[5], { side: '우', duration_seconds: 20 }),
+        makeEntry(1008, activities[7], { duration_seconds: 30 }),
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const card = await screen.findByTestId('workout-routine-card-80')
+
+    // seconds (incomplete - only left done)
+    const secBadge = within(getRoutineItemRow(card, '발목 밀기')).getByText('좌 30초 · 우 0초')
+    expect(secBadge).not.toHaveAttribute('data-side-complete')
+
+    // minutes (30s rounds to 1분 on left)
+    const minBadge = within(getRoutineItemRow(card, '종아리 스트레칭')).getByText('좌 1분 · 우 0분')
+    expect(minBadge).not.toHaveAttribute('data-side-complete')
+
+    // reps (both sides > 0 -> highlighted)
+    const repBadge = within(getRoutineItemRow(card, '원암 덤벨 로우')).getByText('좌 10회 · 우 10회')
+    expect(repBadge).toHaveAttribute('data-side-complete', 'true')
+
+    // muscle-group child activity row (sets)
+    const mgSetBadge = within(getRoutineItemRow(card, '원레그 스쿼트')).getByText('좌 2세트 · 우 0세트')
+    expect(mgSetBadge).not.toHaveAttribute('data-side-complete')
+
+    // count & none
+    expect(within(getRoutineItemRow(card, '고관절 열기')).getByText('좌 1 · 우 0')).toBeInTheDocument()
+    expect(within(getRoutineItemRow(card, '자유 균형잡기')).getByText('좌 0 · 우 1')).toBeInTheDocument()
+
+    // side: false activity does NOT render left/right badge and keeps ⚡ 직전 기록 label
+    const noSideRow = getRoutineItemRow(card, '양측 스트레칭')
+    expect(within(noSideRow).queryByText(/좌 .* · 우 /)).not.toBeInTheDocument()
+    expect(within(noSideRow).getByRole('button', { name: '⚡ 직전 기록' })).toBeInTheDocument()
+
+    // Pending muscle-group child activity with side: true shows 0/0 badge
+    await user.click(within(card).getByRole('button', { name: '+ 활동 추가' }))
+    const picker = within(card).getByRole('region', { name: '하체 활동 선택' })
+    await user.click(within(picker).getByRole('button', { name: '사이드 플랭크' }))
+    expect(within(getRoutineItemRow(card, '사이드 플랭크')).getByText('좌 0세트 · 우 0세트')).toBeInTheDocument()
+  })
+
+  it('shows opposite-side one-tap ⚡ labels, flips side immediately with memo: null, updates badge/progress/toast, and guards Viewer', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    const activities: ActivityTypeItem[] = [
+      {
+        id: 401,
+        tracker_id: 20,
+        category: 'workout',
+        code: 'ankle_hold',
+        name: '발목 밀기',
+        source_type: 'custom',
+        supports_timer: false,
+        is_active: true,
+        standalone: false,
+        template_fields: { sets: false, reps: false, duration_seconds: true, side: true, memo: true },
+        display_order: 1,
+        field_schema: null,
+      },
+      {
+        id: 402,
+        tracker_id: 20,
+        category: 'workout',
+        code: 'one_arm_row',
+        name: '원암 로우',
+        source_type: 'custom',
+        supports_timer: false,
+        is_active: true,
+        standalone: false,
+        template_fields: { sets: false, reps: true, duration_seconds: false, side: true, memo: true },
+        display_order: 2,
+        field_schema: null,
+      },
+      {
+        id: 403,
+        tracker_id: 20,
+        category: 'workout',
+        code: 'pistol_squat',
+        name: '원레그 스쿼트',
+        source_type: 'custom',
+        supports_timer: false,
+        is_active: true,
+        standalone: false,
+        template_fields: { sets: true, reps: false, duration_seconds: false, side: true, memo: true },
+        display_order: 3,
+        field_schema: null,
+      },
+      {
+        id: 404,
+        tracker_id: 20,
+        category: 'workout',
+        code: 'side_balance',
+        name: '균형 서기',
+        source_type: 'custom',
+        supports_timer: false,
+        is_active: true,
+        standalone: false,
+        template_fields: { sets: false, reps: false, duration_seconds: false, side: true, memo: true },
+        display_order: 4,
+        field_schema: null,
+      },
+      {
+        id: 405,
+        tracker_id: 20,
+        category: 'workout',
+        code: 'no_prev_side',
+        name: '종아리 늘리기',
+        source_type: 'custom',
+        supports_timer: false,
+        is_active: true,
+        standalone: false,
+        template_fields: { sets: false, reps: false, duration_seconds: true, side: true, memo: true },
+        display_order: 5,
+        field_schema: null,
+      },
+      {
+        id: 406,
+        tracker_id: 20,
+        category: 'workout',
+        code: 'side_timer',
+        name: '사이드 홀드',
+        source_type: 'custom',
+        supports_timer: true,
+        is_active: true,
+        standalone: false,
+        template_fields: { sets: false, reps: false, duration_seconds: true, side: true, memo: true },
+        display_order: 6,
+        field_schema: null,
+      },
+    ]
+
+    const makeEntry = (id: number, activity: ActivityTypeItem, details: Record<string, unknown>, memo: string | null = null) => ({
+      id,
+      tracker_id: 20,
+      activity_type_id: activity.id,
+      activity_type_code: activity.code,
+      activity_type_name: activity.name,
+      started_at: new Date(2026, 11, 20, 9, id - 1100, 0).toISOString(),
+      ended_at: null,
+      memo,
+      details,
+      created_by: 1,
+      created_by_name: '장준',
+      updated_by: 1,
+      updated_by_name: '장준',
+      deleted_at: null,
+      deleted_by: null,
+      deleted_by_name: null,
+      created_at: '2026-12-20T00:00:00Z',
+      updated_at: '2026-12-20T00:00:00Z',
+    })
+
+    const routines: WorkoutRoutine[] = [
+      {
+        id: 90,
+        tracker_id: 20,
+        name: '반대편 루틴',
+        routine_type: 'regular',
+        color: 'teal',
+        memo: null,
+        display_order: 1,
+        activated_date: '2026-12-20',
+        items: activities.map((a, idx) => ({
+          id: 900 + idx,
+          routine_id: 90,
+          activity_type_id: a.id,
+          goal_type: a.id === 401 ? 'seconds' : 'none',
+          goal_value: a.id === 401 ? 60 : null,
+          metric_unit: null,
+          note: null,
+          display_order: idx + 1,
+        })),
+        created_by: 1,
+        updated_by: 1,
+        created_at: '2026-12-19T00:00:00Z',
+        updated_at: '2026-12-19T00:00:00Z',
+      },
+    ]
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...WORKOUT_TRACKER, activity_types: activities }],
+      workoutRoutines: routines,
+      entries: [
+        makeEntry(1101, activities[0], { side: '좌', duration_seconds: 30 }, '이전 메모'),
+        makeEntry(1102, activities[1], { side: '좌', reps: 10 }),
+        makeEntry(1103, activities[2], { side: '좌', sets: [{ reps: 8 }, { reps: 8 }, { reps: 8 }] }),
+        makeEntry(1104, activities[3], { side: '좌' }),
+        makeEntry(1105, activities[4], { duration_seconds: 30 }),
+        makeEntry(1106, activities[5], { side: '좌', duration_seconds: 30 }),
+      ],
+    })
+
+    const { unmount } = render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const card = await screen.findByTestId('workout-routine-card-90')
+    const ankleRow = getRoutineItemRow(card, '발목 밀기')
+    expect(within(ankleRow).getByRole('button', { name: '⚡ 우 · 30초' })).toBeInTheDocument()
+    expect(within(getRoutineItemRow(card, '원암 로우')).getByRole('button', { name: '⚡ 우 · 10회' })).toBeInTheDocument()
+    expect(within(getRoutineItemRow(card, '원레그 스쿼트')).getByRole('button', { name: '⚡ 우 · 3세트' })).toBeInTheDocument()
+    expect(within(getRoutineItemRow(card, '균형 서기')).getByRole('button', { name: '⚡ 우' })).toBeInTheDocument()
+    expect(within(getRoutineItemRow(card, '종아리 늘리기')).getByRole('button', { name: '⚡ 좌 · 30초' })).toBeInTheDocument()
+    expect(within(getRoutineItemRow(card, '사이드 홀드')).queryByRole('button', { name: /^⚡/ })).not.toBeInTheDocument()
+
+    // One-tap ⚡ 우 · 30초 -> saves immediately without modal, flips button & updates badge/progress/toast
+    await user.click(within(ankleRow).getByRole('button', { name: '⚡ 우 · 30초' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(within(ankleRow).getByRole('button', { name: '⚡ 좌 · 30초' })).toBeInTheDocument()
+      const badge = within(ankleRow).getByText('좌 30초 · 우 30초')
+      expect(badge).toHaveAttribute('data-side-complete', 'true')
+      expect(within(ankleRow).getByText('60 / 60초')).toBeInTheDocument()
+      expect(within(card).getByText('목표 달성')).toBeInTheDocument()
+      expect(screen.getByText('발목 밀기 기록이 저장되었습니다.')).toBeInTheDocument()
+    })
+
+    const savedEntries = await transport.listEntries(20, { limit: 100 })
+    const newestAnkle = savedEntries.items.find((e) => e.activity_type_id === 401 && e.id !== 1101)
+    expect(newestAnkle).toBeDefined()
+    expect(newestAnkle?.memo).toBeNull()
+    expect(newestAnkle?.details).toEqual({ side: '우', duration_seconds: 30 })
+
+    // Viewer read-only: no ⚡ button shown
+    unmount()
+    const viewerTransport = createInMemoryTrackerTransport({
+      trackers: [{ ...WORKOUT_TRACKER, my_role: 'Viewer', activity_types: activities }],
+      workoutRoutines: routines,
+      entries: [makeEntry(1101, activities[0], { side: '좌', duration_seconds: 30 })],
+    })
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={viewerTransport}
+      />,
+    )
+    const viewerCard = await screen.findByTestId('workout-routine-card-90')
+    expect(within(viewerCard).queryByRole('button', { name: /^⚡/ })).not.toBeInTheDocument()
+  })
+
+  it('checks restricted rule confirmation against the flipped opposite side on one-tap quick-log and prevents duplicate taps', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    const ankleActivity: ActivityTypeItem = {
+      id: 410,
+      tracker_id: 20,
+      category: 'workout',
+      code: 'ankle_rule',
+      name: '발목 스트레칭',
+      source_type: 'custom',
+      supports_timer: false,
+      is_active: true,
+      standalone: false,
+      template_fields: { sets: false, reps: false, duration_seconds: true, side: true, memo: true },
+      display_order: 1,
+      field_schema: null,
+    }
+    const routines: WorkoutRoutine[] = [
+      {
+        id: 95,
+        tracker_id: 20,
+        name: '제한 규칙 루틴',
+        routine_type: 'regular',
+        color: 'teal',
+        memo: null,
+        display_order: 1,
+        activated_date: '2026-12-20',
+        items: [
+          {
+            id: 950,
+            routine_id: 95,
+            activity_type_id: 410,
+            goal_type: 'seconds',
+            goal_value: 60,
+            metric_unit: null,
+            note: null,
+            display_order: 1,
+          },
+        ],
+        created_by: 1,
+        updated_by: 1,
+        created_at: '2026-12-19T00:00:00Z',
+        updated_at: '2026-12-19T00:00:00Z',
+      },
+    ]
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...WORKOUT_TRACKER, activity_types: [ankleActivity] }],
+      workoutRoutines: routines,
+      routineRules: [
+        {
+          id: 500,
+          tracker_id: 20,
+          name: '우측 주의',
+          intent: 'restricted',
+          rule_type: 'daily_window',
+          source_activity_type_ids: [],
+          target_activity_type_ids: [410],
+          target_activity_filters: { '410': { side: ['우'] } },
+          anchor: null,
+          min_minutes: null,
+          max_minutes: null,
+          active_window_start: null,
+          active_window_end: null,
+          daily_start: '00:00',
+          daily_end: '23:59',
+          message: '우측 발목 통증 주의',
+          is_enabled: true,
+          display_order: 0,
+          created_by: 1,
+          updated_by: 1,
+          created_at: '2026-12-19T00:00:00Z',
+          updated_at: '2026-12-19T00:00:00Z',
+        },
+      ],
+      entries: [
+        {
+          id: 1201,
+          tracker_id: 20,
+          activity_type_id: 410,
+          activity_type_code: 'ankle_rule',
+          activity_type_name: '발목 스트레칭',
+          started_at: new Date(2026, 11, 20, 9, 0, 0).toISOString(),
+          ended_at: null,
+          memo: null,
+          details: { side: '좌', duration_seconds: 30 },
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: 1,
+          updated_by_name: '장준',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-20T00:00:00Z',
+          updated_at: '2026-12-20T00:00:00Z',
+        },
+      ],
+    })
+
+    const origCreateEntry = transport.createEntry.bind(transport)
+    let resolveCreate!: () => void
+    let createCalls = 0
+    vi.spyOn(transport, 'createEntry').mockImplementation(async (trackerId, payload) => {
+      createCalls += 1
+      await new Promise<void>((resolve) => {
+        resolveCreate = resolve
+      })
+      return origCreateEntry(trackerId, payload)
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const card = await screen.findByTestId('workout-routine-card-95')
+    const row = getRoutineItemRow(card, '발목 스트레칭')
+    await user.click(within(row).getByRole('button', { name: '⚡ 우 · 30초' }))
+
+    // Restricted rule targeting flipped side ('우') pops confirmation modal
+    const confirmDialog = await screen.findByRole('dialog')
+    expect(within(confirmDialog).getByText(/우측 발목 통증 주의/)).toBeInTheDocument()
+    await user.click(within(confirmDialog).getByRole('button', { name: '그래도 기록하기' }))
+
+    // Wait for in-flight createEntry and verify button is disabled against duplicate taps
+    await waitFor(() => {
+      expect(createCalls).toBe(1)
+      expect(within(row).getByRole('button', { name: '⚡ 우 · 30초' })).toBeDisabled()
+    })
+    resolveCreate()
+
+    await waitFor(() => {
+      expect(within(row).getByRole('button', { name: '⚡ 좌 · 30초' })).toBeInTheDocument()
+      expect(createCalls).toBe(1)
+    })
+  })
 })

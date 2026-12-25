@@ -1,17 +1,10 @@
 import { useState, useSyncExternalStore } from 'react'
 import type { TrackerLiveStore } from '../stores/trackerLiveStore'
 import type { WorkoutRoutinePayload } from '../transport/trackerTransport'
-import type { ActivityTypeItem, WorkoutRoutine, WorkoutRoutineGoalType } from '../types/tracker'
+import type { ActivityTypeItem, WorkoutRoutine } from '../types/tracker'
+import { WORKOUT_GOAL_UNIT_LABEL } from '../utils/workoutToday'
 import { SortableList } from './SortableList'
 import { WorkoutRoutineModal } from './WorkoutRoutineModal'
-
-const GOAL_UNIT_LABEL: Record<WorkoutRoutineGoalType, string> = {
-  none: '자유 누적',
-  reps: '회',
-  sets: '세트',
-  minutes: '분',
-  count: '건',
-}
 
 interface TrackerWorkoutRoutinesSectionProps {
   store: TrackerLiveStore
@@ -83,7 +76,7 @@ export function TrackerWorkoutRoutinesSection({
           const groupName =
             muscleGroupNameById.get(item.muscle_group_id) ?? `부위 #${item.muscle_group_id}`
           if (item.goal_type && item.goal_type !== 'none' && item.goal_value !== null) {
-            return `[부위] ${groupName} ${item.goal_value}${GOAL_UNIT_LABEL[item.goal_type]}`
+            return `[부위] ${groupName} ${item.goal_value}${WORKOUT_GOAL_UNIT_LABEL[item.goal_type]}`
           }
           return `[부위] ${groupName}`
         }
@@ -95,7 +88,7 @@ export function TrackerWorkoutRoutinesSection({
           return `${actName}(${item.metric_unit ?? '회'})`
         }
         if (item.goal_type && item.goal_type !== 'none' && item.goal_value !== null) {
-          return `${actName} ${item.goal_value}${GOAL_UNIT_LABEL[item.goal_type]}`
+          return `${actName} ${item.goal_value}${WORKOUT_GOAL_UNIT_LABEL[item.goal_type]}`
         }
         return actName
       })

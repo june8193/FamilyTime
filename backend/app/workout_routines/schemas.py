@@ -11,7 +11,7 @@ MAX_WORKOUT_ROUTINES_PER_TRACKER = 50
 MAX_ITEMS_PER_WORKOUT_ROUTINE = 30
 
 WorkoutRoutineType = Literal["regular", "benchmark"]
-WorkoutRoutineGoalType = Literal["none", "reps", "sets", "minutes", "count"]
+WorkoutRoutineGoalType = Literal["none", "reps", "sets", "seconds", "minutes", "count"]
 
 _DATE_KEY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 

@@ -1259,3 +1259,223 @@ def test_workout_ai_copy_includes_muscle_group_summary_and_activity_tags(
     assert "18:00 ~ 18:20 풀업 [등] (20분, 1세트): 맨몸×12회" in md
     assert "18:30 ~ 19:00 러닝 (30분, 4.5)" in md
     assert "20:30 ~ 진행 중 벤치프레스 [가슴] (30분 경과, 1세트, 총 480kg): 60kg×8회" in md
+
+
+def test_workout_stats_aggregates_duration_seconds_without_double_counting(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, _activity_map, owner, _viewer, _outsider = _setup_workout_tracker(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    ankle_res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={
+            "name": "발목 스트레칭",
+            "color": "emerald",
+            "supports_timer": True,
+            "standalone": True,
+            "template_fields": {"duration_seconds": True, "side": True, "memo": True},
+        },
+    )
+    assert ankle_res.status_code == 201
+    ankle_id = ankle_res.json()["id"]
+
+    calf_res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={
+            "name": "종아리 늘리기",
+            "color": "teal",
+            "supports_timer": False,
+            "standalone": True,
+            "template_fields": {"duration_seconds": True, "side": True, "memo": True},
+        },
+    )
+    assert calf_res.status_code == 201
+    calf_id = calf_res.json()["id"]
+
+    # Point entries: 30s + 30s = 60s -> 1분 (proves seconds summed before minute rounding)
+    for started_at, side in (
+        ("2026-12-18T07:00:00+09:00", "좌"),
+        ("2026-12-18T07:01:00+09:00", "우"),
+    ):
+        assert (
+            client.post(
+                f"/api/trackers/{tracker_id}/entries",
+                json={
+                    "activity_type_id": calf_id,
+                    "started_at": started_at,
+                    "ended_at": started_at,
+                    "details": {"side": side, "duration_seconds": 30},
+                },
+            ).status_code
+            == 201
+        )
+
+    # Mixed manual duration_seconds + timer elapsed on same activity:
+    # 30s (point) + 30s (point) + 60s (overrides 300s timer!) + 120s (timer fallback) = 240s -> 4분
+    for payload in (
+        {
+            "activity_type_id": ankle_id,
+            "started_at": "2026-12-18T08:00:00+09:00",
+            "ended_at": "2026-12-18T08:00:00+09:00",
+            "details": {"side": "좌", "duration_seconds": 30},
+        },
+        {
+            "activity_type_id": ankle_id,
+            "started_at": "2026-12-18T08:01:00+09:00",
+            "ended_at": "2026-12-18T08:01:00+09:00",
+            "details": {"side": "우", "duration_seconds": 30},
+        },
+        {
+            "activity_type_id": ankle_id,
+            "started_at": "2026-12-18T08:10:00+09:00",
+            "ended_at": "2026-12-18T08:15:00+09:00",
+            "details": {"side": "좌", "duration_seconds": 60},
+        },
+        {
+            "activity_type_id": ankle_id,
+            "started_at": "2026-12-18T08:20:00+09:00",
+            "ended_at": "2026-12-18T08:22:00+09:00",
+            "details": {"side": "우"},
+        },
+    ):
+        assert client.post(f"/api/trackers/{tracker_id}/entries", json=payload).status_code == 201
+
+    # Single 30s entry: round-half-up -> 1분 (not 0분 from banker's rounding)
+    single_res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={
+            "name": "고관절 늘리기",
+            "color": "sky",
+            "supports_timer": False,
+            "standalone": True,
+            "template_fields": {"duration_seconds": True, "side": True, "memo": True},
+        },
+    )
+    assert single_res.status_code == 201
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/entries",
+            json={
+                "activity_type_id": single_res.json()["id"],
+                "started_at": "2026-12-18T09:00:00+09:00",
+                "ended_at": "2026-12-18T09:00:00+09:00",
+                "details": {"side": "좌", "duration_seconds": 30},
+            },
+        ).status_code
+        == 201
+    )
+
+    res = client.get(
+        f"/api/trackers/{tracker_id}/stats",
+        params={"start_date": "2026-12-14", "end_date": "2026-12-20", "time_zone": "Asia/Seoul"},
+    )
+    assert res.status_code == 200
+    by_act = {item["name"]: item for item in res.json()["workout"]["by_activity_type"]}
+    assert by_act["종아리 늘리기"]["total_duration_minutes"] == 1
+    assert by_act["발목 스트레칭"]["total_duration_minutes"] == 4
+    assert by_act["고관절 늘리기"]["total_duration_minutes"] == 1
+
+
+def test_workout_ai_copy_formats_side_and_duration_seconds(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, _activity_map, owner, _viewer, _outsider = _setup_workout_tracker(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    def create_stretch_type(name: str, supports_timer: bool = False) -> int:
+        res = client.post(
+            f"/api/trackers/{tracker_id}/activity-types",
+            json={
+                "name": name,
+                "color": "emerald",
+                "supports_timer": supports_timer,
+                "standalone": True,
+                "template_fields": {"duration_seconds": True, "side": True, "memo": True},
+            },
+        )
+        assert res.status_code == 201
+        return res.json()["id"]
+
+    ankle_id = create_stretch_type("발목 스트레칭", supports_timer=True)
+    calf_id = create_stretch_type("종아리 늘리기")
+    hip_id = create_stretch_type("고관절 늘리기")
+
+    entries = [
+        # 발목 스트레칭: 30s (point) + 60s (point) + 90s (overrides 5m timer) = 180s -> 3분
+        {
+            "activity_type_id": ankle_id,
+            "started_at": "2026-12-18T08:00:00+09:00",
+            "ended_at": "2026-12-18T08:00:00+09:00",
+            "details": {"side": "좌", "duration_seconds": 30},
+        },
+        {
+            "activity_type_id": ankle_id,
+            "started_at": "2026-12-18T08:05:00+09:00",
+            "ended_at": "2026-12-18T08:05:00+09:00",
+            "details": {"side": "우", "duration_seconds": 60},
+        },
+        {
+            "activity_type_id": ankle_id,
+            "started_at": "2026-12-18T08:20:00+09:00",
+            "ended_at": "2026-12-18T08:25:00+09:00",
+            "details": {"side": "좌", "duration_seconds": 90},
+        },
+        # 종아리 늘리기: single 30s entry -> summary '30초'
+        {
+            "activity_type_id": calf_id,
+            "started_at": "2026-12-19T09:00:00+09:00",
+            "ended_at": "2026-12-19T09:00:00+09:00",
+            "details": {"side": "우", "duration_seconds": 30},
+        },
+        # 고관절 늘리기: single 90s entry -> summary '1분 30초'
+        {
+            "activity_type_id": hip_id,
+            "started_at": "2026-12-19T09:10:00+09:00",
+            "ended_at": "2026-12-19T09:10:00+09:00",
+            "details": {"side": "좌", "duration_seconds": 90},
+        },
+    ]
+    for payload in entries:
+        assert client.post(f"/api/trackers/{tracker_id}/entries", json=payload).status_code == 201
+
+    # Active timer with side and duration_seconds
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/timers/start",
+            json={
+                "activity_type_id": ankle_id,
+                "started_at": "2026-12-20T20:30:00+09:00",
+                "details": {"side": "우", "duration_seconds": 30},
+            },
+        ).status_code
+        == 201
+    )
+
+    res = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={
+            "preset": "last_7d",
+            "now_iso": "2026-12-20T21:00:00+09:00",
+            "time_zone": "Asia/Seoul",
+        },
+    )
+    assert res.status_code == 200
+    md = res.json()["markdown"]
+
+    assert "- 발목 스트레칭: 3회 · 3분" in md
+    assert "- 종아리 늘리기: 1회 · 30초" in md
+    assert "- 고관절 늘리기: 1회 · 1분 30초" in md
+    assert "- 진행 중: 발목 스트레칭 (우측, 20:30~, 30분 경과)" in md
+    assert "08:00 발목 스트레칭 (30초, 좌측)" in md
+    assert "08:05 발목 스트레칭 (1분, 우측)" in md
+    assert "08:20 ~ 08:25 발목 스트레칭 (1분 30초, 좌측)" in md
+    assert "09:00 종아리 늘리기 (30초, 우측)" in md
+    assert "09:10 고관절 늘리기 (1분 30초, 좌측)" in md
+    assert "20:30 ~ 진행 중 발목 스트레칭 (30분 경과, 30초, 우측)" in md
+    assert "duration_seconds" not in md
+    assert "(5분" not in md
