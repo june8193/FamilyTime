@@ -32,9 +32,16 @@ export function useVisibilityNow(intervalMs: number, enabled = true): number {
       }
     }
 
+    const syncId = window.setTimeout(() => {
+      setNowMs((prev) => {
+        const next = Date.now()
+        return next === prev ? prev : next
+      })
+    }, 0)
     start()
     document.addEventListener('visibilitychange', handleVisibilityChange)
     return () => {
+      window.clearTimeout(syncId)
       stop()
       document.removeEventListener('visibilitychange', handleVisibilityChange)
     }

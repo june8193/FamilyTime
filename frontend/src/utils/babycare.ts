@@ -88,17 +88,38 @@ export function formatEntryTimeRange(
   return formatTimeHHmm(startedAt)
 }
 
-export function formatTimerElapsed(startedAtIso: string, nowMs: number): string {
+function decomposeTimerElapsed(
+  startedAtIso: string,
+  nowMs: number,
+): { hours: number; minutes: number; seconds: number } | null {
   const startedMs = new Date(startedAtIso).getTime()
-  if (Number.isNaN(startedMs)) return '0분 00초'
+  if (Number.isNaN(startedMs)) return null
   const totalSeconds = Math.max(0, Math.floor((nowMs - startedMs) / 1000))
-  const hours = Math.floor(totalSeconds / 3600)
-  const minutes = Math.floor((totalSeconds % 3600) / 60)
-  const seconds = totalSeconds % 60
+  return {
+    hours: Math.floor(totalSeconds / 3600),
+    minutes: Math.floor((totalSeconds % 3600) / 60),
+    seconds: totalSeconds % 60,
+  }
+}
+
+export function formatTimerElapsed(startedAtIso: string, nowMs: number): string {
+  const parts = decomposeTimerElapsed(startedAtIso, nowMs)
+  if (!parts) return '0분 00초'
+  const { hours, minutes, seconds } = parts
   if (hours > 0) {
     return `${hours}시간 ${pad2(minutes)}분 ${pad2(seconds)}초`
   }
   return `${minutes}분 ${pad2(seconds)}초`
+}
+
+export function formatTimerClock(startedAtIso: string, nowMs: number): string {
+  const parts = decomposeTimerElapsed(startedAtIso, nowMs)
+  if (!parts) return '00:00'
+  const { hours, minutes, seconds } = parts
+  if (hours > 0) {
+    return `${hours}:${pad2(minutes)}:${pad2(seconds)}`
+  }
+  return `${pad2(minutes)}:${pad2(seconds)}`
 }
 
 const relativeTimeFormatterKo = new Intl.RelativeTimeFormat('ko-KR', { numeric: 'always' })

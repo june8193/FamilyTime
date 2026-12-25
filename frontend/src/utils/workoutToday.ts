@@ -10,7 +10,7 @@ import type {
 } from '../types/tracker'
 import { isActivityColorKey, type ActivityColorKey } from './activityColor'
 import { formatDurationSeconds, getOppositeSide, getPositiveNumber } from './activityCatalog'
-import { formatElapsedSince, getLocalDateKey } from './babycare'
+import { formatElapsedSince, formatTimerClock, getLocalDateKey } from './babycare'
 import { toLocalDateKey } from './routineRules'
 
 export interface WorkoutElapsedBadgeState {
@@ -44,6 +44,7 @@ export interface WorkoutRegularActivityItemProgress {
   progressRatio: number
   todayEntryCount: number
   achieved: boolean
+  runningTimer: EntryItem | null
   elapsedBadge: WorkoutElapsedBadgeState | null
   sideBadge: WorkoutSideBadgeState | null
 }
@@ -52,7 +53,7 @@ export interface WorkoutMuscleGroupActivityProgress {
   activityType: ActivityTypeItem
   currentValue: number
   todayEntryCount: number
-  isTimerRunning: boolean
+  runningTimer: EntryItem | null
   elapsedBadge: WorkoutElapsedBadgeState | null
   sideBadge: WorkoutSideBadgeState | null
 }
@@ -99,12 +100,14 @@ export interface ActiveRegularRoutineCard {
   routine: WorkoutRoutine
   items: WorkoutRegularItemProgress[]
   allGoalsAchieved: boolean
+  hasActiveTimer: boolean
   lastSetElapsedBadge: WorkoutElapsedBadgeState | null
 }
 
 export interface ActiveBenchmarkRoutineCard {
   routine: WorkoutRoutine
   items: WorkoutBenchmarkItemSummary[]
+  hasActiveTimer: boolean
   lastSetElapsedBadge: WorkoutElapsedBadgeState | null
 }
 
@@ -387,6 +390,15 @@ export function getWorkoutQuickLogLabel(
   return detailLabel ? `⚡ ${detailLabel}` : '⚡ 직전 기록'
 }
 
+export function formatInlineTimerLabel(timer: EntryItem, nowMs: number): string {
+  const clock = formatTimerClock(timer.started_at, nowMs)
+  const side = timer.details.side
+  if (side === '좌' || side === '우') {
+    return `${side} ${clock}`
+  }
+  return clock
+}
+
 /** Projects standby/active workout routines, standalone quick-log activities, progress, and PRs for today. */
 export function projectWorkoutToday({
   routines,
@@ -418,9 +430,12 @@ export function projectWorkoutToday({
     }
   }
   const activeEntries = entries.filter((e) => e.deleted_at === null)
-  const runningActivityTypeIds = new Set(
-    activeTimers.filter((t) => t.deleted_at === null).map((t) => t.activity_type_id),
-  )
+  const runningTimerByActivityId = new Map<number, EntryItem>()
+  for (const timer of activeTimers) {
+    if (timer.deleted_at === null && !runningTimerByActivityId.has(timer.activity_type_id)) {
+      runningTimerByActivityId.set(timer.activity_type_id, timer)
+    }
+  }
   const todayEntriesByActivityId = new Map<number, EntryItem[]>()
   const allEntriesByActivityId = new Map<number, EntryItem[]>()
 
@@ -470,7 +485,7 @@ export function projectWorkoutToday({
 
         const elapsedInfo = resolveActivityElapsedInfo(
           todayEntries,
-          runningActivityTypeIds.has(item.activity_type_id),
+          runningTimerByActivityId.has(item.activity_type_id),
           nowMs,
         )
         elapsedInfos.push(elapsedInfo)
@@ -485,8 +500,9 @@ export function projectWorkoutToday({
           elapsedBadge: elapsedInfo.elapsedBadge,
         }
       })
+      const hasActiveTimer = elapsedInfos.some((info) => Boolean(info.elapsedBadge?.isRunning))
       const lastSetElapsedBadge = resolveRoutineLastSetBadge(elapsedInfos, nowMs)
-      activeBenchmarkRoutines.push({ routine, items, lastSetElapsedBadge })
+      activeBenchmarkRoutines.push({ routine, items, hasActiveTimer, lastSetElapsedBadge })
     } else {
       const elapsedInfos: ActivityElapsedInfo[] = []
       const items: WorkoutRegularItemProgress[] = []
@@ -515,9 +531,10 @@ export function projectWorkoutToday({
             progressRatio =
               (Math.min(leftValue, goalValue) + Math.min(rightValue, goalValue)) / (goalValue * 2)
           }
+          const runningTimer = runningTimerByActivityId.get(item.activity_type_id) ?? null
           const elapsedInfo = resolveActivityElapsedInfo(
             todayEntries,
-            runningActivityTypeIds.has(item.activity_type_id),
+            runningTimer !== null,
             nowMs,
           )
           elapsedInfos.push(elapsedInfo)
@@ -535,6 +552,7 @@ export function projectWorkoutToday({
             progressRatio,
             todayEntryCount: todayEntries.length,
             achieved,
+            runningTimer,
             elapsedBadge: elapsedInfo.elapsedBadge,
             sideBadge,
           })
@@ -553,7 +571,8 @@ export function projectWorkoutToday({
             const nonBenchmarkTodayEntries = rawTodayEntries.filter(
               (entry) => !isBenchmarkEntry(entry, at),
             )
-            const isTimerRunning = runningActivityTypeIds.has(at.id)
+            const runningTimer = runningTimerByActivityId.get(at.id) ?? null
+            const isTimerRunning = runningTimer !== null
             if (isTimerRunning) {
               isAnyTimerRunning = true
             }
@@ -570,7 +589,7 @@ export function projectWorkoutToday({
                 activityType: at,
                 currentValue: computeRegularItemCurrentValue(goalType, nonBenchmarkTodayEntries),
                 todayEntryCount: nonBenchmarkTodayEntries.length,
-                isTimerRunning,
+                runningTimer,
                 elapsedBadge: activityElapsed.elapsedBadge,
                 sideBadge: computeWorkoutSideBadge(goalType, at, nonBenchmarkTodayEntries),
               })
@@ -607,11 +626,13 @@ export function projectWorkoutToday({
       }
       const goalItems = items.filter((i) => i.hasGoal)
       const allGoalsAchieved = goalItems.length > 0 && goalItems.every((i) => i.achieved)
+      const hasActiveTimer = elapsedInfos.some((info) => Boolean(info.elapsedBadge?.isRunning))
       const lastSetElapsedBadge = resolveRoutineLastSetBadge(elapsedInfos, nowMs)
       activeRegularRoutines.push({
         routine,
         items,
         allGoalsAchieved,
+        hasActiveTimer,
         lastSetElapsedBadge,
       })
     }

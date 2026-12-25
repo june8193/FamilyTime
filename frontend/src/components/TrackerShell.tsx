@@ -509,6 +509,12 @@ export function TrackerShell({
   const resolvedActivityTypes =
     allActivityTypes.length > 0 ? allActivityTypes : (activeTracker?.activity_types ?? [])
 
+  const handleSelectActiveTimer = (timer: EntryItem) => {
+    if (!pendingEntryIds.has(timer.id)) {
+      setSelectedActiveTimer(timer)
+    }
+  }
+
   const handleSelectTimelineEntry = (entry: EntryItem) => {
     if (pendingEntryIds.has(entry.id)) return
     const matchedType = resolvedActivityTypes.find((a) => a.id === entry.activity_type_id)
@@ -783,11 +789,7 @@ export function TrackerShell({
                     largeTextMode={largeTextMode}
                     pendingEntryIds={pendingEntryIds}
                     onStopTimer={store.stopTimer}
-                    onSelectTimer={(timer) => {
-                      if (!pendingEntryIds.has(timer.id)) {
-                        setSelectedActiveTimer(timer)
-                      }
-                    }}
+                    onSelectTimer={handleSelectActiveTimer}
                   />
 
                   {isWorkoutTracker ? (
@@ -797,6 +799,7 @@ export function TrackerShell({
                       myRole={activeTracker.my_role}
                       largeTextMode={largeTextMode}
                       pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
+                      pendingEntryIds={pendingEntryIds}
                       latestByActivity={prefill.latest_by_activity}
                       onActivateRoutine={(routineId) =>
                         store.activateWorkoutRoutine(routineId, workoutTodayProjection.todayKey)
@@ -805,7 +808,8 @@ export function TrackerShell({
                       onSelectActivityType={(activityType) => void handleSelectActivityType(activityType)}
                       onQuickLogActivityType={handleQuickLogWorkoutActivity}
                       onStartDirectTimer={handleStartDirectTimerFromRoutine}
-                      onFocusActiveTimer={handleFocusActiveTimer}
+                      onStopTimer={store.stopTimer}
+                      onSelectTimer={handleSelectActiveTimer}
                       onSelectBenchmarkItem={(selection) => {
                         setQuickEntryBenchmarkContext(selection.context)
                         setQuickEntryActivityType(selection.activityType)
