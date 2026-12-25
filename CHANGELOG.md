@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [3.7.0] - 2026-12-25
+
+### Added
+- **활동 시각 상대 증감 스텝퍼 및 타이머 소요 시간 조절** ([상세 스펙](.backlog/done/activity-time-presets/spec.md))
+  - 전 카테고리(`babycare`, `diet`, `workout`, `general`)의 신규 기록·상세 수정 모달, 진행 중 `Active Timer` 보정 시트, 기록 측정(`BenchmarkEntryFields`) 모달의 시작 시각에 6버튼 상대 증감 스텝퍼(`-1H`, `-10분`, `-1분`, `+1분`, `+10분`, `+1H`)와 `지금` 버튼(`StartTimeField`)을 추가
+  - 타이머 지원 활동(`supports_timer === true`)의 종료 시각 영역(`EndTimeField`)에 `지금` 버튼과 6버튼 `소요 시간 조절` 스텝퍼(`-30`, `-5`, `-1`, `+1`, `+5`, `+30`분)를 추가(빈 종료 시각에서 `+` 클릭 시 `started_at + delta` 자동 채움, `Active Timer` 시트에서는 `삭제` 버튼 비노출 유지)
+  - 분 단위 현재 시각 상한 보정(`+` 버튼), `ended_at >= started_at` 시간 역전 방지, `sleep_type`/`meal_type` 자동 제안 연동 유지, `Viewer` 읽기 전용 버튼 비노출 및 360px+ 모바일/`largeTextMode` 1열 스택 레이아웃을 적용
+- **운동(`workout`) 좌/우 방향·시간(초) 템플릿 및 초 목표 지원** ([상세 스펙](.backlog/done/workout-side-and-duration-seconds/spec.md))
+  - 운동 커스텀 `Activity Type`의 `template_fields`에 `좌/우 방향(side)`과 `시간(초)(duration_seconds)` 옵션을 추가하고 예약 키 충돌 검증(`422`), `duration_seconds` 프리셋 칩 및 `benchmark` 기록 하위 호환을 지원
+  - `side` 활성 활동의 새 기록 모달 및 `오늘의 운동` 원탭 즉시 기록(`⚡`)에서 직전 방향의 반대편(`좌` ↔ `우`)을 자동 추천·전환(`copy_previous_entry` 활성 시에도 `side`는 반대편으로 토글)
+  - 일반 운동 루틴 목표 유형에 `시간(초)(seconds)`을 추가하고 `seconds`·`minutes` 목표 모두 초 단위 합산으로 정확도를 개선(`duration_seconds` 우선, 완료 `Active Timer` 경과 초, `duration_minutes * 60` 순으로 이중 집계 방지)하며, `오늘의 운동` 루틴 카드·부위 하위 활동 행에 목표 단위 연동 좌/우 현황 배지를 표시
+  - 운동 통계 및 `AI 운동 복사`(진행 중 `Active Timer` 포함)에 `좌측`/`우측` 표기와 `30초`/`1분 30초` 포맷을 반영하고 활동별 소요 시간 합계에 `duration_seconds`를 이중 집계 없이 통합
+
+### Fixed
+- **GitHub Actions 배포 워크플로우 작업 디렉토리 수정**: `.github/workflows/deploy.yml`의 `working-directory`를 `/Users/jun/Desktop/localrepo/family-time`으로 갱신
+
 ## [3.6.0] - 2026-12-25
 
 ### Added
