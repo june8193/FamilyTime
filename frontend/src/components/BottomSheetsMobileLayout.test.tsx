@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { EntryItem } from '../types/tracker'
 import type { EntryDraft } from '../utils/activityCatalog'
 import { ActiveTimerSheet } from './ActiveTimerSheet'
+import { BenchmarkEntryFields } from './BenchmarkEntryFields'
 import { EntryDetailModal } from './EntryDetailModal'
 import { EntryFieldsSection } from './EntryFieldsSection'
 import { FieldPresetChips } from './FieldPresetChips'
@@ -196,6 +197,59 @@ describe('Bottom sheets & EntryFieldsSection mobile responsive layout', () => {
       'whitespace-nowrap',
     )
     expect(screen.getByRole('button', { name: '1세트 삭제' })).toHaveClass(
+      'shrink-0',
+      'whitespace-nowrap',
+    )
+  })
+
+  it('stacks start and end time sections in 1 column with responsive 6-button stepper classes on EntryFieldsSection and BenchmarkEntryFields', () => {
+    const { unmount } = render(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        draft={baseDraft}
+        onChange={vi.fn()}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+
+    const startGroup = screen.getByRole('group', { name: '시작 시각 상대 증감' })
+    expect(startGroup).toHaveClass('grid', 'grid-cols-3', 'sm:grid-cols-6')
+    for (const label of ['-1H', '-10분', '-1분', '+1분', '+10분', '+1H']) {
+      expect(within(startGroup).getByRole('button', { name: label })).toHaveClass(
+        'min-w-0',
+        'whitespace-nowrap',
+        'tabular-nums',
+      )
+    }
+    expect(screen.getByRole('button', { name: '시작 시각 지금' })).toHaveClass(
+      'shrink-0',
+      'whitespace-nowrap',
+    )
+
+    const startSection = startGroup.parentElement
+    expect(startSection).toHaveClass('min-w-0')
+    expect(startSection?.parentElement).toHaveClass('grid-cols-1')
+    expect(startSection?.parentElement).not.toHaveClass('sm:grid-cols-2')
+
+    unmount()
+
+    render(
+      <BenchmarkEntryFields
+        context={{ unit: '회', previousPr: 20, todayValue: null }}
+        metricValue="25"
+        startedAt="2026-12-18T11:00"
+        memo=""
+        onMetricValueChange={vi.fn()}
+        onStartedAtChange={vi.fn()}
+        onMemoChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByLabelText('측정 시각')).toHaveClass('min-w-0', 'max-w-full', 'tabular-nums')
+    const measureGroup = screen.getByRole('group', { name: '측정 시각 상대 증감' })
+    expect(measureGroup).toHaveClass('grid', 'grid-cols-3', 'sm:grid-cols-6')
+    expect(screen.getByRole('button', { name: '측정 시각 지금' })).toHaveClass(
       'shrink-0',
       'whitespace-nowrap',
     )

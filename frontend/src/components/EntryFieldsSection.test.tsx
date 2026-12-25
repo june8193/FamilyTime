@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EntryDraft } from '../utils/activityCatalog'
+import { BenchmarkEntryFields } from './BenchmarkEntryFields'
 import { EntryFieldsSection } from './EntryFieldsSection'
 
 function makeDraft(details: EntryDraft['details'] = {}, memo = ''): EntryDraft {
@@ -219,5 +220,206 @@ describe('EntryFieldsSection schema-driven renderer', () => {
     )
 
     expect(screen.getByLabelText('부위/종목명')).toHaveValue('폼롤러')
+  })
+})
+
+describe('Start time relative nudge stepper and now button', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('nudges startedAt by -60/-10/-1/+1/+10/+60 minutes relative to current value and sets floorToMinute(now) on 지금', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-18T15:30:45'))
+
+    const onStartedAtChange = vi.fn()
+    const { rerender } = render(
+      <EntryFieldsSection
+        activityType={{ code: 'formula', field_schema: null }}
+        supportsTimer={false}
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T12:00' }}
+        onChange={vi.fn()}
+        onStartedAtChange={onStartedAtChange}
+      />,
+    )
+
+    expect(screen.getByLabelText('시작 시각')).toHaveValue('2026-12-18T12:00')
+    const group = screen.getByRole('group', { name: '시작 시각 상대 증감' })
+    const expectedSteps: Array<[string, string]> = [
+      ['-1H', '2026-12-18T11:00'],
+      ['-10분', '2026-12-18T11:50'],
+      ['-1분', '2026-12-18T11:59'],
+      ['+1분', '2026-12-18T12:01'],
+      ['+10분', '2026-12-18T12:10'],
+      ['+1H', '2026-12-18T13:00'],
+    ]
+
+    for (const [label, expected] of expectedSteps) {
+      fireEvent.click(within(group).getByRole('button', { name: label }))
+      expect(onStartedAtChange).toHaveBeenLastCalledWith(expected)
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: '시작 시각 지금' }))
+    expect(onStartedAtChange).toHaveBeenLastCalledWith('2026-12-18T15:30')
+
+    // Re-render with updated value to verify cumulative behavior across button taps
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'formula', field_schema: null }}
+        supportsTimer={false}
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T11:50' }}
+        onChange={vi.fn()}
+        onStartedAtChange={onStartedAtChange}
+      />,
+    )
+    fireEvent.click(within(group).getByRole('button', { name: '-10분' }))
+    expect(onStartedAtChange).toHaveBeenLastCalledWith('2026-12-18T11:40')
+  })
+
+  it('renders the same start time stepper and now button on BenchmarkEntryFields with 측정 시각 label', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-18T15:30:45'))
+
+    const onStartedAtChange = vi.fn()
+    render(
+      <BenchmarkEntryFields
+        context={{
+          unit: '회',
+          previousPr: 10,
+          todayValue: null,
+        }}
+        metricValue="12"
+        startedAt="2026-12-18T14:00"
+        memo=""
+        onMetricValueChange={vi.fn()}
+        onStartedAtChange={onStartedAtChange}
+        onMemoChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByLabelText('측정 시각')).toHaveValue('2026-12-18T14:00')
+    const group = screen.getByRole('group', { name: '측정 시각 상대 증감' })
+    fireEvent.click(within(group).getByRole('button', { name: '-10분' }))
+    expect(onStartedAtChange).toHaveBeenLastCalledWith('2026-12-18T13:50')
+
+    fireEvent.click(screen.getByRole('button', { name: '측정 시각 지금' }))
+    expect(onStartedAtChange).toHaveBeenLastCalledWith('2026-12-18T15:30')
+  })
+
+  it('clamps + nudge clicks to floorToMinute(now) with status notice, disables + buttons at or after now, and allows native direct future input', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-18T15:30:45'))
+
+    const onStartedAtChange = vi.fn()
+    const { rerender } = render(
+      <EntryFieldsSection
+        activityType={{ code: 'formula', field_schema: null }}
+        supportsTimer={false}
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T15:25' }}
+        onChange={vi.fn()}
+        onStartedAtChange={onStartedAtChange}
+      />,
+    )
+
+    const group = screen.getByRole('group', { name: '시작 시각 상대 증감' })
+    const plus10 = within(group).getByRole('button', { name: '+10분' })
+    expect(plus10).toBeEnabled()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+    // Clicking +10분 from 15:25 at 15:30:45 clamps to 15:30 and shows role="status" notice
+    fireEvent.click(plus10)
+    expect(onStartedAtChange).toHaveBeenLastCalledWith('2026-12-18T15:30')
+    expect(screen.getByRole('status')).toHaveTextContent('현재 시각')
+
+    // Once value equals current minute (15:30), all + buttons are disabled while - buttons remain enabled
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'formula', field_schema: null }}
+        supportsTimer={false}
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T15:30' }}
+        onChange={vi.fn()}
+        onStartedAtChange={onStartedAtChange}
+      />,
+    )
+    for (const label of ['+1분', '+10분', '+1H']) {
+      expect(within(group).getByRole('button', { name: label })).toBeDisabled()
+    }
+    for (const label of ['-1H', '-10분', '-1분']) {
+      expect(within(group).getByRole('button', { name: label })).toBeEnabled()
+    }
+
+    // Native direct future input is still allowed unrestricted and clears the notice
+    const startedInput = screen.getByLabelText('시작 시각')
+    fireEvent.change(startedInput, { target: { value: '2026-12-18T17:00' } })
+    expect(onStartedAtChange).toHaveBeenLastCalledWith('2026-12-18T17:00')
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+    // Value in future keeps + buttons disabled, while -10분 moves relative to future value
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'formula', field_schema: null }}
+        supportsTimer={false}
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T17:00' }}
+        onChange={vi.fn()}
+        onStartedAtChange={onStartedAtChange}
+      />,
+    )
+    expect(within(group).getByRole('button', { name: '+1분' })).toBeDisabled()
+    fireEvent.click(within(group).getByRole('button', { name: '-10분' }))
+    expect(onStartedAtChange).toHaveBeenLastCalledWith('2026-12-18T16:50')
+
+    // Re-enable + buttons once value drops below current minute after clock advances
+    vi.setSystemTime(new Date('2026-12-18T15:35:00'))
+    act(() => {
+      vi.advanceTimersByTime(15_000)
+    })
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'formula', field_schema: null }}
+        supportsTimer={false}
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T15:34' }}
+        onChange={vi.fn()}
+        onStartedAtChange={onStartedAtChange}
+      />,
+    )
+    expect(within(group).getByRole('button', { name: '+1분' })).toBeEnabled()
+  })
+
+  it('clamps + clicks on BenchmarkEntryFields and hides all controls when readOnly is true', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-18T15:30:00'))
+
+    const { unmount } = render(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        readOnly
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T14:00' }}
+        onChange={vi.fn()}
+        onStartedAtChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByRole('button', { name: '시작 시각 지금' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '시작 시각 상대 증감' })).not.toBeInTheDocument()
+    unmount()
+
+    const onStartedAtChange = vi.fn()
+    render(
+      <BenchmarkEntryFields
+        context={{ unit: 'kg', previousPr: 100, todayValue: null }}
+        metricValue="105"
+        startedAt="2026-12-18T15:25"
+        memo=""
+        onMetricValueChange={vi.fn()}
+        onStartedAtChange={onStartedAtChange}
+        onMemoChange={vi.fn()}
+      />,
+    )
+
+    const group = screen.getByRole('group', { name: '측정 시각 상대 증감' })
+    fireEvent.click(within(group).getByRole('button', { name: '+1H' }))
+    expect(onStartedAtChange).toHaveBeenLastCalledWith('2026-12-18T15:30')
+    expect(screen.getByRole('status')).toHaveTextContent('현재 시각')
   })
 })

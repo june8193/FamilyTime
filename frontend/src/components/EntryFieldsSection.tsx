@@ -13,7 +13,9 @@ import {
 import { formatDurationBetween } from '../utils/babycare'
 import type { FieldPresetsController, PresetApplyMode } from '../utils/presets'
 import { FieldPresetChips } from './FieldPresetChips'
+import { ENTRY_DATETIME_INPUT_CLASS, ENTRY_WARN_STATUS_CLASS } from './layoutStyles'
 import { MultiSelectChipField } from './MultiSelectChipField'
+import { StartTimeField } from './StartTimeField'
 import { WorkoutSetsField } from './WorkoutSetsField'
 
 interface EntryFieldsSectionProps {
@@ -354,26 +356,18 @@ export function EntryFieldsSection({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <div>
-          <label
-            htmlFor={`${idPrefix}-started-at`}
-            className="block text-xs font-semibold text-[var(--ft-text-secondary)]"
-          >
-            시작 시각
-          </label>
-          <input
-            id={`${idPrefix}-started-at`}
-            type="datetime-local"
-            required
-            disabled={readOnly}
-            value={draft.startedAt}
-            onChange={(e) => onStartedAtChange(e.target.value)}
-            className="mt-1 w-full min-w-0 max-w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)] tabular-nums disabled:bg-[var(--ft-bg-subtle)]"
-          />
-        </div>
+      <div className="grid grid-cols-1 gap-3">
+        <StartTimeField
+          label="시작 시각"
+          value={draft.startedAt}
+          endedAt={draft.endedAt}
+          supportsTimer={supportsTimer}
+          readOnly={readOnly}
+          onChange={onStartedAtChange}
+          onAdjustEndedAt={(nextEndedAt) => onChange({ endedAt: nextEndedAt })}
+        />
         {supportsTimer && (
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor={`${idPrefix}-ended-at`}
@@ -398,7 +392,7 @@ export function EntryFieldsSection({
               disabled={readOnly}
               value={draft.endedAt}
               onChange={(e) => onChange({ endedAt: e.target.value })}
-              className="mt-1 w-full min-w-0 max-w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)] tabular-nums disabled:bg-[var(--ft-bg-subtle)]"
+              className={ENTRY_DATETIME_INPUT_CLASS}
             />
           </div>
         )}
@@ -415,10 +409,7 @@ export function EntryFieldsSection({
       )}
 
       {supportsTimer && !readOnly && hadSavedEndedAt && draft.endedAt === '' && (
-        <p
-          role="status"
-          className="rounded-xl border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-3 py-2 text-xs font-medium text-[var(--ft-warn-text)]"
-        >
+        <p role="status" className={ENTRY_WARN_STATUS_CLASS}>
           종료 시각을 비우고 저장하면 진행 중 타이머로 전환됩니다.
         </p>
       )}

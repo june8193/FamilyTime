@@ -388,3 +388,200 @@ describe('EntryDetailModal history section and top summary', () => {
     expect(within(historyRegion).getByText(`아빠 · ${expectedLocalDateTime(updatedAt)}`)).toBeInTheDocument()
   })
 })
+
+describe('EntryDetailModal start time nudge and now controls', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('pushes ended_at forward to match started_at when nudge or 지금 exceeds ended_at and shows status notice', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-04-10T15:00:30'))
+
+    const onSave = vi.fn(async () => null)
+    render(
+      <EntryDetailModal
+        entry={makeEntry({
+          started_at: '2026-04-10T14:00:00',
+          ended_at: '2026-04-10T14:20:00',
+          details: { sleep_type: '낮잠' },
+        })}
+        canEdit={true}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onSave={onSave}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    const group = screen.getByRole('group', { name: '시작 시각 상대 증감' })
+    const startedInput = screen.getByLabelText('시작 시각')
+    const endedInput = screen.getByLabelText('종료 시각 (선택)')
+
+    // +1H pushes 14:00 -> 15:00 which exceeds ended_at 14:20 -> ended_at becomes 15:00
+    fireEvent.click(within(group).getByRole('button', { name: '+1H' }))
+    expect(startedInput).toHaveValue('2026-04-10T15:00')
+    expect(endedInput).toHaveValue('2026-04-10T15:00')
+    expect(screen.getByRole('status')).toHaveTextContent('종료 시각')
+    expect(screen.queryByTestId('entry-duration-display')).not.toBeInTheDocument()
+
+    // Pull back to 14:55, set ended_at to 14:58, then +10분 triggers both clamp and reversal notice
+    fireEvent.change(startedInput, { target: { value: '2026-04-10T14:55' } })
+    fireEvent.change(endedInput, { target: { value: '2026-04-10T14:58' } })
+    fireEvent.click(within(group).getByRole('button', { name: '+10분' }))
+    expect(startedInput).toHaveValue('2026-04-10T15:00')
+    expect(endedInput).toHaveValue('2026-04-10T15:00')
+    expect(screen.getByRole('status')).toHaveTextContent('현재 시각')
+    expect(screen.getByRole('status')).toHaveTextContent('종료 시각')
+
+    // Editing ended_at clears only the reversal notice (keeping future-clamp notice) and does not reappear on round-trip
+    fireEvent.change(endedInput, { target: { value: '2026-04-10T15:10' } })
+    expect(screen.getByRole('status')).toHaveTextContent('현재 시각')
+    expect(screen.getByRole('status')).not.toHaveTextContent('종료 시각')
+    fireEvent.change(endedInput, { target: { value: '2026-04-10T15:00' } })
+    expect(screen.getByRole('status')).not.toHaveTextContent('종료 시각')
+
+    // Pull back to 14:00, set ended_at to 14:15, then click 지금 -> both become 15:00
+    fireEvent.change(startedInput, { target: { value: '2026-04-10T14:00' } })
+    fireEvent.change(endedInput, { target: { value: '2026-04-10T14:15' } })
+    fireEvent.click(screen.getByRole('button', { name: '시작 시각 지금' }))
+    expect(startedInput).toHaveValue('2026-04-10T15:00')
+    expect(endedInput).toHaveValue('2026-04-10T15:00')
+    expect(screen.getByRole('status')).toHaveTextContent('종료 시각')
+
+    fireEvent.click(screen.getByRole('button', { name: '저장' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({
+        started_at: new Date('2026-04-10T15:00').toISOString(),
+        ended_at: new Date('2026-04-10T15:00').toISOString(),
+      }),
+    )
+  })
+
+  it('does not modify ended_at when ended_at is empty or when supportsTimer is false', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-04-10T15:00:00'))
+
+    const { unmount } = render(
+      <EntryDetailModal
+        entry={makeEntry({
+          id: 2,
+          started_at: '2026-04-10T14:00:00',
+          ended_at: null,
+        })}
+        canEdit={true}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onSave={vi.fn(async () => null)}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '시작 시각 지금' }))
+    expect(screen.getByLabelText('시작 시각')).toHaveValue('2026-04-10T15:00')
+    expect(screen.getByLabelText('종료 시각 (선택)')).toHaveValue('')
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    unmount()
+
+    render(
+      <EntryDetailModal
+        entry={makeEntry({
+          id: 3,
+          activity_type_code: 'diaper',
+          activity_type_name: '기저귀',
+          started_at: '2026-04-10T14:00:00',
+          ended_at: '2026-04-10T14:10:00',
+          details: { diaper_type: '소변' },
+        })}
+        canEdit={true}
+        supportsTimer={false}
+        onClose={vi.fn()}
+        onSave={vi.fn(async () => null)}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '시작 시각 지금' }))
+    expect(screen.getByLabelText('시작 시각')).toHaveValue('2026-04-10T15:00')
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('auto-syncs sleep_type and meal_type via nudge and 지금 buttons until manually overridden', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-04-10T19:00:00'))
+
+    const { unmount } = render(
+      <EntryDetailModal
+        entry={makeEntry({
+          started_at: '2026-04-10T17:55:00',
+          ended_at: '2026-04-10T18:30:00',
+          details: { sleep_type: '낮잠' },
+        })}
+        canEdit={true}
+        supportsTimer={true}
+        nightSleepWindow={{ start: '18:00', end: '05:00' }}
+        onClose={vi.fn()}
+        onSave={vi.fn(async () => null)}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    const sleepGroup = screen.getByRole('group', { name: '수면 구분 (18:00~05:00 밤잠 자동 제안)' })
+    const startGroup = screen.getByRole('group', { name: '시작 시각 상대 증감' })
+    expect(within(sleepGroup).getByRole('radio', { name: '낮잠' })).toBeChecked()
+
+    // +10분 crosses 18:00 -> 밤잠
+    fireEvent.click(within(startGroup).getByRole('button', { name: '+10분' }))
+    expect(within(sleepGroup).getByRole('radio', { name: '밤잠' })).toBeChecked()
+
+    // Manual override to 낮잠 prevents subsequent button auto-sync
+    fireEvent.click(within(sleepGroup).getByRole('radio', { name: '낮잠' }))
+    fireEvent.click(screen.getByRole('button', { name: '시작 시각 지금' }))
+    expect(within(sleepGroup).getByRole('radio', { name: '낮잠' })).toBeChecked()
+    unmount()
+
+    render(
+      <EntryDetailModal
+        entry={makeEntry({
+          id: 4,
+          activity_type_code: 'meal',
+          activity_type_name: '식사',
+          started_at: '2026-04-10T15:55:00',
+          ended_at: null,
+          details: { meal_type: '점심' },
+        })}
+        canEdit={true}
+        supportsTimer={false}
+        onClose={vi.fn()}
+        onSave={vi.fn(async () => null)}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    const mealGroup = screen.getByRole('group', { name: '식사 구분 (시간대별 자동 제안)' })
+    const mealStartGroup = screen.getByRole('group', { name: '시작 시각 상대 증감' })
+    expect(within(mealGroup).getByRole('radio', { name: '점심' })).toBeChecked()
+
+    // +10분 crosses 16:00 -> 저녁
+    fireEvent.click(within(mealStartGroup).getByRole('button', { name: '+10분' }))
+    expect(within(mealGroup).getByRole('radio', { name: '저녁' })).toBeChecked()
+  })
+
+  it('hides start time nudge and 지금 buttons in Viewer (read-only) mode', () => {
+    render(
+      <EntryDetailModal
+        entry={makeEntry()}
+        canEdit={false}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onSave={vi.fn(async () => null)}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByRole('button', { name: '시작 시각 지금' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '시작 시각 상대 증감' })).not.toBeInTheDocument()
+  })
+})

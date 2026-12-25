@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import type { WorkoutBenchmarkModalContext } from '../utils/workoutToday'
+import { StartTimeField } from './StartTimeField'
 
 interface BenchmarkEntryFieldsProps {
   context: WorkoutBenchmarkModalContext
@@ -22,7 +23,6 @@ export function BenchmarkEntryFields({
   onMemoChange,
 }: BenchmarkEntryFieldsProps) {
   const metricInputId = useId()
-  const startedAtInputId = useId()
   const memoInputId = useId()
 
   return (
@@ -51,22 +51,11 @@ export function BenchmarkEntryFields({
           className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)]"
         />
       </div>
-      <div>
-        <label
-          htmlFor={startedAtInputId}
-          className="block text-xs font-semibold text-[var(--ft-text-secondary)]"
-        >
-          측정 시각
-        </label>
-        <input
-          id={startedAtInputId}
-          type="datetime-local"
-          required
-          value={startedAt}
-          onChange={(e) => onStartedAtChange(e.target.value)}
-          className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-sm text-[var(--ft-text-primary)]"
-        />
-      </div>
+      <StartTimeField
+        label="측정 시각"
+        value={startedAt}
+        onChange={onStartedAtChange}
+      />
       <div>
         <label
           htmlFor={memoInputId}

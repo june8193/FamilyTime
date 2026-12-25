@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EntryItem } from '../types/tracker'
 import { ActiveTimerSheet } from './ActiveTimerSheet'
 
@@ -185,5 +185,93 @@ describe('ActiveTimerSheet draft codec integration', () => {
     fireEvent.click(screen.getByRole('button', { name: '보정 후 종료' }))
     expect(await screen.findByText('이미 종료된 타이머입니다.')).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
+  })
+})
+
+describe('ActiveTimerSheet start time nudge and now controls', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('nudges active timer start time, syncs sleep_type, prevents reversal against endedAt, and hides controls when readOnly', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-04-10T18:10:00'))
+
+    const onSaveProgress = vi.fn(async () => null)
+    const { unmount } = render(
+      <ActiveTimerSheet
+        timer={makeTimer({
+          id: 50,
+          activity_type_code: 'sleep',
+          activity_type_name: '수면',
+          started_at: '2026-04-10T18:05:00',
+          memo: null,
+          details: { sleep_type: '밤잠' },
+        })}
+        canEdit
+        nightSleepWindow={{ start: '18:00', end: '05:00' }}
+        onClose={vi.fn()}
+        onSaveProgress={onSaveProgress}
+        onStopWithCorrection={vi.fn(async () => null)}
+        onCancelTimer={vi.fn(async () => null)}
+      />,
+    )
+
+    const sleepGroup = screen.getByRole('group', { name: '수면 구분 (18:00~05:00 밤잠 자동 제안)' })
+    const startGroup = screen.getByRole('group', { name: '시작 시각 상대 증감' })
+    expect(within(sleepGroup).getByRole('radio', { name: '밤잠' })).toBeChecked()
+
+    // -10분 moves 18:05 -> 17:55 and auto-syncs sleep_type to 낮잠
+    fireEvent.click(within(startGroup).getByRole('button', { name: '-10분' }))
+    expect(screen.getByLabelText('시작 시각')).toHaveValue('2026-04-10T17:55')
+    expect(within(sleepGroup).getByRole('radio', { name: '낮잠' })).toBeChecked()
+
+    // Pushing start time to 지금 (18:10) past endedAt (18:00) auto-adjusts endedAt and shows status message
+    const endedInput = screen.getByLabelText('종료 시각 (선택)')
+    fireEvent.change(endedInput, { target: { value: '2026-04-10T18:00' } })
+    fireEvent.click(screen.getByRole('button', { name: '시작 시각 지금' }))
+    expect(screen.getByLabelText('시작 시각')).toHaveValue('2026-04-10T18:10')
+    expect(endedInput).toHaveValue('2026-04-10T18:10')
+    expect(screen.getByRole('status')).toHaveTextContent('종료 시각')
+
+    // Manually editing endedAt clears the stale reversal status message
+    fireEvent.change(endedInput, { target: { value: '2026-04-10T18:15' } })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+    // Move back to 17:55 before saving progress
+    fireEvent.click(within(startGroup).getByRole('button', { name: '-10분' }))
+    fireEvent.click(within(startGroup).getByRole('button', { name: '-1분' }))
+    fireEvent.click(within(startGroup).getByRole('button', { name: '-1분' }))
+    fireEvent.click(within(startGroup).getByRole('button', { name: '-1분' }))
+    fireEvent.click(within(startGroup).getByRole('button', { name: '-1분' }))
+    fireEvent.click(within(startGroup).getByRole('button', { name: '-1분' }))
+    expect(screen.getByLabelText('시작 시각')).toHaveValue('2026-04-10T17:55')
+    expect(within(sleepGroup).getByRole('radio', { name: '낮잠' })).toBeChecked()
+
+    // Save progress persists adjusted started_at and synced sleep_type
+    fireEvent.click(screen.getByRole('button', { name: '진행 정보 저장' }))
+    await waitFor(() => expect(onSaveProgress).toHaveBeenCalledTimes(1))
+    expect(onSaveProgress).toHaveBeenCalledWith(
+      50,
+      expect.objectContaining({
+        started_at: new Date('2026-04-10T17:55').toISOString(),
+        details: { sleep_type: '낮잠' },
+      }),
+    )
+    unmount()
+
+    render(
+      <ActiveTimerSheet
+        timer={makeTimer({ id: 51 })}
+        canEdit={false}
+        onClose={vi.fn()}
+        onSaveProgress={vi.fn(async () => null)}
+        onStopWithCorrection={vi.fn(async () => null)}
+        onCancelTimer={vi.fn(async () => null)}
+      />,
+    )
+
+    expect(screen.queryByRole('button', { name: '시작 시각 지금' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '시작 시각 상대 증감' })).not.toBeInTheDocument()
   })
 })
