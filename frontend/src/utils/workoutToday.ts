@@ -93,10 +93,17 @@ export interface WorkoutBenchmarkItemSummary {
   unit: WorkoutBenchmarkUnit
   bestValue: number | null
   todayValue: number | null
+  todayEntryCount: number
   elapsedBadge: WorkoutElapsedBadgeState | null
 }
 
-export interface ActiveRegularRoutineCard {
+export interface RoutineCompletionMeta {
+  completedItemCount: number
+  totalItemCount: number
+  allItemsCompleted: boolean
+}
+
+export interface ActiveRegularRoutineCard extends RoutineCompletionMeta {
   routine: WorkoutRoutine
   items: WorkoutRegularItemProgress[]
   allGoalsAchieved: boolean
@@ -104,7 +111,7 @@ export interface ActiveRegularRoutineCard {
   lastSetElapsedBadge: WorkoutElapsedBadgeState | null
 }
 
-export interface ActiveBenchmarkRoutineCard {
+export interface ActiveBenchmarkRoutineCard extends RoutineCompletionMeta {
   routine: WorkoutRoutine
   items: WorkoutBenchmarkItemSummary[]
   hasActiveTimer: boolean
@@ -399,6 +406,38 @@ export function formatInlineTimerLabel(timer: EntryItem, nowMs: number): string 
   return clock
 }
 
+/** Shared completion rule for benchmark (PR) items: completed when measured today. */
+export function isBenchmarkItemCompleted(
+  item: Pick<WorkoutBenchmarkItemSummary, 'todayValue'>,
+): boolean {
+  return item.todayValue !== null
+}
+
+/** Shared Active Timer predicate for any workout routine item (direct, muscle group, or benchmark). */
+export function hasWorkoutItemActiveTimer(
+  item: WorkoutRegularItemProgress | WorkoutBenchmarkItemSummary,
+): boolean {
+  if ('targetKind' in item) {
+    return item.targetKind === 'muscle_group'
+      ? item.recordedActivities.some((rec) => rec.runningTimer !== null)
+      : item.runningTimer !== null
+  }
+  return Boolean(item.elapsedBadge?.isRunning)
+}
+
+function computeRoutineCompletionMeta<T>(
+  items: readonly T[],
+  isCompleted: (item: T) => boolean,
+): RoutineCompletionMeta {
+  const totalItemCount = items.length
+  const completedItemCount = items.reduce((count, item) => count + (isCompleted(item) ? 1 : 0), 0)
+  return {
+    completedItemCount,
+    totalItemCount,
+    allItemsCompleted: totalItemCount > 0 && completedItemCount === totalItemCount,
+  }
+}
+
 /** Projects standby/active workout routines, standalone quick-log activities, progress, and PRs for today. */
 export function projectWorkoutToday({
   routines,
@@ -497,12 +536,20 @@ export function projectWorkoutToday({
           unit,
           bestValue,
           todayValue,
+          todayEntryCount: todayEntries.length,
           elapsedBadge: elapsedInfo.elapsedBadge,
         }
       })
+      const completionMeta = computeRoutineCompletionMeta(items, isBenchmarkItemCompleted)
       const hasActiveTimer = elapsedInfos.some((info) => Boolean(info.elapsedBadge?.isRunning))
       const lastSetElapsedBadge = resolveRoutineLastSetBadge(elapsedInfos, nowMs)
-      activeBenchmarkRoutines.push({ routine, items, hasActiveTimer, lastSetElapsedBadge })
+      activeBenchmarkRoutines.push({
+        routine,
+        items,
+        ...completionMeta,
+        hasActiveTimer,
+        lastSetElapsedBadge,
+      })
     } else {
       const elapsedInfos: ActivityElapsedInfo[] = []
       const items: WorkoutRegularItemProgress[] = []
@@ -626,12 +673,14 @@ export function projectWorkoutToday({
       }
       const goalItems = items.filter((i) => i.hasGoal)
       const allGoalsAchieved = goalItems.length > 0 && goalItems.every((i) => i.achieved)
+      const completionMeta = computeRoutineCompletionMeta(items, (i) => i.achieved)
       const hasActiveTimer = elapsedInfos.some((info) => Boolean(info.elapsedBadge?.isRunning))
       const lastSetElapsedBadge = resolveRoutineLastSetBadge(elapsedInfos, nowMs)
       activeRegularRoutines.push({
         routine,
         items,
         allGoalsAchieved,
+        ...completionMeta,
         hasActiveTimer,
         lastSetElapsedBadge,
       })

@@ -1,5 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import { useVisibilityNow } from '../hooks/useVisibilityNow'
+import {
+  getBenchmarkItemCompletionSnapshot,
+  getRegularItemCompletionSnapshot,
+  useWorkoutDisclosureState,
+  type ItemCompletionSnapshot,
+  type WorkoutRoutineDisclosure,
+} from '../hooks/useWorkoutDisclosureState'
 import type {
   ActivityTypeItem,
   EntryItem,
@@ -9,12 +16,14 @@ import type {
   WorkoutRoutine,
 } from '../types/tracker'
 import { isTimerOverdue } from '../utils/activityCatalog'
-import { isActivityColorKey, resolveActivityTypeColor } from '../utils/activityColor'
+import { isActivityColorKey, resolveActivityTypeColor, type ActivityColorKey } from '../utils/activityColor'
 import {
   computeRecommendedSide,
   computeWorkoutSideBadge,
   formatInlineTimerLabel,
   getWorkoutQuickLogLabel,
+  hasWorkoutItemActiveTimer,
+  isBenchmarkItemCompleted,
   WORKOUT_GOAL_UNIT_LABEL,
   type WorkoutBenchmarkModalContext,
   type WorkoutElapsedBadgeState,
@@ -146,6 +155,44 @@ function WorkoutSideBadge({ badge }: { badge: WorkoutSideBadgeState | null }) {
   )
 }
 
+function WorkoutCollapsedSummaryContent({
+  label,
+  summaryText,
+  dotColor,
+  labelClassName,
+  summaryClassName,
+}: {
+  label: string
+  summaryText: string
+  dotColor?: ActivityColorKey
+  labelClassName: string
+  summaryClassName: string
+}) {
+  return (
+    <>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span aria-hidden="true" className="shrink-0 font-bold text-[var(--ft-accent-text)]">
+          ✓
+        </span>
+        {dotColor && (
+          <span
+            aria-hidden="true"
+            data-activity-color={dotColor}
+            className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-[var(--ft-at-border)] bg-[var(--ft-at-bar)]"
+          />
+        )}
+        <span className={`min-w-0 truncate ${labelClassName}`}>{label}</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1.5">
+        <span className={summaryClassName}>{summaryText}</span>
+        <span aria-hidden="true" className="text-[11px] text-[var(--ft-text-muted)]">
+          ▾
+        </span>
+      </span>
+    </>
+  )
+}
+
 function WorkoutRoutineCardShell({
   routine,
   largeTextMode,
@@ -153,6 +200,7 @@ function WorkoutRoutineCardShell({
   isPending,
   badge,
   elapsedBadge,
+  disclosure,
   onDeactivate,
   children,
 }: {
@@ -162,34 +210,69 @@ function WorkoutRoutineCardShell({
   isPending: boolean
   badge?: ReactNode
   elapsedBadge?: ReactNode
+  disclosure: WorkoutRoutineDisclosure
   onDeactivate: () => void
   children: ReactNode
 }) {
   const colorKey = routine.color && isActivityColorKey(routine.color) ? routine.color : undefined
+  const { isCollapsed, canToggle: canToggleCollapse } = disclosure
   return (
     <article
       data-testid={`workout-routine-card-${routine.id}`}
       data-activity-color={colorKey}
-      className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3"
+      className={`rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] ${
+        isCollapsed ? '' : 'p-3'
+      }`}
     >
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5">
+      <div className={isCollapsed ? '' : 'flex flex-wrap items-start justify-between gap-2'}>
+        <div className="min-w-0 flex-1">
+          <div className={isCollapsed ? '' : 'flex flex-wrap items-center gap-1.5'}>
             <h3
               className={`font-bold text-[var(--ft-text-primary)] ${
                 largeTextMode ? 'text-sm' : 'text-xs'
-              }`}
+              } ${isCollapsed ? 'min-w-0' : ''}`}
             >
-              {routine.name}
+              {canToggleCollapse ? (
+                <button
+                  type="button"
+                  aria-expanded={!isCollapsed}
+                  onClick={disclosure.onToggle}
+                  className={
+                    isCollapsed
+                      ? 'flex w-full min-w-0 items-center justify-between gap-2 rounded-xl p-3 text-left transition hover:bg-[var(--ft-bg-muted)]'
+                      : 'inline-flex items-center gap-1 rounded-md text-left transition hover:text-[var(--ft-accent-text)]'
+                  }
+                >
+                  {isCollapsed ? (
+                    <WorkoutCollapsedSummaryContent
+                      label={routine.name}
+                      summaryText={disclosure.summaryLabel}
+                      labelClassName={`font-bold text-[var(--ft-text-primary)] ${
+                        largeTextMode ? 'text-sm' : 'text-xs'
+                      }`}
+                      summaryClassName="whitespace-nowrap rounded-full bg-[var(--ft-accent-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--ft-accent-text)] tabular-nums"
+                    />
+                  ) : (
+                    <>
+                      <span>{routine.name}</span>
+                      <span aria-hidden="true" className="text-[11px] text-[var(--ft-text-muted)]">
+                        ▴
+                      </span>
+                    </>
+                  )}
+                </button>
+              ) : (
+                routine.name
+              )}
             </h3>
-            {badge}
-            {elapsedBadge}
+            {!isCollapsed && badge}
+            {!isCollapsed && elapsedBadge}
           </div>
-          {routine.memo && (
+          {!isCollapsed && routine.memo && (
             <p className="mt-0.5 ft-text-xs text-[var(--ft-text-muted)]">{routine.memo}</p>
           )}
         </div>
-        {canEdit && (
+        {!isCollapsed && canEdit && (
           <button
             type="button"
             disabled={isPending}
@@ -201,8 +284,28 @@ function WorkoutRoutineCardShell({
           </button>
         )}
       </div>
-      {children}
+      {!isCollapsed && children}
     </article>
+  )
+}
+
+function WorkoutItemCollapseButton({
+  name,
+  onCollapse,
+}: {
+  name: string
+  onCollapse: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded="true"
+      aria-label={`${name} 접기`}
+      onClick={onCollapse}
+      className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] text-[var(--ft-text-muted)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]"
+    >
+      ▴
+    </button>
   )
 }
 
@@ -210,6 +313,7 @@ function WorkoutActivityRowLayout({
   leftContent,
   statusContent,
   actionsContent,
+  collapseButton,
   footerContent,
   twoTierActions,
   actionBarMarginClass = 'mt-2',
@@ -217,6 +321,7 @@ function WorkoutActivityRowLayout({
   leftContent: ReactNode
   statusContent: ReactNode
   actionsContent: ReactNode
+  collapseButton?: ReactNode
   footerContent?: ReactNode
   twoTierActions: boolean
   actionBarMarginClass?: string
@@ -228,6 +333,7 @@ function WorkoutActivityRowLayout({
         <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
           {statusContent}
           {!twoTierActions && actionsContent}
+          {collapseButton}
         </div>
       </div>
       {footerContent}
@@ -242,12 +348,61 @@ function WorkoutActivityRowLayout({
   )
 }
 
+const ROUTINE_ITEM_LI_CLASS =
+  'min-w-0 max-w-full rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)]'
+
+function WorkoutCollapsedItemButton({
+  name,
+  achievedText,
+  dotColor,
+  largeTextMode,
+  onExpand,
+}: {
+  name: string
+  achievedText: string
+  dotColor?: ActivityColorKey
+  largeTextMode: boolean
+  onExpand: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded="false"
+      onClick={onExpand}
+      className="flex w-full min-w-0 max-w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left transition hover:bg-[var(--ft-bg-subtle)]"
+    >
+      <WorkoutCollapsedSummaryContent
+        label={name}
+        summaryText={achievedText}
+        dotColor={dotColor}
+        labelClassName={`font-semibold text-[var(--ft-text-primary)] ${
+          largeTextMode ? 'text-sm' : 'text-xs'
+        }`}
+        summaryClassName={`font-bold tabular-nums text-[var(--ft-accent-text)] ${
+          largeTextMode ? 'text-xs' : 'text-[11px]'
+        }`}
+      />
+    </button>
+  )
+}
+
+function formatGoalProgressLabel(
+  goalType: keyof typeof WORKOUT_GOAL_UNIT_LABEL,
+  goalValue: number | null,
+  currentValue: number,
+  goalPerSide = false,
+): string {
+  const unit = WORKOUT_GOAL_UNIT_LABEL[goalType]
+  return goalPerSide ? `각 ${goalValue}${unit}` : `${currentValue} / ${goalValue}${unit}`
+}
+
 function WorkoutRoutineItemRow({
   activityName,
   note,
   largeTextMode,
   rightContent,
   actionsContent,
+  collapseButton,
   footerContent,
   twoTierActions = false,
 }: {
@@ -256,11 +411,12 @@ function WorkoutRoutineItemRow({
   largeTextMode: boolean
   rightContent: ReactNode
   actionsContent: ReactNode
+  collapseButton?: ReactNode
   footerContent?: ReactNode
   twoTierActions?: boolean
 }) {
   return (
-    <li className="min-w-0 max-w-full rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-3 py-2">
+    <div className="px-3 py-2">
       <WorkoutActivityRowLayout
         leftContent={
           <div className="min-w-0">
@@ -276,10 +432,11 @@ function WorkoutRoutineItemRow({
         }
         statusContent={rightContent}
         actionsContent={actionsContent}
+        collapseButton={collapseButton}
         footerContent={footerContent}
         twoTierActions={twoTierActions}
       />
-    </li>
+    </div>
   )
 }
 
@@ -578,6 +735,7 @@ function WorkoutMuscleGroupItemRow({
   largeTextMode,
   pendingActivityIds,
   isPickerOpen,
+  collapseButton,
   onTogglePicker,
   onAddPendingActivity,
   onRemovePendingActivity,
@@ -588,6 +746,7 @@ function WorkoutMuscleGroupItemRow({
   largeTextMode: boolean
   pendingActivityIds: readonly number[]
   isPickerOpen: boolean
+  collapseButton?: ReactNode
   onTogglePicker: () => void
   onAddPendingActivity: (activityTypeId: number) => void
   onRemovePendingActivity: (activityTypeId: number) => void
@@ -645,7 +804,7 @@ function WorkoutMuscleGroupItemRow({
   ]
 
   return (
-    <li className="min-w-0 max-w-full rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-3 py-2">
+    <div className="px-3 py-2">
       <WorkoutActivityRowLayout
         leftContent={
           <div className="flex min-w-0 items-center gap-1.5">
@@ -699,6 +858,7 @@ function WorkoutMuscleGroupItemRow({
             </button>
           )
         }
+        collapseButton={collapseButton}
         footerContent={
           hasGoal ? (
             <WorkoutGoalProgressBar currentValue={currentValue} goalValue={goalValue} />
@@ -797,7 +957,7 @@ function WorkoutMuscleGroupItemRow({
           })}
         </ul>
       )}
-    </li>
+    </div>
   )
 }
 
@@ -864,7 +1024,50 @@ export function WorkoutTodaySection({
       ? pendingState.map
       : readMuscleGroupPendingMap(pendingStorageKey)
   const [openPickerItemId, setOpenPickerItemId] = useState<number | null>(null)
+  const { buildRoutineDisclosure, isItemExpanded, expandItem, collapseItem } =
+    useWorkoutDisclosureState(projection)
   const canEdit = myRole !== 'Viewer'
+
+  const renderCollapsibleRoutineItem = ({
+    itemId,
+    name,
+    isCompleted,
+    achievedText,
+    dotColor,
+    completionSnapshot,
+    hasActiveTimer,
+    renderExpanded,
+  }: {
+    itemId: number
+    name: string
+    isCompleted: boolean
+    achievedText: string
+    dotColor?: ActivityColorKey
+    completionSnapshot: ItemCompletionSnapshot
+    hasActiveTimer: boolean
+    renderExpanded: (collapseButton: ReactNode) => ReactNode
+  }) => {
+    const isExpanded = isItemExpanded(itemId, completionSnapshot, hasActiveTimer)
+    const collapseButton =
+      isCompleted && !hasActiveTimer ? (
+        <WorkoutItemCollapseButton name={name} onCollapse={() => collapseItem(itemId)} />
+      ) : undefined
+    return (
+      <li key={itemId} className={ROUTINE_ITEM_LI_CLASS}>
+        {isCompleted && !isExpanded ? (
+          <WorkoutCollapsedItemButton
+            name={name}
+            achievedText={achievedText}
+            dotColor={dotColor}
+            largeTextMode={largeTextMode}
+            onExpand={() => expandItem(itemId, completionSnapshot)}
+          />
+        ) : (
+          renderExpanded(collapseButton)
+        )}
+      </li>
+    )
+  }
 
   const updatePendingForItem = (itemId: number, updater: (prevIds: number[]) => number[]) => {
     const key = String(itemId)
@@ -976,14 +1179,16 @@ export function WorkoutTodaySection({
 
       {projection.activeRegularRoutines.length > 0 && (
         <div className="space-y-2.5">
-          {projection.activeRegularRoutines.map(
-            ({ routine, items, allGoalsAchieved, lastSetElapsedBadge }) => (
+          {projection.activeRegularRoutines.map((card) => {
+            const { routine, items, allGoalsAchieved, lastSetElapsedBadge } = card
+            return (
               <WorkoutRoutineCardShell
                 key={routine.id}
                 routine={routine}
                 largeTextMode={largeTextMode}
                 canEdit={canEdit}
                 isPending={pendingRoutineIds.has(routine.id)}
+                disclosure={buildRoutineDisclosure(card, '목표 달성')}
                 onDeactivate={() => void runRoutineAction(routine.id, onDeactivateRoutine)}
                 badge={
                   allGoalsAchieved ? (
@@ -1033,28 +1238,41 @@ export function WorkoutTodaySection({
                     }
 
                     if (itemProgress.targetKind === 'muscle_group') {
-                      return (
-                        <WorkoutMuscleGroupItemRow
-                          key={itemProgress.item.id}
-                          itemProgress={itemProgress}
-                          canEdit={canEdit}
-                          largeTextMode={largeTextMode}
-                          pendingActivityIds={pendingMap[String(itemProgress.item.id)] ?? []}
-                          isPickerOpen={openPickerItemId === itemProgress.item.id}
-                          onTogglePicker={() =>
-                            setOpenPickerItemId((prev) =>
-                              prev === itemProgress.item.id ? null : itemProgress.item.id,
-                            )
-                          }
-                          onAddPendingActivity={(activityTypeId) =>
-                            handleAddPendingActivity(itemProgress.item.id, activityTypeId)
-                          }
-                          onRemovePendingActivity={(activityTypeId) =>
-                            handleRemovePendingActivity(itemProgress.item.id, activityTypeId)
-                          }
-                          renderActivityActions={renderActivityActions}
-                        />
-                      )
+                      return renderCollapsibleRoutineItem({
+                        itemId: itemProgress.item.id,
+                        name: itemProgress.muscleGroupName,
+                        isCompleted: itemProgress.achieved,
+                        achievedText: formatGoalProgressLabel(
+                          itemProgress.goalType,
+                          itemProgress.goalValue,
+                          itemProgress.currentValue,
+                        ),
+                        dotColor: itemProgress.muscleGroupColor,
+                        completionSnapshot: getRegularItemCompletionSnapshot(itemProgress),
+                        hasActiveTimer: hasWorkoutItemActiveTimer(itemProgress),
+                        renderExpanded: (collapseButton) => (
+                          <WorkoutMuscleGroupItemRow
+                            itemProgress={itemProgress}
+                            canEdit={canEdit}
+                            largeTextMode={largeTextMode}
+                            pendingActivityIds={pendingMap[String(itemProgress.item.id)] ?? []}
+                            isPickerOpen={openPickerItemId === itemProgress.item.id}
+                            collapseButton={collapseButton}
+                            onTogglePicker={() =>
+                              setOpenPickerItemId((prev) =>
+                                prev === itemProgress.item.id ? null : itemProgress.item.id,
+                              )
+                            }
+                            onAddPendingActivity={(activityTypeId) =>
+                              handleAddPendingActivity(itemProgress.item.id, activityTypeId)
+                            }
+                            onRemovePendingActivity={(activityTypeId) =>
+                              handleRemovePendingActivity(itemProgress.item.id, activityTypeId)
+                            }
+                            renderActivityActions={renderActivityActions}
+                          />
+                        ),
+                      })
                     }
 
                     const {
@@ -1079,66 +1297,81 @@ export function WorkoutTodaySection({
                         sideBadge,
                         runningTimer,
                       })
-
-                    return (
-                      <WorkoutRoutineItemRow
-                        key={item.id}
-                        activityName={activityName}
-                        note={item.note}
-                        largeTextMode={largeTextMode}
-                        twoTierActions={twoTierActions}
-                        rightContent={
-                          <>
-                            <WorkoutSideBadge badge={sideBadge} />
-                            <WorkoutElapsedBadge badge={runningTimer ? null : elapsedBadge} />
-                            {hasGoal ? (
-                              <span
-                                className={`font-bold tabular-nums ${
-                                  achieved
-                                    ? 'text-[var(--ft-accent-text)]'
-                                    : 'text-[var(--ft-text-secondary)]'
-                                } ${largeTextMode ? 'text-xs' : 'text-[11px]'}`}
-                              >
-                                {goalPerSide
-                                  ? `각 ${goalValue}${WORKOUT_GOAL_UNIT_LABEL[goalType]}`
-                                  : `${currentValue} / ${goalValue}${WORKOUT_GOAL_UNIT_LABEL[goalType]}`}
-                              </span>
-                            ) : (
-                              <span className="ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
-                                오늘 {todayEntryCount}건
-                              </span>
-                            )}
-                          </>
-                        }
-                        actionsContent={actionsContent}
-                        footerContent={
-                          hasGoal ? (
-                            <WorkoutGoalProgressBar
-                              currentValue={currentValue}
-                              goalValue={goalValue}
-                              progressRatio={progressRatio}
-                            />
-                          ) : undefined
-                        }
-                      />
+                    const goalProgressLabel = formatGoalProgressLabel(
+                      goalType,
+                      goalValue,
+                      currentValue,
+                      goalPerSide,
                     )
+
+                    return renderCollapsibleRoutineItem({
+                      itemId: item.id,
+                      name: activityName,
+                      isCompleted: achieved,
+                      achievedText: goalProgressLabel,
+                      completionSnapshot: getRegularItemCompletionSnapshot(itemProgress),
+                      hasActiveTimer: hasWorkoutItemActiveTimer(itemProgress),
+                      renderExpanded: (collapseButton) => (
+                        <WorkoutRoutineItemRow
+                          activityName={activityName}
+                          note={item.note}
+                          largeTextMode={largeTextMode}
+                          twoTierActions={twoTierActions}
+                          collapseButton={collapseButton}
+                          rightContent={
+                            <>
+                              <WorkoutSideBadge badge={sideBadge} />
+                              <WorkoutElapsedBadge badge={runningTimer ? null : elapsedBadge} />
+                              {hasGoal ? (
+                                <span
+                                  className={`font-bold tabular-nums ${
+                                    achieved
+                                      ? 'text-[var(--ft-accent-text)]'
+                                      : 'text-[var(--ft-text-secondary)]'
+                                  } ${largeTextMode ? 'text-xs' : 'text-[11px]'}`}
+                                >
+                                  {goalProgressLabel}
+                                </span>
+                              ) : (
+                                <span className="ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
+                                  오늘 {todayEntryCount}건
+                                </span>
+                              )}
+                            </>
+                          }
+                          actionsContent={actionsContent}
+                          footerContent={
+                            hasGoal ? (
+                              <WorkoutGoalProgressBar
+                                currentValue={currentValue}
+                                goalValue={goalValue}
+                                progressRatio={progressRatio}
+                              />
+                            ) : undefined
+                          }
+                        />
+                      ),
+                    })
                   })}
                 </ul>
-            </WorkoutRoutineCardShell>
-          ))}
+              </WorkoutRoutineCardShell>
+            )
+          })}
         </div>
       )}
 
       {projection.activeBenchmarkRoutines.length > 0 && (
         <div className="space-y-2.5">
-          {projection.activeBenchmarkRoutines.map(
-            ({ routine, items, lastSetElapsedBadge }) => (
+          {projection.activeBenchmarkRoutines.map((card) => {
+            const { routine, items, lastSetElapsedBadge } = card
+            return (
               <WorkoutRoutineCardShell
                 key={routine.id}
                 routine={routine}
                 largeTextMode={largeTextMode}
                 canEdit={canEdit}
                 isPending={pendingRoutineIds.has(routine.id)}
+                disclosure={buildRoutineDisclosure(card, '측정 완료')}
                 onDeactivate={() => void runRoutineAction(routine.id, onDeactivateRoutine)}
                 badge={
                   <span className="rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ft-text-secondary)]">
@@ -1158,58 +1391,69 @@ export function WorkoutTodaySection({
                       todayValue,
                       elapsedBadge,
                     } = benchItem
-                    return (
-                      <WorkoutRoutineItemRow
-                        key={item.id}
-                        activityName={activityName}
-                        note={item.note}
-                        largeTextMode={largeTextMode}
-                        rightContent={
-                          <>
-                            <WorkoutElapsedBadge badge={elapsedBadge} />
-                            <span className="rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ft-text-secondary)] tabular-nums">
-                              {bestValue !== null ? `PR ${bestValue}${unit}` : 'PR 없음'}
-                            </span>
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                                todayValue !== null
-                                  ? 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-                                  : 'text-[var(--ft-text-muted)]'
+                    const isBenchCompleted = isBenchmarkItemCompleted(benchItem)
+                    const todayMeasureLabel = isBenchCompleted ? `오늘 ${todayValue}${unit}` : null
+                    return renderCollapsibleRoutineItem({
+                      itemId: item.id,
+                      name: activityName,
+                      isCompleted: isBenchCompleted,
+                      achievedText: todayMeasureLabel ?? '',
+                      completionSnapshot: getBenchmarkItemCompletionSnapshot(benchItem),
+                      hasActiveTimer: hasWorkoutItemActiveTimer(benchItem),
+                      renderExpanded: (collapseButton) => (
+                        <WorkoutRoutineItemRow
+                          activityName={activityName}
+                          note={item.note}
+                          largeTextMode={largeTextMode}
+                          collapseButton={collapseButton}
+                          rightContent={
+                            <>
+                              <WorkoutElapsedBadge badge={elapsedBadge} />
+                              <span className="rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ft-text-secondary)] tabular-nums">
+                                {bestValue !== null ? `PR ${bestValue}${unit}` : 'PR 없음'}
+                              </span>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                                  todayMeasureLabel !== null
+                                    ? 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+                                    : 'text-[var(--ft-text-muted)]'
+                                }`}
+                              >
+                                {todayMeasureLabel ?? '오늘 미측정'}
+                              </span>
+                            </>
+                          }
+                          actionsContent={
+                            <button
+                              type="button"
+                              disabled={!canEdit || !activityType}
+                              onClick={() => {
+                                if (activityType) {
+                                  onSelectBenchmarkItem({
+                                    activityType,
+                                    context: {
+                                      unit,
+                                      previousPr: bestValue,
+                                      todayValue,
+                                    },
+                                  })
+                                }
+                              }}
+                              className={`${ROUTINE_ITEM_ACTION_BUTTON_CLASS} ${
+                                largeTextMode ? 'text-xs' : 'text-[11px]'
                               }`}
                             >
-                              {todayValue !== null ? `오늘 ${todayValue}${unit}` : '오늘 미측정'}
-                            </span>
-                          </>
-                        }
-                      actionsContent={
-                        <button
-                          type="button"
-                          disabled={!canEdit || !activityType}
-                          onClick={() => {
-                            if (activityType) {
-                              onSelectBenchmarkItem({
-                                activityType,
-                                context: {
-                                  unit,
-                                  previousPr: bestValue,
-                                  todayValue,
-                                },
-                              })
-                            }
-                          }}
-                          className={`${ROUTINE_ITEM_ACTION_BUTTON_CLASS} ${
-                            largeTextMode ? 'text-xs' : 'text-[11px]'
-                          }`}
-                        >
-                          + 측정
-                        </button>
-                      }
-                    />
-                  )
+                              + 측정
+                            </button>
+                          }
+                        />
+                      ),
+                    })
                 })}
               </ul>
-            </WorkoutRoutineCardShell>
-          ))}
+              </WorkoutRoutineCardShell>
+            )
+          })}
         </div>
       )}
 

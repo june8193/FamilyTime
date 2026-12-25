@@ -151,6 +151,70 @@ function expectCompactSingleActionRow(
   return btn
 }
 
+function makeWorkoutActivityType(
+  overrides: Partial<ActivityTypeItem> & Pick<ActivityTypeItem, 'id' | 'code' | 'name'>,
+): ActivityTypeItem {
+  return {
+    tracker_id: 20,
+    category: 'workout',
+    source_type: 'custom',
+    supports_timer: false,
+    is_active: true,
+    standalone: false,
+    template_fields: { sets: false, reps: true, memo: true },
+    display_order: 1,
+    field_schema: null,
+    ...overrides,
+  }
+}
+
+function makeWorkoutRoutine(
+  overrides: Partial<WorkoutRoutine> & Pick<WorkoutRoutine, 'id' | 'name' | 'items'>,
+): WorkoutRoutine {
+  return {
+    tracker_id: 20,
+    routine_type: 'regular',
+    color: 'teal',
+    memo: null,
+    display_order: 1,
+    activated_date: '2026-12-20',
+    created_by: 1,
+    updated_by: 1,
+    created_at: '2026-12-19T00:00:00Z',
+    updated_at: '2026-12-19T00:00:00Z',
+    ...overrides,
+  }
+}
+
+function makeWorkoutTestEntry(
+  id: number,
+  activityType: ActivityTypeItem,
+  details: Record<string, unknown>,
+  startedAt: string,
+  endedAt: string | null = startedAt,
+) {
+  return {
+    id,
+    tracker_id: 20,
+    activity_type_id: activityType.id,
+    activity_type_code: activityType.code,
+    activity_type_name: activityType.name,
+    started_at: startedAt,
+    ended_at: endedAt,
+    memo: null,
+    details,
+    created_by: 1,
+    created_by_name: '장준',
+    updated_by: null,
+    updated_by_name: null,
+    deleted_at: null,
+    deleted_by: null,
+    deleted_by_name: null,
+    created_at: startedAt,
+    updated_at: startedAt,
+  }
+}
+
 describe('Workout home unified today section', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -494,9 +558,16 @@ describe('Workout home unified today section', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-      expect(within(card1).getByText('50 / 50회')).toBeInTheDocument()
-      expect(within(card1).getByText('목표 달성')).toBeInTheDocument()
+      expect(within(card1).getByRole('button', { expanded: false })).toHaveTextContent(
+        '목표 달성 · 1/1',
+      )
     })
+
+    // Expand completed routine card to inspect details & click 오늘 해제
+    await user.click(within(card1).getByRole('button', { expanded: false }))
+    await user.click(within(getRoutineItemRow(card1, '푸시업')).getByRole('button', { expanded: false }))
+    expect(within(card1).getByText('50 / 50회')).toBeInTheDocument()
+    expect(within(card1).getByText('목표 달성')).toBeInTheDocument()
 
     // Deactivate card1 -> returns to standby chip, card2 stays active
     await user.click(within(card1).getByRole('button', { name: '오늘 해제' }))
@@ -604,10 +675,12 @@ describe('Workout home unified today section', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-      expect(within(card).getByText('PR 45회')).toBeInTheDocument()
-      expect(within(card).getByText('오늘 45회')).toBeInTheDocument()
       expect(screen.getByText('기록 측정 45회')).toBeInTheDocument()
     })
+
+    await user.click(within(getRoutineItemRow(card, '푸시업')).getByRole('button', { expanded: false }))
+    expect(within(card).getByText('PR 45회')).toBeInTheDocument()
+    expect(within(card).getByText('오늘 45회')).toBeInTheDocument()
   })
 
   it('enforces Viewer read-only mode on workout home (hides activation/deactivation/settings and disables action buttons)', async () => {
@@ -790,9 +863,14 @@ describe('Workout home unified today section', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-      expect(within(card).getByText('2 / 2세트')).toBeInTheDocument()
-      expect(within(card).getByText('목표 달성')).toBeInTheDocument()
+      expect(within(card).getByRole('button', { expanded: false })).toHaveTextContent(
+        '목표 달성 · 2/2',
+      )
     })
+
+    await user.click(within(card).getByRole('button', { expanded: false }))
+    expect(within(card).getByText('2 / 2세트')).toBeInTheDocument()
+    expect(within(card).getByText('목표 달성')).toBeInTheDocument()
   })
 
   it('opens prefilled detail modal on + 기록 click and + 측정 modal on benchmark item, while keeping Viewer disabled', async () => {
@@ -1286,19 +1364,27 @@ describe('Workout home unified today section', () => {
     resolveCreate()
 
     await waitFor(() => {
-      expect(within(card).getByText('2 / 2세트')).toBeInTheDocument()
-      expect(within(card).getByText('목표 달성')).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(within(card).getByRole('button', { expanded: false })).toHaveTextContent(
+        '목표 달성 · 1/1',
+      )
       expect(screen.getByRole('status')).toHaveTextContent('푸시업 기록이 저장되었습니다.')
     })
 
-    const progressBar = row.querySelector('[style*="width: 100%"]')
+    // Expand completed routine and item to verify 100% progress bar and re-enabled quick-log button
+    await user.click(within(card).getByRole('button', { expanded: false }))
+    const expandedRow = getRoutineItemRow(card, '푸시업')
+    await user.click(within(expandedRow).getByRole('button', { expanded: false }))
+    expect(within(card).getByText('2 / 2세트')).toBeInTheDocument()
+    expect(within(card).getByText('목표 달성')).toBeInTheDocument()
+    const progressBar = expandedRow.querySelector('[style*="width: 100%"]')
     expect(progressBar).not.toBeNull()
 
     // Timeline has 2 푸시업 entries (10회 each), and only the original one has '이전 메모'
     const timeline = screen.getByTestId('entries-timeline')
     expect(within(timeline).getAllByText(/10회/)).toHaveLength(2)
     expect(within(timeline).getAllByText(/이전 메모/)).toHaveLength(1)
-    expect(quickLogBtn).toBeEnabled()
+    expect(within(expandedRow).getByRole('button', { name: '⚡ 10회' })).toBeEnabled()
   })
 
   it('shows last-set elapsed badges on active regular routine header and item rows only for today entries', async () => {
@@ -1439,6 +1525,7 @@ describe('Workout home unified today section', () => {
   it('shows last-set elapsed badges on benchmark routine using ended_at ?? started_at and omits unlogged items', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date(2026, 11, 20, 10, 20, 0))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
 
     const benchmarkRoutine: WorkoutRoutine = {
       id: 53,
@@ -1515,6 +1602,7 @@ describe('Workout home unified today section', () => {
 
     const card = await screen.findByTestId('workout-routine-card-53')
     expect(within(card).getByText('마지막 세트 5분 전')).toBeInTheDocument()
+    await user.click(within(getRoutineItemRow(card, '푸시업')).getByRole('button', { expanded: false }))
     expect(within(getRoutineItemRow(card, '푸시업')).getByText('5분 전')).toBeInTheDocument()
     expect(within(getRoutineItemRow(card, '벤치프레스')).queryByText(/전$/)).not.toBeInTheDocument()
   })
@@ -1742,9 +1830,14 @@ describe('Workout home unified today section', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-      expect(within(benchmarkCard).getByText('마지막 세트 방금 전')).toBeInTheDocument()
-      expect(within(getRoutineItemRow(benchmarkCard, '벤치프레스')).getByText('방금 전')).toBeInTheDocument()
+      expect(within(benchmarkCard).getByRole('button', { expanded: false })).toHaveTextContent(
+        '측정 완료 · 1/1',
+      )
     })
+    await user.click(within(benchmarkCard).getByRole('button', { expanded: false }))
+    await user.click(within(getRoutineItemRow(benchmarkCard, '벤치프레스')).getByRole('button', { expanded: false }))
+    expect(within(benchmarkCard).getByText('마지막 세트 방금 전')).toBeInTheDocument()
+    expect(within(getRoutineItemRow(benchmarkCard, '벤치프레스')).getByText('방금 전')).toBeInTheDocument()
 
     // Advance another 120 seconds -> regular is 3분 전, benchmark is 2분 전
     await vi.advanceTimersByTimeAsync(120_000)
@@ -2125,12 +2218,18 @@ describe('Workout home unified today section', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-      expect(within(card).getByText('4 / 4세트')).toBeInTheDocument()
-      expect(within(card).getByText('목표 달성')).toBeInTheDocument()
-      const inclineRow = getRoutineItemRow(card, '인클라인 덤벨 프레스')
-      expect(within(inclineRow).getByText('2세트')).toBeInTheDocument()
-      expect(within(inclineRow).queryByRole('button', { name: '인클라인 덤벨 프레스 제거' })).not.toBeInTheDocument()
+      expect(within(card).getByRole('button', { expanded: false })).toHaveTextContent(
+        '목표 달성 · 1/1',
+      )
     })
+    // Expand completed routine and muscle group item to inspect child rows and add timer activity
+    await user.click(within(card).getByRole('button', { expanded: false }))
+    await user.click(within(getRoutineItemRow(card, '가슴')).getByRole('button', { expanded: false }))
+    expect(within(card).getByText('4 / 4세트')).toBeInTheDocument()
+    expect(within(card).getByText('목표 달성')).toBeInTheDocument()
+    const inclineRow = getRoutineItemRow(card, '인클라인 덤벨 프레스')
+    expect(within(inclineRow).getByText('2세트')).toBeInTheDocument()
+    expect(within(inclineRow).queryByRole('button', { name: '인클라인 덤벨 프레스 제거' })).not.toBeInTheDocument()
 
     // Add timer-enabled 플랭크 홀드 and start timer via + 기록 -> × disappears and 진행 중 badge shows
     await user.click(within(card).getByRole('button', { name: '+ 활동 추가' }))
@@ -2500,7 +2599,8 @@ describe('Workout home unified today section', () => {
     const minBadge = within(getRoutineItemRow(card, '종아리 스트레칭')).getByText('좌 1분 · 우 0분')
     expect(minBadge).not.toHaveAttribute('data-side-complete')
 
-    // reps (both sides > 0 -> highlighted)
+    // reps (both sides > 0 -> completed item collapsed by default, expand to check badge)
+    await user.click(within(getRoutineItemRow(card, '원암 덤벨 로우')).getByRole('button', { expanded: false }))
     const repBadge = within(getRoutineItemRow(card, '원암 덤벨 로우')).getByText('좌 10회 · 우 10회')
     expect(repBadge).toHaveAttribute('data-side-complete', 'true')
 
@@ -2695,18 +2795,21 @@ describe('Workout home unified today section', () => {
     expect(within(getRoutineItemRow(card, '종아리 늘리기')).getByRole('button', { name: '⚡ 좌 · 30초' })).toBeInTheDocument()
     expect(within(getRoutineItemRow(card, '사이드 홀드')).queryByRole('button', { name: /^⚡/ })).not.toBeInTheDocument()
 
-    // One-tap ⚡ 우 · 30초 -> saves immediately without modal, flips button & updates badge/progress/toast
+    // One-tap ⚡ 우 · 30초 -> saves immediately without modal, completes 발목 밀기 (collapsed in-place) & shows toast
     await user.click(within(ankleRow).getByRole('button', { name: '⚡ 우 · 30초' }))
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-      expect(within(ankleRow).getByRole('button', { name: '⚡ 좌 · 30초' })).toBeInTheDocument()
-      const badge = within(ankleRow).getByText('좌 30초 · 우 30초')
-      expect(badge).toHaveAttribute('data-side-complete', 'true')
-      expect(within(ankleRow).getByText('60 / 60초')).toBeInTheDocument()
+      expect(within(ankleRow).getByRole('button', { expanded: false })).toHaveTextContent('60 / 60초')
       expect(within(card).getByText('목표 달성')).toBeInTheDocument()
       expect(screen.getByText('발목 밀기 기록이 저장되었습니다.')).toBeInTheDocument()
     })
+    // Expand completed item to verify flipped quick-log button & both-sides badge
+    await user.click(within(ankleRow).getByRole('button', { expanded: false }))
+    expect(within(ankleRow).getByRole('button', { name: '⚡ 좌 · 30초' })).toBeInTheDocument()
+    const badge = within(ankleRow).getByText('좌 30초 · 우 30초')
+    expect(badge).toHaveAttribute('data-side-complete', 'true')
+    expect(within(ankleRow).getByText('60 / 60초')).toBeInTheDocument()
 
     const savedEntries = await transport.listEntries(20, { limit: 100 })
     const newestAnkle = savedEntries.items.find((e) => e.activity_type_id === 401 && e.id !== 1101)
@@ -2871,9 +2974,16 @@ describe('Workout home unified today section', () => {
     resolveCreate()
 
     await waitFor(() => {
-      expect(within(row).getByRole('button', { name: '⚡ 좌 · 30초' })).toBeInTheDocument()
       expect(createCalls).toBe(1)
+      expect(within(card).getByRole('button', { expanded: false })).toHaveTextContent(
+        '목표 달성 · 1/1',
+      )
     })
+    await user.click(within(card).getByRole('button', { expanded: false }))
+    const expandedRow = getRoutineItemRow(card, '발목 스트레칭')
+    await user.click(within(expandedRow).getByRole('button', { expanded: false }))
+    expect(within(expandedRow).getByRole('button', { name: '⚡ 좌 · 30초' })).toBeInTheDocument()
+    expect(createCalls).toBe(1)
   })
 
   it('tracks goal_per_side progress per side with 50%+50% capped progress bar and achieves only when both sides meet goal', async () => {
@@ -2994,16 +3104,23 @@ describe('Workout home unified today section', () => {
     await user.click(within(dialog2).getByRole('button', { name: '기록 저장' }))
 
     await waitFor(() => {
-      expect(within(row).getByText('좌 60/30초')).toHaveAttribute('data-side-complete', 'true')
-      expect(within(row).getByText('우 30/30초')).toHaveAttribute('data-side-complete', 'true')
-      expect(within(row).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100')
-      expect(within(card).getByText('목표 달성')).toBeInTheDocument()
+      expect(within(card).getByRole('button', { expanded: false })).toHaveTextContent(
+        '목표 달성 · 1/1',
+      )
     })
+    await user.click(within(card).getByRole('button', { expanded: false }))
+    const achievedRow = getRoutineItemRow(card, '발목 밀기')
+    await user.click(within(achievedRow).getByRole('button', { expanded: false }))
+    expect(within(achievedRow).getByText('좌 60/30초')).toHaveAttribute('data-side-complete', 'true')
+    expect(within(achievedRow).getByText('우 30/30초')).toHaveAttribute('data-side-complete', 'true')
+    expect(within(achievedRow).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100')
+    expect(within(card).getByText('목표 달성')).toBeInTheDocument()
   })
 
   it('falls back to total goal without error when side option is later disabled on an activity with goal_per_side', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
 
     const ankleNoSide: ActivityTypeItem = {
       id: 502,
@@ -3083,7 +3200,9 @@ describe('Workout home unified today section', () => {
     )
 
     const card = await screen.findByTestId('workout-routine-card-102')
+    await user.click(within(card).getByRole('button', { expanded: false }))
     const row = getRoutineItemRow(card, '발목 밀기')
+    await user.click(within(row).getByRole('button', { expanded: false }))
     expect(within(row).getByText('60 / 30초')).toBeInTheDocument()
     expect(within(row).queryByText(/각 30초/)).not.toBeInTheDocument()
     expect(within(row).queryByText(/좌 .*\/30초/)).not.toBeInTheDocument()
@@ -3412,8 +3531,9 @@ describe('Workout home unified today section', () => {
     expect(within(incRow).getByRole('button', { name: '▶ 좌' })).not.toHaveAttribute('data-recommended')
     expect(within(incRow).getByRole('button', { name: '▶ 우' })).toHaveAttribute('data-recommended', 'true')
 
-    // 3. Both sides achieved, latest was '좌': opposite ▶ 우 emphasized
+    // 3. Both sides achieved, latest was '좌': expand completed item and verify opposite ▶ 우 emphasized
     const oppRow = getRoutineItemRow(card, '종아리 스트레칭')
+    await user.click(within(oppRow).getByRole('button', { expanded: false }))
     expect(within(oppRow).getByRole('button', { name: '▶ 좌' })).not.toHaveAttribute('data-recommended')
     expect(within(oppRow).getByRole('button', { name: '▶ 우' })).toHaveAttribute('data-recommended', 'true')
 
@@ -4825,6 +4945,669 @@ describe('Workout home unified today section', () => {
       statusText: '20초',
       buttonName: '+ 기록',
       expectDisabled: true,
+    })
+  })
+
+  it('collapses completed regular, goal_per_side, muscle_group, and benchmark items in-place into 1-line summaries while keeping goal_type none uncollapsed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+
+    const coreGroup: WorkoutMuscleGroup = {
+      id: 90,
+      tracker_id: 20,
+      name: '코어',
+      color: 'cyan',
+      display_order: 1,
+      created_at: '2026-12-19T00:00:00Z',
+      updated_at: '2026-12-19T00:00:00Z',
+    }
+    const pushup = makeWorkoutActivityType({ id: 1001, code: 'c_pushup', name: '푸시업', display_order: 1 })
+    const ankleStretch = makeWorkoutActivityType({
+      id: 1002,
+      code: 'c_ankle',
+      name: '발목 스트레칭',
+      supports_timer: true,
+      template_fields: { sets: false, reps: false, duration_seconds: true, side: true, memo: true },
+      display_order: 2,
+    })
+    const plank = makeWorkoutActivityType({
+      id: 1003,
+      code: 'c_plank',
+      name: '플랭크',
+      muscle_group_id: 90,
+      template_fields: { sets: false, reps: false, duration_seconds: true, memo: true },
+      display_order: 3,
+    })
+    const freeMobility = makeWorkoutActivityType({
+      id: 1004,
+      code: 'c_mobility',
+      name: '자유 가동성',
+      template_fields: { sets: false, reps: false, memo: true },
+      display_order: 4,
+    })
+    const halfSideStretch = makeWorkoutActivityType({
+      id: 1005,
+      code: 'c_half_side',
+      name: '어깨 스트레칭',
+      supports_timer: true,
+      template_fields: { sets: false, reps: false, duration_seconds: true, side: true, memo: true },
+      display_order: 5,
+    })
+    const pullup = makeWorkoutActivityType({ id: 1006, code: 'c_pullup', name: '턱걸이', display_order: 6 })
+
+    const regularRoutine = makeWorkoutRoutine({
+      id: 601,
+      name: '혼합 루틴',
+      items: [
+        {
+          id: 6011,
+          routine_id: 601,
+          activity_type_id: 1001,
+          goal_type: 'reps',
+          goal_value: 20,
+          metric_unit: null,
+          note: '숨겨질 메모1',
+          display_order: 1,
+        },
+        {
+          id: 6012,
+          routine_id: 601,
+          activity_type_id: 1002,
+          goal_type: 'seconds',
+          goal_value: 30,
+          goal_per_side: true,
+          metric_unit: null,
+          note: '숨겨질 메모2',
+          display_order: 2,
+        },
+        {
+          id: 6013,
+          routine_id: 601,
+          activity_type_id: null,
+          muscle_group_id: 90,
+          goal_type: 'seconds',
+          goal_value: 60,
+          metric_unit: null,
+          note: '숨겨질 메모3',
+          display_order: 3,
+        },
+        {
+          id: 6014,
+          routine_id: 601,
+          activity_type_id: 1004,
+          goal_type: 'none',
+          goal_value: null,
+          metric_unit: null,
+          note: '보여야 할 메모',
+          display_order: 4,
+        },
+        {
+          id: 6015,
+          routine_id: 601,
+          activity_type_id: 1005,
+          goal_type: 'seconds',
+          goal_value: 30,
+          goal_per_side: true,
+          metric_unit: null,
+          note: null,
+          display_order: 5,
+        },
+      ],
+    })
+    const benchmarkRoutine = makeWorkoutRoutine({
+      id: 602,
+      name: 'PR 혼합 루틴',
+      routine_type: 'benchmark',
+      color: 'amber',
+      display_order: 2,
+      items: [
+        {
+          id: 6021,
+          routine_id: 602,
+          activity_type_id: 1001,
+          goal_type: null,
+          goal_value: null,
+          metric_unit: '회',
+          note: 'PR 숨김 메모',
+          display_order: 1,
+        },
+        {
+          id: 6022,
+          routine_id: 602,
+          activity_type_id: 1006,
+          goal_type: null,
+          goal_value: null,
+          metric_unit: '회',
+          note: null,
+          display_order: 2,
+        },
+      ],
+    })
+    const startedAt = new Date(2026, 11, 20, 9, 0, 0).toISOString()
+    const transport = createInMemoryTrackerTransport({
+      trackers: [
+        {
+          ...WORKOUT_TRACKER,
+          activity_types: [pushup, ankleStretch, plank, freeMobility, halfSideStretch, pullup],
+        },
+      ],
+      muscleGroups: [coreGroup],
+      workoutRoutines: [regularRoutine, benchmarkRoutine],
+      entries: [
+        makeWorkoutTestEntry(7001, pushup, { reps: 20 }, startedAt),
+        makeWorkoutTestEntry(7002, ankleStretch, { side: '좌', duration_seconds: 30 }, startedAt),
+        makeWorkoutTestEntry(7003, ankleStretch, { side: '우', duration_seconds: 30 }, startedAt),
+        makeWorkoutTestEntry(7004, plank, { duration_seconds: 60 }, startedAt),
+        makeWorkoutTestEntry(7005, freeMobility, {}, startedAt),
+        makeWorkoutTestEntry(7006, halfSideStretch, { side: '좌', duration_seconds: 30 }, startedAt),
+        makeWorkoutTestEntry(7007, pushup, { is_benchmark: true, metric_value: 35, unit: '회' }, startedAt),
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const regularCard = await screen.findByTestId('workout-routine-card-601')
+    // Order preserved in-place
+    const rows = within(regularCard).getAllByRole('listitem')
+    expect(rows).toHaveLength(5)
+    expect(within(rows[0]).getByText('푸시업')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('발목 스트레칭')).toBeInTheDocument()
+    expect(within(rows[2]).getByText('코어')).toBeInTheDocument()
+    expect(within(rows[3]).getByText('자유 가동성')).toBeInTheDocument()
+    expect(within(rows[4]).getByText('어깨 스트레칭')).toBeInTheDocument()
+
+    // Completed direct regular item collapsed
+    const pushupBtn = within(rows[0]).getByRole('button', { expanded: false })
+    expect(pushupBtn).toHaveTextContent('✓')
+    expect(pushupBtn).toHaveTextContent('푸시업')
+    expect(pushupBtn).toHaveTextContent('20 / 20회')
+    expect(within(rows[0]).queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(within(rows[0]).queryByText('숨겨질 메모1')).not.toBeInTheDocument()
+    expect(within(rows[0]).queryByRole('button', { name: '+ 기록' })).not.toBeInTheDocument()
+
+    // Completed goal_per_side item collapsed
+    const ankleBtn = within(rows[1]).getByRole('button', { expanded: false })
+    expect(ankleBtn).toHaveTextContent('✓')
+    expect(ankleBtn).toHaveTextContent('발목 스트레칭')
+    expect(ankleBtn).toHaveTextContent('각 30초')
+    expect(within(rows[1]).queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(within(rows[1]).queryByText('숨겨질 메모2')).not.toBeInTheDocument()
+    expect(within(rows[1]).queryByRole('button', { name: '▶ 좌' })).not.toBeInTheDocument()
+
+    // Completed muscle group item collapsed (with color dot, child rows hidden)
+    const coreBtn = within(rows[2]).getByRole('button', { expanded: false })
+    expect(coreBtn).toHaveTextContent('✓')
+    expect(coreBtn).toHaveTextContent('코어')
+    expect(coreBtn).toHaveTextContent('60 / 60초')
+    expect(coreBtn.querySelector('[data-activity-color="cyan"]')).not.toBeNull()
+    expect(within(rows[2]).queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(within(rows[2]).queryByText('숨겨질 메모3')).not.toBeInTheDocument()
+    expect(within(rows[2]).queryByText('플랭크')).not.toBeInTheDocument()
+    expect(within(rows[2]).queryByRole('button', { name: '+ 활동 추가' })).not.toBeInTheDocument()
+
+    // goal_type: 'none' stays uncollapsed even with entries recorded
+    expect(within(rows[3]).queryByRole('button', { expanded: false })).not.toBeInTheDocument()
+    expect(within(rows[3]).getByText('보여야 할 메모')).toBeInTheDocument()
+    expect(within(rows[3]).getByRole('button', { name: '+ 기록' })).toBeInTheDocument()
+
+    // goal_per_side with only one side met stays uncollapsed
+    expect(within(rows[4]).queryByRole('button', { expanded: false })).not.toBeInTheDocument()
+    expect(within(rows[4]).getByRole('progressbar')).toBeInTheDocument()
+    expect(within(rows[4]).getByRole('button', { name: '▶ 우' })).toBeInTheDocument()
+
+    // PR routine: measured item collapsed, unmeasured item stays expanded
+    const benchCard = screen.getByTestId('workout-routine-card-602')
+    const benchRows = within(benchCard).getAllByRole('listitem')
+    expect(benchRows).toHaveLength(2)
+    const benchPushupBtn = within(benchRows[0]).getByRole('button', { expanded: false })
+    expect(benchPushupBtn).toHaveTextContent('✓')
+    expect(benchPushupBtn).toHaveTextContent('푸시업')
+    expect(benchPushupBtn).toHaveTextContent('오늘 35회')
+    expect(within(benchRows[0]).queryByText('PR 숨김 메모')).not.toBeInTheDocument()
+    expect(within(benchRows[0]).queryByRole('button', { name: '+ 측정' })).not.toBeInTheDocument()
+    expect(within(benchRows[1]).getByText('오늘 미측정')).toBeInTheDocument()
+    expect(within(benchRows[1]).getByRole('button', { name: '+ 측정' })).toBeInTheDocument()
+  })
+
+  it('expands a collapsed completed item with a re-collapse button and auto-collapses when a new Entry or same-value PR measurement is saved', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    const coreGroup: WorkoutMuscleGroup = {
+      id: 91,
+      tracker_id: 20,
+      name: '복부',
+      color: 'cyan',
+      display_order: 1,
+      created_at: '2026-12-19T00:00:00Z',
+      updated_at: '2026-12-19T00:00:00Z',
+    }
+    const pushup = makeWorkoutActivityType({ id: 1011, code: 'e_pushup', name: '푸시업', display_order: 1 })
+    const crunch = makeWorkoutActivityType({
+      id: 1012,
+      code: 'e_crunch',
+      name: '크런치',
+      muscle_group_id: 91,
+      display_order: 2,
+    })
+    const unfinished = makeWorkoutActivityType({ id: 1013, code: 'e_squat', name: '스쿼트', display_order: 3 })
+    const regularRoutine = makeWorkoutRoutine({
+      id: 611,
+      name: '확장 테스트 루틴',
+      color: 'emerald',
+      items: [
+        {
+          id: 6111,
+          routine_id: 611,
+          activity_type_id: 1011,
+          goal_type: 'reps',
+          goal_value: 20,
+          metric_unit: null,
+          note: '추가 세트 가능',
+          display_order: 1,
+        },
+        {
+          id: 6112,
+          routine_id: 611,
+          activity_type_id: null,
+          muscle_group_id: 91,
+          goal_type: 'reps',
+          goal_value: 15,
+          metric_unit: null,
+          note: null,
+          display_order: 2,
+        },
+        {
+          id: 6113,
+          routine_id: 611,
+          activity_type_id: 1013,
+          goal_type: 'reps',
+          goal_value: 30,
+          metric_unit: null,
+          note: null,
+          display_order: 3,
+        },
+      ],
+    })
+    const benchmarkRoutine = makeWorkoutRoutine({
+      id: 612,
+      name: 'PR 확장 테스트 루틴',
+      routine_type: 'benchmark',
+      color: 'amber',
+      display_order: 2,
+      items: [
+        {
+          id: 6121,
+          routine_id: 612,
+          activity_type_id: 1011,
+          goal_type: null,
+          goal_value: null,
+          metric_unit: '회',
+          note: null,
+          display_order: 1,
+        },
+        {
+          id: 6122,
+          routine_id: 612,
+          activity_type_id: 1013,
+          goal_type: null,
+          goal_value: null,
+          metric_unit: '회',
+          note: null,
+          display_order: 2,
+        },
+      ],
+    })
+    const startedAt = new Date(2026, 11, 20, 9, 0, 0).toISOString()
+    const prStartedAt = new Date(2026, 11, 20, 8, 30, 0).toISOString()
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...WORKOUT_TRACKER, activity_types: [pushup, crunch, unfinished] }],
+      muscleGroups: [coreGroup],
+      workoutRoutines: [regularRoutine, benchmarkRoutine],
+      entries: [
+        makeWorkoutTestEntry(7101, pushup, { reps: 20 }, startedAt),
+        makeWorkoutTestEntry(7102, crunch, { reps: 15 }, startedAt),
+        makeWorkoutTestEntry(7103, pushup, { is_benchmark: true, metric_value: 35, unit: '회' }, prStartedAt),
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const regularCard = await screen.findByTestId('workout-routine-card-611')
+    const pushupRow = getRoutineItemRow(regularCard, '푸시업')
+    const coreRow = getRoutineItemRow(regularCard, '복부')
+
+    // 1. Expand 푸시업 -> full UI + ▴ collapse button -> manually re-collapse
+    await user.click(within(pushupRow).getByRole('button', { expanded: false }))
+    expect(within(pushupRow).getByText('추가 세트 가능')).toBeInTheDocument()
+    expect(within(pushupRow).getByRole('progressbar')).toBeInTheDocument()
+    const collapsePushupBtn = within(pushupRow).getByRole('button', {
+      name: '푸시업 접기',
+      expanded: true,
+    })
+    await user.click(collapsePushupBtn)
+    expect(within(pushupRow).getByRole('button', { expanded: false })).toHaveTextContent('20 / 20회')
+    expect(within(pushupRow).queryByRole('button', { name: '+ 기록' })).not.toBeInTheDocument()
+
+    // 2. Expand 푸시업 again and log extra 20 reps via quick-log -> auto-collapses with 40 / 20회
+    await user.click(within(pushupRow).getByRole('button', { expanded: false }))
+    await user.click(within(pushupRow).getByRole('button', { name: '⚡ 20회' }))
+    await waitFor(() => {
+      const collapsedBtn = within(pushupRow).getByRole('button', { expanded: false })
+      expect(collapsedBtn).toHaveTextContent('40 / 20회')
+      expect(within(pushupRow).queryByRole('button', { name: '+ 기록' })).not.toBeInTheDocument()
+    })
+
+    // 3. Expand 복부 muscle group item -> child row visible + ▴ collapse button -> re-collapse
+    await user.click(within(coreRow).getByRole('button', { expanded: false }))
+    expect(within(coreRow).getByText('크런치')).toBeInTheDocument()
+    await user.click(within(coreRow).getByRole('button', { name: '복부 접기', expanded: true }))
+    expect(within(coreRow).queryByText('크런치')).not.toBeInTheDocument()
+    expect(within(coreRow).getByRole('button', { expanded: false })).toHaveTextContent('15 / 15회')
+
+    // 4. Expand completed PR item and re-measure with SAME value (35) -> auto-collapses
+    const benchCard = screen.getByTestId('workout-routine-card-612')
+    const benchPushupRow = getRoutineItemRow(benchCard, '푸시업')
+    await user.click(within(benchPushupRow).getByRole('button', { expanded: false }))
+    await user.click(within(benchPushupRow).getByRole('button', { name: '+ 측정' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      const collapsedBtn = within(benchPushupRow).getByRole('button', { expanded: false })
+      expect(collapsedBtn).toHaveTextContent('오늘 35회')
+      expect(within(benchPushupRow).queryByRole('button', { name: '+ 측정' })).not.toBeInTheDocument()
+    })
+  })
+
+  it('collapses fully completed regular and benchmark routine cards behind heading disclosure buttons without summary tags, while keeping mixed goal_type none routines expanded with 목표 달성 badge', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    const pushup = makeWorkoutActivityType({ id: 1021, code: 'r_pushup', name: '푸시업', display_order: 1 })
+    const squat = makeWorkoutActivityType({ id: 1022, code: 'r_squat', name: '스쿼트', display_order: 2 })
+    const mobility = makeWorkoutActivityType({
+      id: 1023,
+      code: 'r_mobility',
+      name: '자유 스트레칭',
+      template_fields: { sets: false, reps: false, memo: true },
+      display_order: 3,
+    })
+
+    const doneRegularRoutine = makeWorkoutRoutine({
+      id: 621,
+      name: '완료 일반 루틴',
+      color: 'emerald',
+      memo: '숨겨질 루틴 메모',
+      items: [
+        {
+          id: 6211,
+          routine_id: 621,
+          activity_type_id: 1021,
+          goal_type: 'reps',
+          goal_value: 20,
+          metric_unit: null,
+          note: null,
+          display_order: 1,
+        },
+        {
+          id: 6212,
+          routine_id: 621,
+          activity_type_id: 1022,
+          goal_type: 'reps',
+          goal_value: 30,
+          metric_unit: null,
+          note: null,
+          display_order: 2,
+        },
+      ],
+    })
+    const mixedRegularRoutine = makeWorkoutRoutine({
+      id: 622,
+      name: '목표없음 혼재 루틴',
+      color: 'indigo',
+      display_order: 2,
+      items: [
+        {
+          id: 6221,
+          routine_id: 622,
+          activity_type_id: 1021,
+          goal_type: 'reps',
+          goal_value: 20,
+          metric_unit: null,
+          note: null,
+          display_order: 1,
+        },
+        {
+          id: 6222,
+          routine_id: 622,
+          activity_type_id: 1023,
+          goal_type: 'none',
+          goal_value: null,
+          metric_unit: null,
+          note: null,
+          display_order: 2,
+        },
+      ],
+    })
+    const doneBenchRoutine = makeWorkoutRoutine({
+      id: 623,
+      name: '완료 PR 루틴',
+      routine_type: 'benchmark',
+      color: 'amber',
+      display_order: 3,
+      items: [
+        {
+          id: 6231,
+          routine_id: 623,
+          activity_type_id: 1021,
+          goal_type: null,
+          goal_value: null,
+          metric_unit: '회',
+          note: null,
+          display_order: 1,
+        },
+      ],
+    })
+
+    const startedAt = new Date(2026, 11, 20, 9, 0, 0).toISOString()
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...WORKOUT_TRACKER, activity_types: [pushup, squat, mobility] }],
+      workoutRoutines: [doneRegularRoutine, mixedRegularRoutine, doneBenchRoutine],
+      entries: [
+        makeWorkoutTestEntry(7201, pushup, { reps: 20 }, startedAt),
+        makeWorkoutTestEntry(7202, squat, { reps: 30 }, startedAt),
+        makeWorkoutTestEntry(7203, pushup, { is_benchmark: true, metric_value: 30, unit: '회' }, startedAt),
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    // 1. Completed regular routine card is collapsed behind <h3><button aria-expanded="false"> (no <summary>)
+    const doneRegularCard = await screen.findByTestId('workout-routine-card-621')
+    expect(doneRegularCard.querySelector('summary')).toBeNull()
+    const regularHeading = within(doneRegularCard).getByRole('heading', { level: 3 })
+    const regularToggle = within(regularHeading).getByRole('button', { expanded: false })
+    expect(regularToggle).toHaveTextContent('✓')
+    expect(regularToggle).toHaveTextContent('완료 일반 루틴')
+    expect(regularToggle).toHaveTextContent('목표 달성 · 2/2')
+    expect(within(doneRegularCard).queryByText('숨겨질 루틴 메모')).not.toBeInTheDocument()
+    expect(within(doneRegularCard).queryByRole('button', { name: '오늘 해제' })).not.toBeInTheDocument()
+    expect(within(doneRegularCard).queryByRole('list')).not.toBeInTheDocument()
+
+    // Expand regular routine -> shows items and 오늘 해제, re-collapse hides them
+    await user.click(regularToggle)
+    const expandedRegularHeading = within(doneRegularCard).getByRole('heading', { level: 3 })
+    expect(within(expandedRegularHeading).getByRole('button', { expanded: true })).toBeInTheDocument()
+    expect(within(doneRegularCard).getByText('숨겨질 루틴 메모')).toBeInTheDocument()
+    expect(within(doneRegularCard).getByRole('button', { name: '오늘 해제' })).toBeInTheDocument()
+    expect(within(doneRegularCard).getAllByRole('listitem')).toHaveLength(2)
+    await user.click(within(expandedRegularHeading).getByRole('button', { expanded: true }))
+    expect(within(doneRegularCard).queryByRole('button', { name: '오늘 해제' })).not.toBeInTheDocument()
+
+    // 2. Mixed routine with goal_type: 'none' keeps 목표 달성 badge and stays expanded
+    const mixedCard = screen.getByTestId('workout-routine-card-622')
+    expect(within(mixedCard).getByText('목표 달성')).toBeInTheDocument()
+    expect(within(mixedCard).getByRole('button', { name: '오늘 해제' })).toBeInTheDocument()
+    expect(within(getRoutineItemRow(mixedCard, '자유 스트레칭')).getByRole('button', { name: '+ 기록' })).toBeInTheDocument()
+    expect(within(getRoutineItemRow(mixedCard, '푸시업')).getByRole('button', { expanded: false })).toBeInTheDocument()
+
+    // 3. Completed benchmark routine card is collapsed with 측정 완료 · 1/1
+    const doneBenchCard = screen.getByTestId('workout-routine-card-623')
+    expect(doneBenchCard.querySelector('summary')).toBeNull()
+    const benchHeading = within(doneBenchCard).getByRole('heading', { level: 3 })
+    const benchToggle = within(benchHeading).getByRole('button', { expanded: false })
+    expect(benchToggle).toHaveTextContent('✓')
+    expect(benchToggle).toHaveTextContent('완료 PR 루틴')
+    expect(benchToggle).toHaveTextContent('측정 완료 · 1/1')
+    expect(within(doneBenchCard).queryByRole('button', { name: '오늘 해제' })).not.toBeInTheDocument()
+    expect(within(doneBenchCard).queryByRole('list')).not.toBeInTheDocument()
+
+    await user.click(benchToggle)
+    expect(within(doneBenchCard).getByRole('button', { name: '오늘 해제' })).toBeInTheDocument()
+    expect(within(doneBenchCard).getAllByRole('listitem')).toHaveLength(1)
+  })
+
+  it('keeps completed items and routines automatically expanded while an Active Timer runs and collapses them again when the timer stops', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    const coreGroup: WorkoutMuscleGroup = {
+      id: 92,
+      tracker_id: 20,
+      name: '코어 타이머',
+      color: 'teal',
+      display_order: 1,
+      created_at: '2026-12-19T00:00:00Z',
+      updated_at: '2026-12-19T00:00:00Z',
+    }
+    const plank = makeWorkoutActivityType({
+      id: 1031,
+      code: 't_plank',
+      name: '플랭크',
+      supports_timer: true,
+      template_fields: { sets: false, reps: false, duration_seconds: true, memo: true },
+      display_order: 1,
+    })
+    const mgPlank = makeWorkoutActivityType({
+      id: 1032,
+      code: 't_mg_plank',
+      name: '사이드 플랭크',
+      supports_timer: true,
+      muscle_group_id: 92,
+      template_fields: { sets: false, reps: false, duration_seconds: true, memo: true },
+      display_order: 2,
+    })
+    const regularRoutine = makeWorkoutRoutine({
+      id: 631,
+      name: '완료 타이머 루틴',
+      items: [
+        {
+          id: 6311,
+          routine_id: 631,
+          activity_type_id: 1031,
+          goal_type: 'seconds',
+          goal_value: 30,
+          metric_unit: null,
+          note: null,
+          display_order: 1,
+        },
+        {
+          id: 6312,
+          routine_id: 631,
+          activity_type_id: null,
+          muscle_group_id: 92,
+          goal_type: 'seconds',
+          goal_value: 30,
+          metric_unit: null,
+          note: null,
+          display_order: 2,
+        },
+      ],
+    })
+    const completedAt = new Date(2026, 11, 20, 9, 0, 0).toISOString()
+    const completedEnd = new Date(2026, 11, 20, 9, 0, 30).toISOString()
+    const timerStart = new Date(2026, 11, 20, 9, 59, 40).toISOString()
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...WORKOUT_TRACKER, activity_types: [plank, mgPlank] }],
+      muscleGroups: [coreGroup],
+      workoutRoutines: [regularRoutine],
+      entries: [
+        makeWorkoutTestEntry(7301, plank, { duration_seconds: 30 }, completedAt, completedEnd),
+        makeWorkoutTestEntry(7302, mgPlank, { duration_seconds: 30 }, completedAt, completedEnd),
+        // Running Active Timer on completed muscle group child activity
+        makeWorkoutTestEntry(7303, mgPlank, {}, timerStart, null),
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    // Routine stays expanded because a child item has an Active Timer
+    const card = await screen.findByTestId('workout-routine-card-631')
+    expect(within(card).getByRole('button', { name: '오늘 해제' })).toBeInTheDocument()
+    // The completed item WITHOUT timer (플랭크) stays collapsed
+    const plankRow = getRoutineItemRow(card, '플랭크')
+    expect(within(plankRow).getByRole('button', { expanded: false })).toBeInTheDocument()
+    // The completed muscle group item WITH timer (코어 타이머 -> 사이드 플랭크) auto-expands with inline timer controls and no collapse button
+    const mgRow = getRoutineItemRow(card, '코어 타이머')
+    expect(within(mgRow).queryByRole('button', { name: '코어 타이머 접기' })).not.toBeInTheDocument()
+    const childRow = getRoutineItemRow(mgRow, '사이드 플랭크')
+    expect(within(childRow).getByRole('button', { name: '00:20' })).toBeInTheDocument()
+    const stopBtn = within(childRow).getByRole('button', { name: '종료' })
+
+    // Stopping the inline timer removes the active timer -> both item and routine auto-collapse
+    await user.click(stopBtn)
+    await waitFor(() => {
+      const heading = within(card).getByRole('heading', { level: 3 })
+      const collapsedRoutineBtn = within(heading).getByRole('button', { expanded: false })
+      expect(collapsedRoutineBtn).toHaveTextContent('목표 달성 · 2/2')
+      expect(within(card).queryByRole('button', { name: '오늘 해제' })).not.toBeInTheDocument()
+    })
+
+    // Also test direct completed item manually expanded -> start timer -> stop timer -> auto-collapses
+    await user.click(within(within(card).getByRole('heading', { level: 3 })).getByRole('button', { expanded: false }))
+    const expandedPlankRow = getRoutineItemRow(card, '플랭크')
+    await user.click(within(expandedPlankRow).getByRole('button', { expanded: false }))
+    await user.click(within(expandedPlankRow).getByRole('button', { name: '▶ 시작' }))
+    await waitFor(() => {
+      expect(within(expandedPlankRow).getByRole('button', { name: '00:00' })).toBeInTheDocument()
+      expect(within(expandedPlankRow).queryByRole('button', { name: '플랭크 접기' })).not.toBeInTheDocument()
+    })
+    await user.click(within(expandedPlankRow).getByRole('button', { name: '종료' }))
+    await waitFor(() => {
+      expect(within(expandedPlankRow).getByRole('button', { expanded: false })).toBeInTheDocument()
     })
   })
 })
