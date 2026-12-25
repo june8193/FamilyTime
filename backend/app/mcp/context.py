@@ -10,10 +10,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Member
+from app.entries.sse import TrackerEventBroker, get_sse_broker
+from app.models import Member, TrackerRole
 from app.trackers.rbac import TrackerAccess, get_tracker_access
 
 READ_ONLY_TOOL_ANNOTATIONS = ToolAnnotations(readOnlyHint=True)
+WRITE_TOOL_ANNOTATIONS = ToolAnnotations(readOnlyHint=False)
 
 TrackerIdParam = Annotated[
     int,
@@ -89,10 +91,21 @@ def open_mcp_member_session(ctx: Context) -> Generator[tuple[Session, Member], N
         yield db, member
 
 
-def require_mcp_tracker_access(db: Session, tracker_id: int, member: Member) -> TrackerAccess:
-    """Verify Member has Viewer/Editor/Owner access to Tracker, raising ValueError on denial."""
+def open_mcp_sse_broker(ctx: Context) -> TrackerEventBroker:
+    """Return the app-scoped TrackerEventBroker for broadcasting SSE updates from MCP tools."""
+    return get_sse_broker(_require_http_request(ctx))
+
+
+def require_mcp_tracker_access(
+    db: Session,
+    tracker_id: int,
+    member: Member,
+    *,
+    allowed_roles: frozenset[TrackerRole] | None = None,
+) -> TrackerAccess:
+    """Verify Member has sufficient Tracker Role access, raising ValueError on denial."""
     try:
-        return get_tracker_access(db, tracker_id, member)
+        return get_tracker_access(db, tracker_id, member, allowed_roles=allowed_roles)
     except HTTPException as exc:
         raise ValueError(str(exc.detail)) from exc
 

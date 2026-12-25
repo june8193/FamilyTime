@@ -10,6 +10,7 @@ from app.config import get_settings_from_app
 from app.mcp.context import open_app_db_session
 from app.mcp.tools_entries import register_entry_tools
 from app.mcp.tools_logs import register_log_tools
+from app.mcp.tools_routine_rules import register_routine_rule_tools
 from app.mcp.tools_trackers import register_tracker_tools
 from app.oauth.router import resolve_public_base_url
 
@@ -19,12 +20,16 @@ def create_mcp_server() -> MCPServer:
     server = MCPServer(
         name="FamilyTime",
         instructions=(
-            "Read-only MCP server for FamilyTime. "
-            "Discover accessible Trackers first with list_trackers and get_tracker_detail."
+            "MCP server for FamilyTime. "
+            "Discover accessible Trackers first with list_trackers and get_tracker_detail. "
+            "Supports reading Tracker data/rules, managing temporary routine guides (expires_at required), "
+            "and dismissing or restoring routine rules for one cycle (Owner/Editor only). "
+            "Permanent routine rules (expires_at=null) cannot be updated or deleted via MCP."
         ),
     )
     register_tracker_tools(server)
     register_entry_tools(server)
+    register_routine_rule_tools(server)
     register_log_tools(server)
     # Initialize StreamableHTTPSessionManager; DNS rebinding protection is disabled because
     # FamilyTime is served behind reverse proxies and enforces Bearer auth.

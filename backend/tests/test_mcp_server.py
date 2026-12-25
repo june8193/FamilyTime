@@ -1,5 +1,5 @@
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -1403,7 +1403,7 @@ def test_mcp_all_tool_parameters_have_descriptions() -> None:
 
     srv = create_mcp_server()
     tools = asyncio.run(srv.list_tools())
-    assert len(tools) == 9
+    assert len(tools) == 15
     for tool in tools:
         props = tool.input_schema.get("properties", {})
         for param_name, schema in props.items():
@@ -1411,3 +1411,803 @@ def test_mcp_all_tool_parameters_have_descriptions() -> None:
             assert isinstance(desc, str) and desc.strip(), (
                 f"{tool.name}.{param_name} is missing a parameter description"
             )
+            if "default" in schema and schema["default"] is None and schema.get("type") not in (None, "null"):
+                raise AssertionError(
+                    f"{tool.name}.{param_name} has null default incompatible with type={schema.get('type')}"
+                )
+
+
+def _seed_routine_rules_mcp_context(db_session: Session) -> dict:
+    owner = Member(email="owner@family.org", display_name="아빠", is_active=True)
+    editor = Member(email="editor@family.org", display_name="엄마", is_active=True)
+    viewer = Member(email="viewer@family.org", display_name="고모", is_active=True)
+    outsider = Member(email="outsider@family.org", display_name="외부인", is_active=True)
+    db_session.add_all([owner, editor, viewer, outsider])
+    db_session.flush()
+
+    tracker = Tracker(
+        category=TrackerCategory.BABYCARE.value,
+        name="장현 육아",
+        birth_date=date(2025, 1, 15),
+    )
+    db_session.add(tracker)
+    db_session.flush()
+    db_session.add_all(
+        [
+            TrackerMembership(
+                tracker_id=tracker.id, member_id=owner.id, role=TrackerRole.OWNER.value
+            ),
+            TrackerMembership(
+                tracker_id=tracker.id, member_id=editor.id, role=TrackerRole.EDITOR.value
+            ),
+            TrackerMembership(
+                tracker_id=tracker.id, member_id=viewer.id, role=TrackerRole.VIEWER.value
+            ),
+        ]
+    )
+    formula_at = _builtin_activity(db_session, "babycare", "formula")
+    db_session.commit()
+
+    _, owner_key = create_member_api_key(db_session, owner, "Owner MCP")
+    _, editor_key = create_member_api_key(db_session, editor, "Editor MCP")
+    _, viewer_key = create_member_api_key(db_session, viewer, "Viewer MCP")
+    _, outsider_key = create_member_api_key(db_session, outsider, "Outsider MCP")
+
+    return {
+        "owner": owner,
+        "editor": editor,
+        "viewer": viewer,
+        "outsider": outsider,
+        "tracker": tracker,
+        "formula_at": formula_at,
+        "owner_key": owner_key,
+        "editor_key": editor_key,
+        "viewer_key": viewer_key,
+        "outsider_key": outsider_key,
+    }
+
+
+def test_mcp_list_routine_rules_and_tracker_detail_include_status_fields(
+    db_session: Session, tmp_path: Path
+) -> None:
+    ctx_data = _seed_routine_rules_mcp_context(db_session)
+    tracker = ctx_data["tracker"]
+    owner = ctx_data["owner"]
+    formula_at = ctx_data["formula_at"]
+    now = datetime.now(UTC)
+    future_exp = now + timedelta(hours=6)
+    past_exp = now - timedelta(hours=2)
+    dismissed_at = now - timedelta(minutes=15)
+
+    permanent_rule = RoutineRule(
+        tracker_id=tracker.id,
+        name="정규 수유 간격",
+        intent="recommended",
+        rule_type="elapsed_interval",
+        source_activity_type_ids=[formula_at.id],
+        source_activity_filters={},
+        target_activity_type_ids=[formula_at.id],
+        target_activity_filters={},
+        anchor="start",
+        min_minutes=180,
+        dismissed_at=dismissed_at,
+        is_enabled=True,
+        display_order=0,
+        created_by=owner.id,
+        updated_by=owner.id,
+    )
+    active_temp = RoutineRule(
+        tracker_id=tracker.id,
+        name="진료 안내",
+        intent="recommended",
+        rule_type="temporary_guide",
+        source_activity_type_ids=[],
+        source_activity_filters={},
+        target_activity_type_ids=[],
+        target_activity_filters={},
+        expires_at=future_exp,
+        message="오후 2시 소아과",
+        is_enabled=True,
+        display_order=1,
+        created_by=owner.id,
+        updated_by=owner.id,
+    )
+    expired_temp = RoutineRule(
+        tracker_id=tracker.id,
+        name="지난 임시 안내",
+        intent="restricted",
+        rule_type="temporary_guide",
+        source_activity_type_ids=[],
+        source_activity_filters={},
+        target_activity_type_ids=[],
+        target_activity_filters={},
+        expires_at=past_exp,
+        is_enabled=True,
+        display_order=2,
+        created_by=owner.id,
+        updated_by=owner.id,
+    )
+    db_session.add_all([permanent_rule, active_temp, expired_temp])
+    db_session.commit()
+
+    with _create_mcp_test_client(db_session, tmp_path) as client:
+        init_res = client.post(
+            "/mcp",
+            headers=_mcp_headers(ctx_data["viewer_key"]),
+            json=_mcp_initialize_payload(),
+        )
+        assert init_res.status_code == 200
+        instructions = init_res.json()["result"]["instructions"]
+        assert "read-only" not in instructions.lower()
+        assert "temporary" in instructions.lower()
+        assert "dismiss" in instructions.lower()
+
+        viewer_session = init_res.headers["Mcp-Session-Id"]
+        client.post(
+            "/mcp",
+            headers=_mcp_headers(ctx_data["viewer_key"], session_id=viewer_session),
+            json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+        )
+
+        # list_routine_rules tool is annotated readOnlyHint=True
+        tools_res = client.post(
+            "/mcp",
+            headers=_mcp_headers(ctx_data["viewer_key"], session_id=viewer_session),
+            json={"jsonrpc": "2.0", "id": 100, "method": "tools/list"},
+        )
+        tools = {t["name"]: t for t in tools_res.json()["result"]["tools"]}
+        assert tools["list_routine_rules"]["annotations"]["readOnlyHint"] is True
+
+        # Viewer can read list_routine_rules and get_tracker_detail with status fields
+        for tool_name in ("list_routine_rules", "get_tracker_detail"):
+            res = _call_mcp_tool(
+                client,
+                ctx_data["viewer_key"],
+                viewer_session,
+                tool_name,
+                arguments={"tracker_id": tracker.id},
+                request_id=101,
+            )
+            assert res["isError"] is False
+            rules = json.loads(res["content"][0]["text"])["routine_rules"]
+            assert [r["name"] for r in rules] == ["정규 수유 간격", "진료 안내", "지난 임시 안내"]
+
+            perm, active, expired = rules
+            assert perm["dismissed_at"] is not None
+            assert perm["expires_at"] is None
+            assert perm["is_temporary"] is False
+            assert perm["is_expired"] is False
+
+            assert active["dismissed_at"] is None
+            assert active["expires_at"] is not None
+            assert active["is_temporary"] is True
+            assert active["is_expired"] is False
+
+            assert expired["expires_at"] is not None
+            assert expired["is_temporary"] is True
+            assert expired["is_expired"] is True
+
+        # Outsider is rejected
+        outsider_session = _initialize_mcp_session(client, ctx_data["outsider_key"])
+        denied = _call_mcp_tool(
+            client,
+            ctx_data["outsider_key"],
+            outsider_session,
+            "list_routine_rules",
+            arguments={"tracker_id": tracker.id},
+            request_id=102,
+        )
+        assert denied["isError"] is True
+
+
+def _run_with_sse_events(client: TestClient, db_session: Session, tracker_id: int, viewer: Member, action):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.auth.sessions import create_db_session
+
+    viewer_session = create_db_session(db_session, viewer, ttl_days=180)
+    viewer_client = TestClient(client.app)
+    viewer_client.cookies.set("familytime_session", viewer_session.id)
+    connected = threading.Event()
+    received_lines: list[str] = []
+
+    def _consume() -> None:
+        with viewer_client.stream("GET", f"/api/trackers/{tracker_id}/events") as response:
+            assert response.status_code == 200
+            for line in response.iter_lines():
+                received_lines.append(line)
+                if line.startswith("event: connected"):
+                    connected.set()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(_consume)
+        try:
+            assert connected.wait(timeout=3.0), "SSE stream did not emit connected event"
+            result = action()
+        finally:
+            client.app.state.sse_broker.disconnect_member(viewer.id)
+            future.result(timeout=3.0)
+
+    event_count = sum(1 for line in received_lines if line == "event: routine_rules_updated")
+    data_lines = [line[len("data: ") :] for line in received_lines if line.startswith("data: ")]
+    payloads = [json.loads(dl) for dl in data_lines if dl.strip()]
+    rule_events = [p for p in payloads if "reason" in p]
+    return result, event_count, rule_events
+
+
+def test_mcp_create_temporary_routine_guide_crud_validation_rbac_and_sse(
+    db_session: Session, tmp_path: Path
+) -> None:
+    ctx_data = _seed_routine_rules_mcp_context(db_session)
+    tracker = ctx_data["tracker"]
+    formula_at = ctx_data["formula_at"]
+    future_exp = (datetime.now(UTC) + timedelta(hours=12)).isoformat().replace("+00:00", "Z")
+    past_exp = (datetime.now(UTC) - timedelta(hours=1)).isoformat().replace("+00:00", "Z")
+
+    with _create_mcp_test_client(db_session, tmp_path) as client:
+        owner_session = _initialize_mcp_session(client, ctx_data["owner_key"])
+        editor_session = _initialize_mcp_session(client, ctx_data["editor_key"])
+        viewer_session = _initialize_mcp_session(client, ctx_data["viewer_key"])
+        outsider_session = _initialize_mcp_session(client, ctx_data["outsider_key"])
+
+        tools_res = client.post(
+            "/mcp",
+            headers=_mcp_headers(ctx_data["editor_key"], session_id=editor_session),
+            json={"jsonrpc": "2.0", "id": 200, "method": "tools/list"},
+        )
+        tools = {t["name"]: t for t in tools_res.json()["result"]["tools"]}
+        assert tools["create_temporary_routine_guide"]["annotations"]["readOnlyHint"] is False
+
+        # Viewer and outsider rejected
+        for key, sid in (
+            (ctx_data["viewer_key"], viewer_session),
+            (ctx_data["outsider_key"], outsider_session),
+        ):
+            denied = _call_mcp_tool(
+                client,
+                key,
+                sid,
+                "create_temporary_routine_guide",
+                arguments={
+                    "tracker_id": tracker.id,
+                    "name": "권한 없음",
+                    "intent": "recommended",
+                    "expires_at": future_exp,
+                },
+                request_id=201,
+            )
+            assert denied["isError"] is True
+
+        # Missing, null, past expires_at and invalid cross-field payload rejected
+        for bad_args in (
+            {"tracker_id": tracker.id, "name": "만료 없음", "intent": "recommended"},
+            {
+                "tracker_id": tracker.id,
+                "name": "만료 null",
+                "intent": "recommended",
+                "expires_at": None,
+            },
+            {
+                "tracker_id": tracker.id,
+                "name": "과거 만료",
+                "intent": "recommended",
+                "expires_at": past_exp,
+            },
+            {
+                "tracker_id": tracker.id,
+                "name": "잘못된 임시안내",
+                "intent": "recommended",
+                "rule_type": "temporary_guide",
+                "source_activity_type_ids": [formula_at.id],
+                "expires_at": future_exp,
+            },
+        ):
+            bad_res = _call_mcp_tool(
+                client,
+                ctx_data["editor_key"],
+                editor_session,
+                "create_temporary_routine_guide",
+                arguments=bad_args,
+                request_id=202,
+            )
+            assert bad_res["isError"] is True
+
+        # Editor creates temporary_guide & Owner creates temporary elapsed_interval with SSE broadcast
+        def _create_both():
+            r1 = _call_mcp_tool(
+                client,
+                ctx_data["editor_key"],
+                editor_session,
+                "create_temporary_routine_guide",
+                arguments={
+                    "tracker_id": tracker.id,
+                    "name": "소아과 방문",
+                    "intent": "recommended",
+                    "message": "오후 3시 진료",
+                    "active_window_start": "09:00",
+                    "active_window_end": "18:00",
+                    "expires_at": future_exp,
+                },
+                request_id=203,
+            )
+            r2 = _call_mcp_tool(
+                client,
+                ctx_data["owner_key"],
+                owner_session,
+                "create_temporary_routine_guide",
+                arguments={
+                    "tracker_id": tracker.id,
+                    "name": "임시 수유 간격",
+                    "intent": "recommended",
+                    "rule_type": "elapsed_interval",
+                    "source_activity_type_ids": [formula_at.id],
+                    "target_activity_type_ids": [formula_at.id],
+                    "anchor": "start",
+                    "min_minutes": 150,
+                    "expires_at": future_exp,
+                },
+                request_id=204,
+            )
+            return r1, r2
+
+        (res1, res2), event_count, rule_events = _run_with_sse_events(
+            client, db_session, tracker.id, ctx_data["viewer"], _create_both
+        )
+        assert res1["isError"] is False
+        assert res2["isError"] is False
+
+        created1 = json.loads(res1["content"][0]["text"])
+        created2 = json.loads(res2["content"][0]["text"])
+        assert created1["rule_type"] == "temporary_guide"
+        assert created1["is_temporary"] is True
+        assert created1["is_expired"] is False
+        assert created1["message"] == "오후 3시 진료"
+        assert created1["created_by"] == ctx_data["editor"].id
+
+        assert created2["rule_type"] == "elapsed_interval"
+        assert created2["is_temporary"] is True
+        assert created2["min_minutes"] == 150
+        assert created2["created_by"] == ctx_data["owner"].id
+
+        assert event_count == 2
+        assert rule_events == [
+            {"tracker_id": tracker.id, "reason": "rule_created", "rule_id": created1["id"]},
+            {"tracker_id": tracker.id, "reason": "rule_created", "rule_id": created2["id"]},
+        ]
+
+        # Enforce 30 non-expired rule cap via shared service
+        for idx in range(28):
+            db_session.add(
+                RoutineRule(
+                    tracker_id=tracker.id,
+                    name=f"규칙 {idx}",
+                    intent="recommended",
+                    rule_type="temporary_guide",
+                    source_activity_type_ids=[],
+                    source_activity_filters={},
+                    target_activity_type_ids=[],
+                    target_activity_filters={},
+                    expires_at=datetime.now(UTC) + timedelta(hours=12),
+                    is_enabled=True,
+                    display_order=idx + 2,
+                    created_by=ctx_data["owner"].id,
+                    updated_by=ctx_data["owner"].id,
+                )
+            )
+        db_session.commit()
+        cap_res = _call_mcp_tool(
+            client,
+            ctx_data["owner_key"],
+            owner_session,
+            "create_temporary_routine_guide",
+            arguments={
+                "tracker_id": tracker.id,
+                "name": "상한 초과",
+                "intent": "recommended",
+                "expires_at": future_exp,
+            },
+            request_id=205,
+        )
+        assert cap_res["isError"] is True
+
+
+def test_mcp_update_and_delete_temporary_guide_protect_permanent_rules_and_emit_sse(
+    db_session: Session, tmp_path: Path
+) -> None:
+    ctx_data = _seed_routine_rules_mcp_context(db_session)
+    tracker = ctx_data["tracker"]
+    owner = ctx_data["owner"]
+    formula_at = ctx_data["formula_at"]
+    now = datetime.now(UTC)
+    future_exp_dt = now + timedelta(hours=10)
+    renewed_exp_dt = now + timedelta(days=2)
+    future_exp = future_exp_dt.isoformat().replace("+00:00", "Z")
+    renewed_exp = renewed_exp_dt.isoformat().replace("+00:00", "Z")
+    past_exp = (now - timedelta(hours=1)).isoformat().replace("+00:00", "Z")
+
+    permanent_rule = RoutineRule(
+        tracker_id=tracker.id,
+        name="정규 수유 간격",
+        intent="recommended",
+        rule_type="elapsed_interval",
+        source_activity_type_ids=[formula_at.id],
+        source_activity_filters={},
+        target_activity_type_ids=[formula_at.id],
+        target_activity_filters={},
+        anchor="start",
+        min_minutes=180,
+        message="유지되어야 함",
+        is_enabled=True,
+        display_order=0,
+        created_by=owner.id,
+        updated_by=owner.id,
+    )
+    temp_rule = RoutineRule(
+        tracker_id=tracker.id,
+        name="임시 투약 안내",
+        intent="recommended",
+        rule_type="temporary_guide",
+        source_activity_type_ids=[],
+        source_activity_filters={},
+        target_activity_type_ids=[],
+        target_activity_filters={},
+        expires_at=future_exp_dt,
+        message="초기 안내",
+        is_enabled=True,
+        display_order=1,
+        created_by=owner.id,
+        updated_by=owner.id,
+    )
+    expired_temp = RoutineRule(
+        tracker_id=tracker.id,
+        name="만료된 임시 안내",
+        intent="restricted",
+        rule_type="temporary_guide",
+        source_activity_type_ids=[],
+        source_activity_filters={},
+        target_activity_type_ids=[],
+        target_activity_filters={},
+        expires_at=now - timedelta(hours=3),
+        is_enabled=True,
+        display_order=2,
+        created_by=owner.id,
+        updated_by=owner.id,
+    )
+    db_session.add_all([permanent_rule, temp_rule, expired_temp])
+    db_session.commit()
+
+    with _create_mcp_test_client(db_session, tmp_path) as client:
+        editor_session = _initialize_mcp_session(client, ctx_data["editor_key"])
+        viewer_session = _initialize_mcp_session(client, ctx_data["viewer_key"])
+        outsider_session = _initialize_mcp_session(client, ctx_data["outsider_key"])
+
+        tools_res = client.post(
+            "/mcp",
+            headers=_mcp_headers(ctx_data["editor_key"], session_id=editor_session),
+            json={"jsonrpc": "2.0", "id": 300, "method": "tools/list"},
+        )
+        tools = {t["name"]: t for t in tools_res.json()["result"]["tools"]}
+        assert tools["update_temporary_routine_guide"]["annotations"]["readOnlyHint"] is False
+        assert tools["delete_temporary_routine_guide"]["annotations"]["readOnlyHint"] is False
+
+        # Viewer & outsider rejected on both update and delete
+        for key, sid in (
+            (ctx_data["viewer_key"], viewer_session),
+            (ctx_data["outsider_key"], outsider_session),
+        ):
+            u_denied = _call_mcp_tool(
+                client,
+                key,
+                sid,
+                "update_temporary_routine_guide",
+                arguments={"tracker_id": tracker.id, "rule_id": temp_rule.id, "name": "불가"},
+                request_id=301,
+            )
+            d_denied = _call_mcp_tool(
+                client,
+                key,
+                sid,
+                "delete_temporary_routine_guide",
+                arguments={"tracker_id": tracker.id, "rule_id": temp_rule.id},
+                request_id=302,
+            )
+            assert u_denied["isError"] is True
+            assert d_denied["isError"] is True
+
+        # Safety boundary: permanent rule (expires_at IS NULL) cannot be updated or deleted
+        perm_update = _call_mcp_tool(
+            client,
+            ctx_data["editor_key"],
+            editor_session,
+            "update_temporary_routine_guide",
+            arguments={
+                "tracker_id": tracker.id,
+                "rule_id": permanent_rule.id,
+                "name": "변경 시도",
+                "expires_at": future_exp,
+            },
+            request_id=303,
+        )
+        perm_delete = _call_mcp_tool(
+            client,
+            ctx_data["editor_key"],
+            editor_session,
+            "delete_temporary_routine_guide",
+            arguments={"tracker_id": tracker.id, "rule_id": permanent_rule.id},
+            request_id=304,
+        )
+        assert perm_update["isError"] is True
+        assert perm_delete["isError"] is True
+
+        db_session.refresh(permanent_rule)
+        assert permanent_rule.name == "정규 수유 간격"
+        assert permanent_rule.expires_at is None
+        assert permanent_rule.message == "유지되어야 함"
+
+        # Temporary rule cannot drop expires_at (null) or move it into the past
+        for bad_update in (
+            {"tracker_id": tracker.id, "rule_id": temp_rule.id, "expires_at": None},
+            {"tracker_id": tracker.id, "rule_id": temp_rule.id, "expires_at": past_exp},
+            {"tracker_id": tracker.id, "rule_id": 999999, "name": "없음"},
+        ):
+            bad_res = _call_mcp_tool(
+                client,
+                ctx_data["editor_key"],
+                editor_session,
+                "update_temporary_routine_guide",
+                arguments=bad_update,
+                request_id=305,
+            )
+            assert bad_res["isError"] is True
+
+        db_session.refresh(temp_rule)
+        assert temp_rule.message == "초기 안내"
+        assert temp_rule.expires_at is not None
+
+        # Update (omitting expires_at preserves it), renew expired temp rule, and delete with SSE
+        def _mutate_all():
+            u1 = _call_mcp_tool(
+                client,
+                ctx_data["editor_key"],
+                editor_session,
+                "update_temporary_routine_guide",
+                arguments={
+                    "tracker_id": tracker.id,
+                    "rule_id": temp_rule.id,
+                    "name": "수정된 투약 안내",
+                    "message": "식후 30분 복용",
+                    "is_enabled": False,
+                },
+                request_id=306,
+            )
+            u2 = _call_mcp_tool(
+                client,
+                ctx_data["editor_key"],
+                editor_session,
+                "update_temporary_routine_guide",
+                arguments={
+                    "tracker_id": tracker.id,
+                    "rule_id": expired_temp.id,
+                    "expires_at": renewed_exp,
+                },
+                request_id=307,
+            )
+            d1 = _call_mcp_tool(
+                client,
+                ctx_data["editor_key"],
+                editor_session,
+                "delete_temporary_routine_guide",
+                arguments={"tracker_id": tracker.id, "rule_id": temp_rule.id},
+                request_id=308,
+            )
+            return u1, u2, d1
+
+        (u1_res, u2_res, d1_res), event_count, rule_events = _run_with_sse_events(
+            client, db_session, tracker.id, ctx_data["viewer"], _mutate_all
+        )
+        assert u1_res["isError"] is False
+        assert u2_res["isError"] is False
+        assert d1_res["isError"] is False
+
+        u1 = json.loads(u1_res["content"][0]["text"])
+        assert u1["name"] == "수정된 투약 안내"
+        assert u1["message"] == "식후 30분 복용"
+        assert u1["is_enabled"] is False
+        assert u1["expires_at"] is not None
+        assert u1["is_temporary"] is True
+
+        u2 = json.loads(u2_res["content"][0]["text"])
+        assert u2["id"] == expired_temp.id
+        assert u2["is_expired"] is False
+        assert u2["is_temporary"] is True
+
+        d1 = json.loads(d1_res["content"][0]["text"])
+        assert d1 == {"deleted": True, "rule_id": temp_rule.id, "tracker_id": tracker.id}
+        assert db_session.get(RoutineRule, temp_rule.id) is None
+
+        assert event_count == 3
+        assert rule_events == [
+            {"tracker_id": tracker.id, "reason": "rule_updated", "rule_id": temp_rule.id},
+            {"tracker_id": tracker.id, "reason": "rule_updated", "rule_id": expired_temp.id},
+            {"tracker_id": tracker.id, "reason": "rule_deleted", "rule_id": temp_rule.id},
+        ]
+
+        # Re-deleting deleted rule returns error
+        missing_del = _call_mcp_tool(
+            client,
+            ctx_data["editor_key"],
+            editor_session,
+            "delete_temporary_routine_guide",
+            arguments={"tracker_id": tracker.id, "rule_id": temp_rule.id},
+            request_id=309,
+        )
+        assert missing_del["isError"] is True
+
+
+def test_mcp_dismiss_and_restore_routine_rule_for_permanent_and_temp_rules_and_sse(
+    db_session: Session, tmp_path: Path
+) -> None:
+    ctx_data = _seed_routine_rules_mcp_context(db_session)
+    tracker = ctx_data["tracker"]
+    owner = ctx_data["owner"]
+    formula_at = ctx_data["formula_at"]
+    other_tracker = Tracker(category=TrackerCategory.GENERAL.value, name="다른 트래커")
+    db_session.add(other_tracker)
+    db_session.flush()
+
+    permanent_rule = RoutineRule(
+        tracker_id=tracker.id,
+        name="정규 수유 간격",
+        intent="recommended",
+        rule_type="elapsed_interval",
+        source_activity_type_ids=[formula_at.id],
+        source_activity_filters={},
+        target_activity_type_ids=[formula_at.id],
+        target_activity_filters={},
+        anchor="start",
+        min_minutes=180,
+        is_enabled=True,
+        display_order=0,
+        created_by=owner.id,
+        updated_by=owner.id,
+    )
+    temp_rule = RoutineRule(
+        tracker_id=tracker.id,
+        name="임시 주의 안내",
+        intent="restricted",
+        rule_type="temporary_guide",
+        source_activity_type_ids=[],
+        source_activity_filters={},
+        target_activity_type_ids=[],
+        target_activity_filters={},
+        expires_at=datetime.now(UTC) + timedelta(hours=8),
+        is_enabled=True,
+        display_order=1,
+        created_by=owner.id,
+        updated_by=owner.id,
+    )
+    other_rule = RoutineRule(
+        tracker_id=other_tracker.id,
+        name="타 트래커 안내",
+        intent="recommended",
+        rule_type="temporary_guide",
+        source_activity_type_ids=[],
+        source_activity_filters={},
+        target_activity_type_ids=[],
+        target_activity_filters={},
+        expires_at=datetime.now(UTC) + timedelta(hours=8),
+        is_enabled=True,
+        display_order=0,
+        created_by=owner.id,
+        updated_by=owner.id,
+    )
+    db_session.add_all([permanent_rule, temp_rule, other_rule])
+    db_session.commit()
+
+    with _create_mcp_test_client(db_session, tmp_path) as client:
+        owner_session = _initialize_mcp_session(client, ctx_data["owner_key"])
+        editor_session = _initialize_mcp_session(client, ctx_data["editor_key"])
+        viewer_session = _initialize_mcp_session(client, ctx_data["viewer_key"])
+        outsider_session = _initialize_mcp_session(client, ctx_data["outsider_key"])
+
+        tools_res = client.post(
+            "/mcp",
+            headers=_mcp_headers(ctx_data["editor_key"], session_id=editor_session),
+            json={"jsonrpc": "2.0", "id": 400, "method": "tools/list"},
+        )
+        tools = {t["name"]: t for t in tools_res.json()["result"]["tools"]}
+        assert tools["dismiss_routine_rule"]["annotations"]["readOnlyHint"] is False
+        assert tools["restore_routine_rule"]["annotations"]["readOnlyHint"] is False
+
+        # Viewer & outsider rejected on both dismiss and restore
+        for key, sid in (
+            (ctx_data["viewer_key"], viewer_session),
+            (ctx_data["outsider_key"], outsider_session),
+        ):
+            for tool_name in ("dismiss_routine_rule", "restore_routine_rule"):
+                denied = _call_mcp_tool(
+                    client,
+                    key,
+                    sid,
+                    tool_name,
+                    arguments={"tracker_id": tracker.id, "rule_id": permanent_rule.id},
+                    request_id=401,
+                )
+                assert denied["isError"] is True
+
+        # Cross-tracker / nonexistent rule_id rejected
+        for bad_rule_id in (other_rule.id, 999999):
+            bad_res = _call_mcp_tool(
+                client,
+                ctx_data["editor_key"],
+                editor_session,
+                "dismiss_routine_rule",
+                arguments={"tracker_id": tracker.id, "rule_id": bad_rule_id},
+                request_id=402,
+            )
+            assert bad_res["isError"] is True
+
+        # Dismiss & restore both permanent and temporary rules with SSE events
+        def _dismiss_and_restore():
+            d_perm = _call_mcp_tool(
+                client,
+                ctx_data["editor_key"],
+                editor_session,
+                "dismiss_routine_rule",
+                arguments={"tracker_id": tracker.id, "rule_id": permanent_rule.id},
+                request_id=403,
+            )
+            d_temp = _call_mcp_tool(
+                client,
+                ctx_data["owner_key"],
+                owner_session,
+                "dismiss_routine_rule",
+                arguments={"tracker_id": tracker.id, "rule_id": temp_rule.id},
+                request_id=404,
+            )
+            r_perm = _call_mcp_tool(
+                client,
+                ctx_data["owner_key"],
+                owner_session,
+                "restore_routine_rule",
+                arguments={"tracker_id": tracker.id, "rule_id": permanent_rule.id},
+                request_id=405,
+            )
+            r_temp = _call_mcp_tool(
+                client,
+                ctx_data["editor_key"],
+                editor_session,
+                "restore_routine_rule",
+                arguments={"tracker_id": tracker.id, "rule_id": temp_rule.id},
+                request_id=406,
+            )
+            return d_perm, d_temp, r_perm, r_temp
+
+        (d_perm_res, d_temp_res, r_perm_res, r_temp_res), event_count, rule_events = (
+            _run_with_sse_events(
+                client, db_session, tracker.id, ctx_data["viewer"], _dismiss_and_restore
+            )
+        )
+        for res in (d_perm_res, d_temp_res, r_perm_res, r_temp_res):
+            assert res["isError"] is False
+
+        d_perm = json.loads(d_perm_res["content"][0]["text"])
+        d_temp = json.loads(d_temp_res["content"][0]["text"])
+        r_perm = json.loads(r_perm_res["content"][0]["text"])
+        r_temp = json.loads(r_temp_res["content"][0]["text"])
+
+        assert d_perm["dismissed_at"] is not None
+        assert d_perm["is_temporary"] is False
+        assert d_temp["dismissed_at"] is not None
+        assert d_temp["is_temporary"] is True
+        assert r_perm["dismissed_at"] is None
+        assert r_temp["dismissed_at"] is None
+
+        assert event_count == 4
+        assert rule_events == [
+            {"tracker_id": tracker.id, "reason": "rule_dismissed", "rule_id": permanent_rule.id},
+            {"tracker_id": tracker.id, "reason": "rule_dismissed", "rule_id": temp_rule.id},
+            {"tracker_id": tracker.id, "reason": "rule_restored", "rule_id": permanent_rule.id},
+            {"tracker_id": tracker.id, "reason": "rule_restored", "rule_id": temp_rule.id},
+        ]

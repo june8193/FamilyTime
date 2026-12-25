@@ -12,9 +12,12 @@ from app.mcp.context import (
     open_mcp_member_session,
     require_mcp_tracker_access,
 )
-from app.models import RoutineRule, Tracker, TrackerMembership, TrackerNotice
+from app.models import Tracker, TrackerMembership, TrackerNotice, utcnow
 from app.notices.schemas import NoticeResponse
-from app.routine_rules.schemas import RoutineRuleResponse
+from app.routine_rules.service import (
+    list_routine_rules_for_tracker,
+    serialize_routine_rule_with_status,
+)
 from app.trackers.router import _to_activity_type_responses
 
 
@@ -69,11 +72,8 @@ def register_tracker_tools(server: MCPServer) -> None:
                 .where(TrackerNotice.tracker_id == access.tracker.id)
                 .order_by(TrackerNotice.display_order.asc(), TrackerNotice.id.asc())
             ).all()
-            routine_rules = db.scalars(
-                select(RoutineRule)
-                .where(RoutineRule.tracker_id == access.tracker.id)
-                .order_by(RoutineRule.display_order.asc(), RoutineRule.id.asc())
-            ).all()
+            now = utcnow()
+            routine_rules = list_routine_rules_for_tracker(db, access.tracker.id)
 
             return {
                 **_serialize_tracker_summary(access.tracker, access.membership.role),
@@ -82,7 +82,6 @@ def register_tracker_tools(server: MCPServer) -> None:
                     NoticeResponse.model_validate(n).model_dump(mode="json") for n in notices
                 ],
                 "routine_rules": [
-                    RoutineRuleResponse.model_validate(r).model_dump(mode="json")
-                    for r in routine_rules
+                    serialize_routine_rule_with_status(r, now=now) for r in routine_rules
                 ],
             }
