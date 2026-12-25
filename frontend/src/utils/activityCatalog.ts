@@ -218,8 +218,13 @@ function formatOppositeSideHint(lastSide: EntrySide | null | undefined): string 
   return lastSide ? `직전: ${lastSide} → 반대편(${getOppositeSide(lastSide)}) 추천` : null
 }
 
-function formatSideSummary(val: unknown): string | null {
+export function formatSideSummary(val: unknown): string | null {
   return isEntrySide(val) ? `${val}측` : null
+}
+
+/** Returns the number when finite and strictly positive, or `null` otherwise. */
+export function getPositiveNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
 }
 
 /** Formats a non-negative duration in seconds as `30초`, `2분`, or `1분 30초`. */

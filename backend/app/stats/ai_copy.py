@@ -25,7 +25,9 @@ from app.stats.diet import (
 from app.stats.general import summarize_general_window
 from app.stats.schemas import AiCopyPreset
 from app.stats.workout import (
+    extract_positive_seconds,
     extract_sets_and_reps,
+    extract_workout_duration_seconds,
     is_benchmark_entry,
     parse_benchmark_reading,
     summarize_workout_window,
@@ -64,6 +66,26 @@ def format_duration_ko(minutes: int) -> str:
     if hours > 0:
         return f"{hours}시간"
     return f"{mins}분"
+
+
+def format_duration_seconds_ko(seconds: int) -> str:
+    """Format non-negative seconds as Korean duration string (e.g. '30초', '1분', '1분 30초')."""
+    safe = max(0, seconds)
+    if safe < 60:
+        return f"{safe}초"
+    mins, rem = divmod(safe, 60)
+    if rem == 0:
+        return f"{mins}분"
+    return f"{mins}분 {rem}초"
+
+
+_WORKOUT_SIDE_LABELS: dict[str, str] = {"좌": "좌측", "우": "우측"}
+
+
+def _format_workout_side(raw: Any) -> str | None:
+    if isinstance(raw, str):
+        return _WORKOUT_SIDE_LABELS.get(raw)
+    return None
 
 
 def format_subject_age_suffix(birth_date: date | None, ref_date: date) -> str:
@@ -355,6 +377,9 @@ def _format_workout_body(
 
     set_count, volume_kg, set_strs = _extract_formatted_sets(details)
     meta = list(initial_meta)
+    duration_seconds = extract_positive_seconds(details.get("duration_seconds"))
+    if duration_seconds is not None:
+        meta.append(format_duration_seconds_ko(duration_seconds))
     if set_strs:
         meta.append(f"{set_count}세트")
         if volume_kg > 0:
@@ -367,7 +392,12 @@ def _format_workout_body(
             meta.append(f"{reps}회")
 
     for key, value in details.items():
-        if key in ("sets", "reps", "is_benchmark", "metric_value", "unit"):
+        if key in ("sets", "reps", "is_benchmark", "metric_value", "unit", "duration_seconds"):
+            continue
+        if key == "side":
+            side_label = _format_workout_side(value)
+            if side_label is not None:
+                meta.append(side_label)
             continue
         if value is not None and value != "":
             meta.append(str(value))
@@ -382,7 +412,12 @@ def _format_custom_workout_bullet(
     mg_names: dict[int, str] | None = None,
 ) -> str:
     time_part, duration_min = _format_entry_time_part(entry)
-    initial_meta = [format_duration_ko(duration_min)] if duration_min > 0 else []
+    has_manual_seconds = extract_positive_seconds(entry.details.get("duration_seconds")) is not None
+    initial_meta = (
+        [format_duration_ko(duration_min)]
+        if duration_min > 0 and not has_manual_seconds
+        else []
+    )
     display_name = _format_activity_name_with_muscle_group(
         entry.name, entry.muscle_group_id, mg_names or {}
     )
@@ -444,6 +479,7 @@ def _build_active_timer_summary_lines(
     tz: tzinfo,
     effective_end_local: datetime,
     mg_names: dict[int, str] | None = None,
+    category: str = "babycare",
 ) -> list[str]:
     summary_lines: list[str] = []
     resolved_mg_names = mg_names or {}
@@ -456,6 +492,10 @@ def _build_active_timer_summary_lines(
             meta.append("밤잠" if details.get("sleep_type") in NIGHT_SLEEP_VALUES else "낮잠")
         elif activity_type.code == "breastfeeding" and details.get("side"):
             meta.append(str(details["side"]))
+        elif category == "workout":
+            side_label = _format_workout_side(details.get("side"))
+            if side_label is not None:
+                meta.append(side_label)
         meta.extend([f"{start_local.strftime('%H:%M')}~", f"{format_duration_ko(duration_min)} 경과"])
         display_name = _format_activity_name_with_muscle_group(
             activity_type.name,
@@ -682,10 +722,20 @@ def _build_workout_ai_copy_markdown(
     kpi = payload.kpi
     mg_names = {g.id: g.name for g in muscle_groups}
     act_mg_name: dict[int, str] = {}
+    act_duration_seconds: dict[int, float] = {}
+    act_has_manual_seconds: set[int] = set()
     for day in agg.daily:
         for entry in day.entries:
             if entry.muscle_group_id is not None and entry.muscle_group_id in mg_names:
                 act_mg_name[entry.activity_type_id] = mg_names[entry.muscle_group_id]
+            act_duration_seconds[entry.activity_type_id] = (
+                act_duration_seconds.get(entry.activity_type_id, 0.0)
+                + extract_workout_duration_seconds(
+                    entry.details, entry.start_local, entry.end_local
+                )
+            )
+            if extract_positive_seconds(entry.details.get("duration_seconds")) is not None:
+                act_has_manual_seconds.add(entry.activity_type_id)
 
     summary_lines = [
         f"- 운동 일수: {kpi.active_days}일 (주 {kpi.weekly_frequency}회)",
@@ -706,7 +756,10 @@ def _build_workout_ai_copy_markdown(
             parts.append(f"{item.total_sets}세트")
         if item.total_volume_kg > 0:
             parts.append(f"총 {_format_number_clean(item.total_volume_kg)}kg")
-        if item.total_duration_minutes > 0:
+        total_secs = act_duration_seconds.get(item.activity_type_id, 0.0)
+        if item.activity_type_id in act_has_manual_seconds and total_secs > 0:
+            parts.append(format_duration_seconds_ko(round(total_secs)))
+        elif item.total_duration_minutes > 0:
             parts.append(format_duration_ko(item.total_duration_minutes))
         mg_tag = f" [{act_mg_name[item.activity_type_id]}]" if item.activity_type_id in act_mg_name else ""
         summary_lines.append(f"- {item.name}{mg_tag}: {' · '.join(parts)}")
@@ -826,7 +879,9 @@ def build_ai_copy_markdown(
     effective_end_local = effective_end_utc.astimezone(tz)
     mg_names = {g.id: g.name for g in muscle_groups}
     active_summary_lines = (
-        _build_active_timer_summary_lines(active_rows, tz, effective_end_local, mg_names)
+        _build_active_timer_summary_lines(
+            active_rows, tz, effective_end_local, mg_names, category=category
+        )
         if active_rows and effective_end_utc > window.start_local.astimezone(UTC)
         else []
     )

@@ -1,6 +1,7 @@
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, tzinfo
+from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Any
 
 from app.activity_types import ResolvedActivityType
@@ -38,6 +39,44 @@ def to_non_negative_int(raw: Any) -> int:
     if isinstance(raw, bool) or not isinstance(raw, (int, float)):
         return 0
     return max(0, round(float(raw)))
+
+
+def _extract_positive_float(raw: Any) -> float | None:
+    """Return float value if finite and strictly positive, or None otherwise."""
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return None
+    if not math.isfinite(raw) or raw <= 0:
+        return None
+    return float(raw)
+
+
+def _seconds_to_minutes(total_seconds: float) -> int:
+    """Convert non-negative seconds to minutes using round-half-up (matching JS Math.round)."""
+    return max(0, math.floor(total_seconds / 60.0 + 0.5))
+
+
+def extract_positive_seconds(raw: Any) -> int | None:
+    """Return rounded positive seconds for finite numeric input, or None otherwise."""
+    val = _extract_positive_float(raw)
+    return round(val) if val is not None else None
+
+
+def extract_workout_duration_seconds(
+    details: dict[str, Any],
+    start_local: datetime,
+    end_local: datetime,
+) -> float:
+    """Return workout duration seconds: duration_seconds > timer elapsed > duration_minutes * 60."""
+    manual_seconds = extract_positive_seconds(details.get("duration_seconds"))
+    if manual_seconds is not None:
+        return float(manual_seconds)
+    timer_seconds = max(0.0, (end_local.astimezone(UTC) - start_local.astimezone(UTC)).total_seconds())
+    if timer_seconds > 0:
+        return timer_seconds
+    manual_minutes = _extract_positive_float(details.get("duration_minutes"))
+    if manual_minutes is not None:
+        return manual_minutes * 60.0
+    return 0.0
 
 
 @dataclass(frozen=True)
@@ -134,7 +173,7 @@ class _WorkoutActivityAcc:
     total_sets: int = 0
     total_reps: int = 0
     total_volume_kg: float = 0.0
-    total_duration_minutes: int = 0
+    total_duration_seconds: float = 0.0
 
 
 @dataclass
@@ -214,7 +253,9 @@ def _accumulate_activity_summary(
         acc.total_sets += set_count
         acc.total_reps += total_reps
         acc.total_volume_kg = round(acc.total_volume_kg + volume_kg, 2)
-    acc.total_duration_minutes += elapsed_minutes(entry.start_local, entry.end_local)
+    acc.total_duration_seconds += extract_workout_duration_seconds(
+        entry.details, entry.start_local, entry.end_local
+    )
 
 
 def _accumulate_muscle_group_summary(
@@ -319,7 +360,7 @@ def _finalize_workout_payload(
             total_sets=acc.total_sets,
             total_reps=acc.total_reps,
             total_volume_kg=acc.total_volume_kg,
-            total_duration_minutes=acc.total_duration_minutes,
+            total_duration_minutes=_seconds_to_minutes(acc.total_duration_seconds),
             share_pct=round((acc.count / total_workouts) * 100.0, 1) if total_workouts > 0 else 0.0,
         )
         for acc in sorted(
@@ -327,7 +368,7 @@ def _finalize_workout_payload(
             key=lambda item: (
                 -item.count,
                 -item.total_sets,
-                -item.total_duration_minutes,
+                -_seconds_to_minutes(item.total_duration_seconds),
                 item.key.name,
             ),
         )

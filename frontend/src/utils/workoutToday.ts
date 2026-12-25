@@ -9,7 +9,7 @@ import type {
   WorkoutRoutineItem,
 } from '../types/tracker'
 import { isActivityColorKey, type ActivityColorKey } from './activityColor'
-import { formatDurationSeconds, getOppositeSide } from './activityCatalog'
+import { formatDurationSeconds, getOppositeSide, getPositiveNumber } from './activityCatalog'
 import { formatElapsedSince, getLocalDateKey } from './babycare'
 import { toLocalDateKey } from './routineRules'
 
@@ -144,10 +144,6 @@ function getEntrySetsCount(entry: EntryItem): number {
     return entry.details.sets.length
   }
   return 1
-}
-
-function getPositiveNumber(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
 }
 
 function getEntrySeconds(entry: EntryItem): number {
