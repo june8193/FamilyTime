@@ -22,6 +22,7 @@ import {
   type WorkoutRoutineItemInput,
 } from './trackerTransport'
 import { filterValidFieldDetails, normalizeMultiSelectValues } from '../utils/activityCatalog'
+import { isRoutineRuleExpired } from '../utils/routineRules'
 import { removeMuscleGroupFromRoutineItems } from '../utils/workoutRoutines'
 
 export interface InMemoryTrackerSeed {
@@ -912,9 +913,8 @@ export function createInMemoryTrackerTransport(
       let deletedCount = 0
       for (let i = routineRules.length - 1; i >= 0; i -= 1) {
         const rule = routineRules[i]
-        if (rule.tracker_id !== trackerId || !rule.expires_at) continue
-        const expiresAtMs = Date.parse(rule.expires_at)
-        if (!Number.isNaN(expiresAtMs) && expiresAtMs <= nowMs) {
+        if (rule.tracker_id !== trackerId) continue
+        if (isRoutineRuleExpired(rule, nowMs)) {
           routineRules.splice(i, 1)
           deletedCount += 1
         }

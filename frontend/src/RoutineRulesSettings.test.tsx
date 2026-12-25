@@ -76,6 +76,22 @@ function makeRule(overrides: Partial<RoutineRuleItem> = {}): RoutineRuleItem {
   }
 }
 
+function makeTemporaryGuideRule(overrides: Partial<RoutineRuleItem> = {}): RoutineRuleItem {
+  return makeRule({
+    rule_type: 'temporary_guide',
+    source_activity_type_ids: [],
+    target_activity_type_ids: [],
+    anchor: null,
+    min_minutes: null,
+    max_minutes: null,
+    active_window_start: null,
+    active_window_end: null,
+    daily_start: null,
+    daily_end: null,
+    ...overrides,
+  })
+}
+
 interface MockOptions {
   initialRules?: RoutineRuleItem[]
   role?: 'Owner' | 'Editor' | 'Viewer'
@@ -886,17 +902,9 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
       const expiredExpiresAt = new Date('2026-12-19T23:15:00').toISOString()
       const initialRules: RoutineRuleItem[] = [
         makeRule({ id: 1, name: '영구 권장 식사', expires_at: null, display_order: 0 }),
-        makeRule({
+        makeTemporaryGuideRule({
           id: 2,
           name: '활성 임시 안내',
-          rule_type: 'temporary_guide',
-          source_activity_type_ids: [],
-          target_activity_type_ids: [],
-          anchor: null,
-          min_minutes: null,
-          max_minutes: null,
-          active_window_start: null,
-          active_window_end: null,
           expires_at: activeExpiresAt,
           display_order: 1,
         }),
@@ -943,31 +951,15 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     try {
       const initialRules: RoutineRuleItem[] = [
         makeRule({ id: 1, name: '영구 규칙', expires_at: null, display_order: 0 }),
-        makeRule({
+        makeTemporaryGuideRule({
           id: 2,
           name: '활성 임시 규칙',
-          rule_type: 'temporary_guide',
-          source_activity_type_ids: [],
-          target_activity_type_ids: [],
-          anchor: null,
-          min_minutes: null,
-          max_minutes: null,
-          active_window_start: null,
-          active_window_end: null,
           expires_at: new Date('2026-12-21T00:00:00').toISOString(),
           display_order: 1,
         }),
-        makeRule({
+        makeTemporaryGuideRule({
           id: 3,
           name: '만료 임시 규칙 1',
-          rule_type: 'temporary_guide',
-          source_activity_type_ids: [],
-          target_activity_type_ids: [],
-          anchor: null,
-          min_minutes: null,
-          max_minutes: null,
-          active_window_start: null,
-          active_window_end: null,
           expires_at: new Date('2026-12-19T23:00:00').toISOString(),
           display_order: 2,
         }),
@@ -1017,17 +1009,9 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     try {
       const initialRules: RoutineRuleItem[] = [
         makeRule({ id: 1, name: '영구 규칙', expires_at: null }),
-        makeRule({
+        makeTemporaryGuideRule({
           id: 2,
           name: '활성 임시 규칙',
-          rule_type: 'temporary_guide',
-          source_activity_type_ids: [],
-          target_activity_type_ids: [],
-          anchor: null,
-          min_minutes: null,
-          max_minutes: null,
-          active_window_start: null,
-          active_window_end: null,
           expires_at: new Date('2026-12-21T00:00:00').toISOString(),
         }),
       ]
@@ -1110,20 +1094,10 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
           expires_at: null,
           display_order: 0,
         }),
-        makeRule({
+        makeTemporaryGuideRule({
           id: 11,
           name: '임시 병원 안내',
           intent: 'recommended',
-          rule_type: 'temporary_guide',
-          source_activity_type_ids: [],
-          target_activity_type_ids: [],
-          anchor: null,
-          min_minutes: null,
-          max_minutes: null,
-          active_window_start: null,
-          active_window_end: null,
-          daily_start: null,
-          daily_end: null,
           expires_at: new Date('2026-12-21T12:00:00').toISOString(),
           display_order: 1,
         }),
@@ -1187,20 +1161,10 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     vi.setSystemTime(new Date('2026-12-20T10:00:00'))
     try {
       const initialRules: RoutineRuleItem[] = [
-        makeRule({
+        makeTemporaryGuideRule({
           id: 21,
           name: '만료된 해열제 안내',
           intent: 'recommended',
-          rule_type: 'temporary_guide',
-          source_activity_type_ids: [],
-          target_activity_type_ids: [],
-          anchor: null,
-          min_minutes: null,
-          max_minutes: null,
-          active_window_start: null,
-          active_window_end: null,
-          daily_start: null,
-          daily_end: null,
           expires_at: new Date('2026-12-20T09:00:00').toISOString(),
           message: '열 재기 확인',
         }),
