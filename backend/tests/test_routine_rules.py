@@ -2551,6 +2551,145 @@ def test_routine_rule_history_excludes_expired_consecutive_days_rules(
     assert history_res.json() == []
 
 
+def test_delete_expired_routine_rules_rbac_filtering_and_sse(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, editor, viewer, outsider = _setup_tracker(client, db_session)
+    _login_as(client, db_session, owner)
+
+    # Create a second tracker to ensure cleanup is strictly scoped to tracker_id
+    other_tracker_res = client.post(
+        "/api/trackers",
+        json={"category": "general", "name": "다른 트래커"},
+    )
+    assert other_tracker_res.status_code == 201
+    other_tracker_id = other_tracker_res.json()["id"]
+
+    now = datetime.now(UTC)
+    past_iso_1 = (now - timedelta(hours=2)).isoformat()
+    past_iso_2 = (now - timedelta(seconds=1)).isoformat()
+    future_iso = (now + timedelta(hours=2)).isoformat()
+
+    def _create_rule(tid: int, payload: dict[str, object]) -> int:
+        res = client.post(f"/api/trackers/{tid}/routine-rules", json=payload)
+        assert res.status_code == 201, res.text
+        return int(res.json()["id"])
+
+    permanent_id = _create_rule(
+        tracker_id,
+        {
+            "name": "영구 권장 식사",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [activity_map["formula"]],
+            "anchor": "start",
+            "min_minutes": 180,
+        },
+    )
+    active_temp_id = _create_rule(
+        tracker_id,
+        {
+            "name": "활성 임시 안내",
+            "intent": "recommended",
+            "rule_type": "temporary_guide",
+            "expires_at": future_iso,
+        },
+    )
+    expired_guide_id = _create_rule(
+        tracker_id,
+        {
+            "name": "만료 임시 안내",
+            "intent": "restricted",
+            "rule_type": "temporary_guide",
+            "expires_at": past_iso_1,
+        },
+    )
+    expired_interval_id = _create_rule(
+        tracker_id,
+        {
+            "name": "만료 임시 간격",
+            "intent": "recommended",
+            "rule_type": "elapsed_interval",
+            "source_activity_type_ids": [activity_map["formula"]],
+            "anchor": "start",
+            "min_minutes": 120,
+            "expires_at": past_iso_2,
+        },
+    )
+    other_expired_id = _create_rule(
+        other_tracker_id,
+        {
+            "name": "타 트래커 만료 안내",
+            "intent": "recommended",
+            "rule_type": "temporary_guide",
+            "expires_at": past_iso_1,
+        },
+    )
+
+    # RBAC: Viewer -> 403, Outsider -> 404 (and must not hit /{rule_id} int validation 422)
+    _login_as(client, db_session, viewer)
+    assert client.delete(f"/api/trackers/{tracker_id}/routine-rules/expired").status_code == 403
+
+    _login_as(client, db_session, outsider)
+    assert client.delete(f"/api/trackers/{tracker_id}/routine-rules/expired").status_code == 404
+
+    # Subscribe SSE as viewer before editor runs bulk cleanup
+    viewer_client = TestClient(client.app)
+    _login_as(viewer_client, db_session, viewer)
+    connected_event = threading.Event()
+    received_lines: list[str] = []
+
+    def _consume_sse() -> None:
+        with viewer_client.stream("GET", f"/api/trackers/{tracker_id}/events") as response:
+            assert response.status_code == 200
+            for line in response.iter_lines():
+                received_lines.append(line)
+                if line.startswith("event: connected"):
+                    connected_event.set()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(_consume_sse)
+        try:
+            assert connected_event.wait(timeout=3.0), "SSE stream did not emit connected event"
+
+            _login_as(client, db_session, editor)
+            cleanup_res = client.delete(f"/api/trackers/{tracker_id}/routine-rules/expired")
+            assert cleanup_res.status_code == 200, cleanup_res.text
+            assert cleanup_res.json() == {"deleted_count": 2}
+
+            # Second call is a no-op with deleted_count=0 and no extra SSE event
+            cleanup_again = client.delete(f"/api/trackers/{tracker_id}/routine-rules/expired")
+            assert cleanup_again.status_code == 200, cleanup_again.text
+            assert cleanup_again.json() == {"deleted_count": 0}
+        finally:
+            _login_as(client, db_session, owner)
+            client.patch(f"/api/admin/members/{viewer.id}", json={"is_active": False})
+            future.result(timeout=3.0)
+
+    # Target tracker retains only permanent and active temporary rules
+    remaining_ids = [
+        r["id"] for r in client.get(f"/api/trackers/{tracker_id}/routine-rules").json()
+    ]
+    assert remaining_ids == [permanent_id, active_temp_id]
+    assert expired_guide_id not in remaining_ids
+    assert expired_interval_id not in remaining_ids
+
+    # Other tracker's expired rule is untouched
+    other_ids = [
+        r["id"] for r in client.get(f"/api/trackers/{other_tracker_id}/routine-rules").json()
+    ]
+    assert other_ids == [other_expired_id]
+
+    event_lines = [line for line in received_lines if line == "event: routine_rules_updated"]
+    assert len(event_lines) == 1
+    data_lines = [line[len("data: ") :] for line in received_lines if line.startswith("data: ")]
+    payloads = [json.loads(dl) for dl in data_lines if dl.strip()]
+    rule_events = [p for p in payloads if "reason" in p]
+    assert rule_events == [
+        {"tracker_id": tracker_id, "reason": "expired_rules_deleted"},
+    ]
+
+
 
 
 

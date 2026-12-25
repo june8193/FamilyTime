@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from fastapi import HTTPException, status
-from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy import ColumnElement, and_, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.entries.sse import TrackerEventBroker
@@ -13,6 +13,12 @@ def non_expired_routine_rule_clause(now: datetime | None = None) -> ColumnElemen
     """Return SQLAlchemy predicate matching permanent and not-yet-expired temporary rules."""
     cutoff = now if now is not None else utcnow()
     return or_(RoutineRule.expires_at.is_(None), RoutineRule.expires_at > cutoff)
+
+
+def expired_routine_rule_clause(now: datetime | None = None) -> ColumnElement[bool]:
+    """Return SQLAlchemy predicate matching temporary rules whose expiration has passed."""
+    cutoff = now if now is not None else utcnow()
+    return and_(RoutineRule.expires_at.is_not(None), RoutineRule.expires_at <= cutoff)
 
 
 def count_non_expired_routine_rules(
@@ -89,3 +95,24 @@ def set_routine_rule_dismissed(
     reason = "rule_dismissed" if dismissed else "rule_restored"
     publish_routine_rules_update(broker, tracker_id, reason, rule.id)
     return rule
+
+
+def delete_expired_routine_rules(
+    db: Session,
+    tracker_id: int,
+    broker: TrackerEventBroker,
+    *,
+    now: datetime | None = None,
+) -> int:
+    """Bulk-delete expired temporary routine rules for a Tracker and emit SSE if any were removed."""
+    result = db.execute(
+        delete(RoutineRule).where(
+            RoutineRule.tracker_id == tracker_id,
+            expired_routine_rule_clause(now),
+        )
+    )
+    deleted_count = int(result.rowcount or 0)
+    if deleted_count > 0:
+        db.commit()
+        publish_routine_rules_update(broker, tracker_id, "expired_rules_deleted")
+    return deleted_count

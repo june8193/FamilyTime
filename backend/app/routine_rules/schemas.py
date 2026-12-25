@@ -472,6 +472,12 @@ class RoutineRuleReorderRequest(BaseModel):
     rule_ids: list[int]
 
 
+class RoutineRuleCleanupResponse(BaseModel):
+    """Result summary for bulk deletion of expired temporary routine rules."""
+
+    deleted_count: int
+
+
 class RoutineRuleResponse(BaseModel):
     """Public representation of a RoutineRule."""
 

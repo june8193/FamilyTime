@@ -1537,12 +1537,16 @@ export interface RoutineRuleListItemProjection {
   rule: RoutineRuleItem
   summary: string
   hasInactiveReference: boolean
+  isTemporary: boolean
+  isExpired: boolean
+  expirationLabel: string | null
 }
 
-/** Projects routine rules into settings list items with summary text and inactive-reference flags. */
+/** Projects routine rules into settings list items with summary text, inactive-reference, and expiration flags. */
 export function projectRoutineRuleListItems(
   rules: readonly RoutineRuleItem[],
   activityTypes: readonly ActivityTypeItem[],
+  nowMs: number = Date.now(),
 ): RoutineRuleListItemProjection[] {
   const activeById = buildActiveActivityMap(activityTypes)
   const activeNameById = buildActiveNameMap(activeById)
@@ -1552,6 +1556,9 @@ export function projectRoutineRuleListItems(
     rule,
     summary: formatRoutineRuleSummary(rule, activeNameById),
     hasInactiveReference: hasInactiveActivityReference(rule, activeIds),
+    isTemporary: rule.expires_at != null,
+    isExpired: isRoutineRuleExpired(rule, nowMs),
+    expirationLabel: formatExpirationDateTime(rule.expires_at),
   }))
 }
 
@@ -1598,6 +1605,12 @@ export function parseLocalDateTimeInputToIso(value: string): string | null {
   const parsed = new Date(trimmed)
   if (Number.isNaN(parsed.getTime())) return null
   return fromLocalDateTimeInputValue(trimmed)
+}
+
+/** Formats an expiration ISO timestamp as an unambiguous local `YYYY-MM-DD HH:MM` label. */
+export function formatExpirationDateTime(iso: string | null | undefined): string | null {
+  const localInput = toOptionalLocalDateTimeInputValue(iso)
+  return localInput ? localInput.replace('T', ' ') : null
 }
 
 /** Formats an expiration ISO timestamp relative to `nowMs` for compact UI previews. */

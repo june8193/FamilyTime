@@ -134,6 +134,10 @@ export interface RoutineRulePayload {
   is_enabled: boolean
 }
 
+export interface RoutineRuleCleanupResponse {
+  deleted_count: number
+}
+
 export interface NoticeCreatePayload {
   content: string
   level: NoticeLevel
@@ -273,6 +277,7 @@ export interface TrackerTransport {
     payload: Partial<RoutineRulePayload>,
   ): Promise<RoutineRuleItem>
   deleteRoutineRule(trackerId: number, ruleId: number): Promise<void>
+  deleteExpiredRoutineRules(trackerId: number): Promise<RoutineRuleCleanupResponse>
   reorderRoutineRules(trackerId: number, ruleIds: number[]): Promise<RoutineRuleItem[]>
   dismissRoutineRule(trackerId: number, ruleId: number): Promise<RoutineRuleItem>
   restoreRoutineRule(trackerId: number, ruleId: number): Promise<RoutineRuleItem>

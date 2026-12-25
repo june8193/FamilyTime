@@ -905,6 +905,23 @@ export function createInMemoryTrackerTransport(
       routineRules.splice(idx, 1)
     },
 
+    async deleteExpiredRoutineRules(trackerId) {
+      takeFailure('deleteExpiredRoutineRules')
+      requireEditorRole(trackerId)
+      const nowMs = Date.now()
+      let deletedCount = 0
+      for (let i = routineRules.length - 1; i >= 0; i -= 1) {
+        const rule = routineRules[i]
+        if (rule.tracker_id !== trackerId || !rule.expires_at) continue
+        const expiresAtMs = Date.parse(rule.expires_at)
+        if (!Number.isNaN(expiresAtMs) && expiresAtMs <= nowMs) {
+          routineRules.splice(i, 1)
+          deletedCount += 1
+        }
+      }
+      return { deleted_count: deletedCount }
+    },
+
     async reorderRoutineRules(trackerId, ruleIds) {
       takeFailure('reorderRoutineRules')
       return reorderItems(routineRules, ruleIds, (r) => r.tracker_id === trackerId)

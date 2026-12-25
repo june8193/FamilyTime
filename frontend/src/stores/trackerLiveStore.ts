@@ -112,6 +112,7 @@ export interface TrackerLiveStore {
   createRoutineRule(payload: RoutineRulePayload): Promise<string | null>
   updateRoutineRule(ruleId: number, payload: Partial<RoutineRulePayload>): Promise<string | null>
   deleteRoutineRule(ruleId: number): Promise<string | null>
+  deleteExpiredRoutineRules(): Promise<string | null>
   reorderRoutineRules(nextRules: RoutineRuleItem[]): Promise<string | null>
   dismissRoutineRule(ruleId: number): Promise<string | null>
   restoreRoutineRule(ruleId: number): Promise<string | null>
@@ -1471,6 +1472,18 @@ export function createTrackerLiveStore(
         mutate: async (trackerId, current) => {
           await transport.deleteRoutineRule(trackerId, ruleId)
           const next = current.filter((r) => r.id !== ruleId)
+          maybeSyncRoutineRuleHistory(trackerId, next)
+          return next
+        },
+      }),
+
+    deleteExpiredRoutineRules: () =>
+      runSliceMutation({
+        slice: 'routineRules',
+        fallbackError: '만료된 임시 규칙을 정리하지 못했습니다.',
+        mutate: async (trackerId) => {
+          await transport.deleteExpiredRoutineRules(trackerId)
+          const next = normalizeList(await transport.listRoutineRules(trackerId))
           maybeSyncRoutineRuleHistory(trackerId, next)
           return next
         },

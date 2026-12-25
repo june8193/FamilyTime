@@ -15,6 +15,7 @@ import {
   createClientId,
   TransportError,
   type EntryPageResponse,
+  type RoutineRuleCleanupResponse,
   type TrackerEventName,
   type TrackerEventPayload,
   type TrackerTransport,
@@ -301,6 +302,15 @@ export function createHttpTrackerTransport(): TrackerTransport {
         method: 'DELETE',
         fallbackError: '일과 규칙을 삭제하지 못했습니다.',
       }),
+
+    deleteExpiredRoutineRules: (trackerId) =>
+      requestJson<RoutineRuleCleanupResponse>(
+        `/api/trackers/${trackerId}/routine-rules/expired`,
+        {
+          method: 'DELETE',
+          fallbackError: '만료된 임시 규칙을 정리하지 못했습니다.',
+        },
+      ),
 
     reorderRoutineRules: (trackerId, ruleIds) =>
       requestJson<RoutineRuleItem[]>(`/api/trackers/${trackerId}/routine-rules/reorder`, {

@@ -1,7 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TrackerRoutineRulesSection } from './components/TrackerRoutineRulesSection'
 import { TrackerShell } from './components/TrackerShell'
+import { createToastController } from './controllers/toastController'
+import { createTrackerLiveStore } from './stores/trackerLiveStore'
 import { createInMemoryTrackerTransport } from './transport/inMemoryTrackerTransport'
 import { TransportError } from './transport/trackerTransport'
 import type {
@@ -75,7 +78,7 @@ function makeRule(overrides: Partial<RoutineRuleItem> = {}): RoutineRuleItem {
 
 interface MockOptions {
   initialRules?: RoutineRuleItem[]
-  role?: 'Owner' | 'Editor'
+  role?: 'Owner' | 'Editor' | 'Viewer'
   activityTypes?: ActivityTypeItem[]
   presets?: EntryFieldPresetItem[]
   onReorder?: (ruleIds: number[]) => Promise<RoutineRuleItem[]>
@@ -873,5 +876,371 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     await waitFor(() => {
       expect(deleteIds).toHaveLength(1)
     })
+  })
+
+  it('shows 임시/만료됨 badges with local expiration timestamps and dims expired rows', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-20T10:00:00'))
+    try {
+      const activeExpiresAt = new Date('2026-12-21T00:30:00').toISOString()
+      const expiredExpiresAt = new Date('2026-12-19T23:15:00').toISOString()
+      const initialRules: RoutineRuleItem[] = [
+        makeRule({ id: 1, name: '영구 권장 식사', expires_at: null, display_order: 0 }),
+        makeRule({
+          id: 2,
+          name: '활성 임시 안내',
+          rule_type: 'temporary_guide',
+          source_activity_type_ids: [],
+          target_activity_type_ids: [],
+          anchor: null,
+          min_minutes: null,
+          max_minutes: null,
+          active_window_start: null,
+          active_window_end: null,
+          expires_at: activeExpiresAt,
+          display_order: 1,
+        }),
+        makeRule({
+          id: 3,
+          name: '만료된 임시 간격',
+          intent: 'restricted',
+          expires_at: expiredExpiresAt,
+          is_enabled: true,
+          display_order: 2,
+        }),
+      ]
+      setupMockFetch({ initialRules, role: 'Editor' })
+      const user = userEvent.setup()
+      renderTracker()
+
+      const settingsView = await openRoutineRulesTab(user)
+      const ruleList = await within(settingsView).findByTestId('routine-rules-list')
+
+      const permanentRow = within(ruleList).getByTestId('routine-rule-row-1')
+      expect(within(permanentRow).queryByText('임시')).not.toBeInTheDocument()
+      expect(within(permanentRow).queryByText('만료됨')).not.toBeInTheDocument()
+      expect(permanentRow).not.toHaveClass('opacity-65')
+
+      const activeTempRow = within(ruleList).getByTestId('routine-rule-row-2')
+      expect(within(activeTempRow).getByText('임시')).toBeInTheDocument()
+      expect(within(activeTempRow).queryByText('만료됨')).not.toBeInTheDocument()
+      expect(activeTempRow).toHaveTextContent('만료 2026-12-21 00:30')
+      expect(activeTempRow).not.toHaveClass('opacity-65')
+
+      const expiredRow = within(ruleList).getByTestId('routine-rule-row-3')
+      expect(within(expiredRow).getByText('만료됨')).toBeInTheDocument()
+      expect(within(expiredRow).queryByText('임시')).not.toBeInTheDocument()
+      expect(expiredRow).toHaveTextContent('만료 2026-12-19 23:15')
+      expect(expiredRow).toHaveClass('opacity-65')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows bulk cleanup button only when expired rules exist, deletes only expired rules, and reports errors', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-20T10:00:00'))
+    try {
+      const initialRules: RoutineRuleItem[] = [
+        makeRule({ id: 1, name: '영구 규칙', expires_at: null, display_order: 0 }),
+        makeRule({
+          id: 2,
+          name: '활성 임시 규칙',
+          rule_type: 'temporary_guide',
+          source_activity_type_ids: [],
+          target_activity_type_ids: [],
+          anchor: null,
+          min_minutes: null,
+          max_minutes: null,
+          active_window_start: null,
+          active_window_end: null,
+          expires_at: new Date('2026-12-21T00:00:00').toISOString(),
+          display_order: 1,
+        }),
+        makeRule({
+          id: 3,
+          name: '만료 임시 규칙 1',
+          rule_type: 'temporary_guide',
+          source_activity_type_ids: [],
+          target_activity_type_ids: [],
+          anchor: null,
+          min_minutes: null,
+          max_minutes: null,
+          active_window_start: null,
+          active_window_end: null,
+          expires_at: new Date('2026-12-19T23:00:00').toISOString(),
+          display_order: 2,
+        }),
+        makeRule({
+          id: 4,
+          name: '만료 임시 규칙 2',
+          expires_at: new Date('2026-12-20T09:59:00').toISOString(),
+          display_order: 3,
+        }),
+      ]
+      setupMockFetch({ initialRules, role: 'Editor' })
+      const cleanupSpy = vi.spyOn(activeTransport!, 'deleteExpiredRoutineRules')
+      const user = userEvent.setup()
+      renderTracker()
+
+      const settingsView = await openRoutineRulesTab(user)
+      const ruleList = await within(settingsView).findByTestId('routine-rules-list')
+
+      // Button appears with exact expired count
+      const cleanupBtn = within(settingsView).getByRole('button', { name: '만료 정리 (2)' })
+
+      // Failure surfaces via alert and keeps rows intact
+      cleanupSpy.mockRejectedValueOnce(new TransportError('만료 규칙 정리 실패', 500))
+      await user.click(cleanupBtn)
+      expect(await within(settingsView).findByRole('alert')).toHaveTextContent('만료 규칙 정리 실패')
+      expect(within(ruleList).getByText('만료 임시 규칙 1')).toBeInTheDocument()
+      expect(within(ruleList).getByText('만료 임시 규칙 2')).toBeInTheDocument()
+
+      // Successful cleanup removes only expired rules and hides button
+      await user.click(cleanupBtn)
+      await waitFor(() => {
+        expect(cleanupSpy).toHaveBeenCalledTimes(2)
+        expect(within(ruleList).queryByText('만료 임시 규칙 1')).not.toBeInTheDocument()
+        expect(within(ruleList).queryByText('만료 임시 규칙 2')).not.toBeInTheDocument()
+      })
+      expect(within(ruleList).getByText('영구 규칙')).toBeInTheDocument()
+      expect(within(ruleList).getByText('활성 임시 규칙')).toBeInTheDocument()
+      expect(within(settingsView).queryByRole('button', { name: /만료 정리/ })).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('hides bulk cleanup button when there are no expired rules', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-20T10:00:00'))
+    try {
+      const initialRules: RoutineRuleItem[] = [
+        makeRule({ id: 1, name: '영구 규칙', expires_at: null }),
+        makeRule({
+          id: 2,
+          name: '활성 임시 규칙',
+          rule_type: 'temporary_guide',
+          source_activity_type_ids: [],
+          target_activity_type_ids: [],
+          anchor: null,
+          min_minutes: null,
+          max_minutes: null,
+          active_window_start: null,
+          active_window_end: null,
+          expires_at: new Date('2026-12-21T00:00:00').toISOString(),
+        }),
+      ]
+      setupMockFetch({ initialRules, role: 'Editor' })
+      const user = userEvent.setup()
+      renderTracker()
+
+      const settingsView = await openRoutineRulesTab(user)
+      await within(settingsView).findByTestId('routine-rules-list')
+      expect(within(settingsView).queryByRole('button', { name: /만료 정리/ })).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('hides bulk cleanup button for Viewer even when expired rules exist', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-20T10:00:00'))
+    try {
+      const initialRules: RoutineRuleItem[] = [
+        makeRule({
+          id: 1,
+          name: '만료 임시 규칙',
+          expires_at: new Date('2026-12-19T23:00:00').toISOString(),
+        }),
+      ]
+      const transport = createInMemoryTrackerTransport({
+        trackers: [
+          {
+            id: 100,
+            category: 'babycare',
+            name: '장현 육아',
+            birth_date: '2026-06-15',
+            my_role: 'Viewer',
+            created_at: '2026-06-15T00:00:00Z',
+            updated_at: '2026-06-15T00:00:00Z',
+            activity_types: ACTIVITY_TYPES,
+          },
+        ],
+        entries: [],
+        routineRules: initialRules,
+      })
+      const store = createTrackerLiveStore(transport, createToastController())
+      await store.selectTracker(100)
+      render(
+        <TrackerRoutineRulesSection
+          store={store}
+          activityTypes={ACTIVITY_TYPES}
+          onError={vi.fn()}
+        />,
+      )
+
+      const ruleList = await screen.findByTestId('routine-rules-list')
+      expect(within(ruleList).getByText('만료됨')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /만료 정리/ })).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('adds, edits, and removes expiration on a non-temporary_guide rule and keeps expiration required on temporary_guide', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-20T10:00:00'))
+    try {
+      const initialRules: RoutineRuleItem[] = [
+        makeRule({
+          id: 10,
+          name: '야간 간식 제한',
+          intent: 'restricted',
+          rule_type: 'daily_window',
+          source_activity_type_ids: [],
+          target_activity_type_ids: [101],
+          anchor: null,
+          min_minutes: null,
+          max_minutes: null,
+          active_window_start: null,
+          active_window_end: null,
+          daily_start: '18:00',
+          daily_end: '21:00',
+          expires_at: null,
+          display_order: 0,
+        }),
+        makeRule({
+          id: 11,
+          name: '임시 병원 안내',
+          intent: 'recommended',
+          rule_type: 'temporary_guide',
+          source_activity_type_ids: [],
+          target_activity_type_ids: [],
+          anchor: null,
+          min_minutes: null,
+          max_minutes: null,
+          active_window_start: null,
+          active_window_end: null,
+          daily_start: null,
+          daily_end: null,
+          expires_at: new Date('2026-12-21T12:00:00').toISOString(),
+          display_order: 1,
+        }),
+      ]
+      const { patchCalls } = setupMockFetch({ initialRules, role: 'Editor' })
+      const user = userEvent.setup()
+      renderTracker()
+
+      const settingsView = await openRoutineRulesTab(user)
+      const ruleList = await within(settingsView).findByTestId('routine-rules-list')
+
+      // 1. Add expiration to permanent rule
+      await user.click(within(ruleList).getByRole('button', { name: '야간 간식 제한 편집' }))
+      const addExpDialog = await screen.findByRole('dialog', { name: '일과 규칙 편집' })
+      await user.click(within(addExpDialog).getByRole('checkbox', { name: '임시 규칙으로 만료 시각 설정' }))
+      await user.click(within(addExpDialog).getByRole('button', { name: '내일' }))
+      await user.click(within(addExpDialog).getByRole('button', { name: '규칙 저장' }))
+
+      const expectedTomorrow = new Date('2026-12-22T00:00:00').toISOString()
+      await waitFor(() => {
+        expect(patchCalls).toContainEqual({
+          id: 10,
+          body: expect.objectContaining({ expires_at: expectedTomorrow }),
+        })
+      })
+      const row10AfterAdd = within(ruleList).getByTestId('routine-rule-row-10')
+      expect(within(row10AfterAdd).getByText('임시')).toBeInTheDocument()
+      expect(row10AfterAdd).toHaveTextContent('만료 2026-12-22 00:00')
+
+      // 2. Remove expiration from active temporary non-temporary_guide rule
+      await user.click(within(ruleList).getByRole('button', { name: '야간 간식 제한 편집' }))
+      const removeExpDialog = await screen.findByRole('dialog', { name: '일과 규칙 편집' })
+      await user.click(within(removeExpDialog).getByRole('checkbox', { name: '임시 규칙' }))
+      await user.click(within(removeExpDialog).getByRole('button', { name: '규칙 저장' }))
+
+      await waitFor(() => {
+        expect(patchCalls).toContainEqual({
+          id: 10,
+          body: expect.objectContaining({ expires_at: null }),
+        })
+      })
+      const row10AfterRemove = within(ruleList).getByTestId('routine-rule-row-10')
+      expect(within(row10AfterRemove).queryByText('임시')).not.toBeInTheDocument()
+
+      // 3. temporary_guide keeps expiration required (no uncheck toggle, clearing rejects submit)
+      await user.click(within(ruleList).getByRole('button', { name: '임시 병원 안내 편집' }))
+      const guideDialog = await screen.findByRole('dialog', { name: '일과 규칙 편집' })
+      expect(within(guideDialog).queryByRole('checkbox', { name: '임시 규칙' })).not.toBeInTheDocument()
+      const dtInput = within(guideDialog).getByLabelText('만료 시각')
+      fireEvent.change(dtInput, { target: { value: '' } })
+      await user.click(within(guideDialog).getByRole('button', { name: '규칙 저장' }))
+      expect(await within(guideDialog).findByRole('alert')).toHaveTextContent('만료 시각을 지정해 주세요.')
+      expect(patchCalls).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('renews an expired temporary rule in settings and restores it in the logging tab guide', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-20T10:00:00'))
+    try {
+      const initialRules: RoutineRuleItem[] = [
+        makeRule({
+          id: 21,
+          name: '만료된 해열제 안내',
+          intent: 'recommended',
+          rule_type: 'temporary_guide',
+          source_activity_type_ids: [],
+          target_activity_type_ids: [],
+          anchor: null,
+          min_minutes: null,
+          max_minutes: null,
+          active_window_start: null,
+          active_window_end: null,
+          daily_start: null,
+          daily_end: null,
+          expires_at: new Date('2026-12-20T09:00:00').toISOString(),
+          message: '열 재기 확인',
+        }),
+      ]
+      setupMockFetch({ initialRules, role: 'Editor' })
+      const user = userEvent.setup()
+      renderTracker()
+
+      // 1. Logging tab hides expired temporary guide initially
+      const sidebar = await screen.findByTestId('desktop-sidebar')
+      expect(screen.queryByText('만료된 해열제 안내')).not.toBeInTheDocument()
+
+      // 2. Open settings -> 일과 규칙 and verify 만료됨 badge
+      await user.click(within(sidebar).getByRole('button', { name: '트래커 설정' }))
+      const settingsView = await screen.findByTestId('tracker-settings-view')
+      await user.click(within(settingsView).getByRole('tab', { name: '일과 규칙' }))
+
+      const ruleList = await within(settingsView).findByTestId('routine-rules-list')
+      const expiredRow = within(ruleList).getByTestId('routine-rule-row-21')
+      expect(within(expiredRow).getByText('만료됨')).toBeInTheDocument()
+
+      // 3. Edit and renew expiration to future preset (오늘 자정)
+      await user.click(within(expiredRow).getByRole('button', { name: '만료된 해열제 안내 편집' }))
+      const dialog = await screen.findByRole('dialog', { name: '일과 규칙 편집' })
+      await user.click(within(dialog).getByRole('button', { name: '오늘 자정' }))
+      await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+
+      await waitFor(() => {
+        const renewedRow = within(ruleList).getByTestId('routine-rule-row-21')
+        expect(within(renewedRow).getByText('임시')).toBeInTheDocument()
+        expect(within(renewedRow).queryByText('만료됨')).not.toBeInTheDocument()
+        expect(renewedRow).toHaveTextContent('만료 2026-12-21 00:00')
+      })
+
+      // 4. Return to 기록 tab -> rule reappears in 일과 가이드
+      await user.click(within(sidebar).getByRole('button', { name: '기록' }))
+      const guideSection = await screen.findByTestId('routine-guide-section')
+      expect(within(guideSection).getByText('만료된 해열제 안내')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

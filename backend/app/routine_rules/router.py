@@ -18,6 +18,7 @@ from app.entries.schemas import EntryResponse
 from app.entries.sse import TrackerEventBroker, get_sse_broker
 from app.models import ActivityFilters, Member, RoutineRule, Tracker, ensure_utc, utcnow
 from app.routine_rules.schemas import (
+    RoutineRuleCleanupResponse,
     RoutineRuleCreateRequest,
     RoutineRuleReorderRequest,
     RoutineRuleResponse,
@@ -25,6 +26,7 @@ from app.routine_rules.schemas import (
     RoutineRuleUpdateRequest,
 )
 from app.routine_rules.service import (
+    delete_expired_routine_rules,
     ensure_routine_rule_cap,
     get_routine_rule_or_404,
     non_expired_routine_rule_clause,
@@ -364,6 +366,19 @@ def restore_routine_rule(
     return set_routine_rule_dismissed(
         db, tracker_id, rule_id, current_member.id, broker, dismissed=False
     )
+
+
+@routine_rules_router.delete("/expired", response_model=RoutineRuleCleanupResponse)
+def cleanup_expired_routine_rules(
+    tracker_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    current_member: Annotated[Member, Depends(get_current_member)],
+    broker: Annotated[TrackerEventBroker, Depends(get_sse_broker)],
+) -> RoutineRuleCleanupResponse:
+    """Bulk-delete expired temporary routine rules for a Tracker (Editor or Owner only)."""
+    get_tracker_access(db, tracker_id, current_member, allowed_roles=EDITOR_TRACKER_ROLES)
+    deleted_count = delete_expired_routine_rules(db, tracker_id, broker)
+    return RoutineRuleCleanupResponse(deleted_count=deleted_count)
 
 
 @routine_rules_router.delete("/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)

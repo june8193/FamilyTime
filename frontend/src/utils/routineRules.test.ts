@@ -1896,16 +1896,25 @@ describe('projectRoutineRuleListItems & inactive reference detection', () => {
         rule: elapsedRule,
         summary: '수면(낮잠) 후 3시간 ~ 4시간 · 07:00~17:00',
         hasInactiveReference: false,
+        isTemporary: false,
+        isExpired: false,
+        expirationLabel: null,
       },
       {
         rule: dailyRule,
         summary: '매일 20:00 ~ 22:00 · 대상: 이유식',
         hasInactiveReference: true,
+        isTemporary: false,
+        isExpired: false,
+        expirationLabel: null,
       },
       {
         rule: inactiveSourceRule,
         summary: '1시간 이상',
         hasInactiveReference: true,
+        isTemporary: false,
+        isExpired: false,
+        expirationLabel: null,
       },
     ])
 
@@ -1942,11 +1951,17 @@ describe('projectRoutineRuleListItems & inactive reference detection', () => {
         rule: baseCountRule,
         summary: '목욕(물목욕) 3회 누적 → 목욕(거품목욕)',
         hasInactiveReference: false,
+        isTemporary: false,
+        isExpired: false,
+        expirationLabel: null,
       },
       {
         rule: windowedCountRule,
         summary: '목욕(물목욕) 3회 누적 → 목욕(거품목욕) · 09:00~21:00',
         hasInactiveReference: false,
+        isTemporary: false,
+        isExpired: false,
+        expirationLabel: null,
       },
     ])
   })

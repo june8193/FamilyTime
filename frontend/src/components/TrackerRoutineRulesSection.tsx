@@ -1,4 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useVisibilityNow } from '../hooks/useVisibilityNow'
 import type { TrackerLiveStore } from '../stores/trackerLiveStore'
 import type { RoutineRulePayload } from '../transport/trackerTransport'
 import type { ActivityTypeItem, RoutineRuleItem } from '../types/tracker'
@@ -17,17 +18,30 @@ export function TrackerRoutineRulesSection({
   activityTypes,
   onError,
 }: TrackerRoutineRulesSectionProps) {
-  const { routineRules: rules, presets, loadingTrackerData: loading } = useSyncExternalStore(
-    store.subscribe,
-    store.getSnapshot,
-  )
+  const {
+    activeTracker,
+    routineRules: rules,
+    presets,
+    loadingTrackerData: loading,
+  } = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  const canEdit = activeTracker?.my_role === 'Owner' || activeTracker?.my_role === 'Editor'
   const [busy, setBusy] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingRule, setEditingRule] = useState<RoutineRuleItem | null>(null)
 
+  const hasTemporaryRules = useMemo(
+    () => rules.some((rule) => rule.expires_at != null),
+    [rules],
+  )
+  const nowMs = useVisibilityNow(60_000, hasTemporaryRules)
+
   const ruleListItems = useMemo(
-    () => projectRoutineRuleListItems(rules, activityTypes),
-    [rules, activityTypes],
+    () => projectRoutineRuleListItems(rules, activityTypes, nowMs),
+    [rules, activityTypes, nowMs],
+  )
+  const expiredCount = useMemo(
+    () => ruleListItems.filter((item) => item.isExpired).length,
+    [ruleListItems],
   )
 
   const handleToggleEnabled = async (rule: RoutineRuleItem) => {
@@ -69,6 +83,19 @@ export function TrackerRoutineRulesSection({
     }
   }
 
+  const handleCleanupExpired = async () => {
+    onError(null)
+    setBusy(true)
+    try {
+      const err = await store.deleteExpiredRoutineRules()
+      if (err) {
+        onError(err)
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const handleSaveModal = async (
     payload: RoutineRulePayload,
     editingRuleId: number | null,
@@ -89,16 +116,28 @@ export function TrackerRoutineRulesSection({
             권장 식사·수면 시각이나 간식 제한 시간대를 설정하면 메인 화면 일과 가이드에 실시간으로 표시됩니다.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setEditingRule(null)
-            setModalOpen(true)
-          }}
-          className="shrink-0 self-start whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
-        >
-          규칙 추가
-        </button>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 self-start">
+          {canEdit && expiredCount > 0 && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleCleanupExpired()}
+              className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-50"
+            >
+              {`만료 정리 (${expiredCount})`}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setEditingRule(null)
+              setModalOpen(true)
+            }}
+            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+          >
+            규칙 추가
+          </button>
+        </div>
       </div>
 
       {!loading && rules.length === 0 ? (
@@ -123,9 +162,9 @@ export function TrackerRoutineRulesSection({
             itemClassName="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-2.5 transition-opacity"
             getItemProps={(item) => ({
               'data-testid': `routine-rule-row-${item.rule.id}`,
-              className: item.rule.is_enabled ? '' : 'opacity-65',
+              className: item.rule.is_enabled && !item.isExpired ? '' : 'opacity-65',
             })}
-            renderItem={({ rule, summary, hasInactiveReference }) => (
+            renderItem={({ rule, summary, hasInactiveReference, isTemporary, isExpired, expirationLabel }) => (
               <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -141,6 +180,15 @@ export function TrackerRoutineRulesSection({
                     <span className="min-w-0 break-words text-xs font-semibold text-[var(--ft-text-primary)]">
                       {rule.name}
                     </span>
+                    {isExpired ? (
+                      <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-muted)] px-2 py-0.5 ft-text-2xs font-semibold text-[var(--ft-text-secondary)]">
+                        만료됨
+                      </span>
+                    ) : isTemporary ? (
+                      <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-2 py-0.5 ft-text-2xs font-semibold text-[var(--ft-warn-text)]">
+                        임시
+                      </span>
+                    ) : null}
                     {hasInactiveReference && (
                       <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-2 py-0.5 ft-text-2xs font-medium text-[var(--ft-warn-text)]">
                         비활성 활동 포함
@@ -149,6 +197,9 @@ export function TrackerRoutineRulesSection({
                   </div>
                   <p className="mt-1 break-words ft-text-xs text-[var(--ft-text-muted)]">
                     {summary}
+                    {expirationLabel ? (
+                      <span className="tabular-nums">{` · 만료 ${expirationLabel}`}</span>
+                    ) : null}
                   </p>
                 </div>
 
