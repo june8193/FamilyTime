@@ -707,9 +707,9 @@ def test_migration_0032_seeds_diet_sleep_and_updates_default_night_window() -> N
             alembic_cfg = Config(str(backend_dir / "alembic.ini"))
             alembic_cfg.set_main_option("script_location", str(backend_dir / "alembic"))
             alembic_cfg.attributes["connection"] = conn
-            command.upgrade(alembic_cfg, "0031_tracker_activity_core_field_options")
+            command.upgrade(alembic_cfg, "0033_routine_rule_expires_at")
 
-            # Seed three trackers before 0032:
+            # Seed three trackers before 0034:
             # 1) diet with old default 18:00~05:00 -> should migrate to 21:00~06:00
             # 2) diet with custom window 22:00~07:00 -> must stay 22:00~07:00
             # 3) babycare with default 18:00~05:00 -> must stay 18:00~05:00
@@ -724,7 +724,7 @@ def test_migration_0032_seeds_diet_sleep_and_updates_default_night_window() -> N
                 )
             )
 
-            command.upgrade(alembic_cfg, "0032_seed_diet_sleep_and_default_window")
+            command.upgrade(alembic_cfg, "0034_seed_diet_sleep_and_default_window")
 
             sleep_row = conn.execute(
                 sa.text(
@@ -762,7 +762,7 @@ def test_migration_0032_seeds_diet_sleep_and_updates_default_night_window() -> N
             }
 
             # Downgrade reverts diet sleep type and 21:00~06:00 diet trackers only
-            command.downgrade(alembic_cfg, "0031_tracker_activity_core_field_options")
+            command.downgrade(alembic_cfg, "0033_routine_rule_expires_at")
             assert (
                 conn.execute(
                     sa.text(

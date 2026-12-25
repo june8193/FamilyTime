@@ -1,7 +1,7 @@
 """seed built-in diet sleep activity type and update default diet night sleep window
 
-Revision ID: 0032_seed_diet_sleep_and_default_window
-Revises: 0031_tracker_activity_core_field_options
+Revision ID: 0034_seed_diet_sleep_and_default_window
+Revises: 0033_routine_rule_expires_at
 Create Date: 2026-12-25 00:00:00.000000
 
 """
@@ -14,8 +14,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "0032_seed_diet_sleep_and_default_window"
-down_revision: str | Sequence[str] | None = "0031_tracker_activity_core_field_options"
+revision: str = "0034_seed_diet_sleep_and_default_window"
+down_revision: str | Sequence[str] | None = "0033_routine_rule_expires_at"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
