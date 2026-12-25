@@ -153,6 +153,7 @@ export interface WorkoutRoutineItemInput {
   muscle_group_id?: number | null
   goal_type?: WorkoutRoutineGoalType | null
   goal_value?: number | null
+  goal_per_side?: boolean
   metric_unit?: WorkoutBenchmarkUnit | null
   note?: string | null
 }

@@ -248,24 +248,58 @@ export function createInMemoryTrackerTransport(
   }
 
   const buildWorkoutRoutineItems = (
+    trackerId: number,
     routineId: number,
     routineType: WorkoutRoutineType,
     inputs: WorkoutRoutineItemInput[],
-  ): WorkoutRoutineItem[] =>
-    inputs.map((item, idx) => {
+  ): WorkoutRoutineItem[] => {
+    const tracker = trackers.get(trackerId)
+    return inputs.map((item, idx) => {
       const activityTypeId = item.activity_type_id ?? null
       const muscleGroupId = item.muscle_group_id ?? null
+      const goalPerSide = item.goal_per_side === true
       if ((activityTypeId !== null) === (muscleGroupId !== null)) {
         throw new TransportError(
           'Exactly one of activity_type_id or muscle_group_id must be set',
           422,
         )
       }
-      if (routineType === 'benchmark' && muscleGroupId !== null) {
-        throw new TransportError(
-          'Benchmark routine items only support activity_type_id',
-          422,
-        )
+      if (routineType === 'benchmark') {
+        if (muscleGroupId !== null) {
+          throw new TransportError(
+            'Benchmark routine items only support activity_type_id',
+            422,
+          )
+        }
+        if (goalPerSide) {
+          throw new TransportError(
+            'Benchmark routine items must not set goal_per_side',
+            422,
+          )
+        }
+      } else {
+        const effectiveGoalType = item.goal_type ?? 'none'
+        if (goalPerSide) {
+          if (muscleGroupId !== null) {
+            throw new TransportError(
+              'goal_per_side is not supported for muscle group targets',
+              422,
+            )
+          }
+          if (effectiveGoalType === 'none') {
+            throw new TransportError(
+              "goal_per_side cannot be true when goal_type is 'none'",
+              422,
+            )
+          }
+          const activityType = tracker?.activity_types.find((a) => a.id === activityTypeId)
+          if (activityType?.template_fields?.side !== true) {
+            throw new TransportError(
+              'goal_per_side requires an Activity Type with template_fields.side enabled',
+              422,
+            )
+          }
+        }
       }
       return {
         id: nextId++,
@@ -277,11 +311,13 @@ export function createInMemoryTrackerTransport(
           routineType === 'regular' && (item.goal_type ?? 'none') !== 'none'
             ? (item.goal_value ?? null)
             : null,
+        goal_per_side: routineType === 'regular' ? goalPerSide : false,
         metric_unit: routineType === 'benchmark' ? (item.metric_unit ?? '회') : null,
         note: item.note?.trim() || null,
         display_order: idx,
       }
     })
+  }
 
   const buildEntryItem = (
     trackerId: number,
@@ -970,7 +1006,7 @@ export function createInMemoryTrackerTransport(
         memo: payload.memo?.trim() || null,
         display_order: nextOrder,
         activated_date: payload.activated_date ?? null,
-        items: buildWorkoutRoutineItems(routineId, payload.routine_type, payload.items),
+        items: buildWorkoutRoutineItems(trackerId, routineId, payload.routine_type, payload.items),
         created_by: 1,
         updated_by: 1,
         created_at: timestamp,
@@ -984,14 +1020,29 @@ export function createInMemoryTrackerTransport(
       takeFailure('updateWorkoutRoutine')
       const routine = requireEditableWorkoutRoutine(trackerId, routineId)
       const nextType = payload.routine_type ?? routine.routine_type
+      if (payload.items !== undefined) {
+        routine.items = buildWorkoutRoutineItems(trackerId, routine.id, nextType, payload.items)
+      } else if (payload.routine_type !== undefined && payload.routine_type !== routine.routine_type) {
+        buildWorkoutRoutineItems(
+          trackerId,
+          routine.id,
+          nextType,
+          routine.items.map((item) => ({
+            activity_type_id: item.activity_type_id,
+            muscle_group_id: item.muscle_group_id,
+            goal_type: item.goal_type,
+            goal_value: item.goal_value,
+            goal_per_side: item.goal_per_side,
+            metric_unit: item.metric_unit,
+            note: item.note,
+          })),
+        )
+      }
       if (payload.name !== undefined) routine.name = payload.name.trim()
       if (payload.routine_type !== undefined) routine.routine_type = payload.routine_type
       if (payload.color !== undefined) routine.color = payload.color as WorkoutRoutine['color']
       if (payload.memo !== undefined) routine.memo = payload.memo?.trim() || null
       if (payload.activated_date !== undefined) routine.activated_date = payload.activated_date
-      if (payload.items !== undefined) {
-        routine.items = buildWorkoutRoutineItems(routine.id, nextType, payload.items)
-      }
       routine.updated_at = nowIso()
       return clone(routine)
     },

@@ -228,3 +228,74 @@ def test_migration_0030_relaxes_routine_item_activity_type_and_adds_muscle_group
         assert remaining == [(40,)]
     finally:
         verify.close()
+
+
+def test_migration_0035_adds_goal_per_side_default_false_and_preserves_existing_rows(
+    tmp_path: Path,
+) -> None:
+    db_file = tmp_path / "migrate_0035.db"
+    alembic_cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    alembic_cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    alembic_cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db_file}")
+
+    command.upgrade(alembic_cfg, "0034_seed_diet_sleep_and_default_window")
+
+    ts = "2026-12-25T00:00:00+00:00"
+    conn = sqlite3.connect(db_file)
+    try:
+        conn.execute("PRAGMA foreign_keys=ON")
+        conn.execute(
+            "INSERT INTO trackers (id, category, name, created_at, updated_at) "
+            "VALUES (1, 'workout', '내 운동', ?, ?)",
+            (ts, ts),
+        )
+        conn.execute(
+            "INSERT INTO activity_types (id, tracker_id, category, code, name, source_type, supports_timer, is_active, display_order, created_at, updated_at) "
+            "VALUES (10, 1, 'workout', 'ankle', '발목 스트레칭', 'custom', 1, 1, 0, ?, ?)",
+            (ts, ts),
+        )
+        conn.execute(
+            "INSERT INTO workout_routines (id, tracker_id, name, routine_type, display_order, created_at, updated_at) "
+            "VALUES (30, 1, '기존 루틴', 'regular', 0, ?, ?)",
+            (ts, ts),
+        )
+        conn.execute(
+            "INSERT INTO workout_routine_items (id, routine_id, activity_type_id, goal_type, goal_value, display_order, created_at, updated_at) "
+            "VALUES (40, 30, 10, 'seconds', 30, 0, ?, ?)",
+            (ts, ts),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    command.upgrade(alembic_cfg, "head")
+
+    verify = sqlite3.connect(db_file)
+    try:
+        col_info = {
+            row[1]: row
+            for row in verify.execute("PRAGMA table_info(workout_routine_items)").fetchall()
+        }
+        assert "goal_per_side" in col_info
+        assert col_info["goal_per_side"][3] == 1  # NOT NULL
+        assert str(col_info["goal_per_side"][4]) == "0"  # DEFAULT 0
+
+        existing = verify.execute(
+            "SELECT goal_type, goal_value, goal_per_side FROM workout_routine_items WHERE id = 40"
+        ).fetchone()
+        assert existing == ("seconds", 30, 0)
+    finally:
+        verify.close()
+
+    # Verify downgrade and re-upgrade round-trip
+    command.downgrade(alembic_cfg, "0034_seed_diet_sleep_and_default_window")
+    verify_down = sqlite3.connect(db_file)
+    try:
+        cols_down = {
+            row[1] for row in verify_down.execute("PRAGMA table_info(workout_routine_items)").fetchall()
+        }
+        assert "goal_per_side" not in cols_down
+    finally:
+        verify_down.close()
+
+    command.upgrade(alembic_cfg, "head")

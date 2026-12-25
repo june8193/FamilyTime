@@ -33,6 +33,7 @@ interface DraftRoutineItem {
   muscle_group_id: string
   goal_type: WorkoutRoutineGoalType
   goal_value: string
+  goal_per_side: boolean
   metric_unit: WorkoutBenchmarkUnit
   note: string
 }
@@ -62,8 +63,21 @@ export function WorkoutRoutineModal({
   useAccessibleFormValidation(formRef)
 
   const activeActivityTypes = activityTypes.filter((a) => a.is_active)
+  const activeActivityById = new Map(activeActivityTypes.map((a) => [String(a.id), a]))
   const defaultActivityId = activeActivityTypes[0] ? String(activeActivityTypes[0].id) : ''
   const defaultMuscleGroupId = muscleGroups[0] ? String(muscleGroups[0].id) : ''
+
+  const activitySupportsSide = (activityTypeId: string): boolean =>
+    Boolean(activeActivityById.get(activityTypeId)?.template_fields?.side)
+
+  const canUseGoalPerSide = (
+    item: Pick<DraftRoutineItem, 'target_type' | 'activity_type_id' | 'goal_type'>,
+    targetRoutineType: WorkoutRoutineType,
+  ): boolean =>
+    targetRoutineType === 'regular' &&
+    item.target_type === 'activity' &&
+    item.goal_type !== 'none' &&
+    activitySupportsSide(item.activity_type_id)
 
   const [nextItemKey, setNextItemKey] = useState(
     () => (initialRoutine?.items.length ?? 0) + 1,
@@ -78,18 +92,29 @@ export function WorkoutRoutineModal({
   const [memo, setMemo] = useState(() => initialRoutine?.memo ?? '')
   const [items, setItems] = useState<DraftRoutineItem[]>(() =>
     initialRoutine
-      ? initialRoutine.items.map((item, idx) => ({
-          key: idx + 1,
-          target_type: item.muscle_group_id != null ? 'muscle_group' : 'activity',
-          activity_type_id:
-            item.activity_type_id !== null ? String(item.activity_type_id) : defaultActivityId,
-          muscle_group_id:
-            item.muscle_group_id != null ? String(item.muscle_group_id) : defaultMuscleGroupId,
-          goal_type: item.goal_type ?? 'none',
-          goal_value: item.goal_value !== null ? String(item.goal_value) : '',
-          metric_unit: item.metric_unit ?? '회',
-          note: item.note ?? '',
-        }))
+      ? initialRoutine.items.map((item, idx) => {
+          const targetType: DraftTargetType =
+            item.muscle_group_id != null ? 'muscle_group' : 'activity'
+          const activityTypeId =
+            item.activity_type_id !== null ? String(item.activity_type_id) : defaultActivityId
+          const goalType: WorkoutRoutineGoalType = item.goal_type ?? 'none'
+          const eligible = canUseGoalPerSide(
+            { target_type: targetType, activity_type_id: activityTypeId, goal_type: goalType },
+            initialRoutine.routine_type,
+          )
+          return {
+            key: idx + 1,
+            target_type: targetType,
+            activity_type_id: activityTypeId,
+            muscle_group_id:
+              item.muscle_group_id != null ? String(item.muscle_group_id) : defaultMuscleGroupId,
+            goal_type: goalType,
+            goal_value: item.goal_value !== null ? String(item.goal_value) : '',
+            goal_per_side: eligible && Boolean(item.goal_per_side),
+            metric_unit: item.metric_unit ?? '회',
+            note: item.note ?? '',
+          }
+        })
       : [],
   )
   const [error, setError] = useState<string | null>(null)
@@ -105,6 +130,7 @@ export function WorkoutRoutineModal({
         muscle_group_id: defaultMuscleGroupId,
         goal_type: targetType === 'muscle_group' ? 'sets' : 'none',
         goal_value: '',
+        goal_per_side: false,
         metric_unit: '회',
         note: '',
       },
@@ -113,7 +139,16 @@ export function WorkoutRoutineModal({
   }
 
   const handleUpdateItem = (key: number, patch: Partial<DraftRoutineItem>) => {
-    setItems((prev) => prev.map((item) => (item.key === key ? { ...item, ...patch } : item)))
+    setItems((prev) =>
+      prev.map((item) => {
+        if (item.key !== key) return item
+        const next = { ...item, ...patch }
+        if (!canUseGoalPerSide(next, routineType)) {
+          next.goal_per_side = false
+        }
+        return next
+      }),
+    )
   }
 
   const handleMoveItem = (index: number, delta: -1 | 1) => {
@@ -183,6 +218,7 @@ export function WorkoutRoutineModal({
         muscle_group_id: isMuscleGroup ? targetId : null,
         goal_type: item.goal_type,
         goal_value: goalValue,
+        goal_per_side: canUseGoalPerSide(item, routineType) && item.goal_per_side,
         note: item.note.trim() || null,
       })
     }
@@ -263,7 +299,13 @@ export function WorkoutRoutineModal({
               <select
                 id={typeSelectId}
                 value={routineType}
-                onChange={(e) => setRoutineType(e.target.value as WorkoutRoutineType)}
+                onChange={(e) => {
+                  const nextType = e.target.value as WorkoutRoutineType
+                  setRoutineType(nextType)
+                  if (nextType === 'benchmark') {
+                    setItems((prev) => prev.map((it) => ({ ...it, goal_per_side: false })))
+                  }
+                }}
                 className="mt-1 w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)]"
               >
                 <option value="regular">일반 운동</option>
@@ -489,6 +531,26 @@ export function WorkoutRoutineModal({
                         </label>
                       )}
                     </div>
+
+                    {canUseGoalPerSide(item, routineType) && (
+                      <div className="space-y-0.5 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2.5 py-2">
+                        <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--ft-text-primary)]">
+                          <input
+                            type="checkbox"
+                            aria-label={`좌/우 각각 목표 ${idx + 1}`}
+                            checked={item.goal_per_side}
+                            onChange={(e) =>
+                              handleUpdateItem(item.key, { goal_per_side: e.target.checked })
+                            }
+                            className="h-3.5 w-3.5 accent-[var(--ft-accent)]"
+                          />
+                          <span>좌/우 각각 목표</span>
+                        </label>
+                        <p className="pl-5 ft-text-2xs text-[var(--ft-text-muted)]">
+                          좌·우 각각 목표 값을 달성해야 완료로 처리됩니다.
+                        </p>
+                      </div>
+                    )}
 
                     <input
                       type="text"

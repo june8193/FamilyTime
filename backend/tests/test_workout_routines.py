@@ -709,3 +709,222 @@ def test_regular_routine_supports_seconds_goal_type_and_rejects_invalid_payloads
             },
         )
         assert bad_res.status_code == 422, f"Expected 422 for {bad_item}"
+
+
+def test_workout_routine_goal_per_side_crud_and_validation(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_ids, owner, _, _, _ = _setup_workout_tracker(client, db_session)
+    _login_as(client, db_session, owner)
+
+    stretch_res = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={
+            "name": "발목 밀기",
+            "supports_timer": True,
+            "standalone": False,
+            "template_fields": {
+                "sets": False,
+                "reps": False,
+                "duration_seconds": True,
+                "side": True,
+                "memo": True,
+            },
+            "color": "teal",
+            "field_schema": [],
+        },
+    )
+    assert stretch_res.status_code == 201
+    stretch_id = stretch_res.json()["id"]
+    pushup_id = activity_ids["푸시업"]
+    chest_id = client.get(f"/api/trackers/{tracker_id}/muscle-groups").json()[0]["id"]
+
+    # Create regular routine with goal_per_side=True on a side-enabled activity
+    create_res = client.post(
+        f"/api/trackers/{tracker_id}/workout-routines",
+        json={
+            "name": "좌우 스트레칭",
+            "routine_type": "regular",
+            "items": [
+                {
+                    "activity_type_id": stretch_id,
+                    "goal_type": "seconds",
+                    "goal_value": 30,
+                    "goal_per_side": True,
+                    "note": "각 30초",
+                },
+                {
+                    "activity_type_id": pushup_id,
+                    "goal_type": "reps",
+                    "goal_value": 20,
+                },
+            ],
+        },
+    )
+    assert create_res.status_code == 201
+    created = create_res.json()
+    assert created["items"][0]["goal_per_side"] is True
+    assert created["items"][1]["goal_per_side"] is False
+
+    # Read back via list endpoint
+    list_res = client.get(f"/api/trackers/{tracker_id}/workout-routines")
+    assert list_res.status_code == 200
+    found = next(r for r in list_res.json() if r["id"] == created["id"])
+    assert found["items"][0]["goal_per_side"] is True
+    assert found["items"][1]["goal_per_side"] is False
+
+    # Update goal_per_side to False via PATCH
+    patch_res = client.patch(
+        f"/api/trackers/{tracker_id}/workout-routines/{created['id']}",
+        json={
+            "items": [
+                {
+                    "activity_type_id": stretch_id,
+                    "goal_type": "seconds",
+                    "goal_value": 60,
+                    "goal_per_side": False,
+                }
+            ]
+        },
+    )
+    assert patch_res.status_code == 200
+    assert patch_res.json()["items"][0]["goal_per_side"] is False
+
+    # Update back to True via PATCH
+    patch_true_res = client.patch(
+        f"/api/trackers/{tracker_id}/workout-routines/{created['id']}",
+        json={
+            "items": [
+                {
+                    "activity_type_id": stretch_id,
+                    "goal_type": "seconds",
+                    "goal_value": 30,
+                    "goal_per_side": True,
+                }
+            ]
+        },
+    )
+    assert patch_true_res.status_code == 200
+    assert patch_true_res.json()["items"][0]["goal_per_side"] is True
+
+    # Reject goal_per_side=True on benchmark routine
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/workout-routines",
+            json={
+                "name": "잘못된 측정",
+                "routine_type": "benchmark",
+                "items": [
+                    {
+                        "activity_type_id": stretch_id,
+                        "metric_unit": "초",
+                        "goal_per_side": True,
+                    }
+                ],
+            },
+        ).status_code
+        == 422
+    )
+
+    # Reject goal_per_side=True on muscle_group_id item
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/workout-routines",
+            json={
+                "name": "잘못된 부위",
+                "routine_type": "regular",
+                "items": [
+                    {
+                        "muscle_group_id": chest_id,
+                        "goal_type": "sets",
+                        "goal_value": 5,
+                        "goal_per_side": True,
+                    }
+                ],
+            },
+        ).status_code
+        == 422
+    )
+
+    # Reject goal_per_side=True when goal_type is 'none' (or omitted)
+    for bad_item in (
+        {"activity_type_id": stretch_id, "goal_type": "none", "goal_per_side": True},
+        {"activity_type_id": stretch_id, "goal_per_side": True},
+    ):
+        assert (
+            client.post(
+                f"/api/trackers/{tracker_id}/workout-routines",
+                json={
+                    "name": "목표 없음",
+                    "routine_type": "regular",
+                    "items": [bad_item],
+                },
+            ).status_code
+            == 422
+        )
+
+    # Reject goal_per_side=True when activity template_fields.side is not true
+    assert (
+        client.post(
+            f"/api/trackers/{tracker_id}/workout-routines",
+            json={
+                "name": "비방향 종목",
+                "routine_type": "regular",
+                "items": [
+                    {
+                        "activity_type_id": pushup_id,
+                        "goal_type": "reps",
+                        "goal_value": 20,
+                        "goal_per_side": True,
+                    }
+                ],
+            },
+        ).status_code
+        == 422
+    )
+
+    # Also reject invalid goal_per_side=True on PATCH (non-side activity)
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/workout-routines/{created['id']}",
+            json={
+                "items": [
+                    {
+                        "activity_type_id": pushup_id,
+                        "goal_type": "reps",
+                        "goal_value": 20,
+                        "goal_per_side": True,
+                    }
+                ]
+            },
+        ).status_code
+        == 422
+    )
+
+    # Also reject switching routine_type to benchmark when existing item has goal_per_side=True
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/workout-routines/{created['id']}",
+            json={"routine_type": "benchmark"},
+        ).status_code
+        == 422
+    )
+
+    # Disabling template_fields.side on the Activity Type after routine creation must still succeed and list cleanly
+    disable_side_res = client.patch(
+        f"/api/trackers/{tracker_id}/activity-types/{stretch_id}",
+        json={
+            "template_fields": {
+                "sets": False,
+                "reps": False,
+                "duration_seconds": True,
+                "side": False,
+                "memo": True,
+            }
+        },
+    )
+    assert disable_side_res.status_code == 200
+    after_list = client.get(f"/api/trackers/{tracker_id}/workout-routines")
+    assert after_list.status_code == 200
+    after_item = next(r for r in after_list.json() if r["id"] == created["id"])["items"][0]
+    assert after_item["goal_per_side"] is True

@@ -605,6 +605,9 @@ class WorkoutRoutineItem(Base):
     )
     goal_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
     goal_value: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    goal_per_side: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("0"), nullable=False
+    )
     metric_unit: Mapped[str | None] = mapped_column(String(16), nullable=True)
     note: Mapped[str | None] = mapped_column(String(160), nullable=True)
     display_order: Mapped[int] = mapped_column(

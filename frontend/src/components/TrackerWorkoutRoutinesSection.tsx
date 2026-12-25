@@ -28,7 +28,7 @@ export function TrackerWorkoutRoutinesSection({
   const [modalOpen, setModalOpen] = useState(false)
   const [editingRoutine, setEditingRoutine] = useState<WorkoutRoutine | null>(null)
 
-  const activityNameById = new Map(activityTypes.map((a) => [a.id, a.name]))
+  const activityById = new Map(activityTypes.map((a) => [a.id, a]))
   const muscleGroupNameById = new Map(muscleGroups.map((g) => [g.id, g.name]))
 
   const handleReorder = async (nextRoutines: WorkoutRoutine[]) => {
@@ -80,15 +80,19 @@ export function TrackerWorkoutRoutinesSection({
           }
           return `[부위] ${groupName}`
         }
+        const activityType =
+          item.activity_type_id !== null ? activityById.get(item.activity_type_id) : undefined
         const actName =
           item.activity_type_id !== null
-            ? (activityNameById.get(item.activity_type_id) ?? `활동 #${item.activity_type_id}`)
+            ? (activityType?.name ?? `활동 #${item.activity_type_id}`)
             : '미지정 활동'
         if (routine.routine_type === 'benchmark') {
           return `${actName}(${item.metric_unit ?? '회'})`
         }
         if (item.goal_type && item.goal_type !== 'none' && item.goal_value !== null) {
-          return `${actName} ${item.goal_value}${WORKOUT_GOAL_UNIT_LABEL[item.goal_type]}`
+          const prefix =
+            item.goal_per_side && activityType?.template_fields?.side === true ? '각 ' : ''
+          return `${actName} ${prefix}${item.goal_value}${WORKOUT_GOAL_UNIT_LABEL[item.goal_type]}`
         }
         return actName
       })

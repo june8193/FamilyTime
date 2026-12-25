@@ -67,6 +67,17 @@ def _validate_item_targets(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="One or more Activity Types are inactive or do not belong to this Tracker",
             )
+        for idx, item in enumerate(items):
+            if item.goal_per_side and item.activity_type_id is not None:
+                tpl = by_id[item.activity_type_id].template_fields
+                if not isinstance(tpl, dict) or tpl.get("side") is not True:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                        detail=(
+                            f"Item {idx + 1}: goal_per_side requires an Activity Type with "
+                            "template_fields.side enabled"
+                        ),
+                    )
     requested_muscle_groups = {
         item.muscle_group_id for item in items if item.muscle_group_id is not None
     }
@@ -104,12 +115,14 @@ def _build_routine_items(
     built: list[WorkoutRoutineItem] = []
     for order, item in enumerate(items):
         if routine_type == "regular":
+            effective_goal_type = item.goal_type or "none"
             built.append(
                 WorkoutRoutineItem(
                     activity_type_id=item.activity_type_id,
                     muscle_group_id=item.muscle_group_id,
-                    goal_type=item.goal_type or "none",
-                    goal_value=item.goal_value if (item.goal_type or "none") != "none" else None,
+                    goal_type=effective_goal_type,
+                    goal_value=item.goal_value if effective_goal_type != "none" else None,
+                    goal_per_side=item.goal_per_side,
                     metric_unit=None,
                     note=item.note,
                     display_order=order,
@@ -122,6 +135,7 @@ def _build_routine_items(
                     muscle_group_id=None,
                     goal_type=None,
                     goal_value=None,
+                    goal_per_side=False,
                     metric_unit=item.metric_unit,
                     note=item.note,
                     display_order=order,
@@ -299,6 +313,7 @@ def update_workout_routine(
                 muscle_group_id=item.muscle_group_id,
                 goal_type=item.goal_type,  # type: ignore[arg-type]
                 goal_value=item.goal_value,
+                goal_per_side=item.goal_per_side,
                 metric_unit=item.metric_unit,  # type: ignore[arg-type]
                 note=item.note,
             )

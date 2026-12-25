@@ -65,6 +65,7 @@ class WorkoutRoutineItemInput(BaseModel):
     muscle_group_id: int | None = Field(default=None, gt=0)
     goal_type: WorkoutRoutineGoalType | None = None
     goal_value: int | None = Field(default=None, ge=1, le=100000)
+    goal_per_side: bool = False
     metric_unit: WorkoutBenchmarkUnit | None = None
     note: str | None = Field(default=None, max_length=160)
 
@@ -100,9 +101,17 @@ def validate_items_for_routine_type(
                     raise ValueError(
                         f"Item {idx + 1}: goal_value must be null when goal_type is 'none'"
                     )
+                if item.goal_per_side:
+                    raise ValueError(
+                        f"Item {idx + 1}: goal_per_side cannot be true when goal_type is 'none'"
+                    )
             elif item.goal_value is None or item.goal_value < 1:
                 raise ValueError(
                     f"Item {idx + 1}: goal_value must be a positive integer for goal_type '{effective_goal_type}'"
+                )
+            if item.goal_per_side and item.muscle_group_id is not None:
+                raise ValueError(
+                    f"Item {idx + 1}: goal_per_side is not supported for muscle group targets"
                 )
         else:
             if item.muscle_group_id is not None or item.activity_type_id is None:
@@ -112,6 +121,10 @@ def validate_items_for_routine_type(
             if item.goal_type is not None or item.goal_value is not None:
                 raise ValueError(
                     f"Item {idx + 1}: benchmark routine items must not set goal_type or goal_value"
+                )
+            if item.goal_per_side:
+                raise ValueError(
+                    f"Item {idx + 1}: benchmark routine items must not set goal_per_side"
                 )
             if item.metric_unit is None:
                 raise ValueError(
@@ -181,6 +194,7 @@ class WorkoutRoutineItemResponse(BaseModel):
     muscle_group_id: int | None
     goal_type: WorkoutRoutineGoalType | None
     goal_value: int | None
+    goal_per_side: bool
     metric_unit: WorkoutBenchmarkUnit | None
     note: str | None
     display_order: int

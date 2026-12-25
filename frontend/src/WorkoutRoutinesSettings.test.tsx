@@ -443,4 +443,112 @@ describe('Workout routines settings and category branching', () => {
     const card = (await screen.findByRole('heading', { name: '발목 스트레칭' })).closest('article')!
     expect(within(card).getByText('0 / 90초')).toBeInTheDocument()
   })
+
+  it('conditionally shows 좌/우 각각 목표 checkbox, auto-resets when leaving eligibility, and persists on save/reopen', async () => {
+    const user = userEvent.setup()
+    const ankleStretch: ActivityTypeItem = {
+      id: 205,
+      tracker_id: 20,
+      category: 'workout',
+      code: 'ankle_stretch',
+      name: '발목 밀기',
+      source_type: 'custom',
+      supports_timer: true,
+      is_active: true,
+      copy_previous_entry: false,
+      standalone: false,
+      template_fields: {
+        sets: false,
+        reps: false,
+        duration_seconds: true,
+        side: true,
+        memo: true,
+      },
+      display_order: 3,
+      color: 'teal',
+      field_schema: [],
+    }
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...makeWorkoutTracker('Owner'), activity_types: [...WORKOUT_ACTIVITIES, ankleStretch] }],
+      muscleGroups: WORKOUT_MUSCLE_GROUPS,
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        transport={transport}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+      />,
+    )
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+    const settingsView = await screen.findByRole('region', { name: '트래커 설정' })
+    await user.click(within(settingsView).getByRole('tab', { name: '운동 루틴' }))
+
+    await user.click(within(settingsView).getByRole('button', { name: '루틴 추가' }))
+    const dialog = await screen.findByRole('dialog', { name: '운동 루틴 추가' })
+    await user.type(within(dialog).getByLabelText('루틴 이름'), '양쪽 발목 루틴')
+    await user.click(within(dialog).getByRole('button', { name: '+ 활동 추가' }))
+
+    // Default activity is non-side (푸시업) -> checkbox hidden
+    expect(within(dialog).queryByLabelText('좌/우 각각 목표 1')).not.toBeInTheDocument()
+
+    // Select side-enabled activity with goal_type 'none' -> checkbox still hidden
+    await user.selectOptions(within(dialog).getByLabelText('활동 1'), '205')
+    expect(within(dialog).queryByLabelText('좌/우 각각 목표 1')).not.toBeInTheDocument()
+
+    // Select goal_type 'seconds' -> checkbox + guidance text appear
+    await user.selectOptions(within(dialog).getByLabelText('목표 유형 1'), 'seconds')
+    const perSideCheckbox = within(dialog).getByLabelText('좌/우 각각 목표 1') as HTMLInputElement
+    expect(perSideCheckbox).not.toBeChecked()
+    expect(within(dialog).getByText(/좌·우 각각 목표 값을 달성해야/)).toBeInTheDocument()
+
+    // Check -> switch to non-side activity -> hidden -> switch back -> reset to unchecked
+    await user.click(perSideCheckbox)
+    expect(perSideCheckbox).toBeChecked()
+    await user.selectOptions(within(dialog).getByLabelText('활동 1'), '201')
+    expect(within(dialog).queryByLabelText('좌/우 각각 목표 1')).not.toBeInTheDocument()
+    await user.selectOptions(within(dialog).getByLabelText('활동 1'), '205')
+    expect(within(dialog).getByLabelText('좌/우 각각 목표 1')).not.toBeChecked()
+
+    // Check -> switch goal_type to 'none' -> hidden -> switch back -> reset to unchecked
+    await user.click(within(dialog).getByLabelText('좌/우 각각 목표 1'))
+    expect(within(dialog).getByLabelText('좌/우 각각 목표 1')).toBeChecked()
+    await user.selectOptions(within(dialog).getByLabelText('목표 유형 1'), 'none')
+    expect(within(dialog).queryByLabelText('좌/우 각각 목표 1')).not.toBeInTheDocument()
+    await user.selectOptions(within(dialog).getByLabelText('목표 유형 1'), 'seconds')
+    expect(within(dialog).getByLabelText('좌/우 각각 목표 1')).not.toBeChecked()
+
+    // Check -> switch target_type to muscle_group -> hidden -> switch back -> reset to unchecked
+    await user.click(within(dialog).getByLabelText('좌/우 각각 목표 1'))
+    await user.selectOptions(within(dialog).getByLabelText('대상 유형 1'), 'muscle_group')
+    expect(within(dialog).queryByLabelText('좌/우 각각 목표 1')).not.toBeInTheDocument()
+    await user.selectOptions(within(dialog).getByLabelText('대상 유형 1'), 'activity')
+    expect(within(dialog).getByLabelText('좌/우 각각 목표 1')).not.toBeChecked()
+
+    // Check -> switch routine_type to benchmark -> hidden -> switch back -> reset to unchecked
+    await user.click(within(dialog).getByLabelText('좌/우 각각 목표 1'))
+    await user.selectOptions(within(dialog).getByLabelText('루틴 유형'), 'benchmark')
+    expect(within(dialog).queryByLabelText('좌/우 각각 목표 1')).not.toBeInTheDocument()
+    await user.selectOptions(within(dialog).getByLabelText('루틴 유형'), 'regular')
+    expect(within(dialog).getByLabelText('좌/우 각각 목표 1')).not.toBeChecked()
+
+    // Finally check, set goal to 30, save, verify summary & reopen keeps checked state
+    await user.click(within(dialog).getByLabelText('좌/우 각각 목표 1'))
+    await user.type(within(dialog).getByLabelText('목표 값 1'), '30')
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '운동 루틴 추가' })).not.toBeInTheDocument()
+    })
+    const row = within(settingsView).getByText('양쪽 발목 루틴').closest('li')!
+    expect(within(row).getByText('발목 밀기 각 30초')).toBeInTheDocument()
+
+    // Reopen edit dialog -> goal_per_side stays checked
+    await user.click(within(row).getByRole('button', { name: '양쪽 발목 루틴 수정' }))
+    const editDialog = await screen.findByRole('dialog', { name: '운동 루틴 수정' })
+    expect(within(editDialog).getByLabelText('좌/우 각각 목표 1')).toBeChecked()
+  })
 })

@@ -2813,4 +2813,219 @@ describe('Workout home unified today section', () => {
       expect(createCalls).toBe(1)
     })
   })
+
+  it('tracks goal_per_side progress per side with 50%+50% capped progress bar and achieves only when both sides meet goal', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    const ankleStretch: ActivityTypeItem = {
+      id: 501,
+      tracker_id: 20,
+      category: 'workout',
+      code: 'ankle_per_side',
+      name: '발목 밀기',
+      source_type: 'custom',
+      supports_timer: false,
+      is_active: true,
+      standalone: false,
+      template_fields: { sets: false, reps: false, duration_seconds: true, side: true, memo: true },
+      display_order: 1,
+      field_schema: null,
+    }
+    const routine: WorkoutRoutine = {
+      id: 101,
+      tracker_id: 20,
+      name: '좌우 각각 루틴',
+      routine_type: 'regular',
+      color: 'teal',
+      memo: null,
+      display_order: 1,
+      activated_date: '2026-12-20',
+      items: [
+        {
+          id: 1010,
+          routine_id: 101,
+          activity_type_id: 501,
+          goal_type: 'seconds',
+          goal_value: 30,
+          goal_per_side: true,
+          metric_unit: null,
+          note: null,
+          display_order: 1,
+        },
+      ],
+      created_by: 1,
+      updated_by: 1,
+      created_at: '2026-12-19T00:00:00Z',
+      updated_at: '2026-12-19T00:00:00Z',
+    }
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...WORKOUT_TRACKER, activity_types: [ankleStretch] }],
+      workoutRoutines: [routine],
+      entries: [
+        {
+          id: 2001,
+          tracker_id: 20,
+          activity_type_id: 501,
+          activity_type_code: 'ankle_per_side',
+          activity_type_name: '발목 밀기',
+          started_at: new Date(2026, 11, 20, 9, 0, 0).toISOString(),
+          ended_at: null,
+          memo: null,
+          details: { side: '좌', duration_seconds: 60 },
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: 1,
+          updated_by_name: '장준',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-20T00:00:00Z',
+          updated_at: '2026-12-20T00:00:00Z',
+        },
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const card = await screen.findByTestId('workout-routine-card-101')
+    const row = getRoutineItemRow(card, '발목 밀기')
+
+    // Left is 60s (2x goal of 30s), Right is 0s -> bar capped at 50%, NOT achieved
+    const leftBadge = within(row).getByText('좌 60/30초')
+    const rightBadge = within(row).getByText('우 0/30초')
+    expect(leftBadge).toHaveAttribute('data-side-complete', 'true')
+    expect(rightBadge).not.toHaveAttribute('data-side-complete', 'true')
+    expect(within(row).getByText('각 30초')).toBeInTheDocument()
+    const progressBar = within(row).getByRole('progressbar')
+    expect(progressBar).toHaveAttribute('aria-valuenow', '50')
+    expect(within(card).queryByText('목표 달성')).not.toBeInTheDocument()
+
+    // Log 15s on right -> 75%, still NOT achieved
+    await user.click(within(row).getByRole('button', { name: '+ 기록' }))
+    const dialog1 = await screen.findByRole('dialog')
+    await user.click(within(dialog1).getByRole('radio', { name: '우' }))
+    await user.clear(within(dialog1).getByLabelText('시간 (초, 선택)'))
+    await user.type(within(dialog1).getByLabelText('시간 (초, 선택)'), '15')
+    await user.click(within(dialog1).getByRole('button', { name: '기록 저장' }))
+
+    await waitFor(() => {
+      expect(within(row).getByText('우 15/30초')).not.toHaveAttribute('data-side-complete', 'true')
+      expect(within(row).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '75')
+      expect(within(card).queryByText('목표 달성')).not.toBeInTheDocument()
+    })
+
+    // Log another 15s on right -> total right 30s -> 100%, achieved!
+    await user.click(within(row).getByRole('button', { name: '+ 기록' }))
+    const dialog2 = await screen.findByRole('dialog')
+    await user.click(within(dialog2).getByRole('radio', { name: '우' }))
+    await user.clear(within(dialog2).getByLabelText('시간 (초, 선택)'))
+    await user.type(within(dialog2).getByLabelText('시간 (초, 선택)'), '15')
+    await user.click(within(dialog2).getByRole('button', { name: '기록 저장' }))
+
+    await waitFor(() => {
+      expect(within(row).getByText('좌 60/30초')).toHaveAttribute('data-side-complete', 'true')
+      expect(within(row).getByText('우 30/30초')).toHaveAttribute('data-side-complete', 'true')
+      expect(within(row).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100')
+      expect(within(card).getByText('목표 달성')).toBeInTheDocument()
+    })
+  })
+
+  it('falls back to total goal without error when side option is later disabled on an activity with goal_per_side', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+
+    const ankleNoSide: ActivityTypeItem = {
+      id: 502,
+      tracker_id: 20,
+      category: 'workout',
+      code: 'ankle_no_side',
+      name: '발목 밀기',
+      source_type: 'custom',
+      supports_timer: false,
+      is_active: true,
+      standalone: false,
+      template_fields: { sets: false, reps: false, duration_seconds: true, side: false, memo: true },
+      display_order: 1,
+      field_schema: null,
+    }
+    const routine: WorkoutRoutine = {
+      id: 102,
+      tracker_id: 20,
+      name: '폴백 루틴',
+      routine_type: 'regular',
+      color: 'teal',
+      memo: null,
+      display_order: 1,
+      activated_date: '2026-12-20',
+      items: [
+        {
+          id: 1020,
+          routine_id: 102,
+          activity_type_id: 502,
+          goal_type: 'seconds',
+          goal_value: 30,
+          goal_per_side: true,
+          metric_unit: null,
+          note: null,
+          display_order: 1,
+        },
+      ],
+      created_by: 1,
+      updated_by: 1,
+      created_at: '2026-12-19T00:00:00Z',
+      updated_at: '2026-12-19T00:00:00Z',
+    }
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...WORKOUT_TRACKER, activity_types: [ankleNoSide] }],
+      workoutRoutines: [routine],
+      entries: [
+        {
+          id: 2002,
+          tracker_id: 20,
+          activity_type_id: 502,
+          activity_type_code: 'ankle_no_side',
+          activity_type_name: '발목 밀기',
+          started_at: new Date(2026, 11, 20, 9, 0, 0).toISOString(),
+          ended_at: null,
+          memo: null,
+          details: { duration_seconds: 60 },
+          created_by: 1,
+          created_by_name: '장준',
+          updated_by: 1,
+          updated_by_name: '장준',
+          deleted_at: null,
+          deleted_by: null,
+          deleted_by_name: null,
+          created_at: '2026-12-20T00:00:00Z',
+          updated_at: '2026-12-20T00:00:00Z',
+        },
+      ],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const card = await screen.findByTestId('workout-routine-card-102')
+    const row = getRoutineItemRow(card, '발목 밀기')
+    expect(within(row).getByText('60 / 30초')).toBeInTheDocument()
+    expect(within(row).queryByText(/각 30초/)).not.toBeInTheDocument()
+    expect(within(row).queryByText(/좌 .*\/30초/)).not.toBeInTheDocument()
+    expect(within(row).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100')
+    expect(within(card).getByText('목표 달성')).toBeInTheDocument()
+  })
 })

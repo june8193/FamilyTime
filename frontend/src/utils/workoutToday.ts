@@ -23,6 +23,12 @@ export interface WorkoutSideBadgeState {
   leftValue: number
   rightValue: number
   bothDone: boolean
+  perSideGoal?: {
+    leftLabel: string
+    rightLabel: string
+    leftAchieved: boolean
+    rightAchieved: boolean
+  }
 }
 
 export interface WorkoutRegularActivityItemProgress {
@@ -32,8 +38,10 @@ export interface WorkoutRegularActivityItemProgress {
   activityName: string
   goalType: WorkoutRoutineGoalType
   goalValue: number | null
+  goalPerSide: boolean
   hasGoal: boolean
   currentValue: number
+  progressRatio: number
   todayEntryCount: number
   achieved: boolean
   elapsedBadge: WorkoutElapsedBadgeState | null
@@ -301,10 +309,30 @@ export function computeWorkoutSideBadge(
   goalType: WorkoutRoutineGoalType,
   activityType: ActivityTypeItem | null,
   todayEntries: readonly EntryItem[],
+  perSideGoalValue?: number | null,
 ): WorkoutSideBadgeState | null {
   if (!activityType?.template_fields?.side) return null
   const leftValue = computeSideValue(goalType, todayEntries, '좌')
   const rightValue = computeSideValue(goalType, todayEntries, '우')
+  if (perSideGoalValue != null && perSideGoalValue > 0 && goalType !== 'none') {
+    const unit = WORKOUT_GOAL_UNIT_LABEL[goalType]
+    const leftAchieved = leftValue >= perSideGoalValue
+    const rightAchieved = rightValue >= perSideGoalValue
+    const leftLabel = `좌 ${leftValue}/${perSideGoalValue}${unit}`
+    const rightLabel = `우 ${rightValue}/${perSideGoalValue}${unit}`
+    return {
+      label: `${leftLabel} · ${rightLabel}`,
+      leftValue,
+      rightValue,
+      bothDone: leftAchieved && rightAchieved,
+      perSideGoal: {
+        leftLabel,
+        rightLabel,
+        leftAchieved,
+        rightAchieved,
+      },
+    }
+  }
   const unit = goalType === 'none' || goalType === 'count' ? '' : WORKOUT_GOAL_UNIT_LABEL[goalType]
   return {
     label: `좌 ${leftValue}${unit} · 우 ${rightValue}${unit}`,
@@ -451,7 +479,22 @@ export function projectWorkoutToday({
           const activityType = activityById.get(item.activity_type_id) ?? null
           const todayEntries = todayEntriesByActivityId.get(item.activity_type_id) ?? []
           const currentValue = computeRegularItemCurrentValue(goalType, todayEntries)
-          const achieved = hasGoal && currentValue >= goalValue
+          const sideEnabled = Boolean(activityType?.template_fields?.side)
+          const effectiveGoalPerSide = Boolean(item.goal_per_side) && sideEnabled && hasGoal
+          const sideBadge = computeWorkoutSideBadge(
+            goalType,
+            activityType,
+            todayEntries,
+            effectiveGoalPerSide ? goalValue : null,
+          )
+          let achieved = hasGoal && currentValue >= goalValue
+          let progressRatio = hasGoal ? Math.min(1, currentValue / goalValue) : 0
+          if (effectiveGoalPerSide && sideBadge?.perSideGoal) {
+            const { leftValue, rightValue } = sideBadge
+            achieved = sideBadge.perSideGoal.leftAchieved && sideBadge.perSideGoal.rightAchieved
+            progressRatio =
+              (Math.min(leftValue, goalValue) + Math.min(rightValue, goalValue)) / (goalValue * 2)
+          }
           const elapsedInfo = resolveActivityElapsedInfo(
             todayEntries,
             runningActivityTypeIds.has(item.activity_type_id),
@@ -466,12 +509,14 @@ export function projectWorkoutToday({
             activityName: resolveActivityName(activityType, item.activity_type_id),
             goalType,
             goalValue,
+            goalPerSide: effectiveGoalPerSide,
             hasGoal,
             currentValue,
+            progressRatio,
             todayEntryCount: todayEntries.length,
             achieved,
             elapsedBadge: elapsedInfo.elapsedBadge,
-            sideBadge: computeWorkoutSideBadge(goalType, activityType, todayEntries),
+            sideBadge,
           })
         } else if (item.muscle_group_id !== null && item.muscle_group_id !== undefined) {
           const muscleGroupId = item.muscle_group_id

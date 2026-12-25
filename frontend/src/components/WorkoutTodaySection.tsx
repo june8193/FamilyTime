@@ -91,15 +91,41 @@ function WorkoutElapsedBadge({ badge }: { badge: WorkoutElapsedBadgeState | null
   )
 }
 
+const SIDE_BADGE_BASE_CLASS =
+  'whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums'
+const SIDE_BADGE_COMPLETE_CLASS =
+  'border border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+const SIDE_BADGE_PENDING_CLASS = 'bg-[var(--ft-bg-muted)] text-[var(--ft-text-secondary)]'
+
 function WorkoutSideBadge({ badge }: { badge: WorkoutSideBadgeState | null }) {
   if (!badge) return null
+  if (badge.perSideGoal) {
+    const { leftLabel, rightLabel, leftAchieved, rightAchieved } = badge.perSideGoal
+    const pills = [
+      { key: 'left', label: leftLabel, achieved: leftAchieved },
+      { key: 'right', label: rightLabel, achieved: rightAchieved },
+    ]
+    return (
+      <span className="inline-flex items-center gap-1">
+        {pills.map((pill) => (
+          <span
+            key={pill.key}
+            data-side-complete={pill.achieved ? 'true' : undefined}
+            className={`${SIDE_BADGE_BASE_CLASS} ${
+              pill.achieved ? SIDE_BADGE_COMPLETE_CLASS : SIDE_BADGE_PENDING_CLASS
+            }`}
+          >
+            {pill.label}
+          </span>
+        ))}
+      </span>
+    )
+  }
   return (
     <span
       data-side-complete={badge.bothDone ? 'true' : undefined}
-      className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
-        badge.bothDone
-          ? 'border border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-          : 'bg-[var(--ft-bg-muted)] text-[var(--ft-text-secondary)]'
+      className={`${SIDE_BADGE_BASE_CLASS} ${
+        badge.bothDone ? SIDE_BADGE_COMPLETE_CLASS : SIDE_BADGE_PENDING_CLASS
       }`}
     >
       {badge.label}
@@ -280,17 +306,31 @@ function WorkoutRegularActivityActions({
 function WorkoutGoalProgressBar({
   currentValue,
   goalValue,
+  progressRatio,
 }: {
   currentValue: number
   goalValue: number | null
+  progressRatio?: number
 }) {
-  const ratio =
-    goalValue && goalValue > 0 ? Math.min(100, Math.round((currentValue / goalValue) * 100)) : 0
+  const computedRatio =
+    progressRatio !== undefined
+      ? progressRatio
+      : goalValue && goalValue > 0
+        ? currentValue / goalValue
+        : 0
+  const percent = Math.max(0, Math.min(100, Math.round(computedRatio * 100)))
   return (
-    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--ft-bg-muted)]">
+    <div
+      role="progressbar"
+      aria-label="목표 진행률"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percent}
+      className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--ft-bg-muted)]"
+    >
       <div
         className="h-full rounded-full bg-[var(--ft-accent)] transition-all"
-        style={{ width: `${ratio}%` }}
+        style={{ width: `${percent}%` }}
       />
     </div>
   )
@@ -726,8 +766,10 @@ export function WorkoutTodaySection({
                       activityName,
                       goalType,
                       goalValue,
+                      goalPerSide,
                       hasGoal,
                       currentValue,
+                      progressRatio,
                       todayEntryCount,
                       achieved,
                       elapsedBadge,
@@ -752,8 +794,9 @@ export function WorkoutTodaySection({
                                     : 'text-[var(--ft-text-secondary)]'
                                 } ${largeTextMode ? 'text-xs' : 'text-[11px]'}`}
                               >
-                                {currentValue} / {goalValue}
-                                {WORKOUT_GOAL_UNIT_LABEL[goalType]}
+                                {goalPerSide
+                                  ? `각 ${goalValue}${WORKOUT_GOAL_UNIT_LABEL[goalType]}`
+                                  : `${currentValue} / ${goalValue}${WORKOUT_GOAL_UNIT_LABEL[goalType]}`}
                               </span>
                             ) : (
                               <span className="ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
@@ -768,6 +811,7 @@ export function WorkoutTodaySection({
                             <WorkoutGoalProgressBar
                               currentValue={currentValue}
                               goalValue={goalValue}
+                              progressRatio={progressRatio}
                             />
                           ) : undefined
                         }
