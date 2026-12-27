@@ -285,7 +285,7 @@ describe('Copy previous entry on add', () => {
     expect(within(dialog).getByDisplayValue('무릎 보호대 착용')).toBeInTheDocument()
     expect(within(dialog).getAllByDisplayValue('80')).toHaveLength(2)
 
-    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(createEntrySpy).toHaveBeenCalledTimes(1)
     })

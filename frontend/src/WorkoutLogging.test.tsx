@@ -175,7 +175,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
     expect(within(dialog).queryByTestId('workout-set-row-3')).not.toBeInTheDocument()
 
     // Save completed entry
-    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
@@ -232,7 +232,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
     await user.click(within(quickBar).getByRole('button', { name: '근력 운동' }))
     const timerDialog = await screen.findByRole('dialog')
     await user.click(within(timerDialog).getByRole('button', { name: '1세트 복제' }))
-    await user.click(within(timerDialog).getByRole('button', { name: '보정 후 종료' }))
+    await user.click(within(timerDialog).getByRole('button', { name: '종료' }))
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -264,7 +264,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
     await user.type(within(cardioDialog).getByLabelText('종목명'), '러닝')
     await user.type(within(cardioDialog).getByLabelText('거리 (km)'), '5.2')
     await user.type(within(cardioDialog).getByLabelText('칼로리 (kcal)'), '320')
-    await user.click(within(cardioDialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(cardioDialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -279,7 +279,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
     fireEvent.change(within(mobilityDialog).getByLabelText('부위/종목명'), {
       target: { value: '폼롤러' },
     })
-    await user.click(within(mobilityDialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(mobilityDialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -321,7 +321,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
     await user.type(within(dialog).getByLabelText('측정값 (필수)'), '30')
     await user.click(within(dialog).getByRole('radio', { name: '회' }))
     await user.type(within(dialog).getByLabelText('메모 (선택)'), '최대 반복')
-    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -558,7 +558,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
     expect(within(dialog).queryByLabelText('메모 (선택)')).not.toBeInTheDocument()
 
     // Save prefilled entry
-    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
@@ -742,7 +742,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
     await user.type(within(firstDialog).getByLabelText('1세트 중량 (kg)'), '10')
     await user.type(within(firstDialog).getByLabelText('1세트 횟수'), '8')
     await user.type(within(firstDialog).getByLabelText('메모 (선택)'), '발목 천천히')
-    await user.click(within(firstDialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(firstDialog).getByRole('button', { name: '저장' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
     // 2nd open (previous entry side=좌): auto-selects 우 with badge and copies other fields
@@ -757,7 +757,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
     expect(within(secondDialog).getByLabelText('1세트 횟수')).toHaveValue(8)
     expect(within(secondDialog).getByLabelText('메모 (선택)')).toHaveValue('발목 천천히')
 
-    await user.click(within(secondDialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(secondDialog).getByRole('button', { name: '저장' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
     // 3rd open (previous entry side=우): flips back to 좌 with badge
@@ -858,7 +858,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
     await user.clear(within(timerDialog).getByLabelText('시간 (초, 선택)'))
     await user.type(within(timerDialog).getByLabelText('시간 (초, 선택)'), '45')
     await user.click(within(within(timerDialog).getByRole('group', { name: /방향/ })).getByRole('radio', { name: '우' }))
-    await user.click(within(timerDialog).getByRole('button', { name: '보정 후 종료' }))
+    await user.click(within(timerDialog).getByRole('button', { name: '종료' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(within(timeline).getByText('45초 · 우측')).toBeInTheDocument()
   })

@@ -641,4 +641,160 @@ describe('EntryEditorSheet integration seam', () => {
     expect(resolveFieldPresets).not.toHaveBeenCalled()
     expect(resolveUpdateCoreFieldOptions).not.toHaveBeenCalled()
   })
+
+  it('pins [취소 | 제목 | 저장] header outside scroll body, submits via form attribute, and renders error alert at top of scroll body', async () => {
+    const onSubmit = vi.fn(async () => '시작 시각을 확인해주세요.')
+    const onClose = vi.fn()
+
+    render(
+      <EntryEditorSheet
+        title="분유 기록"
+        iconCode={FORMULA_TYPE.code}
+        activityType={FORMULA_TYPE}
+        submitLabel="저장"
+        beforeForm={<div data-testid="top-summary">요약</div>}
+        onClose={onClose}
+        onSubmit={onSubmit}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '분유 기록' })
+    const form = dialog.querySelector('form')!
+    expect(form.id).toBeTruthy()
+
+    const heading = screen.getByRole('heading', { name: '분유 기록' })
+    const cancelBtn = screen.getByRole('button', { name: '취소' })
+    const saveBtn = screen.getByRole('button', { name: '저장' })
+
+    expect(saveBtn).toHaveAttribute('type', 'submit')
+    expect(saveBtn).toHaveAttribute('form', form.id)
+    expect(form).not.toContainElement(saveBtn)
+
+    const headerWrapper = heading.closest<HTMLElement>('.shrink-0')!
+    const scrollContainer = form.parentElement!
+    expect(headerWrapper).toContainElement(cancelBtn)
+    expect(headerWrapper).toContainElement(saveBtn)
+    expect(scrollContainer).not.toContainElement(headerWrapper)
+    expect(scrollContainer).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto')
+
+    fireEvent.click(saveBtn)
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('시작 시각을 확인해주세요.')
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(onClose).not.toHaveBeenCalled()
+
+    // Error alert sits at the very top of the scroll body, before summary and form
+    const summary = screen.getByTestId('top-summary')
+    expect(scrollContainer).toContainElement(alert)
+    expect(Boolean(alert.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(
+      true,
+    )
+    expect(Boolean(alert.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(
+      true,
+    )
+  })
+
+  it('scrolls the body back to top when a submit error occurs after scrolling down', async () => {
+    const onSubmit = vi.fn(async () => '서버 검증 오류입니다.')
+
+    render(
+      <EntryEditorSheet
+        title="분유 기록"
+        iconCode={FORMULA_TYPE.code}
+        activityType={FORMULA_TYPE}
+        submitLabel="저장"
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '분유 기록' })
+    const form = dialog.querySelector('form')!
+    const scrollContainer = form.parentElement!
+    scrollContainer.scrollTop = 240
+    expect(scrollContainer.scrollTop).toBe(240)
+
+    fireEvent.click(screen.getByRole('button', { name: '저장' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('서버 검증 오류입니다.')
+    expect(scrollContainer.scrollTop).toBe(0)
+  })
+
+  it('wraps non-null footer content in a single top-divider container and omits it when footer returns null', () => {
+    const { unmount } = render(
+      <EntryEditorSheet
+        title="분유 기록"
+        iconCode={FORMULA_TYPE.code}
+        activityType={FORMULA_TYPE}
+        submitLabel="저장"
+        onClose={vi.fn()}
+        onSubmit={vi.fn(async () => null)}
+        renderFooter={() => (
+          <div className="flex justify-end">
+            <button type="button">보조 액션</button>
+          </div>
+        )}
+      />,
+    )
+
+    const form = screen.getByRole('dialog', { name: '분유 기록' }).querySelector('form')!
+    const auxBtn = screen.getByRole('button', { name: '보조 액션' })
+    expect(auxBtn.parentElement?.parentElement).toHaveClass(
+      'border-t',
+      'border-[var(--ft-border)]',
+      'pt-3',
+    )
+    expect(form.querySelectorAll('.border-t')).toHaveLength(1)
+    unmount()
+
+    render(
+      <EntryEditorSheet
+        title="분유 상세"
+        iconCode={FORMULA_TYPE.code}
+        activityType={FORMULA_TYPE}
+        submitLabel="저장"
+        readOnly
+        onClose={vi.fn()}
+        onSubmit={vi.fn(async () => null)}
+        renderFooter={({ readOnly }) => (readOnly ? null : <button type="button">삭제</button>)}
+      />,
+    )
+
+    const viewerForm = screen.getByRole('dialog', { name: '분유 상세' }).querySelector('form')!
+    expect(viewerForm.querySelector('.border-t')).toBeNull()
+  })
+
+  it('hides header submit button in readOnly mode and respects custom dismissLabel', () => {
+    const { unmount } = render(
+      <EntryEditorSheet
+        title="분유 상세"
+        iconCode={FORMULA_TYPE.code}
+        activityType={FORMULA_TYPE}
+        submitLabel="저장"
+        readOnly
+        onClose={vi.fn()}
+        onSubmit={vi.fn(async () => null)}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: '닫기' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '취소' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '저장' })).not.toBeInTheDocument()
+    unmount()
+
+    render(
+      <EntryEditorSheet
+        title="수면 타이머 보정"
+        iconCode={SLEEP_TYPE.code}
+        activityType={SLEEP_TYPE}
+        dismissLabel="닫기"
+        submitLabel="종료"
+        onClose={vi.fn()}
+        onSubmit={vi.fn(async () => null)}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: '닫기' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '종료' })).toHaveAttribute('type', 'submit')
+  })
 })

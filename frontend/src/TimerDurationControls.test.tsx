@@ -137,7 +137,7 @@ describe('Timer duration stepper and end time now button E2E via TrackerShell', 
     expect(within(sheet).getByLabelText('종료 시각 (선택)')).toHaveValue('2026-12-18T15:25')
     expect(within(sheet).getByTestId('entry-duration-display')).toHaveTextContent('소요 시간: 25분')
 
-    await user.click(within(sheet).getByRole('button', { name: '보정 후 종료' }))
+    await user.click(within(sheet).getByRole('button', { name: '종료' }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
@@ -192,7 +192,7 @@ describe('Timer duration stepper and end time now button E2E via TrackerShell', 
     const formulaDialog = await screen.findByRole('dialog', { name: /분유 상세/ })
     expect(within(formulaDialog).queryByRole('button', { name: '종료 시각 지금' })).not.toBeInTheDocument()
     expect(within(formulaDialog).queryByRole('group', { name: '소요 시간 조절' })).not.toBeInTheDocument()
-    await user.click(within(formulaDialog).getAllByRole('button', { name: '닫기' })[0])
+    await user.click(within(formulaDialog).getByRole('button', { name: '취소' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
     // Timer entry supports duration stepper + 지금 + 삭제 coexistence
@@ -273,7 +273,7 @@ describe('Timer duration stepper and end time now button E2E via TrackerShell', 
     expect(within(dialog).getByRole('button', { name: '종료 시각 지금' })).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: '종료 시각 삭제' })).toBeInTheDocument()
 
-    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
     await waitFor(() => expect(onCreateEntry).toHaveBeenCalledTimes(1))
 
     expect(onCreateEntry).toHaveBeenCalledWith(

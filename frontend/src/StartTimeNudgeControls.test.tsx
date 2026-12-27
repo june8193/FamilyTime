@@ -208,7 +208,7 @@ describe('Start time nudge stepper and now button E2E via TrackerShell', () => {
     expect(within(mealDialog).getByLabelText('시작 시각')).toHaveValue('2026-12-18T15:55')
     expect(within(mealGroup).getByRole('radio', { name: '점심' })).toBeChecked()
 
-    await user.click(within(mealDialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(mealDialog).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
@@ -274,7 +274,7 @@ describe('Start time nudge stepper and now button E2E via TrackerShell', () => {
       ),
     )
     expect(within(benchmarkDialog).getByLabelText('측정 시각')).toHaveValue('2026-12-18T16:00')
-    await user.click(within(benchmarkDialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(benchmarkDialog).getByRole('button', { name: '저장' }))
     await waitFor(() => expect(onCreateBenchmark).toHaveBeenCalledTimes(1))
     expect(onCreateBenchmark).toHaveBeenCalledWith(
       expect.objectContaining({

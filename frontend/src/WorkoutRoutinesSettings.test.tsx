@@ -643,7 +643,7 @@ describe('Workout routines settings and category branching', () => {
     await user.click(within(row).getByRole('button', { name: '규칙 일치 루틴 수정' }))
     const editDialog = await screen.findByRole('dialog', { name: '운동 루틴 수정' })
     expect(within(editDialog).queryByLabelText('좌/우 각각 목표 1')).not.toBeInTheDocument()
-    await user.click(within(editDialog).getByRole('button', { name: '닫기' }))
+    await user.click(within(editDialog).getByRole('button', { name: '취소' }))
 
     // 오늘의 운동 matches: total 30초 (no 각) and 푸시업 shown without goal
     await user.click(within(sidebar).getByRole('button', { name: '기록' }))

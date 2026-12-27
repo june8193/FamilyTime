@@ -931,7 +931,7 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     await user.click(within(timeline).getByTestId(`entry-row-${createdFormulaId}`))
     const detailModal = screen.getByRole('dialog', { name: /분유 상세/ })
     expect(within(detailModal).getByLabelText(/수유량/)).toHaveValue(null)
-    await user.click(within(detailModal).getAllByRole('button', { name: '닫기' })[0])
+    await user.click(within(detailModal).getByRole('button', { name: '취소' }))
   })
 
   it('prevents duplicate quick-action submissions while in-flight, alerts on failure, and allows partial detail edits without required blocking', async () => {

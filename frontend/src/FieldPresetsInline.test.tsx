@@ -311,7 +311,7 @@ describe('Inline field preset chips (Variant A)', () => {
     expect((within(detailDialog).getByLabelText('간식명 *') as HTMLInputElement).value).toBe('요거트, 사과')
     await user.click(within(detailDialog).getByRole('button', { name: '90' }))
     expect((within(detailDialog).getByLabelText('열량') as HTMLInputElement).value).toBe('90')
-    await user.click(within(detailDialog).getAllByRole('button', { name: '닫기' })[0])
+    await user.click(within(detailDialog).getByRole('button', { name: '취소' }))
 
     // Open ActiveTimerSheet for sleep
     const timerBanner = await screen.findByTestId('active-timers-section')

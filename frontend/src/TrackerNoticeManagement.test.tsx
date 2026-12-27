@@ -380,4 +380,26 @@ describe('Tracker notice management modal & settings sub-tab', () => {
     await user.click(within(within(dialog).getByTestId('manage-notice-row-1')).getByRole('button', { name: '취소' }))
     expect(handle3DuringEdit).toBeEnabled()
   })
+
+  it('pins the notice modal header outside the independent scroll body without ft-safe-bottom', async () => {
+    const user = userEvent.setup()
+    renderShell([makeNotice({ id: 1, content: '고정 헤더 테스트 공지', level: 'normal' })], 'Editor')
+
+    const noticeSection = await screen.findByTestId('tracker-notice-section')
+    await user.click(within(noticeSection).getByRole('button', { name: '관리' }))
+
+    const dialog = await screen.findByRole('dialog', { name: '공지 관리' })
+    expect(dialog.querySelector('.ft-safe-bottom')).toBeNull()
+
+    const heading = within(dialog).getByRole('heading', { name: '공지 관리' })
+    const closeBtn = within(dialog).getByRole('button', { name: '닫기' })
+    const noticeRow = within(dialog).getByTestId('manage-notice-row-1')
+    const scrollContainer = noticeRow.closest('.overflow-y-auto') as HTMLElement | null
+
+    expect(scrollContainer).not.toBeNull()
+    expect(scrollContainer).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto')
+    expect(scrollContainer).not.toContainElement(heading)
+    expect(scrollContainer).not.toContainElement(closeBtn)
+    expect(closeBtn).toHaveClass('shrink-0', 'whitespace-nowrap')
+  })
 })

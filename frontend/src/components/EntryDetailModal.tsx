@@ -75,22 +75,23 @@ export function EntryDetailModal({
       hadSavedEndedAt={Boolean(entry.ended_at)}
       fieldPresets={fieldPresets}
       nightSleepWindow={nightSleepWindow}
+      submitLabel="저장"
       onClose={onClose}
       onSubmit={(payload) => onSave(entry.id, payload)}
       onUpdateCoreFieldOptions={onUpdateCoreFieldOptions}
       beforeForm={
         <div
           data-testid="entry-top-summary"
-          className="mt-3 flex flex-wrap gap-2 rounded-xl bg-[var(--ft-bg-subtle)] px-3 py-2 text-xs text-[var(--ft-text-secondary)]"
+          className="flex flex-wrap gap-2 rounded-xl bg-[var(--ft-bg-subtle)] px-3 py-2 text-xs text-[var(--ft-text-secondary)]"
         >
           <span>작성: {createdByName}</span>
           <span>·</span>
           <span>수정: {updatedByName}</span>
         </div>
       }
-      renderFooter={({ submitting, readOnly, close }) => (
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          {!readOnly ? (
+      renderFooter={({ readOnly }) =>
+        readOnly ? null : (
+          <div className="flex flex-wrap items-center justify-start gap-2">
             <button
               type="button"
               onClick={() => setConfirmDeleteOpen(true)}
@@ -98,30 +99,9 @@ export function EntryDetailModal({
             >
               삭제
             </button>
-          ) : (
-            <span />
-          )}
-
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={close}
-              className="shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-4 py-2 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
-            >
-              닫기
-            </button>
-            {!readOnly && (
-              <button
-                type="submit"
-                disabled={submitting}
-                className="shrink-0 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-5 py-2 text-xs font-bold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
-              >
-                저장
-              </button>
-            )}
           </div>
-        </div>
-      )}
+        )
+      }
       afterForm={
         <section
           aria-labelledby={historyTitleId}

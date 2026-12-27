@@ -51,6 +51,7 @@ export function QuickEntryModal({
       prefill={prefill}
       fieldPresets={fieldPresets}
       nightSleepWindow={nightSleepWindow}
+      submitLabel="저장"
       onClose={onClose}
       onUpdateCoreFieldOptions={onUpdateCoreFieldOptions}
       confirmRestrictedAction={
@@ -88,45 +89,33 @@ export function QuickEntryModal({
             )
           : undefined
       }
-      renderFooter={({ submitting, close, runAction }) => (
-        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-          <button
-            type="button"
-            onClick={close}
-            className="shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-4 py-2 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
-          >
-            취소
-          </button>
-          {!benchmarkContext && activityType.supports_timer && (
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() =>
-                void runAction(
-                  (payload) =>
-                    onStartTimer({
-                      activity_type_id: payload.activity_type_id ?? activityType.id,
-                      started_at: new Date().toISOString(),
-                      memo: payload.memo,
-                      details: payload.details,
-                    }),
-                  { validateForm: true, confirmRestricted: true },
-                )
-              }
-              className="shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] px-4 py-2 text-xs font-bold text-[var(--ft-timer-text)] hover:opacity-90 disabled:opacity-50"
-            >
-              타이머 시작
-            </button>
-          )}
-          <button
-            type="submit"
-            disabled={submitting}
-            className="shrink-0 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-5 py-2 text-xs font-bold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
-          >
-            기록 저장
-          </button>
-        </div>
-      )}
+      renderFooter={
+        !benchmarkContext && activityType.supports_timer
+          ? ({ submitting, runAction }) => (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() =>
+                    void runAction(
+                      (payload) =>
+                        onStartTimer({
+                          activity_type_id: payload.activity_type_id ?? activityType.id,
+                          started_at: new Date().toISOString(),
+                          memo: payload.memo,
+                          details: payload.details,
+                        }),
+                      { validateForm: true, confirmRestricted: true },
+                    )
+                  }
+                  className="shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] px-4 py-2 text-xs font-bold text-[var(--ft-timer-text)] hover:opacity-90 disabled:opacity-50"
+                >
+                  타이머 시작
+                </button>
+              </div>
+            )
+          : undefined
+      }
     />
   )
 }

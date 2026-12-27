@@ -360,7 +360,7 @@ describe('Workout home unified today section', () => {
     await user.click(within(topBar).getByRole('button', { name: '푸시업' }))
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByLabelText('횟수 (회, 선택)'), '25')
-    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -554,7 +554,7 @@ describe('Workout home unified today section', () => {
     await user.click(within(getRoutineItemRow(card1, '푸시업')).getByRole('button', { name: '+ 기록' }))
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByLabelText('횟수 (회, 선택)'), '50')
-    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -671,7 +671,7 @@ describe('Workout home unified today section', () => {
 
     await user.clear(metricInput)
     await user.type(metricInput, '45')
-    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -847,7 +847,7 @@ describe('Workout home unified today section', () => {
     await user.click(within(getRoutineItemRow(card, '푸시업')).getByRole('button', { name: '+ 기록' }))
     let dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByLabelText('횟수 (회, 선택)'), '10')
-    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -859,7 +859,7 @@ describe('Workout home unified today section', () => {
     await user.click(within(getRoutineItemRow(card, '푸시업')).getByRole('button', { name: '+ 기록' }))
     dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByLabelText('횟수 (회, 선택)'), '12')
-    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -982,7 +982,7 @@ describe('Workout home unified today section', () => {
     expect(repsInput).toHaveValue(15)
     await user.clear(repsInput)
     await user.type(repsInput, '20')
-    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -1826,7 +1826,7 @@ describe('Workout home unified today section', () => {
     await user.click(within(getRoutineItemRow(benchmarkCard, '벤치프레스')).getByRole('button', { name: '+ 측정' }))
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByLabelText('측정값 (kg)'), '80')
-    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -2214,7 +2214,7 @@ describe('Workout home unified today section', () => {
     for (const repsInput of within(modal).getAllByLabelText(/횟수/)) {
       await user.type(repsInput, '10')
     }
-    await user.click(within(modal).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(modal).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -3087,7 +3087,7 @@ describe('Workout home unified today section', () => {
     await user.click(within(dialog1).getByRole('radio', { name: '우' }))
     await user.clear(within(dialog1).getByLabelText('시간 (초, 선택)'))
     await user.type(within(dialog1).getByLabelText('시간 (초, 선택)'), '15')
-    await user.click(within(dialog1).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(dialog1).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(within(row).getByText('우 15/30초')).not.toHaveAttribute('data-side-complete', 'true')
@@ -3101,7 +3101,7 @@ describe('Workout home unified today section', () => {
     await user.click(within(dialog2).getByRole('radio', { name: '우' }))
     await user.clear(within(dialog2).getByLabelText('시간 (초, 선택)'))
     await user.type(within(dialog2).getByLabelText('시간 (초, 선택)'), '15')
-    await user.click(within(dialog2).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(dialog2).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(within(card).getByRole('button', { expanded: false })).toHaveTextContent(
@@ -4358,7 +4358,7 @@ describe('Workout home unified today section', () => {
       within(readOnlySheet).getByRole('heading', { name: '플랭크 타이머 보정' }),
     ).toBeInTheDocument()
     expect(within(readOnlySheet).queryByRole('button', { name: '타이머 취소' })).not.toBeInTheDocument()
-    expect(within(readOnlySheet).queryByRole('button', { name: '보정 후 종료' })).not.toBeInTheDocument()
+    expect(within(readOnlySheet).queryByRole('button', { name: '종료' })).not.toBeInTheDocument()
   })
 
   it('refreshes nowMs immediately when a running timer appears after idle time with no active timers', async () => {
@@ -5326,7 +5326,7 @@ describe('Workout home unified today section', () => {
     await user.click(within(benchPushupRow).getByRole('button', { expanded: false }))
     await user.click(within(benchPushupRow).getByRole('button', { name: '+ 측정' }))
     const dialog = await screen.findByRole('dialog')
-    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       const collapsedBtn = within(benchPushupRow).getByRole('button', { expanded: false })
