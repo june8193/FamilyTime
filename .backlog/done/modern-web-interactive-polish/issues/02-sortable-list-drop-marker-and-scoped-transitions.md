@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `'startViewTransition' in Element.prototype` 지원 및 모션 비축소 시에만 리스트 요소 범위 `startViewTransition`을 실행하고, 미지원 시 문서 전체 폴백 없이 즉시 업데이트하며 `.ready.catch(() => {})`로 rejection을 방어한다.
 - [ ] 스크롤 리스트 클리핑(`view-transition-group: contain` 및 `::view-transition-group-children` 클리핑)과 `prefers-reduced-motion: reduce` 내 `animation: none !important`가 스타일 계약에 반영된다.
