@@ -6,8 +6,8 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 통합 편집 시트 코어가 초안·검증·오류/제출 중 상태·`effectiveTimes` 시간 직렬화·제한 규칙 확인 흐름을 한 곳에서 제공한다.
-- [ ] 기존 시각적 레이아웃·버튼 라벨·접근성 속성이 변경되지 않는다.
-- [ ] 사전 합의된 테스트 심(`Frontend Entry Sheet Integration Seam`)에서 공통 제출·초 단위 보존·오류·잠금 동작이 검증된다.
+- [x] 통합 편집 시트 코어가 초안·검증·오류/제출 중 상태·`effectiveTimes` 시간 직렬화·제한 규칙 확인 흐름을 한 곳에서 제공한다.
+- [x] 기존 시각적 레이아웃·버튼 라벨·접근성 속성이 변경되지 않는다.
+- [x] 사전 합의된 테스트 심(`Frontend Entry Sheet Integration Seam`)에서 공통 제출·초 단위 보존·오류·잠금 동작이 검증된다.

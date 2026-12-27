@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { TimerStopPayload, TimerUpdatePayload } from '../transport/trackerTransport'
 import type { EntryItem } from '../types/tracker'
 import { ActiveTimerSheet } from './ActiveTimerSheet'
 
@@ -479,5 +480,49 @@ describe('ActiveTimerSheet start time nudge and now controls', () => {
     )
     expect(screen.queryByRole('button', { name: '종료 시각 지금' })).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: '소요 시간 조절' })).not.toBeInTheDocument()
+  })
+
+  it('omits ended_at on progress save, omits activity_type_id on stop, and locks duplicate in-flight actions', async () => {
+    let resolveProgress!: (val: string | null) => void
+    const onSaveProgress = vi.fn<
+      (timerId: number, payload: TimerUpdatePayload) => Promise<string | null>
+    >(
+      () =>
+        new Promise<string | null>((resolve) => {
+          resolveProgress = resolve
+        }),
+    )
+    const onStopWithCorrection = vi.fn<
+      (timerId: number, payload: TimerStopPayload) => Promise<string | null>
+    >(async () => null)
+    const onClose = vi.fn()
+
+    render(
+      <ActiveTimerSheet
+        timer={makeTimer({ id: 70 })}
+        canEdit
+        onClose={onClose}
+        onSaveProgress={onSaveProgress}
+        onStopWithCorrection={onStopWithCorrection}
+        onCancelTimer={vi.fn(async () => null)}
+      />,
+    )
+
+    const saveProgressBtn = screen.getByRole('button', { name: '진행 정보 저장' })
+    fireEvent.click(saveProgressBtn)
+    fireEvent.click(saveProgressBtn)
+    fireEvent.click(screen.getByRole('button', { name: '보정 후 종료' }))
+
+    expect(onSaveProgress).toHaveBeenCalledTimes(1)
+    expect(onStopWithCorrection).not.toHaveBeenCalled()
+    expect(onSaveProgress.mock.calls[0]?.[1]).not.toHaveProperty('ended_at')
+    expect(onSaveProgress.mock.calls[0]?.[1]).not.toHaveProperty('activity_type_id')
+
+    resolveProgress(null)
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+
+    fireEvent.click(screen.getByRole('button', { name: '보정 후 종료' }))
+    await waitFor(() => expect(onStopWithCorrection).toHaveBeenCalledTimes(1))
+    expect(onStopWithCorrection.mock.calls[0]?.[1]).not.toHaveProperty('activity_type_id')
   })
 })

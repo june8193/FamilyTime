@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { EntryUpdatePayload } from '../transport/trackerTransport'
 import type { EntryItem } from '../types/tracker'
 import { EntryDetailModal } from './EntryDetailModal'
 
@@ -785,7 +786,9 @@ describe('EntryDetailModal original timestamp seconds preservation', () => {
     unmount3()
 
     // Restoring startedAt to initial minute preserves original seconds, clearing endedAt sends null
-    const onSaveClearedEnd = vi.fn(async () => null)
+    const onSaveClearedEnd = vi.fn<
+      (entryId: number, payload: EntryUpdatePayload) => Promise<string | null>
+    >(async () => null)
     render(
       <EntryDetailModal
         entry={makeEntry({
@@ -821,5 +824,44 @@ describe('EntryDetailModal original timestamp seconds preservation', () => {
         ended_at: null,
       }),
     )
+    expect(onSaveClearedEnd.mock.calls[0]?.[1]).not.toHaveProperty('activity_type_id')
+  })
+
+  it('locks duplicate in-flight saves synchronously and keeps delete confirm disabled while submitting', async () => {
+    let resolveSave!: (val: string | null) => void
+    const onSave = vi.fn<
+      (entryId: number, payload: EntryUpdatePayload) => Promise<string | null>
+    >(
+      () =>
+        new Promise<string | null>((resolve) => {
+          resolveSave = resolve
+        }),
+    )
+    const onClose = vi.fn()
+
+    render(
+      <EntryDetailModal
+        entry={makeEntry({ id: 205 })}
+        canEdit={true}
+        supportsTimer={true}
+        onClose={onClose}
+        onSave={onSave}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    const saveBtn = screen.getByRole('button', { name: '저장' })
+    fireEvent.click(saveBtn)
+    fireEvent.click(saveBtn)
+
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(onSave.mock.calls[0]?.[1]).not.toHaveProperty('activity_type_id')
+    await waitFor(() => expect(saveBtn).toBeDisabled())
+
+    fireEvent.click(screen.getByRole('button', { name: '삭제' }))
+    expect(screen.getByRole('button', { name: '삭제 확인' })).toBeDisabled()
+
+    resolveSave(null)
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
   })
 })

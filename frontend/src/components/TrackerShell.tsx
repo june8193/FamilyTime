@@ -49,6 +49,7 @@ import { CreateTrackerModal } from './CreateTrackerModal'
 import { DietTodaySummaryBar } from './DietTodaySummaryBar'
 import { ElapsedSummaryBanner } from './ElapsedSummaryBanner'
 import { EntryDetailModal } from './EntryDetailModal'
+import { EntryEditorShellProvider, type EntryEditorShellConfig } from './EntryEditorSheet'
 import { EntryTimeline } from './EntryTimeline'
 import { NavigationShell, type PrimaryNavItem } from './NavigationChrome'
 import { NoticeManagementModal } from './NoticeManagementModal'
@@ -485,8 +486,33 @@ export function TrackerShell({
     }
   }
 
-  const resolvedActivityTypes =
-    allActivityTypes.length > 0 ? allActivityTypes : (activeTracker?.activity_types ?? [])
+  const resolvedActivityTypes = useMemo(
+    () => (allActivityTypes.length > 0 ? allActivityTypes : (activeTracker?.activity_types ?? [])),
+    [allActivityTypes, activeTracker],
+  )
+  const canEditActiveTracker = Boolean(activeTracker && activeTracker.my_role !== 'Viewer')
+  const entryEditorShellConfig = useMemo<EntryEditorShellConfig>(
+    () => ({
+      nightSleepWindow: resolveNightSleepWindow(activeTracker),
+      resolveFieldPresets: canEditActiveTracker
+        ? (activityTypeId) => buildFieldPresetsController(presets, activityTypeId, store)
+        : undefined,
+      resolveUpdateCoreFieldOptions: canEditActiveTracker
+        ? (activityTypeId) => {
+            const targetType = resolvedActivityTypes.find((a) => a.id === activityTypeId)
+            if (!targetType) return undefined
+            return (fieldKey, options) =>
+              store.updateActivityType(targetType.id, {
+                core_field_options: {
+                  ...(targetType.core_field_options ?? {}),
+                  [fieldKey]: options,
+                },
+              })
+          }
+        : undefined,
+    }),
+    [activeTracker, canEditActiveTracker, presets, resolvedActivityTypes, store],
+  )
 
   const handleSelectActiveTimer = (timer: EntryItem) => {
     if (!pendingEntryIds.has(timer.id)) {
@@ -888,99 +914,74 @@ export function TrackerShell({
         />
       )}
 
-      {(() => {
-        const buildPresetsForActivity = (activityTypeId: number) =>
-          activeTracker && activeTracker.my_role !== 'Viewer'
-            ? buildFieldPresetsController(presets, activityTypeId, store)
-            : undefined
-        const buildCoreFieldOptionsUpdater = (targetType: ActivityTypeItem | undefined) =>
-          activeTracker && activeTracker.my_role !== 'Viewer' && targetType
-            ? (fieldKey: string, options: string[]) =>
-                store.updateActivityType(targetType.id, {
-                  core_field_options: {
-                    ...(targetType.core_field_options ?? {}),
-                    [fieldKey]: options,
-                  },
-                })
-            : undefined
-
-        return (
-          <>
-            {quickEntryActivityType && activeTracker && (() => {
-              const currentQuickType =
-                resolvedActivityTypes.find((a) => a.id === quickEntryActivityType.id) ??
-                quickEntryActivityType
-              return (
-                <QuickEntryModal
-                  activityType={currentQuickType}
-                  prefill={prefill}
-                  fieldPresets={buildPresetsForActivity(currentQuickType.id)}
-                  nightSleepWindow={resolveNightSleepWindow(activeTracker)}
-                  benchmarkContext={quickEntryBenchmarkContext}
-                  onClose={() => {
-                    setQuickEntryActivityType(null)
-                    setQuickEntryBenchmarkContext(null)
-                  }}
-                  onCreateEntry={store.createEntry}
-                  onStartTimer={store.startTimer}
-                  onUpdateCoreFieldOptions={buildCoreFieldOptionsUpdater(currentQuickType)}
-                  confirmRestrictedAction={(activityTypeId, details) => {
-                    const targetType =
-                      activeTracker.activity_types.find((a) => a.id === activityTypeId) ??
-                      currentQuickType
-                    return confirmRestrictedAction(targetType, details)
-                  }}
-                />
-              )
-            })()}
-
-            {selectedActiveTimer && activeTracker && (
-              <ActiveTimerSheet
-                timer={selectedActiveTimer}
-                canEdit={activeTracker.my_role !== 'Viewer'}
-                activityType={resolvedActivityTypes.find(
-                  (a) => a.id === selectedActiveTimer.activity_type_id,
-                )}
-                fieldPresets={buildPresetsForActivity(selectedActiveTimer.activity_type_id)}
-                nightSleepWindow={resolveNightSleepWindow(activeTracker)}
-                onClose={() => setSelectedActiveTimer(null)}
-                onSaveProgress={store.updateTimer}
-                onStopWithCorrection={store.stopTimerWithCorrection}
-                onCancelTimer={store.cancelTimer}
+      {activeTracker && (
+        <EntryEditorShellProvider value={entryEditorShellConfig}>
+          {quickEntryActivityType && (() => {
+            const currentQuickType =
+              resolvedActivityTypes.find((a) => a.id === quickEntryActivityType.id) ??
+              quickEntryActivityType
+            return (
+              <QuickEntryModal
+                activityType={currentQuickType}
+                prefill={prefill}
+                benchmarkContext={quickEntryBenchmarkContext}
+                onClose={() => {
+                  setQuickEntryActivityType(null)
+                  setQuickEntryBenchmarkContext(null)
+                }}
+                onCreateEntry={store.createEntry}
+                onStartTimer={store.startTimer}
+                confirmRestrictedAction={(activityTypeId, details) => {
+                  const targetType =
+                    activeTracker.activity_types.find((a) => a.id === activityTypeId) ??
+                    currentQuickType
+                  return confirmRestrictedAction(targetType, details)
+                }}
               />
-            )}
+            )
+          })()}
 
-            {selectedEntry && activeTracker && (() => {
-              const matchedEntryType = resolvedActivityTypes.find(
-                (a) => a.id === selectedEntry.activity_type_id,
-              )
-              return (
+          {selectedActiveTimer && (
+            <ActiveTimerSheet
+              timer={selectedActiveTimer}
+              canEdit={canEditActiveTracker}
+              activityType={resolvedActivityTypes.find(
+                (a) => a.id === selectedActiveTimer.activity_type_id,
+              )}
+              onClose={() => setSelectedActiveTimer(null)}
+              onSaveProgress={store.updateTimer}
+              onStopWithCorrection={store.stopTimerWithCorrection}
+              onCancelTimer={store.cancelTimer}
+            />
+          )}
+
+          {selectedEntry && (() => {
+            const matchedEntryType = resolvedActivityTypes.find(
+              (a) => a.id === selectedEntry.activity_type_id,
+            )
+            return (
               <EntryDetailModal
                 entry={selectedEntry}
-                canEdit={activeTracker.my_role !== 'Viewer'}
+                canEdit={canEditActiveTracker}
                 supportsTimer={matchedEntryType?.supports_timer ?? false}
                 activityType={matchedEntryType}
-                fieldPresets={buildPresetsForActivity(selectedEntry.activity_type_id)}
-                nightSleepWindow={resolveNightSleepWindow(activeTracker)}
                 onClose={() => setSelectedEntry(null)}
                 onSave={store.updateEntry}
                 onDelete={(target) => void store.deleteEntry(target)}
-                onUpdateCoreFieldOptions={buildCoreFieldOptionsUpdater(matchedEntryType)}
               />
-              )
-            })()}
+            )
+          })()}
+        </EntryEditorShellProvider>
+      )}
 
-            {pendingRestrictedConfirmation && (
-              <RestrictedRuleConfirmModal
-                activityName={pendingRestrictedConfirmation.activityName}
-                rules={pendingRestrictedConfirmation.rules}
-                onCancel={() => handleResolveRestrictedConfirmation(false)}
-                onConfirm={() => handleResolveRestrictedConfirmation(true)}
-              />
-            )}
-          </>
-        )
-      })()}
+      {pendingRestrictedConfirmation && (
+        <RestrictedRuleConfirmModal
+          activityName={pendingRestrictedConfirmation.activityName}
+          rules={pendingRestrictedConfirmation.rules}
+          onCancel={() => handleResolveRestrictedConfirmation(false)}
+          onConfirm={() => handleResolveRestrictedConfirmation(true)}
+        />
+      )}
 
       <ToastRegion
         statusToast={statusToast}
