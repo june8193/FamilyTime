@@ -5,6 +5,41 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [3.10.0] - 2026-12-27
+
+### Added
+- **비로그인 공개 가족 안내 페이지(`/guide`) 구축 및 최신 UI 스크린샷 적용** ([상세 스펙 1](.backlog/done/family-guide-page/spec.md), [상세 스펙 2](.backlog/done/guide-latest-ui-screenshots/spec.md))
+  - Vite 멀티 엔트리 빌드로 메인 SPA와 분리된 `/guide` 정적 페이지를 추가하고, FastAPI 비인증 서빙(`X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-cache`), 정적 `og:*` 메타 태그·`1200×630` PNG OG 이미지, `/robots.txt` 및 로그인 화면·앱 정보 진입 링크를 제공
+  - Warm Paper 라이트/다크 톤으로 1분 시작(iPhone Safari / Android Chrome 홈 화면 추가 및 카톡 인앱 브라우저 탈출 안내), 핵심 사용법 5개 탭(육아·식단/수면·운동·실시간 타이머·AI 연동 클립보드/MCP), 편의 기능 4종, FAQ 7개 아코디언, 플로팅 `↑ TOP` 버튼을 구현
+  - 격리된 더미 데이터(`우리 아이`, `엄마`, `아빠`, 실명·이메일·실기록 0건) 환경에서 최신 개편 UI 5개 화면의 라이트·다크 WebP 스크린샷 10장(`780×1688`)을 캡처해 `<picture>` + `prefers-color-scheme: dark` 자동 전환 및 지연 로딩으로 교체
+- **바텀시트·폼 모달 상단 고정 저장 헤더** ([상세 스펙](.backlog/done/modal-sticky-save-header/spec.md))
+  - `BottomSheetDialog`를 고정 헤더(`shrink-0`)와 독립 스크롤 본문(`min-h-0 flex-1 overflow-y-auto`)으로 분리하고 모달 내부 불필요한 `ft-safe-bottom` 여백을 제거
+  - 공용 `BottomSheetActionHeader`·`BottomSheetErrorAlert`·`useScrollableError`를 도입해 `Entry` 상세 수정·신규 기록·`Active Timer` 보정 및 형제 폼 모달(`WorkoutRoutineModal`, `RoutineRuleModal`)을 `[취소 | 제목 | 저장]` 상단 고정 헤더(`form` 속성 연동)로 통일하고, 중복 `닫기`/`취소` 제거·하단 `삭제`/이력 분리·오류 발생 시 본문 최상단 자동 스크롤을 적용
+- **모바일 UI 버튼·알약 리프레시 및 상용 모바일 위계 정립** ([상세 스펙](.backlog/done/mobile-ui-button-pill-refresh/spec.md))
+  - 전역 `@media (pointer: coarse)` 44px 강제 범위를 좁히고 `.ft-touch-target` 유틸리티로 컴팩트 시각 크기(`28~34px`)와 `44×44px` 터치 영역을 분리했으며, 5단계 컨트롤 위계(`layoutStyles.ts`), Underline 서브탭(`subtabStyles.ts`), WCAG 대비를 충족하는 `--ft-timer-btn-fg`·`--ft-warn-fg` 토큰을 도입
+  - 모바일 헤더에 `Tracker` 이름 + 무테 `Category` 배지(`육아`/`운동`/`식단/수면`/`일반`)를 병기하고, `QuickActionBar`를 `48×48` 아이콘 타일 + 우상단 2글자 배지(`권장`/`완료`/`초과`/`제한`) 일직선 정렬로 개편했으며, `Notice`·경과 Metric Strip·`Routine Rule` 가이드·`Active Timer`·`Entry` 타임라인·`Workout Routine` 카드·요약 카드·칩·시간 스텝퍼·설정/관리 화면의 중첩 테두리·알약·그림자·한글 `uppercase`를 정리
+  - 테마 전환 UI를 iOS 스타일 연속 Segmented Control(`ThemeToggle`)로 전환
+- **스킵 링크·헤딩/모달 접근성 및 CSS·ES2023 점진적 향상** ([상세 스펙](.backlog/done/modern-web-a11y-and-css-polish/spec.md))
+  - 최상단 `본문으로 건너뛰기` 스킵 링크(`#main-content`)와 `.visually-hidden:where(:not(:focus-within, :active))` 포커스 노출, 모든 주 뷰 단일 `<h1>`, 모든 모달 `<dialog>` `<h1>` 통일 및 5개 파괴적 확인 다이얼로그의 안전 `취소` 버튼 `autofocus`를 일관 적용
+  - `@supports not (scrollbar-color: auto)` 구형 WebKit 스크롤바 폴백, Top Layer `<dialog>`/`[popover]` `transition-behavior: allow-discrete` + `@starting-style` 진입·퇴장 전환(모션 축소 비활성화), `@media (forced-colors: active)` 선택 칩 `Highlight` 강조를 추가하고 잔여 복사 정렬 3곳을 ES2023 `toSorted()`로 전환
+
+### Changed
+- **앱 내 `큰 글씨 모드` 제거 및 WCAG 대비·`rem` 타이포그래피 기본선 정비** ([상세 스펙](.backlog/done/remove-large-text-and-a11y-baseline/spec.md))
+  - 이중 관리되던 앱 내 `큰 글씨 모드` 토글·CSS 스케일 변수·하위 뷰 prop 분기를 삭제해 OS 텍스트 스케일(`meta[name="text-scale"]`)로 일원화하고(iOS 입력 자동 줌 방지 규칙 유지), 주요 CTA/위험 버튼/보조 텍스트/스크롤바의 WCAG 대비 보강 및 전역 고정 `px` 폰트(`text-[10px]`/`text-[11px]`)의 `rem` 전환을 완료
+- **프론트엔드·백엔드 핵심 도메인 모듈 아키텍처 심화 리팩토링**
+  - `Entry` 신규·상세·`Active Timer` 편집 시트의 공통 수명주기 및 `effectiveTimes` 초 단위 직렬화를 `EntryEditorSheet` 코어로 통합 ([상세 스펙](.backlog/done/entry-editor-sheet-unification/spec.md))
+  - `Entry` 시작·종료 시각 상대 증감·클램핑·역전 방지·연계 안내 수명주기를 `useEntryTimeRange` 단일 모듈로 통합 ([상세 스펙](.backlog/done/entry-time-range-field/spec.md))
+  - 운동 루틴 오늘 실행 규칙·부위 대기 `localStorage` 영속화·완료 접힘 상태를 `useWorkoutTodaySession`으로 심화하고 `GLOSSARY.md`에 운동 도메인 용어를 추가 ([상세 스펙](.backlog/done/workout-today-session-deepening/spec.md))
+  - 백엔드 운동 통계·AI 복사 집계를 단일 패스로 통합하고 `Category`별 AI 복사 디스패치를 단일 표로 단순화 ([상세 스펙](.backlog/done/workout-stats-single-pass/spec.md))
+  - 얕은 재수출/극소 헬퍼 모듈 2개를 소유 모듈로 흡수하고 백엔드·프론트엔드 간 `Activity Type` 및 운동 루틴 핵심 규칙 교차 계약 테스트를 추가 ([상세 스펙](.backlog/done/shallow-reexports-and-activity-contract/spec.md))
+
+### Fixed
+- **토스트 Popover 안정화 및 순서 변경(`SortableList`) 인터랙션 보강** ([상세 스펙](.backlog/done/modern-web-interactive-polish/spec.md))
+  - Popover 미지원 환경에서 `@oddbird/popover-polyfill` 비동기 로드 완료 시 대기 중인 첫 토스트를 자동 재표시하고, `openModalRegistry`·`NativeDialog` 연동으로 모달 오픈 중 토스트를 타이머 보류 상태로 큐잉했다가 닫힘 시 플러시하며 수동 닫기/실행 취소 후 포커스를 복원
+  - `SortableList`를 요소 범위 `startViewTransition` 전용(문서 전체 폴백 제거, `.ready.catch()` 방어, 스크롤 클리핑, 모션 축소)으로 전환하고, 드래그 중 드롭 마커 + `pointerup` 1회 커밋, `lostpointercapture` 안전 복구, 키보드 이동 후 `scrollIntoView` 및 500ms 디바운스 포커스를 적용
+- **한국어 IME 조합 중 조기 제출 및 접근성 결함 수정** ([상세 스펙](.backlog/done/remove-large-text-and-a11y-baseline/spec.md)): 입력창 `Enter` 핸들러에 `isComposing || keyCode === 229` 가드 추가, 동적 오류 배너 `role="alert"` 및 미라벨 입력창 `<label>` 보강
+- **로컬 날짜 키 불일치 및 서버 기본 활성화 날짜 기준 수정** ([상세 스펙](.backlog/done/local-date-and-server-tz/spec.md)): 프론트엔드 로컬 달력 날짜 키 계산을 `localDateKey` 단일 모듈(`Temporal` 우선 + `Date` 폴백)로 통합하고, 백엔드 운동 루틴 기본 활성화 날짜를 `resolve_tz` 기준으로 일치화
+
 ## [3.9.0] - 2026-12-25
 
 ### Added
