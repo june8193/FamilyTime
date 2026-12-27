@@ -91,7 +91,7 @@ export function EntryDetailModal({
       }
       renderFooter={({ readOnly }) =>
         readOnly ? null : (
-          <div className="flex flex-wrap items-center justify-start gap-2 border-t border-[var(--ft-border)] pt-3">
+          <div className="flex flex-wrap items-center justify-start gap-2">
             <button
               type="button"
               onClick={() => setConfirmDeleteOpen(true)}

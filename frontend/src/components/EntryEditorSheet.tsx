@@ -201,7 +201,9 @@ function EntryEditorFooter({
 }: EntryEditorSheetActionContext & {
   renderFooter: (ctx: EntryEditorSheetActionContext) => ReactNode
 }) {
-  return <>{renderFooter({ submitting, readOnly, close, runAction })}</>
+  const content = renderFooter({ submitting, readOnly, close, runAction })
+  if (content == null || content === false) return null
+  return <div className="border-t border-[var(--ft-border)] pt-3">{content}</div>
 }
 
 /**
@@ -241,6 +243,7 @@ export function EntryEditorSheet({
   const titleId = useId()
   const formId = useId()
   const formRef = useRef<HTMLFormElement>(null)
+  const scrollBodyRef = useRef<HTMLDivElement | null>(null)
   const submittingRef = useRef(false)
   const shellConfig = useContext(EntryEditorShellContext)
   useAccessibleFormValidation(formRef)
@@ -306,6 +309,9 @@ export function EntryEditorSheet({
         const err = await action(payload)
         if (err) {
           setError(err)
+          if (scrollBodyRef.current) {
+            scrollBodyRef.current.scrollTop = 0
+          }
           return
         }
         onClose()
@@ -339,6 +345,7 @@ export function EntryEditorSheet({
       open={true}
       onClose={onClose}
       labelledBy={titleId}
+      scrollBodyRef={scrollBodyRef}
       header={
         <EntryEditorHeader
           titleId={titleId}

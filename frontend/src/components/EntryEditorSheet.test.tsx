@@ -694,6 +694,76 @@ describe('EntryEditorSheet integration seam', () => {
     )
   })
 
+  it('scrolls the body back to top when a submit error occurs after scrolling down', async () => {
+    const onSubmit = vi.fn(async () => '서버 검증 오류입니다.')
+
+    render(
+      <EntryEditorSheet
+        title="분유 기록"
+        iconCode={FORMULA_TYPE.code}
+        activityType={FORMULA_TYPE}
+        submitLabel="저장"
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '분유 기록' })
+    const form = dialog.querySelector('form')!
+    const scrollContainer = form.parentElement!
+    scrollContainer.scrollTop = 240
+    expect(scrollContainer.scrollTop).toBe(240)
+
+    fireEvent.click(screen.getByRole('button', { name: '저장' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('서버 검증 오류입니다.')
+    expect(scrollContainer.scrollTop).toBe(0)
+  })
+
+  it('wraps non-null footer content in a single top-divider container and omits it when footer returns null', () => {
+    const { unmount } = render(
+      <EntryEditorSheet
+        title="분유 기록"
+        iconCode={FORMULA_TYPE.code}
+        activityType={FORMULA_TYPE}
+        submitLabel="저장"
+        onClose={vi.fn()}
+        onSubmit={vi.fn(async () => null)}
+        renderFooter={() => (
+          <div className="flex justify-end">
+            <button type="button">보조 액션</button>
+          </div>
+        )}
+      />,
+    )
+
+    const form = screen.getByRole('dialog', { name: '분유 기록' }).querySelector('form')!
+    const auxBtn = screen.getByRole('button', { name: '보조 액션' })
+    expect(auxBtn.parentElement?.parentElement).toHaveClass(
+      'border-t',
+      'border-[var(--ft-border)]',
+      'pt-3',
+    )
+    expect(form.querySelectorAll('.border-t')).toHaveLength(1)
+    unmount()
+
+    render(
+      <EntryEditorSheet
+        title="분유 상세"
+        iconCode={FORMULA_TYPE.code}
+        activityType={FORMULA_TYPE}
+        submitLabel="저장"
+        readOnly
+        onClose={vi.fn()}
+        onSubmit={vi.fn(async () => null)}
+        renderFooter={({ readOnly }) => (readOnly ? null : <button type="button">삭제</button>)}
+      />,
+    )
+
+    const viewerForm = screen.getByRole('dialog', { name: '분유 상세' }).querySelector('form')!
+    expect(viewerForm.querySelector('.border-t')).toBeNull()
+  })
+
   it('hides header submit button in readOnly mode and respects custom dismissLabel', () => {
     const { unmount } = render(
       <EntryEditorSheet

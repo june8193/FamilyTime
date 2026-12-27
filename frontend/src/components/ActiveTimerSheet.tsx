@@ -57,7 +57,7 @@ export function ActiveTimerSheet({
       }
       renderFooter={({ submitting, readOnly, runAction }) =>
         readOnly ? null : (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ft-border)] pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
               disabled={submitting}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { useDialogCloseSync } from '../hooks/useDialogCloseSync'
 
 interface NativeDialogProps {
@@ -93,6 +93,7 @@ export function NativeDialog({
 
 interface BottomSheetDialogProps extends Omit<NativeDialogProps, 'className'> {
   header?: ReactNode
+  scrollBodyRef?: RefObject<HTMLDivElement | null>
 }
 
 /**
@@ -106,6 +107,7 @@ export function BottomSheetDialog({
   labelledBy,
   lightDismiss = true,
   header,
+  scrollBodyRef,
   children,
 }: BottomSheetDialogProps) {
   return (
@@ -124,6 +126,7 @@ export function BottomSheetDialog({
           </div>
         )}
         <div
+          ref={scrollBodyRef}
           className={`min-h-0 flex-1 overflow-y-auto px-5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] ${header ? 'pt-4' : 'pt-5'}`}
         >
           {children}
