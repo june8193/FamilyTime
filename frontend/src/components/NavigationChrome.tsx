@@ -169,7 +169,7 @@ function ChevronDownIcon() {
   )
 }
 
-function HelpCircleIcon({ className = 'h-4 w-4 shrink-0' }: { className?: string }) {
+function HelpCircleIcon() {
   return (
     <svg
       aria-hidden="true"
@@ -179,7 +179,7 @@ function HelpCircleIcon({ className = 'h-4 w-4 shrink-0' }: { className?: string
       strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={className}
+      className="h-4 w-4 shrink-0"
     >
       <circle cx="12" cy="12" r="9" />
       <path d="M9.5 9.25a2.5 2.5 0 0 1 4.86.83c0 1.67-2.36 2.17-2.36 3.67" />
@@ -428,7 +428,7 @@ export function NavigationShell({
                 type="button"
                 aria-current={effectiveView === 'app-settings' ? 'page' : undefined}
                 onClick={() => onSelectView('app-settings')}
-                className={`mt-1.5 flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition ${
+                className={`mt-1.5 flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition ${CONTROL_FOCUS_RING_CLASS} ${
                   effectiveView === 'app-settings'
                     ? 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
                     : 'text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'

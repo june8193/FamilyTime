@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { TRACKER_ROLES, type TrackerRole } from './types/tracker'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -38,7 +39,7 @@ const BABY_ACTIVITY_TYPES = [
 interface MockFetchOptions {
   isSystemAdmin?: boolean
   includeFitnessTracker?: boolean
-  primaryTrackerRole?: 'Owner' | 'Editor' | 'Viewer'
+  primaryTrackerRole?: TrackerRole
   timers?: unknown[]
   entries?: unknown[]
   statsRequests?: string[]
@@ -563,6 +564,11 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
       'focus-visible:outline-offset-2',
       'focus-visible:outline-[var(--ft-accent)]',
     )
+    expect(appSettingsBtn).toHaveClass(
+      'focus-visible:outline-2',
+      'focus-visible:outline-offset-2',
+      'focus-visible:outline-[var(--ft-accent)]',
+    )
   })
 
   it('renders 사용법 link (/guide) in mobile header only on 앱 설정 view and hides it on log, summary, and settings views', async () => {
@@ -600,7 +606,7 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     ).toBeTruthy()
   })
 
-  it.each(['Owner', 'Editor', 'Viewer'] as const)(
+  it.each(TRACKER_ROLES)(
     'exposes /guide entry points in desktop sidebar and mobile 앱 설정 header for %s Tracker Role',
     async (role) => {
       mockNavigationFetch({ isSystemAdmin: false, primaryTrackerRole: role })
