@@ -16,13 +16,8 @@ _WORKOUT_BENCHMARK_VALUE_KEYS: tuple[Literal["metric_value", "unit"], ...] = (
     "unit",
 )
 
-WORKOUT_BENCHMARK_DETAIL_KEYS: tuple[Literal["is_benchmark", "metric_value", "unit"], ...] = (
-    "is_benchmark",
-    *_WORKOUT_BENCHMARK_VALUE_KEYS,
-)
-
 WORKOUT_SUMMARY_EXCLUDED_DETAIL_KEYS: frozenset[str] = frozenset(
-    (*WORKOUT_TEMPLATE_DETAIL_KEYS, *WORKOUT_BENCHMARK_DETAIL_KEYS)
+    (*WORKOUT_TEMPLATE_DETAIL_KEYS, "is_benchmark", *_WORKOUT_BENCHMARK_VALUE_KEYS)
 )
 
 

@@ -1823,15 +1823,12 @@ def test_workout_summary_excluded_detail_keys_single_source_and_frontend_parity(
     from pathlib import Path
 
     from app.activity_types import (
-        WORKOUT_BENCHMARK_DETAIL_KEYS,
         WORKOUT_SUMMARY_EXCLUDED_DETAIL_KEYS,
         WORKOUT_TEMPLATE_DETAIL_KEYS,
     )
     from app.stats import ai_copy
 
-    assert WORKOUT_SUMMARY_EXCLUDED_DETAIL_KEYS == frozenset(
-        (*WORKOUT_TEMPLATE_DETAIL_KEYS, *WORKOUT_BENCHMARK_DETAIL_KEYS)
-    )
+    assert frozenset(WORKOUT_TEMPLATE_DETAIL_KEYS) < WORKOUT_SUMMARY_EXCLUDED_DETAIL_KEYS
     assert set(WORKOUT_SUMMARY_EXCLUDED_DETAIL_KEYS) == {
         "sets",
         "reps",
