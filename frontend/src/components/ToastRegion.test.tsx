@@ -371,4 +371,154 @@ describe('ToastRegion', () => {
     fireEvent.click(secondCloseBtn)
     expect(outsideBtn).toHaveFocus()
   })
+
+  it('restores focus on undo button click and ignores detached relatedTarget during focus transitions', () => {
+    function Harness() {
+      const [status, setStatus] = useState<string | null>('상태 알림')
+      const [undo, setUndo] = useState<UndoToastItem | null>({ entryId: 1, name: '분유' })
+
+      return (
+        <div>
+          <button type="button">원래 버튼</button>
+          <ToastRegion
+            statusToast={status}
+            alertToast={null}
+            undoToast={undo}
+            onDismissStatus={() => setStatus(null)}
+            onDismissAlert={vi.fn()}
+            onDismissUndo={() => setUndo(null)}
+            onUndoDelete={() => setUndo(null)}
+            onPauseUndo={vi.fn()}
+            onResumeUndo={vi.fn()}
+          />
+        </div>
+      )
+    }
+
+    render(<Harness />)
+    const trigger = screen.getByRole('button', { name: '원래 버튼' })
+    const statusRegion = screen.getByRole('status')
+    const statusCloseBtn = within(statusRegion).getAllByRole('button', { name: '닫기' })[0]
+    const undoBtn = within(statusRegion).getByRole('button', { name: '실행 취소' })
+
+    trigger.focus()
+    fireEvent.focus(undoBtn, { relatedTarget: trigger })
+    undoBtn.focus()
+
+    // Clicking 실행 취소 dismisses undoToast and moves focus to the remaining status toast
+    fireEvent.click(undoBtn)
+    expect(statusCloseBtn).toHaveFocus()
+
+    // Simulate a detached node as relatedTarget -> must NOT overwrite the remembered trigger
+    const detached = document.createElement('button')
+    fireEvent.focus(statusCloseBtn, { relatedTarget: detached })
+    statusCloseBtn.focus()
+
+    fireEvent.click(statusCloseBtn)
+    expect(trigger).toHaveFocus()
+  })
+
+  it('does not call showPopover() when @oddbird/popover-polyfill fails to load and allows retry on remount', async () => {
+    vi.resetModules()
+
+    const originalPopover = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'popover')
+    const originalShowPopover = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'showPopover',
+    )
+    const originalHidePopover = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'hidePopover',
+    )
+
+    const showPopoverSpy = vi.fn()
+    let rejectFirstLoad!: (err: Error) => void
+    const firstAttempt = new Promise<void>((_, reject) => {
+      rejectFirstLoad = reject
+    })
+    let attempt = 0
+
+    vi.doMock('@oddbird/popover-polyfill', () => {
+      attempt += 1
+      if (attempt === 1) {
+        return firstAttempt
+      }
+      return Promise.resolve().then(() => {
+        Object.defineProperty(HTMLElement.prototype, 'showPopover', {
+          configurable: true,
+          writable: true,
+          value: showPopoverSpy,
+        })
+        return {}
+      })
+    })
+
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>).popover
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>).showPopover
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>).hidePopover
+
+    try {
+      const { ToastRegion: FreshToastRegion } = await import('./ToastRegion')
+
+      const { unmount } = render(
+        <FreshToastRegion
+          statusToast="실패 시 알림"
+          alertToast={null}
+          undoToast={null}
+          onDismissStatus={vi.fn()}
+          onDismissAlert={vi.fn()}
+          onDismissUndo={vi.fn()}
+          onUndoDelete={vi.fn()}
+          onPauseUndo={vi.fn()}
+          onResumeUndo={vi.fn()}
+        />,
+      )
+
+      // Define showPopover right before rejecting the import to verify failure does NOT invoke retry
+      Object.defineProperty(HTMLElement.prototype, 'showPopover', {
+        configurable: true,
+        writable: true,
+        value: showPopoverSpy,
+      })
+      await act(async () => {
+        rejectFirstLoad(new Error('network error'))
+        await firstAttempt.catch(() => {})
+        await Promise.resolve()
+      })
+      expect(showPopoverSpy).not.toHaveBeenCalled()
+      unmount()
+
+      // Wait one tick and remount -> should retry dynamic import once more (attempt === 2)
+      await act(async () => {
+        render(
+          <FreshToastRegion
+            statusToast="재시도 알림"
+            alertToast={null}
+            undoToast={null}
+            onDismissStatus={vi.fn()}
+            onDismissAlert={vi.fn()}
+            onDismissUndo={vi.fn()}
+            onUndoDelete={vi.fn()}
+            onPauseUndo={vi.fn()}
+            onResumeUndo={vi.fn()}
+          />,
+        )
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      expect(attempt).toBe(2)
+    } finally {
+      vi.doUnmock('@oddbird/popover-polyfill')
+      vi.resetModules()
+      if (originalPopover) {
+        Object.defineProperty(HTMLElement.prototype, 'popover', originalPopover)
+      }
+      if (originalShowPopover) {
+        Object.defineProperty(HTMLElement.prototype, 'showPopover', originalShowPopover)
+      }
+      if (originalHidePopover) {
+        Object.defineProperty(HTMLElement.prototype, 'hidePopover', originalHidePopover)
+      }
+    }
+  })
 })

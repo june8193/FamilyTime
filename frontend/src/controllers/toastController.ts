@@ -1,4 +1,4 @@
-import { getOpenModalCount, subscribeOpenModals } from '../components/NativeDialog'
+import { getOpenModalCount, subscribeOpenModals } from './openModalRegistry'
 import type { UndoToastItem } from '../components/ToastRegion'
 
 export type ToastVariant = 'status' | 'alert'
@@ -25,6 +25,14 @@ export interface ToastController {
 const DEFAULT_TOAST_DURATION_MS = 4500
 const DEFAULT_UNDO_DURATION_MS = 5000
 
+const TOAST_FIELD_BY_KEY = {
+  status: 'statusToast',
+  alert: 'alertToast',
+  undo: 'undoToast',
+} as const
+
+type ToastKey = keyof typeof TOAST_FIELD_BY_KEY
+
 /**
  * Standalone toast state and undo-timer controller decoupled from Tracker data synchronization.
  */
@@ -47,7 +55,7 @@ export function createToastController(options?: {
   }
 
   const listeners = new Set<() => void>()
-  const timers: Record<'status' | 'alert' | 'undo', ReturnType<typeof setTimeout> | null> = {
+  const timers: Record<ToastKey, ReturnType<typeof setTimeout> | null> = {
     status: null,
     alert: null,
     undo: null,
@@ -67,14 +75,14 @@ export function createToastController(options?: {
     notify()
   }
 
-  const clearTimer = (key: keyof typeof timers) => {
+  const clearTimer = (key: ToastKey) => {
     if (timers[key] !== null) {
       clearTimeout(timers[key])
       timers[key] = null
     }
   }
 
-  const scheduleTimer = (key: keyof typeof timers, delayMs: number, onExpire: () => void) => {
+  const scheduleTimer = (key: ToastKey, delayMs: number, onExpire: () => void) => {
     clearTimer(key)
     timers[key] = setTimeout(() => {
       timers[key] = null
@@ -82,7 +90,8 @@ export function createToastController(options?: {
     }, delayMs)
   }
 
-  const scheduleDismiss = (key: keyof typeof timers, field: keyof ToastSnapshot) => {
+  const scheduleDismiss = (key: ToastKey) => {
+    const field = TOAST_FIELD_BY_KEY[key]
     const durationMs = key === 'undo' ? undoDurationMs : toastDurationMs
     scheduleTimer(key, durationMs, () => {
       updateSnapshot({ [field]: null })
@@ -93,29 +102,29 @@ export function createToastController(options?: {
     if (getOpenModalCount() > 0) return
 
     const patch: Partial<ToastSnapshot> = {}
-    const flushed: Array<[keyof typeof timers, keyof ToastSnapshot]> = []
+    const flushed: ToastKey[] = []
 
     if (pending.statusToast !== null) {
       patch.statusToast = dedupeMessage(snapshot.statusToast, pending.statusToast)
       pending.statusToast = null
-      flushed.push(['status', 'statusToast'])
+      flushed.push('status')
     }
     if (pending.alertToast !== null) {
       patch.alertToast = dedupeMessage(snapshot.alertToast, pending.alertToast)
       pending.alertToast = null
-      flushed.push(['alert', 'alertToast'])
+      flushed.push('alert')
     }
     if (pending.undoToast !== null) {
       patch.undoToast = pending.undoToast
       pending.undoToast = null
-      flushed.push(['undo', 'undoToast'])
+      flushed.push('undo')
     }
 
     if (flushed.length === 0) return
 
     updateSnapshot(patch)
-    for (const [key, field] of flushed) {
-      scheduleDismiss(key, field)
+    for (const key of flushed) {
+      scheduleDismiss(key)
     }
   }
 
@@ -125,7 +134,8 @@ export function createToastController(options?: {
     }
   })
 
-  const dismissToast = (key: keyof typeof timers, field: keyof ToastSnapshot) => {
+  const dismissToast = (key: ToastKey) => {
+    const field = TOAST_FIELD_BY_KEY[key]
     pending[field] = null
     clearTimer(key)
     if (snapshot[field] !== null) {
@@ -144,14 +154,14 @@ export function createToastController(options?: {
     },
 
     showToast(message, variant = 'status') {
-      const key = variant === 'alert' ? 'alert' : 'status'
-      const field = variant === 'alert' ? 'alertToast' : 'statusToast'
+      const key: ToastKey = variant === 'alert' ? 'alert' : 'status'
+      const field = TOAST_FIELD_BY_KEY[key]
       if (getOpenModalCount() > 0) {
         pending[field] = message
         return
       }
       updateSnapshot({ [field]: dedupeMessage(snapshot[field], message) })
-      scheduleDismiss(key, field)
+      scheduleDismiss(key)
     },
 
     showUndoToast(item) {
@@ -160,19 +170,19 @@ export function createToastController(options?: {
         return
       }
       updateSnapshot({ undoToast: item })
-      scheduleDismiss('undo', 'undoToast')
+      scheduleDismiss('undo')
     },
 
     dismissStatusToast() {
-      dismissToast('status', 'statusToast')
+      dismissToast('status')
     },
 
     dismissAlertToast() {
-      dismissToast('alert', 'alertToast')
+      dismissToast('alert')
     },
 
     dismissUndoToast() {
-      dismissToast('undo', 'undoToast')
+      dismissToast('undo')
     },
 
     pauseUndoTimer() {
@@ -181,7 +191,7 @@ export function createToastController(options?: {
 
     resumeUndoTimer() {
       if (!snapshot.undoToast || timers.undo !== null) return
-      scheduleDismiss('undo', 'undoToast')
+      scheduleDismiss('undo')
     },
 
     dispose() {

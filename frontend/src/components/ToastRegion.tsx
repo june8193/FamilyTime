@@ -17,7 +17,7 @@ interface ToastRegionProps {
   onResumeUndo: () => void
 }
 
-let polyfillPromise: Promise<unknown> | null = null
+let polyfillPromise: Promise<boolean> | null = null
 
 function safelyShowPopover(region: HTMLDivElement | null) {
   if (!region) return
@@ -123,11 +123,15 @@ export function ToastRegion({
       return
     }
     let cancelled = false
-    polyfillPromise ??= import('@oddbird/popover-polyfill').catch(() => {
-      polyfillPromise = null
-    })
-    void polyfillPromise.then(() => {
-      if (!cancelled && hasAnyToastRef.current) {
+    polyfillPromise ??= import('@oddbird/popover-polyfill').then(
+      () => true,
+      () => {
+        polyfillPromise = null
+        return false
+      },
+    )
+    void polyfillPromise.then((loaded) => {
+      if (loaded && !cancelled && hasAnyToastRef.current) {
         safelyShowPopover(regionRef.current)
       }
     })
@@ -164,7 +168,7 @@ export function ToastRegion({
 
   const handleRegionFocusCapture = (e: FocusEvent<HTMLDivElement>) => {
     const related = e.relatedTarget
-    if (related instanceof HTMLElement && !e.currentTarget.contains(related)) {
+    if (related instanceof HTMLElement && related.isConnected && !e.currentTarget.contains(related)) {
       priorFocusRef.current = related
     }
   }
@@ -217,7 +221,7 @@ export function ToastRegion({
             <span className="min-w-0 flex-1 break-words">{undoToast.name} 기록이 삭제되었습니다.</span>
             <button
               type="button"
-              onClick={onUndoDelete}
+              onClick={(event) => handleManualDismiss(onUndoDelete, event)}
               className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 text-xs font-bold text-[var(--ft-accent-fg)] hover:opacity-90"
             >
               실행 취소

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { getOpenModalCount, NativeDialog, subscribeOpenModals } from './NativeDialog'
+import { getOpenModalCount, subscribeOpenModals } from '../controllers/openModalRegistry'
+import { NativeDialog } from './NativeDialog'
 
 describe('NativeDialog', () => {
   it('opens via showModal() with aria-labelledby and without redundant role="dialog" or aria-modal', () => {

@@ -1,44 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { registerOpenModal, unregisterOpenModal } from '../controllers/openModalRegistry'
 import { useDialogCloseSync } from '../hooks/useDialogCloseSync'
-
-const openModalDialogs = new Set<HTMLDialogElement>()
-const openModalListeners = new Set<() => void>()
-
-function notifyOpenModalListeners() {
-  for (const listener of Array.from(openModalListeners)) {
-    listener()
-  }
-}
-
-function registerOpenModal(dialog: HTMLDialogElement) {
-  if (openModalDialogs.has(dialog)) return
-  openModalDialogs.add(dialog)
-  notifyOpenModalListeners()
-}
-
-function unregisterOpenModal(dialog: HTMLDialogElement) {
-  if (!openModalDialogs.delete(dialog)) return
-  notifyOpenModalListeners()
-}
-
-/**
- * Returns the number of currently open `NativeDialog` modal instances.
- */
-// oxlint-disable-next-line react/only-export-components
-export function getOpenModalCount(): number {
-  return openModalDialogs.size
-}
-
-/**
- * Subscribes to changes in the open `NativeDialog` modal count.
- */
-// oxlint-disable-next-line react/only-export-components
-export function subscribeOpenModals(listener: () => void): () => void {
-  openModalListeners.add(listener)
-  return () => {
-    openModalListeners.delete(listener)
-  }
-}
 
 interface NativeDialogProps {
   id?: string
