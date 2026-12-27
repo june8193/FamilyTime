@@ -768,3 +768,61 @@ dialog[open].ft-modal-dialog.ft-bottom-sheet {
     }
   }
 }
+
+/* SortableList scoped view transition clipping, reduced motion, and drop marker */
+.ft-sortable-list {
+  view-transition-name: match-element;
+  view-transition-group: contain;
+  view-transition-class: ft-sortable-list;
+}
+
+::view-transition-group-children(.ft-sortable-list) {
+  overflow: clip;
+}
+
+/* Override earlier reduced-motion rule without modifying existing lines (Wave 1 merge boundary) */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+.ft-sortable-list[data-drop]::before,
+.ft-sortable-list[data-drop]::after {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 40;
+}
+
+.ft-sortable-list[data-drop]::after {
+  width: var(--drop-w, 0px);
+  height: 2px;
+  transform: translate3d(var(--drop-x, 0px), calc(var(--drop-y, 0px) - 1px), 0);
+  background-color: var(--ft-accent);
+  border-radius: 9999px;
+}
+
+.ft-sortable-list[data-drop]::before {
+  width: 8px;
+  height: 8px;
+  transform: translate3d(calc(var(--drop-x, 0px) - 4px), calc(var(--drop-y, 0px) - 4px), 0);
+  border: 2px solid var(--ft-accent);
+  background-color: var(--ft-bg-surface);
+  border-radius: 9999px;
+}
+
+@media (forced-colors: active) {
+  .ft-sortable-list[data-drop]::after {
+    background-color: Highlight;
+  }
+
+  .ft-sortable-list[data-drop]::before {
+    border-color: Highlight;
+    background-color: Canvas;
+  }
+}

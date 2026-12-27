@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { getOpenModalCount, subscribeOpenModals } from '../controllers/openModalRegistry'
 import { BottomSheetDialog, NativeDialog } from './NativeDialog'
 
 describe('NativeDialog', () => {
@@ -90,6 +91,83 @@ describe('NativeDialog', () => {
       if (hadClosedBy && originalDescriptor) {
         Object.defineProperty(HTMLDialogElement.prototype, 'closedBy', originalDescriptor)
       }
+    }
+  })
+
+  it('tracks open modal count and notifies subscribers across nested opens, Escape close, prop close, and unmount', () => {
+    const listener = vi.fn()
+    const unsubscribe = subscribeOpenModals(listener)
+
+    try {
+      expect(getOpenModalCount()).toBe(0)
+
+      const { rerender, unmount } = render(
+        <>
+          <NativeDialog open={true} onClose={vi.fn()} labelledBy="outer-title">
+            <h2 id="outer-title">바깥 모달</h2>
+          </NativeDialog>
+          <NativeDialog open={false} onClose={vi.fn()} labelledBy="inner-title">
+            <h2 id="inner-title">안쪽 모달</h2>
+          </NativeDialog>
+        </>,
+      )
+
+      expect(getOpenModalCount()).toBe(1)
+      expect(listener).toHaveBeenCalledTimes(1)
+
+      rerender(
+        <>
+          <NativeDialog open={true} onClose={vi.fn()} labelledBy="outer-title">
+            <h2 id="outer-title">바깥 모달</h2>
+          </NativeDialog>
+          <NativeDialog open={true} onClose={vi.fn()} labelledBy="inner-title">
+            <h2 id="inner-title">안쪽 모달</h2>
+          </NativeDialog>
+        </>,
+      )
+
+      expect(getOpenModalCount()).toBe(2)
+      expect(listener).toHaveBeenCalledTimes(2)
+
+      // Escape closes the topmost (inner) dialog immediately
+      const innerDialog = screen.getByRole('dialog', { name: '안쪽 모달' })
+      fireEvent.keyDown(innerDialog, { key: 'Escape' })
+      expect(getOpenModalCount()).toBe(1)
+
+      // Closing the outer dialog via prop drops count to 0
+      rerender(
+        <>
+          <NativeDialog open={false} onClose={vi.fn()} labelledBy="outer-title">
+            <h2 id="outer-title">바깥 모달</h2>
+          </NativeDialog>
+          <NativeDialog open={false} onClose={vi.fn()} labelledBy="inner-title">
+            <h2 id="inner-title">안쪽 모달</h2>
+          </NativeDialog>
+        </>,
+      )
+      expect(getOpenModalCount()).toBe(0)
+
+      // Re-open and unmount directly -> count returns to 0
+      rerender(
+        <NativeDialog open={true} onClose={vi.fn()} labelledBy="outer-title">
+          <h2 id="outer-title">바깥 모달</h2>
+        </NativeDialog>,
+      )
+      expect(getOpenModalCount()).toBe(1)
+      unmount()
+      expect(getOpenModalCount()).toBe(0)
+
+      const countBeforeUnsub = listener.mock.calls.length
+      unsubscribe()
+      const { unmount: unmountAfter } = render(
+        <NativeDialog open={true} onClose={vi.fn()} labelledBy="after-title">
+          <h2 id="after-title">구독 해제 후 모달</h2>
+        </NativeDialog>,
+      )
+      expect(listener.mock.calls.length).toBe(countBeforeUnsub)
+      unmountAfter()
+    } finally {
+      unsubscribe()
     }
   })
 })

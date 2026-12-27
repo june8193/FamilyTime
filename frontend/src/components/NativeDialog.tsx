@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { registerOpenModal, unregisterOpenModal } from '../controllers/openModalRegistry'
 import { useDialogCloseSync } from '../hooks/useDialogCloseSync'
 
 interface NativeDialogProps {
@@ -43,11 +44,26 @@ export function NativeDialog({
     const dialog = dialogRef.current
     if (!dialog) return
 
-    if (open && !dialog.open) {
-      dialog.showModal()
-    } else if (!open && dialog.open) {
+    const handleClose = () => {
+      unregisterOpenModal(dialog)
+    }
+
+    if (open) {
+      if (!dialog.open) {
+        dialog.showModal()
+      }
+      registerOpenModal(dialog)
+      dialog.addEventListener('close', handleClose)
+      return () => {
+        dialog.removeEventListener('close', handleClose)
+        unregisterOpenModal(dialog)
+      }
+    }
+
+    if (dialog.open) {
       dialog.close()
     }
+    unregisterOpenModal(dialog)
   }, [open])
 
   useEffect(() => {

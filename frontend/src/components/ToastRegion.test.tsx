@@ -1,6 +1,34 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ToastRegion } from './ToastRegion'
+import { ToastRegion, type UndoToastItem } from './ToastRegion'
+
+async function withMissingPopoverSupport(run: () => Promise<void>) {
+  vi.resetModules()
+
+  const prototypeRecord = HTMLElement.prototype as unknown as Record<string, unknown>
+  const originalDescriptors = {
+    popover: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'popover'),
+    showPopover: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'showPopover'),
+    hidePopover: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'hidePopover'),
+  }
+
+  delete prototypeRecord.popover
+  delete prototypeRecord.showPopover
+  delete prototypeRecord.hidePopover
+
+  try {
+    await run()
+  } finally {
+    vi.doUnmock('@oddbird/popover-polyfill')
+    vi.resetModules()
+    for (const [key, descriptor] of Object.entries(originalDescriptors)) {
+      if (descriptor) {
+        Object.defineProperty(HTMLElement.prototype, key, descriptor)
+      }
+    }
+  }
+}
 
 describe('ToastRegion', () => {
   afterEach(() => {
@@ -155,5 +183,313 @@ describe('ToastRegion', () => {
     for (const closeBtn of screen.getAllByRole('button', { name: '닫기' })) {
       expect(closeBtn).toHaveClass('shrink-0', 'whitespace-nowrap')
     }
+  })
+
+  it('retries showPopover() once @oddbird/popover-polyfill finishes loading when a toast is active', async () => {
+    await withMissingPopoverSupport(async () => {
+      let resolvePolyfill!: () => void
+      const polyfillLoaded = new Promise<void>((resolve) => {
+        resolvePolyfill = resolve
+      })
+      const showPopoverMock = vi.fn(function showPopover(this: HTMLElement) {
+        this.classList.add(':popover-open')
+      })
+
+      vi.doMock('@oddbird/popover-polyfill', () =>
+        polyfillLoaded.then(() => {
+          Object.defineProperty(HTMLElement.prototype, 'popover', {
+            configurable: true,
+            get(this: HTMLElement) {
+              return this.getAttribute('popover')
+            },
+            set(this: HTMLElement, value: string | null) {
+              if (value === null) this.removeAttribute('popover')
+              else this.setAttribute('popover', value)
+            },
+          })
+          Object.defineProperty(HTMLElement.prototype, 'showPopover', {
+            configurable: true,
+            writable: true,
+            value: showPopoverMock,
+          })
+          return {}
+        }),
+      )
+
+      const { ToastRegion: FreshToastRegion } = await import('./ToastRegion')
+
+      render(
+        <FreshToastRegion
+          statusToast="첫 번째 알림"
+          alertToast={null}
+          undoToast={null}
+          onDismissStatus={vi.fn()}
+          onDismissAlert={vi.fn()}
+          onDismissUndo={vi.fn()}
+          onUndoDelete={vi.fn()}
+          onPauseUndo={vi.fn()}
+          onResumeUndo={vi.fn()}
+        />,
+      )
+
+      expect(showPopoverMock).not.toHaveBeenCalled()
+
+      await act(async () => {
+        resolvePolyfill()
+        await polyfillLoaded
+        await Promise.resolve()
+      })
+
+      expect(showPopoverMock).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('restores focus to the next remaining toast button and then to the prior element on manual dismiss', () => {
+    function Harness() {
+      const [status, setStatus] = useState<string | null>('상태 알림')
+      const [undo, setUndo] = useState<UndoToastItem | null>({ entryId: 1, name: '분유' })
+      const [alert, setAlert] = useState<string | null>('오류 알림')
+
+      return (
+        <div>
+          <button type="button">이전 버튼</button>
+          <ToastRegion
+            statusToast={status}
+            alertToast={alert}
+            undoToast={undo}
+            onDismissStatus={() => setStatus(null)}
+            onDismissAlert={() => setAlert(null)}
+            onDismissUndo={() => setUndo(null)}
+            onUndoDelete={vi.fn()}
+            onPauseUndo={vi.fn()}
+            onResumeUndo={vi.fn()}
+          />
+        </div>
+      )
+    }
+
+    render(<Harness />)
+
+    const trigger = screen.getByRole('button', { name: '이전 버튼' })
+    const statusRegion = screen.getByRole('status')
+    const alertRegion = screen.getByRole('alert')
+    const undoBtn = within(statusRegion).getByRole('button', { name: '실행 취소' })
+    const [, undoCloseBtn] = within(statusRegion).getAllByRole('button', { name: '닫기' })
+    const alertCloseBtn = within(alertRegion).getByRole('button', { name: '닫기' })
+    const statusCloseBtn = within(statusRegion).getAllByRole('button', { name: '닫기' })[0]
+
+    // Focus trigger, then move into undo toast's "실행 취소", then to its "닫기"
+    trigger.focus()
+    expect(trigger).toHaveFocus()
+
+    fireEvent.focus(undoBtn, { relatedTarget: trigger })
+    undoBtn.focus()
+    fireEvent.focus(undoCloseBtn, { relatedTarget: undoBtn })
+    undoCloseBtn.focus()
+
+    // Dismissing the middle (undo) toast should move focus forward to alert's close button
+    fireEvent.click(undoCloseBtn)
+    expect(alertCloseBtn).toHaveFocus()
+
+    // Dismissing alert (no toast after it) should fall back to the remaining status toast's close button
+    fireEvent.click(alertCloseBtn)
+    expect(statusCloseBtn).toHaveFocus()
+
+    // Dismissing the last remaining toast restores focus to the original trigger element
+    fireEvent.click(statusCloseBtn)
+    expect(trigger).toHaveFocus()
+  })
+
+  it('skips detached prior focus element and does not steal focus when dismissing from outside', () => {
+    function Harness() {
+      const [showTrigger, setShowTrigger] = useState(true)
+      const [status, setStatus] = useState<string | null>('알림 메시지')
+
+      return (
+        <div>
+          {showTrigger && <button type="button">사라질 버튼</button>}
+          <button type="button" onClick={() => setShowTrigger(false)}>
+            트리거 제거
+          </button>
+          <button type="button">유지될 외부 버튼</button>
+          <ToastRegion
+            statusToast={status}
+            alertToast={null}
+            undoToast={null}
+            onDismissStatus={() => setStatus(null)}
+            onDismissAlert={vi.fn()}
+            onDismissUndo={vi.fn()}
+            onUndoDelete={vi.fn()}
+            onPauseUndo={vi.fn()}
+            onResumeUndo={vi.fn()}
+          />
+        </div>
+      )
+    }
+
+    const { rerender } = render(<Harness />)
+    const vanishingBtn = screen.getByRole('button', { name: '사라질 버튼' })
+    const toastCloseBtn = within(screen.getByRole('region', { name: '알림' })).getByRole(
+      'button',
+      { name: '닫기' },
+    )
+
+    vanishingBtn.focus()
+    fireEvent.focus(toastCloseBtn, { relatedTarget: vanishingBtn })
+    toastCloseBtn.focus()
+    fireEvent.click(screen.getByRole('button', { name: '트리거 제거' }))
+
+    // Re-focus close button (without changing prior ref) and dismiss while vanishingBtn is detached
+    toastCloseBtn.focus()
+    expect(() => fireEvent.click(toastCloseBtn)).not.toThrow()
+    expect(vanishingBtn.isConnected).toBe(false)
+
+    // Dismissing while focus is on an outside button must not steal focus
+    rerender(
+      <div>
+        <button type="button">유지될 외부 버튼</button>
+        <ToastRegion
+          statusToast="두 번째 알림"
+          alertToast={null}
+          undoToast={null}
+          onDismissStatus={vi.fn()}
+          onDismissAlert={vi.fn()}
+          onDismissUndo={vi.fn()}
+          onUndoDelete={vi.fn()}
+          onPauseUndo={vi.fn()}
+          onResumeUndo={vi.fn()}
+        />
+      </div>,
+    )
+    const outsideBtn = screen.getByRole('button', { name: '유지될 외부 버튼' })
+    outsideBtn.focus()
+    const secondCloseBtn = within(screen.getByRole('region', { name: '알림' })).getByRole(
+      'button',
+      { name: '닫기' },
+    )
+    fireEvent.click(secondCloseBtn)
+    expect(outsideBtn).toHaveFocus()
+  })
+
+  it('restores focus on undo button click and ignores detached relatedTarget during focus transitions', () => {
+    function Harness() {
+      const [status, setStatus] = useState<string | null>('상태 알림')
+      const [undo, setUndo] = useState<UndoToastItem | null>({ entryId: 1, name: '분유' })
+
+      return (
+        <div>
+          <button type="button">원래 버튼</button>
+          <ToastRegion
+            statusToast={status}
+            alertToast={null}
+            undoToast={undo}
+            onDismissStatus={() => setStatus(null)}
+            onDismissAlert={vi.fn()}
+            onDismissUndo={() => setUndo(null)}
+            onUndoDelete={() => setUndo(null)}
+            onPauseUndo={vi.fn()}
+            onResumeUndo={vi.fn()}
+          />
+        </div>
+      )
+    }
+
+    render(<Harness />)
+    const trigger = screen.getByRole('button', { name: '원래 버튼' })
+    const statusRegion = screen.getByRole('status')
+    const statusCloseBtn = within(statusRegion).getAllByRole('button', { name: '닫기' })[0]
+    const undoBtn = within(statusRegion).getByRole('button', { name: '실행 취소' })
+
+    trigger.focus()
+    fireEvent.focus(undoBtn, { relatedTarget: trigger })
+    undoBtn.focus()
+
+    // Clicking 실행 취소 dismisses undoToast and moves focus to the remaining status toast
+    fireEvent.click(undoBtn)
+    expect(statusCloseBtn).toHaveFocus()
+
+    // Simulate a detached node as relatedTarget -> must NOT overwrite the remembered trigger
+    const detached = document.createElement('button')
+    fireEvent.focus(statusCloseBtn, { relatedTarget: detached })
+    statusCloseBtn.focus()
+
+    fireEvent.click(statusCloseBtn)
+    expect(trigger).toHaveFocus()
+  })
+
+  it('does not call showPopover() when @oddbird/popover-polyfill fails to load and allows retry on remount', async () => {
+    await withMissingPopoverSupport(async () => {
+      const showPopoverSpy = vi.fn()
+      let rejectFirstLoad!: (err: Error) => void
+      const firstAttempt = new Promise<void>((_, reject) => {
+        rejectFirstLoad = reject
+      })
+      let attempt = 0
+
+      vi.doMock('@oddbird/popover-polyfill', () => {
+        attempt += 1
+        if (attempt === 1) {
+          return firstAttempt
+        }
+        return Promise.resolve().then(() => {
+          Object.defineProperty(HTMLElement.prototype, 'showPopover', {
+            configurable: true,
+            writable: true,
+            value: showPopoverSpy,
+          })
+          return {}
+        })
+      })
+
+      const { ToastRegion: FreshToastRegion } = await import('./ToastRegion')
+
+      const { unmount } = render(
+        <FreshToastRegion
+          statusToast="실패 시 알림"
+          alertToast={null}
+          undoToast={null}
+          onDismissStatus={vi.fn()}
+          onDismissAlert={vi.fn()}
+          onDismissUndo={vi.fn()}
+          onUndoDelete={vi.fn()}
+          onPauseUndo={vi.fn()}
+          onResumeUndo={vi.fn()}
+        />,
+      )
+
+      // Define showPopover right before rejecting the import to verify failure does NOT invoke retry
+      Object.defineProperty(HTMLElement.prototype, 'showPopover', {
+        configurable: true,
+        writable: true,
+        value: showPopoverSpy,
+      })
+      await act(async () => {
+        rejectFirstLoad(new Error('network error'))
+        await firstAttempt.catch(() => {})
+        await Promise.resolve()
+      })
+      expect(showPopoverSpy).not.toHaveBeenCalled()
+      unmount()
+
+      // Remount should retry dynamic import once more (attempt === 2)
+      await act(async () => {
+        render(
+          <FreshToastRegion
+            statusToast="재시도 알림"
+            alertToast={null}
+            undoToast={null}
+            onDismissStatus={vi.fn()}
+            onDismissAlert={vi.fn()}
+            onDismissUndo={vi.fn()}
+            onUndoDelete={vi.fn()}
+            onPauseUndo={vi.fn()}
+            onResumeUndo={vi.fn()}
+          />,
+        )
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      expect(attempt).toBe(2)
+    })
   })
 })

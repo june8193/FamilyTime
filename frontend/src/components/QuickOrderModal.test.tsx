@@ -40,19 +40,76 @@ const SAMPLE_TYPES: ActivityTypeItem[] = [
   },
 ]
 
-function withViewTransitionAndReducedMotion(
-  reducedMotion: boolean,
-  run: (startViewTransition: ReturnType<typeof vi.fn>) => Promise<void> | void,
-) {
-  const startViewTransition = vi.fn((cb: () => void) => {
-    cb()
-    return { finished: Promise.resolve() }
-  })
-  const docWithTransition = document as unknown as {
-    startViewTransition?: (cb: () => void) => unknown
+function stubOptionalMethod(
+  target: object,
+  key: string,
+  implementation: ((cb: () => void) => unknown) | undefined,
+): () => void {
+  const hadOwn = Object.hasOwn(target, key)
+  const original = (target as Record<string, unknown>)[key]
+  if (implementation) {
+    Object.defineProperty(target, key, {
+      value: implementation,
+      configurable: true,
+      writable: true,
+    })
+  } else {
+    delete (target as Record<string, unknown>)[key]
   }
-  const originalStartViewTransition = docWithTransition.startViewTransition
-  docWithTransition.startViewTransition = startViewTransition
+  return () => {
+    if (hadOwn) {
+      Object.defineProperty(target, key, {
+        value: original,
+        configurable: true,
+        writable: true,
+      })
+    } else {
+      delete (target as Record<string, unknown>)[key]
+    }
+  }
+}
+
+function withScopedViewTransitionAndReducedMotion(
+  options: {
+    scopedSupported?: boolean
+    documentSupported?: boolean
+    reducedMotion?: boolean
+    rejectReady?: boolean
+  },
+  run: (spies: {
+    elementStartViewTransition: ReturnType<typeof vi.fn>
+    documentStartViewTransition: ReturnType<typeof vi.fn>
+  }) => Promise<void> | void,
+) {
+  const {
+    scopedSupported = true,
+    documentSupported = false,
+    reducedMotion = false,
+    rejectReady = false,
+  } = options
+
+  const elementStartViewTransition = vi.fn((cb: () => void) => {
+    cb()
+    return {
+      finished: Promise.resolve(),
+      ready: rejectReady ? Promise.reject(new DOMException('Skipped', 'AbortError')) : Promise.resolve(),
+    }
+  })
+  const documentStartViewTransition = vi.fn((cb: () => void) => {
+    cb()
+    return { finished: Promise.resolve(), ready: Promise.resolve() }
+  })
+
+  const restoreElement = stubOptionalMethod(
+    Element.prototype,
+    'startViewTransition',
+    scopedSupported ? elementStartViewTransition : undefined,
+  )
+  const restoreDocument = stubOptionalMethod(
+    document,
+    'startViewTransition',
+    documentSupported ? documentStartViewTransition : undefined,
+  )
 
   const originalMatchMedia = window.matchMedia
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
@@ -67,11 +124,12 @@ function withViewTransitionAndReducedMotion(
   }))
 
   const cleanup = () => {
-    docWithTransition.startViewTransition = originalStartViewTransition
+    restoreElement()
+    restoreDocument()
     window.matchMedia = originalMatchMedia
   }
 
-  const result = run(startViewTransition)
+  const result = run({ elementStartViewTransition, documentStartViewTransition })
   if (result && typeof (result as Promise<void>).finally === 'function') {
     return (result as Promise<void>).finally(cleanup)
   }
@@ -80,54 +138,117 @@ function withViewTransitionAndReducedMotion(
 }
 
 describe('QuickOrderModal', () => {
-  it('renders as native <dialog> with close button only and announces + saves immediately on keyboard reorder', async () => {
-    await withViewTransitionAndReducedMotion(false, async (startViewTransition) => {
-      const user = userEvent.setup()
-      const onSave = vi.fn()
-      const onClose = vi.fn()
-      render(<QuickOrderModal activityTypes={SAMPLE_TYPES} onSave={onSave} onClose={onClose} />)
+  it('renders as native <dialog> with close button only and uses element-scoped startViewTransition on keyboard reorder', async () => {
+    await withScopedViewTransitionAndReducedMotion(
+      { scopedSupported: true, documentSupported: true, reducedMotion: false },
+      async ({ elementStartViewTransition, documentStartViewTransition }) => {
+        const user = userEvent.setup()
+        const onSave = vi.fn()
+        const onClose = vi.fn()
+        render(<QuickOrderModal activityTypes={SAMPLE_TYPES} onSave={onSave} onClose={onClose} />)
 
-      const dialog = screen.getByRole('dialog', { name: '기록 순서 변경' })
-      expect(dialog.tagName).toBe('DIALOG')
-      expect(dialog).not.toHaveAttribute('role')
-      expect(dialog).not.toHaveAttribute('aria-modal')
-      expect(dialog).toHaveAttribute('aria-labelledby')
+        const dialog = screen.getByRole('dialog', { name: '기록 순서 변경' })
+        expect(dialog.tagName).toBe('DIALOG')
+        expect(dialog).not.toHaveAttribute('role')
+        expect(dialog).not.toHaveAttribute('aria-modal')
+        expect(dialog).toHaveAttribute('aria-labelledby')
 
-      expect(within(dialog).queryByRole('button', { name: /위로/ })).not.toBeInTheDocument()
-      expect(within(dialog).queryByRole('button', { name: /아래로/ })).not.toBeInTheDocument()
-      expect(within(dialog).queryByRole('button', { name: '저장' })).not.toBeInTheDocument()
-      expect(within(dialog).queryByRole('button', { name: '취소' })).not.toBeInTheDocument()
-      expect(within(dialog).getByRole('button', { name: '닫기' })).toBeInTheDocument()
+        expect(within(dialog).queryByRole('button', { name: /위로/ })).not.toBeInTheDocument()
+        expect(within(dialog).queryByRole('button', { name: /아래로/ })).not.toBeInTheDocument()
+        expect(within(dialog).queryByRole('button', { name: '저장' })).not.toBeInTheDocument()
+        expect(within(dialog).queryByRole('button', { name: '취소' })).not.toBeInTheDocument()
+        expect(within(dialog).getByRole('button', { name: '닫기' })).toBeInTheDocument()
 
-      const sleepRow = screen.getByTestId('reorder-item-sleep')
-      const sleepHandle = within(sleepRow).getByRole('button', { name: /수면.*순서 변경/ })
-      sleepHandle.focus()
-      await user.keyboard('{ArrowDown}')
+        const list = within(dialog).getByRole('list')
+        const sleepRow = screen.getByTestId('reorder-item-sleep')
+        const sleepHandle = within(sleepRow).getByRole('button', { name: /수면.*순서 변경/ })
+        sleepHandle.focus()
+        await user.keyboard('{ArrowDown}')
 
-      expect(startViewTransition).toHaveBeenCalledTimes(1)
-      expect(within(dialog).getByRole('status')).toHaveTextContent('수면 항목을 2번째로 이동했습니다.')
-      expect(onSave).toHaveBeenCalledTimes(1)
-      expect(onSave).toHaveBeenLastCalledWith(['formula', 'sleep', 'diaper'])
-      expect(onClose).not.toHaveBeenCalled()
-    })
+        expect(elementStartViewTransition).toHaveBeenCalledTimes(1)
+        expect(elementStartViewTransition.mock.instances[0]).toBe(list)
+        expect(documentStartViewTransition).not.toHaveBeenCalled()
+        expect(within(dialog).getByRole('status')).toHaveTextContent('수면 항목을 2번째로 이동했습니다.')
+        expect(onSave).toHaveBeenCalledTimes(1)
+        expect(onSave).toHaveBeenLastCalledWith(['formula', 'sleep', 'diaper'])
+        expect(onClose).not.toHaveBeenCalled()
+      },
+    )
+  })
+
+  it('updates immediately without falling back to document.startViewTransition when Element.prototype.startViewTransition is unsupported', async () => {
+    await withScopedViewTransitionAndReducedMotion(
+      { scopedSupported: false, documentSupported: true, reducedMotion: false },
+      async ({ elementStartViewTransition, documentStartViewTransition }) => {
+        const user = userEvent.setup()
+        const onSave = vi.fn()
+        render(<QuickOrderModal activityTypes={SAMPLE_TYPES} onSave={onSave} onClose={vi.fn()} />)
+
+        const dialog = screen.getByRole('dialog', { name: '기록 순서 변경' })
+        const sleepHandle = within(dialog).getByRole('button', { name: /수면.*순서 변경/ })
+        sleepHandle.focus()
+        await user.keyboard('{ArrowDown}')
+
+        expect(elementStartViewTransition).not.toHaveBeenCalled()
+        expect(documentStartViewTransition).not.toHaveBeenCalled()
+        expect(within(dialog).getByRole('status')).toHaveTextContent('수면 항목을 2번째로 이동했습니다.')
+        expect(onSave).toHaveBeenCalledWith(['formula', 'sleep', 'diaper'])
+      },
+    )
+  })
+
+  it('swallows ready promise rejections when scoped transitions are skipped by rapid reorders', async () => {
+    const unhandledRejections: unknown[] = []
+    const onUnhandled = (reason: unknown) => {
+      unhandledRejections.push(reason)
+    }
+    process.on('unhandledRejection', onUnhandled)
+
+    try {
+      await withScopedViewTransitionAndReducedMotion(
+        { scopedSupported: true, reducedMotion: false, rejectReady: true },
+        async ({ elementStartViewTransition }) => {
+          const user = userEvent.setup()
+          const onSave = vi.fn()
+          render(<QuickOrderModal activityTypes={SAMPLE_TYPES} onSave={onSave} onClose={vi.fn()} />)
+
+          const sleepHandle = screen.getByRole('button', { name: /수면.*순서 변경/ })
+          sleepHandle.focus()
+          await user.keyboard('{ArrowDown}')
+          await Promise.resolve()
+          await Promise.resolve()
+
+          expect(elementStartViewTransition).toHaveBeenCalledTimes(1)
+          expect(onSave).toHaveBeenCalledWith(['formula', 'sleep', 'diaper'])
+        },
+      )
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(unhandledRejections).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
   })
 
   it('skips startViewTransition when prefers-reduced-motion: reduce is active', async () => {
-    await withViewTransitionAndReducedMotion(true, async (startViewTransition) => {
-      const user = userEvent.setup()
-      const onSave = vi.fn()
-      render(<QuickOrderModal activityTypes={SAMPLE_TYPES} onSave={onSave} onClose={vi.fn()} />)
+    await withScopedViewTransitionAndReducedMotion(
+      { scopedSupported: true, documentSupported: true, reducedMotion: true },
+      async ({ elementStartViewTransition, documentStartViewTransition }) => {
+        const user = userEvent.setup()
+        const onSave = vi.fn()
+        render(<QuickOrderModal activityTypes={SAMPLE_TYPES} onSave={onSave} onClose={vi.fn()} />)
 
-      const dialog = screen.getByRole('dialog', { name: '기록 순서 변경' })
-      const formulaRow = screen.getByTestId('reorder-item-formula')
-      const formulaHandle = within(formulaRow).getByRole('button', { name: /분유.*순서 변경/ })
-      formulaHandle.focus()
-      await user.keyboard('{ArrowUp}')
+        const dialog = screen.getByRole('dialog', { name: '기록 순서 변경' })
+        const formulaRow = screen.getByTestId('reorder-item-formula')
+        const formulaHandle = within(formulaRow).getByRole('button', { name: /분유.*순서 변경/ })
+        formulaHandle.focus()
+        await user.keyboard('{ArrowUp}')
 
-      expect(startViewTransition).not.toHaveBeenCalled()
-      expect(within(dialog).getByRole('status')).toHaveTextContent('분유 항목을 1번째로 이동했습니다.')
-      expect(onSave).toHaveBeenCalledWith(['formula', 'sleep', 'diaper'])
-    })
+        expect(elementStartViewTransition).not.toHaveBeenCalled()
+        expect(documentStartViewTransition).not.toHaveBeenCalled()
+        expect(within(dialog).getByRole('status')).toHaveTextContent('분유 항목을 1번째로 이동했습니다.')
+        expect(onSave).toHaveBeenCalledWith(['formula', 'sleep', 'diaper'])
+      },
+    )
   })
 
   it('saves immediately on pointer drag drop and closes via 닫기 button', async () => {

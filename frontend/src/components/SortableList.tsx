@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from 'react'
+import type { CSSProperties, HTMLAttributes, ReactNode } from 'react'
 import { useSortableList, type SortableKey } from '../hooks/useSortableList'
 
 export interface SortableListProps<T> {
@@ -50,6 +50,7 @@ export function SortableList<T>({
     statusMessage,
     draggingKey,
     dragTranslateY,
+    dropMarker,
     registerHandle,
     registerItem,
     handlePointerDown,
@@ -63,6 +64,13 @@ export function SortableList<T>({
   })
 
   const isAnyDragging = draggingKey !== null
+  const dropMarkerStyle = dropMarker
+    ? ({
+        '--drop-x': `${dropMarker.x}px`,
+        '--drop-y': `${dropMarker.y}px`,
+        '--drop-w': `${dropMarker.width}px`,
+      } as CSSProperties)
+    : undefined
 
   return (
     <>
@@ -72,7 +80,9 @@ export function SortableList<T>({
       <ul
         ref={listRef}
         aria-label={ariaLabel}
-        className={`${listClassName} ${isAnyDragging ? 'cursor-grabbing' : ''}`.trim()}
+        data-drop={dropMarker ? 'true' : undefined}
+        style={dropMarkerStyle}
+        className={`ft-sortable-list ${listClassName} ${isAnyDragging ? 'cursor-grabbing' : ''}`.trim()}
       >
         {orderedItems.map((item, index) => {
           const key = getItemKey(item)
@@ -95,7 +105,7 @@ export function SortableList<T>({
               }}
               className={`flex items-center gap-2 ${
                 isDragging
-                  ? 'shadow-lg ring-2 ring-[var(--ft-accent)]'
+                  ? 'pointer-events-none shadow-lg ring-2 ring-[var(--ft-accent)]'
                   : 'motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out'
               } ${itemClassName} ${extraClassName ?? ''}`.trim()}
             >

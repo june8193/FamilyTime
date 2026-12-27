@@ -196,15 +196,14 @@ describe('AI 상담용 하루 일과 구조화 마크다운 클립보드 복사 
       '기간: 2026-12-10 00:00 ~ 2026-12-12 23:59',
     )
 
-    // Copy to clipboard and verify both inline role="status" feedback and Top-Layer toast
+    // Copy to clipboard: inline role="status" shows immediately while background toast waits until dialog closes
     await user.click(within(dialog).getByRole('button', { name: '클립보드 복사' }))
     await waitFor(() => {
       expect(writeTextMock).toHaveBeenCalledTimes(1)
     })
     expect(writeTextMock.mock.calls[0]?.[0]).toContain('# 장현 육아 일과 (생후 120일 / 3개월)')
     expect(within(dialog).getByRole('status')).toHaveTextContent('클립보드에 복사되었습니다.')
-    const toastRegion = screen.getByRole('region', { name: '알림' })
-    expect(within(toastRegion).getByRole('status')).toHaveTextContent('클립보드에 복사되었습니다.')
+    expect(screen.queryByRole('region', { name: '알림' })).not.toBeInTheDocument()
 
     // Clipboard failure also surfaces via modal inline role="status"
     writeTextMock.mockRejectedValueOnce(new Error('Clipboard denied'))
@@ -215,9 +214,11 @@ describe('AI 상담용 하루 일과 구조화 마크다운 클립보드 복사 
       )
     })
 
-    // Esc closes the native dialog
+    // Esc closes the native dialog and flushes the queued Top-Layer toast
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog', { name: 'AI 상담용 일과 복사' })).not.toBeInTheDocument()
+    const toastRegion = await screen.findByRole('region', { name: '알림' })
+    expect(within(toastRegion).getByRole('status')).toHaveTextContent('클립보드에 복사되었습니다.')
   })
 
   it('stacks custom start/end date inputs to 1 column on mobile (2 cols on sm+) and prevents action button wrapping', async () => {
