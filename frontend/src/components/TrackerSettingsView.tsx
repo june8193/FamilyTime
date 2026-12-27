@@ -33,6 +33,7 @@ import {
 import { readErrorDetail } from '../utils/api'
 import { ActivityManagementSection } from './ActivityManagementSection'
 import {
+  DANGER_ALERT_CLASS,
   GHOST_DANGER_BTN_CLASS,
   PRIMARY_COMPACT_BTN_CLASS,
   PRIMARY_CTA_BTN_CLASS,
@@ -294,7 +295,7 @@ export function TrackerSettingsView({
       </div>
 
       {error && (
-        <p role="alert" className="mx-4 mt-3 rounded-xl bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)] lg:mx-0">
+        <p role="alert" className={`mx-4 mt-3 ${DANGER_ALERT_CLASS} lg:mx-0`}>
           {error}
         </p>
       )}

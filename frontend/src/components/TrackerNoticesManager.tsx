@@ -2,7 +2,12 @@ import { useId, useRef, useState, useSyncExternalStore, type FormEvent } from 'r
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import type { TrackerLiveStore } from '../stores/trackerLiveStore'
 import type { NoticeLevel } from '../types/tracker'
-import { GHOST_BTN_CLASS, GHOST_DANGER_BTN_CLASS, PRIMARY_COMPACT_BTN_CLASS } from './layoutStyles'
+import {
+  DANGER_ALERT_CLASS,
+  GHOST_BTN_CLASS,
+  GHOST_DANGER_BTN_CLASS,
+  PRIMARY_COMPACT_BTN_CLASS,
+} from './layoutStyles'
 import { NoticeLevelBadge } from './TrackerNoticeSection'
 import { SortableList } from './SortableList'
 
@@ -243,7 +248,7 @@ export function TrackerNoticesManager({
       {localError && (
         <p
           role="alert"
-          className="rounded-xl bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
+          className={DANGER_ALERT_CLASS}
         >
           {localError}
         </p>

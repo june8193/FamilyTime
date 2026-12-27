@@ -14,7 +14,7 @@ export const SETTINGS_DIVIDER_STACK_CLASS =
   'divide-y divide-[var(--ft-border)] lg:divide-y-0 lg:space-y-5'
 
 export const SETTINGS_SECTION_CARD_CLASS =
-  'px-4 py-4 lg:rounded-xl lg:border lg:border-[var(--ft-border)] lg:bg-[var(--ft-bg-subtle)] lg:p-4'
+  'px-4 py-4 lg:rounded-xl lg:border lg:border-[var(--ft-border)] lg:p-4'
 
 /**
  * Returns borderless Underline styles for settings sub-tab buttons, pairing

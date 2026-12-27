@@ -1,7 +1,11 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import type { LogSettingsResponse, UpdateLogSettingsRequest } from '../types/logs'
 import { readErrorDetail } from '../utils/api'
-import { PRIMARY_COMPACT_BTN_CLASS } from './layoutStyles'
+import {
+  DANGER_ALERT_CLASS,
+  PRIMARY_COMPACT_BTN_CLASS,
+  WARN_ALERT_CLASS,
+} from './layoutStyles'
 
 export interface AdminLogStorageSettingsProps {
   id?: string
@@ -141,7 +145,7 @@ export function AdminLogStorageSettings({
         <div
           role="alert"
           data-testid="log-fallback-warning"
-          className="rounded-xl bg-[var(--ft-warn-bg)] px-3 py-2 text-xs text-[var(--ft-warn-text)]"
+          className={WARN_ALERT_CLASS}
         >
           <p className="font-semibold">
             대상 로그 경로에 쓸 수 없어 기본 경로(<code className="break-all font-mono">{settings.active_log_dir}</code>)로 폴백 중입니다.
@@ -155,7 +159,7 @@ export function AdminLogStorageSettings({
       {loadError && (
         <div
           role="alert"
-          className="rounded-xl bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
+          className={DANGER_ALERT_CLASS}
         >
           {loadError}
         </div>
@@ -221,7 +225,7 @@ export function AdminLogStorageSettings({
       {saveError && (
         <p
           role="alert"
-          className="rounded-xl bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
+          className={DANGER_ALERT_CLASS}
         >
           {saveError}
         </p>

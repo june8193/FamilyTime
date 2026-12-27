@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DANGER_ALERT_CLASS,
   DANGER_COMPACT_BTN_CLASS,
   EDITABLE_CHIP_DELETE_BTN_CLASS,
   EDITABLE_CHIP_WRAPPER_CLASS,
@@ -23,10 +24,12 @@ import {
   STATUS_BADGE_TONE_CLASSES,
   SUMMARY_KPI_TILE_CLASS,
   TONAL_BTN_CLASS,
+  WARN_ALERT_CLASS,
 } from './layoutStyles'
 import * as subtabStyles from './subtabStyles'
 import {
   getSubtabUnderlineClass,
+  SETTINGS_SECTION_CARD_CLASS,
   SUBTAB_LIST_CLASS,
   SUBTAB_LIST_WRAPPER_CLASS,
 } from './subtabStyles'
@@ -181,6 +184,14 @@ describe('5-tier control hierarchy shared styles', () => {
     expect(tokens(STATUS_BADGE_TONE_CLASSES.timer)).toContain('text-[var(--ft-timer-text)]')
     expect(tokens(MUTED_BADGE_TONE_CLASS)).toContain('bg-[var(--ft-bg-muted)]')
     expect(tokens(MUTED_BADGE_TONE_CLASS)).not.toContain('border')
+
+    for (const alert of [DANGER_ALERT_CLASS, WARN_ALERT_CLASS]) {
+      const alertClasses = tokens(alert)
+      expect(alertClasses).toContain('rounded-xl')
+      expect(alertClasses).not.toContain('border')
+    }
+    expect(tokens(DANGER_ALERT_CLASS)).toContain('bg-[var(--ft-danger-bg)]')
+    expect(tokens(WARN_ALERT_CLASS)).toContain('bg-[var(--ft-warn-bg)]')
   })
 
   it('defines time now action as accent ghost text link and stepper as borderless divide-x group', () => {
@@ -244,5 +255,9 @@ describe('Underline subtab styles', () => {
     expect(tokens(SUBTAB_LIST_WRAPPER_CLASS)).toContain('border-b')
     expect(tokens(SUBTAB_LIST_WRAPPER_CLASS)).not.toContain('py-2.5')
     expect(tokens(SUBTAB_LIST_CLASS)).not.toContain('py-0.5')
+
+    const sectionCard = tokens(SETTINGS_SECTION_CARD_CLASS)
+    expect(sectionCard).toContain('lg:border')
+    expect(sectionCard).not.toContain('lg:bg-[var(--ft-bg-subtle)]')
   })
 })

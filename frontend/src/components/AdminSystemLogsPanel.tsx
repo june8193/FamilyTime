@@ -3,6 +3,7 @@ import type { LogEvent, LogLevel, LogQueryResponse, LogSource } from '../types/l
 import { readErrorDetail } from '../utils/api'
 import { AdminLogStorageSettings } from './AdminLogStorageSettings'
 import {
+  DANGER_ALERT_CLASS,
   getChoiceChipClass,
   getFilterChipControlClass,
   GHOST_BTN_CLASS,
@@ -277,7 +278,7 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
       {error && (
         <div
           role="alert"
-          className="rounded-xl bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
+          className={DANGER_ALERT_CLASS}
         >
           {error}
         </div>

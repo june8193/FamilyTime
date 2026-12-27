@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import {
+  DANGER_ALERT_CLASS,
   GHOST_BTN_CLASS,
   GHOST_ICON_BTN_CLASS,
   MUTED_BADGE_TONE_CLASS,
@@ -239,7 +240,7 @@ export function AdminWhitelistPanel() {
       </div>
 
       {error && (
-        <p role="alert" className="mt-3 rounded-xl bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]">
+        <p role="alert" className={`mt-3 ${DANGER_ALERT_CLASS}`}>
           {error}
         </p>
       )}

@@ -15,14 +15,17 @@ export const CONTROL_DISABLED_CLASS = 'disabled:cursor-not-allowed disabled:opac
 export const PRIMARY_CTA_BTN_CLASS =
   `inline-flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-4 text-sm font-semibold text-[var(--ft-accent-fg)] transition hover:opacity-95 ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
 
+const COMPACT_BTN_BASE_CLASS =
+  `inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
+
 export const PRIMARY_COMPACT_BTN_CLASS =
-  `inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-3.5 text-xs font-semibold text-[var(--ft-accent-fg)] transition hover:opacity-90 ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
+  `${COMPACT_BTN_BASE_CLASS} bg-[var(--ft-accent)] text-[var(--ft-accent-fg)] hover:opacity-90`
 
 export const DANGER_COMPACT_BTN_CLASS =
-  `inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--ft-danger-bg)] px-3.5 text-xs font-semibold text-[var(--ft-danger-text)] transition hover:opacity-90 ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
+  `${COMPACT_BTN_BASE_CLASS} bg-[var(--ft-danger-bg)] text-[var(--ft-danger-text)] hover:opacity-90`
 
 export const TONAL_BTN_CLASS =
-  `inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--ft-bg-subtle)] px-3.5 text-xs font-semibold text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-muted)] ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
+  `${COMPACT_BTN_BASE_CLASS} bg-[var(--ft-bg-subtle)] text-[var(--ft-text-primary)] hover:bg-[var(--ft-bg-muted)]`
 
 const GHOST_BTN_BASE_CLASS =
   `ft-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg text-xs font-semibold transition ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
@@ -126,6 +129,12 @@ export const STATUS_BADGE_TONE_CLASSES: Record<StatusBadgeTone, string> = {
 
 export const ROUTINE_INLINE_ACTION_BTN_CLASS =
   'ft-touch-target shrink-0 rounded-lg px-1.5 py-0.5 font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-subtle)] hover:text-[var(--ft-text-primary)] disabled:cursor-not-allowed disabled:opacity-60'
+
+export const DANGER_ALERT_CLASS =
+  'rounded-xl bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]'
+
+export const WARN_ALERT_CLASS =
+  'rounded-xl bg-[var(--ft-warn-bg)] px-3 py-2 text-xs text-[var(--ft-warn-text)]'
 
 export const ENTRY_DATETIME_INPUT_CLASS =
   'mt-1 w-full min-w-0 max-w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)] tabular-nums disabled:bg-[var(--ft-bg-subtle)]'

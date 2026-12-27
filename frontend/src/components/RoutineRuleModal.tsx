@@ -33,7 +33,11 @@ import {
 } from '../utils/routineRules'
 import { BottomSheetActionHeader } from './BottomSheetActionHeader'
 import { BottomSheetErrorAlert } from './BottomSheetErrorAlert'
-import { getChoiceChipClass, getChoiceChipLabelClass } from './layoutStyles'
+import {
+  getChoiceChipClass,
+  getChoiceChipLabelClass,
+  WARN_ALERT_CLASS,
+} from './layoutStyles'
 import { BottomSheetDialog } from './NativeDialog'
 import { RoutineGuideCard } from './RoutineGuideCard'
 
@@ -590,12 +594,12 @@ export function RoutineRuleModal({
 
       <form id={formId} ref={formRef} noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
         {draft.hadInactiveReferences && (
-          <p className="rounded-xl bg-[var(--ft-warn-bg)] px-3 py-2 text-xs text-[var(--ft-warn-text)]">
+          <p className={WARN_ALERT_CLASS}>
             비활성화된 활동 유형은 선택에서 제외되었습니다.
           </p>
         )}
         {draft.hadInvalidFilters && (
-          <p className="rounded-xl bg-[var(--ft-warn-bg)] px-3 py-2 text-xs text-[var(--ft-warn-text)]">
+          <p className={WARN_ALERT_CLASS}>
             변경되거나 삭제된 세부 옵션 필터는 선택에서 제외되었습니다.
           </p>
         )}

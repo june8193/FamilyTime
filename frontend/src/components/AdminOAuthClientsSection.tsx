@@ -4,6 +4,7 @@ import type { AdminOAuthClient, CreatedAdminOAuthClient } from '../types/oauth'
 import { readErrorDetail } from '../utils/api'
 import { copyTextToClipboard, formatApiKeyTimestamp } from '../utils/apiKeys'
 import {
+  DANGER_ALERT_CLASS,
   DANGER_COMPACT_BTN_CLASS,
   GHOST_BTN_CLASS,
   GHOST_DANGER_BTN_CLASS,
@@ -294,7 +295,7 @@ export function AdminOAuthClientsSection() {
       {error && (
         <p
           role="alert"
-          className="mt-3 rounded-xl bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
+          className={`mt-3 ${DANGER_ALERT_CLASS}`}
         >
           {error}
         </p>

@@ -1,7 +1,11 @@
 import { useRevocableCollection } from '../hooks/useRevocableCollection'
 import type { AdminApiKey } from '../types/apiKeys'
 import { ApiKeyListItem } from './ApiKeyListItem'
-import { STATUS_BADGE_BASE_CLASS, STATUS_BADGE_TONE_CLASSES } from './layoutStyles'
+import {
+  DANGER_ALERT_CLASS,
+  STATUS_BADGE_BASE_CLASS,
+  STATUS_BADGE_TONE_CLASSES,
+} from './layoutStyles'
 import { RevokeApiKeyDialog } from './RevokeApiKeyDialog'
 
 export function AdminApiKeysSection() {
@@ -32,7 +36,7 @@ export function AdminApiKeysSection() {
       {error && (
         <p
           role="alert"
-          className="mt-3 rounded-xl bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
+          className={`mt-3 ${DANGER_ALERT_CLASS}`}
         >
           {error}
         </p>

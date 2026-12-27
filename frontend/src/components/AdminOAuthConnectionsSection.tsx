@@ -1,6 +1,10 @@
 import { useRevocableCollection } from '../hooks/useRevocableCollection'
 import type { AdminOAuthConnection } from '../types/oauth'
-import { STATUS_BADGE_BASE_CLASS, STATUS_BADGE_TONE_CLASSES } from './layoutStyles'
+import {
+  DANGER_ALERT_CLASS,
+  STATUS_BADGE_BASE_CLASS,
+  STATUS_BADGE_TONE_CLASSES,
+} from './layoutStyles'
 import { OAuthConnectionListItem } from './OAuthConnectionListItem'
 import { RevokeOAuthConnectionDialog } from './RevokeOAuthConnectionDialog'
 
@@ -36,7 +40,7 @@ export function AdminOAuthConnectionsSection() {
       {error && (
         <p
           role="alert"
-          className="mt-3 rounded-xl bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
+          className={`mt-3 ${DANGER_ALERT_CLASS}`}
         >
           {error}
         </p>
