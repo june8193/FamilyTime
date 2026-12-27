@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-capture-dummy-ui-screenshots
 
-**Status:** claimed
+**Status:** resolved
 
 - [ ] 5개 핵심 기능 탭 모두 `<picture>` + `<source media="(prefers-color-scheme: dark)">`를 통해 라이트/다크 테마에 맞는 최신 스크린샷을 자동 표시한다.
 - [ ] 각 이미지에 한국어 `alt`, 명시적 `width`/`height`, 비활성 탭 `loading="lazy"`가 적용되며 기존 `/guide` 탭 전환·AI 복사 예시·FAQ·`↑ TOP` 버튼이 회귀 없이 동작한다.
