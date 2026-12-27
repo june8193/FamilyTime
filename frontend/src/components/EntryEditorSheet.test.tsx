@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createInMemoryTrackerTransport } from '../transport/inMemoryTrackerTransport'
 import type { ActivityTypeItem, EntryItem, TrackerDetail } from '../types/tracker'
 import type { SerializedEntryDraftPayload } from '../utils/activityCatalog'
-import { EntryEditorSheet } from './EntryEditorSheet'
+import { EntryEditorSheet, EntryEditorShellProvider } from './EntryEditorSheet'
 
 const SLEEP_TYPE: ActivityTypeItem = {
   id: 1,
@@ -536,5 +536,85 @@ describe('EntryEditorSheet integration seam', () => {
         details: { is_benchmark: true, metric_value: 25, unit: '회' },
       }),
     )
+  })
+
+  it('resolves shared nightSleepWindow, presets, and core field option updater from EntryEditorShellProvider with readOnly isolation and prop overrides', () => {
+    const contextPresets = {
+      presetsByField: {
+        amount_ml: [
+          {
+            id: 1,
+            tracker_id: 100,
+            activity_type_id: FORMULA_TYPE.id,
+            field_key: 'amount_ml',
+            value: '180',
+            display_order: 0,
+            created_by: 1,
+            created_at: '',
+            updated_at: '',
+          },
+        ],
+      },
+      addPreset: vi.fn(async () => ({ ok: true as const })),
+      removePreset: vi.fn(async () => {}),
+    }
+    const resolveFieldPresets = vi.fn(() => contextPresets)
+    const resolveUpdateCoreFieldOptions = vi.fn(() => vi.fn(async () => null))
+
+    const { unmount } = render(
+      <EntryEditorShellProvider
+        value={{
+          nightSleepWindow: { start: '19:00', end: '06:00' },
+          resolveFieldPresets,
+          resolveUpdateCoreFieldOptions,
+        }}
+      >
+        <EntryEditorSheet
+          title="수면 기록"
+          iconCode={SLEEP_TYPE.code}
+          activityType={SLEEP_TYPE}
+          onClose={vi.fn()}
+          onSubmit={vi.fn(async () => null)}
+        />
+      </EntryEditorShellProvider>,
+    )
+
+    expect(
+      screen.getByRole('group', { name: '수면 구분 (19:00~06:00 밤잠 자동 제안)' }),
+    ).toBeInTheDocument()
+    expect(resolveFieldPresets).toHaveBeenCalledWith(SLEEP_TYPE.id)
+    expect(resolveUpdateCoreFieldOptions).toHaveBeenCalledWith(
+      expect.objectContaining({ id: SLEEP_TYPE.id, code: SLEEP_TYPE.code }),
+    )
+    unmount()
+
+    resolveFieldPresets.mockClear()
+    resolveUpdateCoreFieldOptions.mockClear()
+
+    render(
+      <EntryEditorShellProvider
+        value={{
+          nightSleepWindow: { start: '19:00', end: '06:00' },
+          resolveFieldPresets,
+          resolveUpdateCoreFieldOptions,
+        }}
+      >
+        <EntryEditorSheet
+          title="수면 상세"
+          iconCode={SLEEP_TYPE.code}
+          activityType={SLEEP_TYPE}
+          nightSleepWindow={{ start: '20:00', end: '07:00' }}
+          readOnly
+          onClose={vi.fn()}
+          onSubmit={vi.fn(async () => null)}
+        />
+      </EntryEditorShellProvider>,
+    )
+
+    expect(
+      screen.getByRole('group', { name: '수면 구분 (20:00~07:00 밤잠 자동 제안)' }),
+    ).toBeInTheDocument()
+    expect(resolveFieldPresets).not.toHaveBeenCalled()
+    expect(resolveUpdateCoreFieldOptions).not.toHaveBeenCalled()
   })
 })

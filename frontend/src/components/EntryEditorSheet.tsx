@@ -1,4 +1,14 @@
-import { useCallback, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import { useEntryDraft } from '../hooks/useEntryDraft'
 import type { EntryItem, EntryPrefillHints } from '../types/tracker'
@@ -14,6 +24,30 @@ import type { FieldPresetsController } from '../utils/presets'
 import { ActivityIcon } from './ActivityIcon'
 import { EntryFieldsSection } from './EntryFieldsSection'
 import { BottomSheetDialog } from './NativeDialog'
+
+/**
+ * Shared tracker-shell configuration supplied to nested entry/timer sheets so shells
+ * assemble night-sleep window, preset controller, and core-field option updater once.
+ */
+export interface EntryEditorShellConfig {
+  nightSleepWindow?: NightSleepWindow
+  resolveFieldPresets?: (activityTypeId: number) => FieldPresetsController | undefined
+  resolveUpdateCoreFieldOptions?: (
+    activityType: ActivityTypeDescriptor,
+  ) => ((fieldKey: string, options: string[]) => Promise<string | null>) | undefined
+}
+
+const EntryEditorShellContext = createContext<EntryEditorShellConfig | null>(null)
+
+export function EntryEditorShellProvider({
+  value,
+  children,
+}: {
+  value: EntryEditorShellConfig
+  children: ReactNode
+}) {
+  return <EntryEditorShellContext value={value}>{children}</EntryEditorShellContext>
+}
 
 export interface EntryEditorSheetBodyContext {
   draft: EntryDraft
@@ -193,6 +227,7 @@ export function EntryEditorSheet({
   const titleId = useId()
   const formRef = useRef<HTMLFormElement>(null)
   const submittingRef = useRef(false)
+  const shellConfig = useContext(EntryEditorShellContext)
   useAccessibleFormValidation(formRef)
 
   const supportsTimer = supportsTimerProp ?? activityTypeProp.supports_timer !== false
@@ -203,13 +238,23 @@ export function EntryEditorSheet({
     }),
     [activityTypeProp, supportsTimer],
   )
+  const resolvedNightSleepWindow = nightSleepWindow ?? shellConfig?.nightSleepWindow
+  const resolvedFieldPresets = readOnly
+    ? undefined
+    : (fieldPresets ??
+      (activityType.id !== undefined
+        ? shellConfig?.resolveFieldPresets?.(activityType.id)
+        : undefined))
+  const resolvedOnUpdateCoreFieldOptions = readOnly
+    ? undefined
+    : (onUpdateCoreFieldOptions ?? shellConfig?.resolveUpdateCoreFieldOptions?.(activityType))
 
   const { draft, patchDraft, handleStartedAtChange, effectiveTimes } = useEntryDraft({
     activityType,
     entry,
     isActiveTimer,
     prefill,
-    nightSleepWindow,
+    nightSleepWindow: resolvedNightSleepWindow,
   })
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -290,12 +335,12 @@ export function EntryEditorSheet({
             draft={draft}
             durationTimes={effectiveTimes}
             prefill={prefill}
-            nightSleepWindow={nightSleepWindow}
+            nightSleepWindow={resolvedNightSleepWindow}
             readOnly={readOnly}
             hadSavedEndedAt={hadSavedEndedAt}
             allowClearEndedAt={allowClearEndedAt}
-            presets={readOnly ? undefined : fieldPresets}
-            onUpdateCoreFieldOptions={readOnly ? undefined : onUpdateCoreFieldOptions}
+            presets={resolvedFieldPresets}
+            onUpdateCoreFieldOptions={resolvedOnUpdateCoreFieldOptions}
             onChange={patchDraft}
             onStartedAtChange={handleStartedAtChange}
           />
