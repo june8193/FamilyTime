@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 공용 `Muscle Group` 필터 로직과 칩 바가 `전체 N`, `Muscle Group` 순서별(`색상 점` + `이름 N`), 미지정 1건 이상일 때만 `미지정 N`을 표시하며, `Muscle Group`이 0개이면 칩 바를 숨기고 선택된 부위가 삭제되거나 미지정이 0건이 되면 자동으로 `'all'`로 정규화된다.
 - [ ] `운동 부위 관리`는 `Muscle Group`이 1개 이상일 때 기본 접힘 상태(무테두리 `bg-[var(--ft-bg-subtle)]` 요약 바, 개수 + 이름 1줄 요약 + `부위 편집` 토글, `aria-expanded`)로 표시되고, 펼친 뒤 기존 부위 추가·수정·삭제·순서변경이 정상 동작하며, 0개일 때는 기존 빈 상태 안내와 `+ 부위 추가` 버튼이 그대로 유지된다.
