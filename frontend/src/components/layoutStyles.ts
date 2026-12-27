@@ -15,6 +15,12 @@ export const CONTROL_DISABLED_CLASS = 'disabled:cursor-not-allowed disabled:opac
 export const PRIMARY_CTA_BTN_CLASS =
   `inline-flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-4 text-sm font-semibold text-[var(--ft-accent-fg)] transition hover:opacity-95 ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
 
+export const PRIMARY_COMPACT_BTN_CLASS =
+  `inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-3.5 text-xs font-semibold text-[var(--ft-accent-fg)] transition hover:opacity-90 ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
+
+export const DANGER_COMPACT_BTN_CLASS =
+  `inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--ft-danger-bg)] px-3.5 text-xs font-semibold text-[var(--ft-danger-text)] transition hover:opacity-90 ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
+
 export const TONAL_BTN_CLASS =
   `inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--ft-bg-subtle)] px-3.5 text-xs font-semibold text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-muted)] ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
 
@@ -45,22 +51,37 @@ const CHOICE_CHIP_LABEL_STATE_CLASS =
   'cursor-pointer select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--ft-accent)] has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50'
 
 export type ChoiceChipTone = 'accent' | 'teal'
+export type ChoiceChipIdleSurface = 'subtle' | 'surface'
 
-function getChoiceChipToneClass(isSelected: boolean, tone: ChoiceChipTone): string {
+function getChoiceChipToneClass(
+  isSelected: boolean,
+  tone: ChoiceChipTone,
+  idleSurface: ChoiceChipIdleSurface,
+): string {
   if (!isSelected) {
-    return 'bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]'
+    const bgClass =
+      idleSurface === 'surface' ? 'bg-[var(--ft-bg-surface)]' : 'bg-[var(--ft-bg-subtle)]'
+    return `${bgClass} text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]`
   }
   return tone === 'teal'
     ? 'bg-[var(--ft-timer-bg)] text-[var(--ft-timer-text)]'
     : 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
 }
 
-export function getChoiceChipClass(isSelected: boolean, tone: ChoiceChipTone = 'accent'): string {
-  return `${CHOICE_CHIP_BASE_CLASS} ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS} ${getChoiceChipToneClass(isSelected, tone)}`
+export function getChoiceChipClass(
+  isSelected: boolean,
+  tone: ChoiceChipTone = 'accent',
+  idleSurface: ChoiceChipIdleSurface = 'subtle',
+): string {
+  return `${CHOICE_CHIP_BASE_CLASS} ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS} ${getChoiceChipToneClass(isSelected, tone, idleSurface)}`
 }
 
-export function getChoiceChipLabelClass(isSelected: boolean, tone: ChoiceChipTone = 'accent'): string {
-  return `${CHOICE_CHIP_BASE_CLASS} ${CHOICE_CHIP_LABEL_STATE_CLASS} ${getChoiceChipToneClass(isSelected, tone)}`
+export function getChoiceChipLabelClass(
+  isSelected: boolean,
+  tone: ChoiceChipTone = 'accent',
+  idleSurface: ChoiceChipIdleSurface = 'subtle',
+): string {
+  return `${CHOICE_CHIP_BASE_CLASS} ${CHOICE_CHIP_LABEL_STATE_CLASS} ${getChoiceChipToneClass(isSelected, tone, idleSurface)}`
 }
 
 export const EDITABLE_CHIP_WRAPPER_CLASS =
@@ -73,7 +94,7 @@ export const SEGMENTED_TRACK_CLASS =
   'inline-flex items-center gap-0.5 rounded-xl bg-[var(--ft-bg-subtle)] p-1'
 
 export function getSegmentedThumbClass(isSelected: boolean): string {
-  return `ft-touch-target inline-flex h-8 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors ${CONTROL_FOCUS_RING_CLASS} ${
+  return `ft-touch-target inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors ${CONTROL_FOCUS_RING_CLASS} ${
     isSelected
       ? 'bg-[var(--ft-bg-surface)] text-[var(--ft-text-primary)] shadow-xs'
       : 'text-[var(--ft-text-secondary)] hover:text-[var(--ft-text-primary)]'

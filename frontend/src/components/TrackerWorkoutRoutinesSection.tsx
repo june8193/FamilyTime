@@ -10,6 +10,7 @@ import {
 import {
   GHOST_BTN_CLASS,
   GHOST_DANGER_BTN_CLASS,
+  PRIMARY_COMPACT_BTN_CLASS,
   STATUS_BADGE_BASE_CLASS,
   STATUS_BADGE_TONE_CLASSES,
 } from './layoutStyles'
@@ -133,7 +134,7 @@ export function TrackerWorkoutRoutinesSection({
               setEditingRoutine(null)
               setModalOpen(true)
             }}
-            className="inline-flex h-9 shrink-0 items-center justify-center self-start whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-3 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90"
+            className={`self-start ${PRIMARY_COMPACT_BTN_CLASS}`}
           >
             루틴 추가
           </button>

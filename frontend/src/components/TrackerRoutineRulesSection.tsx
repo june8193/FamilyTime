@@ -5,9 +5,11 @@ import type { RoutineRulePayload } from '../transport/trackerTransport'
 import type { ActivityTypeItem, RoutineRuleItem } from '../types/tracker'
 import { projectRoutineRuleListItems } from '../utils/routineRules'
 import {
+  DANGER_COMPACT_BTN_CLASS,
   GHOST_BTN_CLASS,
   GHOST_DANGER_BTN_CLASS,
   MUTED_BADGE_TONE_CLASS,
+  PRIMARY_COMPACT_BTN_CLASS,
   STATUS_BADGE_BASE_CLASS,
   STATUS_BADGE_TONE_CLASSES,
 } from './layoutStyles'
@@ -129,7 +131,7 @@ export function TrackerRoutineRulesSection({
               type="button"
               disabled={busy}
               onClick={() => void handleCleanupExpired()}
-              className="inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-[var(--ft-danger-bg)] px-3 text-xs font-semibold text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-50"
+              className={DANGER_COMPACT_BTN_CLASS}
             >
               {`만료 정리 (${expiredCount})`}
             </button>
@@ -140,7 +142,7 @@ export function TrackerRoutineRulesSection({
               setEditingRule(null)
               setModalOpen(true)
             }}
-            className="inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-3 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90"
+            className={PRIMARY_COMPACT_BTN_CLASS}
           >
             규칙 추가
           </button>
@@ -166,7 +168,7 @@ export function TrackerRoutineRulesSection({
             disabled={busy}
             aria-label="일과 규칙 목록"
             listClassName="space-y-2"
-            itemClassName="rounded-xl bg-[var(--ft-bg-subtle)] px-3 py-2.5 transition-opacity"
+            itemClassName="rounded-xl bg-[var(--ft-bg-subtle)] px-3 py-2.5"
             getItemProps={(item) => ({
               'data-testid': `routine-rule-row-${item.rule.id}`,
               className: item.rule.is_enabled && !item.isExpired ? '' : 'opacity-65',

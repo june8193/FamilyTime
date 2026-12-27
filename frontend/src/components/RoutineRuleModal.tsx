@@ -33,7 +33,7 @@ import {
 } from '../utils/routineRules'
 import { BottomSheetActionHeader } from './BottomSheetActionHeader'
 import { BottomSheetErrorAlert } from './BottomSheetErrorAlert'
-import { CONTROL_FOCUS_RING_CLASS } from './layoutStyles'
+import { getChoiceChipClass, getChoiceChipLabelClass } from './layoutStyles'
 import { BottomSheetDialog } from './NativeDialog'
 import { RoutineGuideCard } from './RoutineGuideCard'
 
@@ -70,11 +70,7 @@ function ActivityCheckboxGroup({
           return (
             <label
               key={at.id}
-              className={`ft-touch-target inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--ft-accent)] ${
-                checked
-                  ? 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-                  : 'bg-[var(--ft-bg-surface)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]'
-              }`}
+              className={getChoiceChipLabelClass(checked, 'accent', 'surface')}
             >
               <input
                 type="checkbox"
@@ -91,12 +87,6 @@ function ActivityCheckboxGroup({
   )
 }
 
-const CHIP_BASE_CLASS =
-  `ft-touch-target inline-flex h-[30px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors ${CONTROL_FOCUS_RING_CLASS}`
-const CHIP_ACTIVE_CLASS = 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-const CHIP_INACTIVE_CLASS =
-  'bg-[var(--ft-bg-surface)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]'
-
 function FilterChipButton({
   label,
   active,
@@ -111,7 +101,7 @@ function FilterChipButton({
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`${CHIP_BASE_CLASS} ${active ? CHIP_ACTIVE_CLASS : CHIP_INACTIVE_CLASS}`}
+      className={getChoiceChipClass(active, 'accent', 'surface')}
     >
       {label}
     </button>

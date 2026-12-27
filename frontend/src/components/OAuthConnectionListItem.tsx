@@ -2,6 +2,11 @@ import type { ReactNode } from 'react'
 import type { MemberOAuthConnection } from '../types/oauth'
 import { formatApiKeyTimestamp } from '../utils/apiKeys'
 import { ApiKeyStatusBadge } from './ApiKeyStatusBadge'
+import {
+  GHOST_DANGER_BTN_CLASS,
+  STATUS_BADGE_BASE_CLASS,
+  STATUS_BADGE_TONE_CLASSES,
+} from './layoutStyles'
 
 interface OAuthConnectionListItemProps {
   connection: MemberOAuthConnection
@@ -32,7 +37,7 @@ export function OAuthConnectionListItem({
               {connection.client_name}
             </span>
             <ApiKeyStatusBadge revokedAt={connection.revoked_at} />
-            <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2 py-0.5 ft-text-xs font-medium text-[var(--ft-text-secondary)]">
+            <span className={`${STATUS_BADGE_BASE_CLASS} ${STATUS_BADGE_TONE_CLASSES.neutral}`}>
               {registrationLabel}
             </span>
           </div>
@@ -50,7 +55,7 @@ export function OAuthConnectionListItem({
           <button
             type="button"
             onClick={onRevokeClick}
-            className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ft-danger-text)] transition hover:opacity-90"
+            className={GHOST_DANGER_BTN_CLASS}
           >
             {revokeLabel}
           </button>

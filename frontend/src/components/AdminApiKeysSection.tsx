@@ -1,6 +1,7 @@
 import { useRevocableCollection } from '../hooks/useRevocableCollection'
 import type { AdminApiKey } from '../types/apiKeys'
 import { ApiKeyListItem } from './ApiKeyListItem'
+import { STATUS_BADGE_BASE_CLASS, STATUS_BADGE_TONE_CLASSES } from './layoutStyles'
 import { RevokeApiKeyDialog } from './RevokeApiKeyDialog'
 
 export function AdminApiKeysSection() {
@@ -31,7 +32,7 @@ export function AdminApiKeysSection() {
       {error && (
         <p
           role="alert"
-          className="mt-3 rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
+          className="mt-3 rounded-xl bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
         >
           {error}
         </p>
@@ -59,7 +60,7 @@ export function AdminApiKeysSection() {
                     {apiKey.member_email}
                   </span>
                   {!apiKey.member_is_active && (
-                    <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2 py-0.5 ft-text-xs font-medium text-[var(--ft-danger-text)]">
+                    <span className={`${STATUS_BADGE_BASE_CLASS} ${STATUS_BADGE_TONE_CLASSES.danger}`}>
                       비활성 계정
                     </span>
                   )}

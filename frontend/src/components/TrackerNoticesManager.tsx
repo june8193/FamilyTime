@@ -2,7 +2,7 @@ import { useId, useRef, useState, useSyncExternalStore, type FormEvent } from 'r
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import type { TrackerLiveStore } from '../stores/trackerLiveStore'
 import type { NoticeLevel } from '../types/tracker'
-import { GHOST_BTN_CLASS, GHOST_DANGER_BTN_CLASS } from './layoutStyles'
+import { GHOST_BTN_CLASS, GHOST_DANGER_BTN_CLASS, PRIMARY_COMPACT_BTN_CLASS } from './layoutStyles'
 import { NoticeLevelBadge } from './TrackerNoticeSection'
 import { SortableList } from './SortableList'
 
@@ -277,7 +277,7 @@ export function TrackerNoticesManager({
           <button
             type="submit"
             disabled={busy || atLimit}
-            className="inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-3.5 text-xs font-semibold text-[var(--ft-accent-fg)] transition hover:opacity-90 disabled:opacity-50"
+            className={PRIMARY_COMPACT_BTN_CLASS}
           >
             공지 추가
           </button>
@@ -339,7 +339,7 @@ export function TrackerNoticesManager({
                     <button
                       type="submit"
                       disabled={busy}
-                      className="inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-3 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
+                      className={PRIMARY_COMPACT_BTN_CLASS}
                     >
                       저장
                     </button>

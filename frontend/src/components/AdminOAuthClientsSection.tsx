@@ -3,6 +3,11 @@ import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidatio
 import type { AdminOAuthClient, CreatedAdminOAuthClient } from '../types/oauth'
 import { readErrorDetail } from '../utils/api'
 import { copyTextToClipboard, formatApiKeyTimestamp } from '../utils/apiKeys'
+import {
+  DANGER_COMPACT_BTN_CLASS,
+  GHOST_DANGER_BTN_CLASS,
+  TONAL_BTN_CLASS,
+} from './layoutStyles'
 import { NativeDialog } from './NativeDialog'
 
 function parseRedirectUris(raw: string): string[] {
@@ -287,7 +292,7 @@ export function AdminOAuthClientsSection() {
       {error && (
         <p
           role="alert"
-          className="mt-3 rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
+          className="mt-3 rounded-xl bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
         >
           {error}
         </p>
@@ -323,7 +328,7 @@ export function AdminOAuthClientsSection() {
                 <button
                   type="button"
                   onClick={() => setDeleteTarget(client)}
-                  className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ft-danger-text)] transition hover:opacity-90"
+                  className={GHOST_DANGER_BTN_CLASS}
                 >
                   삭제
                 </button>
@@ -357,7 +362,7 @@ export function AdminOAuthClientsSection() {
               type="button"
               disabled={deleting}
               onClick={() => setDeleteTarget(null)}
-              className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+              className={TONAL_BTN_CLASS}
             >
               취소
             </button>
@@ -365,7 +370,7 @@ export function AdminOAuthClientsSection() {
               type="button"
               disabled={deleting}
               onClick={() => void confirmDelete()}
-              className="rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-50"
+              className={DANGER_COMPACT_BTN_CLASS}
             >
               삭제 확인
             </button>

@@ -30,6 +30,7 @@ import {
   GHOST_BTN_CLASS,
   GHOST_DANGER_BTN_CLASS,
   MUTED_BADGE_TONE_CLASS,
+  PRIMARY_COMPACT_BTN_CLASS,
   STATUS_BADGE_BASE_CLASS,
   STATUS_BADGE_TONE_CLASSES,
   TONAL_BTN_CLASS,
@@ -705,7 +706,7 @@ function CoreFieldOptionsEditor({
             type="button"
             disabled={isDisabled}
             onClick={() => void handleAdd()}
-            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
+            className={PRIMARY_COMPACT_BTN_CLASS}
           >
             추가
           </button>
@@ -1055,7 +1056,7 @@ function ActivityAccordionForm({
         <button
           type="submit"
           disabled={isBusy}
-          className="inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-3.5 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
+          className={PRIMARY_COMPACT_BTN_CLASS}
         >
           {saving ? '저장 중…' : '저장'}
         </button>
@@ -1197,7 +1198,7 @@ export function ActivityManagementSection({
             type="button"
             aria-expanded={createOpen}
             onClick={() => setCreateOpen((prev) => !prev)}
-            className="inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-3 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90"
+            className={PRIMARY_COMPACT_BTN_CLASS}
           >
             + 새 활동 추가
           </button>
@@ -1293,7 +1294,7 @@ export function ActivityManagementSection({
             <button
               type="submit"
               disabled={creating}
-              className="inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-3.5 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
+              className={PRIMARY_COMPACT_BTN_CLASS}
             >
               {creating ? '저장 중…' : '활동 추가'}
             </button>

@@ -32,7 +32,11 @@ import {
 } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import { ActivityManagementSection } from './ActivityManagementSection'
-import { GHOST_DANGER_BTN_CLASS } from './layoutStyles'
+import {
+  GHOST_DANGER_BTN_CLASS,
+  PRIMARY_COMPACT_BTN_CLASS,
+  PRIMARY_CTA_BTN_CLASS,
+} from './layoutStyles'
 import { supportsElapsedSummary } from '../utils/elapsedSummary'
 import { supportsRoutineRules } from '../utils/routineRules'
 import { TrackerElapsedSummarySettingsSection } from './TrackerElapsedSummarySettingsSection'
@@ -340,7 +344,7 @@ export function TrackerSettingsView({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-4 text-sm font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
+              className={PRIMARY_CTA_BTN_CLASS}
             >
               트래커 저장
             </button>
@@ -390,7 +394,7 @@ export function TrackerSettingsView({
             <button
               type="submit"
               disabled={!selectedMemberId}
-              className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-2 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
+              className={PRIMARY_COMPACT_BTN_CLASS}
             >
               권한 부여
             </button>
@@ -401,7 +405,7 @@ export function TrackerSettingsView({
               <li
                 key={m.member_id}
                 data-testid={`tracker-member-row-${m.member_id}`}
-                className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between lg:rounded-xl lg:border lg:border-[var(--ft-border)] lg:bg-[var(--ft-bg-subtle)] lg:px-3"
+                className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between lg:rounded-xl lg:border lg:border-[var(--ft-border)] lg:px-3"
               >
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-semibold text-[var(--ft-text-primary)]">{m.display_name}</p>

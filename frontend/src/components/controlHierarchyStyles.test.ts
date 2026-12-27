@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DANGER_COMPACT_BTN_CLASS,
   EDITABLE_CHIP_DELETE_BTN_CLASS,
   EDITABLE_CHIP_WRAPPER_CLASS,
   ENTRY_TIME_NOW_BTN_CLASS,
@@ -13,6 +14,7 @@ import {
   GHOST_DANGER_BTN_CLASS,
   GHOST_ICON_BTN_CLASS,
   MUTED_BADGE_TONE_CLASS,
+  PRIMARY_COMPACT_BTN_CLASS,
   PRIMARY_CTA_BTN_CLASS,
   ROUTINE_INLINE_ACTION_BTN_CLASS,
   SEGMENTED_TRACK_CLASS,
@@ -41,6 +43,25 @@ describe('5-tier control hierarchy shared styles', () => {
     expect(classes).toContain('text-[var(--ft-accent-fg)]')
     expect(classes).not.toContain('border')
     expect(classes).not.toContain('shadow-xs')
+  })
+
+  it('defines compact borderless solid Primary and Danger buttons (36px, rounded-xl, focus ring)', () => {
+    const primary = tokens(PRIMARY_COMPACT_BTN_CLASS)
+    expect(primary).toContain('h-9')
+    expect(primary).toContain('rounded-xl')
+    expect(primary).toContain('bg-[var(--ft-accent)]')
+    expect(primary).toContain('focus-visible:outline-2')
+    expect(primary).toContain('disabled:cursor-not-allowed')
+    expect(primary).not.toContain('border')
+
+    const danger = tokens(DANGER_COMPACT_BTN_CLASS)
+    expect(danger).toContain('h-9')
+    expect(danger).toContain('rounded-xl')
+    expect(danger).toContain('bg-[var(--ft-danger-bg)]')
+    expect(danger).toContain('text-[var(--ft-danger-text)]')
+    expect(danger).toContain('focus-visible:outline-2')
+    expect(danger).toContain('disabled:cursor-not-allowed')
+    expect(danger).not.toContain('border')
   })
 
   it('defines borderless soft-fill Tonal button (36px, rounded-xl)', () => {
@@ -91,6 +112,13 @@ describe('5-tier control hierarchy shared styles', () => {
     expect(idle).toContain('bg-[var(--ft-bg-subtle)]')
     expect(idle).toContain('text-[var(--ft-text-secondary)]')
 
+    const surfaceIdle = tokens(getChoiceChipClass(false, 'accent', 'surface'))
+    expect(surfaceIdle).toContain('bg-[var(--ft-bg-surface)]')
+    expect(surfaceIdle).not.toContain('bg-[var(--ft-bg-subtle)]')
+    expect(tokens(getChoiceChipLabelClass(false, 'accent', 'surface'))).toContain(
+      'bg-[var(--ft-bg-surface)]',
+    )
+
     const tealSelected = tokens(getChoiceChipLabelClass(true, 'teal'))
     expect(tealSelected).toContain('ft-touch-target')
     expect(tealSelected).toContain('h-[30px]')
@@ -121,8 +149,10 @@ describe('5-tier control hierarchy shared styles', () => {
     expect(activeThumb).toContain('bg-[var(--ft-bg-surface)]')
     expect(activeThumb).toContain('rounded-lg')
     expect(activeThumb).toContain('shadow-xs')
+    expect(activeThumb).not.toContain('flex-1')
     expect(idleThumb).not.toContain('shadow-xs')
     expect(idleThumb).not.toContain('bg-[var(--ft-bg-surface)]')
+    expect(idleThumb).not.toContain('flex-1')
   })
 
   it('defines non-interactive borderless soft-fill Status Badges (20px, rounded-md)', () => {
