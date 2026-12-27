@@ -167,7 +167,7 @@ export function useEntryTimeRange({
     },
     end: {
       value: normalizedEndedAt,
-      readOnly,
+      readOnly: endDisabled,
       plusDisabled: endDisabled || endStepper.plusDisabled,
       minusDisabled: endDisabled || endStepper.minusDisabled,
       statusMessage: endDisabled ? null : endStatusMessage,

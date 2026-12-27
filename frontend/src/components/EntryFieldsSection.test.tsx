@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import type { ComponentProps } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EntryDraft } from '../utils/activityCatalog'
 import { BenchmarkEntryFields } from './BenchmarkEntryFields'
@@ -732,14 +733,20 @@ describe('Timer end time now button and duration stepper', () => {
       expect(within(group).getByRole('button', { name: label })).toBeDisabled()
     }
   })
+})
+
+describe('Linked start/end time range status feedback', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
 
   const buildSleepSection = (overrides: {
     startedAt: string
     endedAt: string
     supportsTimer?: boolean
     readOnly?: boolean
-    onChange?: () => void
-    onStartedAtChange?: () => void
+    onChange?: ComponentProps<typeof EntryFieldsSection>['onChange']
+    onStartedAtChange?: ComponentProps<typeof EntryFieldsSection>['onStartedAtChange']
   }) => (
     <EntryFieldsSection
       activityType={{ code: 'sleep', field_schema: null }}
