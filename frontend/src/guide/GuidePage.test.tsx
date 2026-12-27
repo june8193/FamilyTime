@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { appMetadata } from 'virtual:app-metadata'
@@ -74,15 +74,85 @@ describe('GuidePage', () => {
     expect(androidTab).toHaveAttribute('tabIndex', '-1')
   })
 
-  it('switches between all 5 core feature tabs', async () => {
+  it('switches between all 5 core feature tabs and renders theme-aware screenshots with lazy loading', async () => {
     const user = userEvent.setup()
     render(<GuidePage />)
 
-    const babyTab = screen.getByRole('tab', { name: /육아/ })
-    const dietTab = screen.getByRole('tab', { name: /식단\/수면/ })
-    const workoutTab = screen.getByRole('tab', { name: /운동/ })
-    const timerTab = screen.getByRole('tab', { name: /실시간 타이머/ })
-    const aiTab = screen.getByRole('tab', { name: /AI 연동/ })
+    const expectedTabs = [
+      {
+        tab: screen.getByRole('tab', { name: /육아/ }),
+        panelId: 'feat-panel-baby',
+        alt: /육아 기록장 실제 앱 화면/,
+        lazy: false,
+      },
+      {
+        tab: screen.getByRole('tab', { name: /식단\/수면/ }),
+        panelId: 'feat-panel-diet',
+        alt: /식단·수면 기록장 실제 앱 화면/,
+        lazy: true,
+      },
+      {
+        tab: screen.getByRole('tab', { name: /운동/ }),
+        panelId: 'feat-panel-workout',
+        alt: /운동 기록장 실제 앱 화면/,
+        lazy: true,
+      },
+      {
+        tab: screen.getByRole('tab', { name: /실시간 타이머/ }),
+        panelId: 'feat-panel-timer',
+        alt: /실시간 타이머 실제 앱 화면/,
+        lazy: true,
+      },
+      {
+        tab: screen.getByRole('tab', { name: /AI 연동/ }),
+        panelId: 'feat-panel-aicopy',
+        alt: /AI 상담용 일과 복사 실제 앱 화면/,
+        lazy: true,
+      },
+    ]
+
+    const lightSrcs = new Set<string>()
+    const darkSrcs = new Set<string>()
+
+    for (const { panelId, alt, lazy } of expectedTabs) {
+      const panel = document.getElementById(panelId)
+      expect(panel).not.toBeNull()
+
+      const picture = panel!.querySelector('picture')
+      expect(picture).not.toBeNull()
+
+      const darkSource = picture!.querySelector('source[media="(prefers-color-scheme: dark)"]')
+      expect(darkSource).not.toBeNull()
+      const darkSrc = darkSource!.getAttribute('srcset') ?? ''
+      expect(darkSrc).toMatch(/\.webp|data:image\/webp/i)
+      darkSrcs.add(darkSrc)
+
+      const img = picture!.querySelector('img')
+      expect(img).not.toBeNull()
+      const imgAlt = img!.getAttribute('alt') ?? ''
+      expect(imgAlt).toMatch(alt)
+      expect(imgAlt).not.toMatch(/장현|현이|장준|준이|@gmail\.com|@/)
+
+      const lightSrc = img!.getAttribute('src') ?? ''
+      expect(lightSrc).toMatch(/\.webp|data:image\/webp/i)
+      expect(lightSrc).not.toBe(darkSrc)
+      lightSrcs.add(lightSrc)
+
+      expect(img).toHaveAttribute('width', '780')
+      expect(img).toHaveAttribute('height', '1688')
+      if (lazy) {
+        expect(img).toHaveAttribute('loading', 'lazy')
+      } else {
+        expect(img).not.toHaveAttribute('loading', 'lazy')
+      }
+      expect(img).toHaveAttribute('decoding', 'async')
+    }
+
+    // All 5 tabs reference 5 distinct light and 5 distinct dark assets
+    expect(lightSrcs.size).toBe(5)
+    expect(darkSrcs.size).toBe(5)
+
+    const [babyTab, dietTab, workoutTab, timerTab, aiTab] = expectedTabs.map((item) => item.tab)
 
     expect(babyTab).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByText(/마지막으로 언제 먹었지\?/)).toBeVisible()
@@ -96,47 +166,22 @@ describe('GuidePage', () => {
     expect(workoutTab).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByText(/오늘 할 운동을 보고/)).toBeVisible()
 
-    await user.click(screen.getByRole('button', { name: '+ 운동 기록 추가' }))
-    expect(screen.getByRole('status')).toHaveTextContent(/실제 앱에선 바로 세트 기록 창이 열려요/)
-
     await user.click(timerTab)
     expect(timerTab).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByText('낮잠 타이머 진행 중')).toBeVisible()
+    expect(screen.getByText(/엄마가 켜고 아빠가 꺼도 괜찮아요/)).toBeVisible()
 
     await user.click(aiTab)
     expect(aiTab).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByText(/복사해서 바로 묻거나/)).toBeVisible()
-  })
 
-  it('ticks live timer demo and toggles pause/resume', () => {
-    vi.useFakeTimers()
-    render(<GuidePage />)
+    // Keyboard navigation cycles across feature tabs
+    aiTab.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(babyTab).toHaveAttribute('aria-selected', 'true')
+    expect(babyTab).toHaveFocus()
 
-    fireEvent.click(screen.getByRole('tab', { name: /실시간 타이머/ }))
-    expect(screen.getByText('00:42:18')).toBeVisible()
-    expect(screen.getByText('낮잠 타이머 진행 중')).toBeVisible()
-
-    act(() => {
-      vi.advanceTimersByTime(2000)
-    })
-    expect(screen.getByText('00:42:20')).toBeVisible()
-
-    fireEvent.click(screen.getByRole('button', { name: '잠시 멈춰보기' }))
-    expect(screen.getByText('낮잠 타이머 일시정지 (예시)')).toBeVisible()
-    act(() => {
-      vi.advanceTimersByTime(3000)
-    })
-    expect(screen.getByText('00:42:20')).toBeVisible()
-
-    fireEvent.click(screen.getByRole('button', { name: '다시 흘려보기' }))
-    expect(screen.getByText('낮잠 타이머 진행 중')).toBeVisible()
-    act(() => {
-      vi.advanceTimersByTime(1000)
-    })
-    expect(screen.getByText('00:42:21')).toBeVisible()
-
-    fireEvent.click(screen.getByRole('button', { name: '종료하기' }))
-    expect(screen.getByRole('status')).toHaveTextContent(/보정한 뒤 안전하게 저장돼요/)
+    // Footnote describes dummy-data real app screenshots
+    expect(screen.getByText(/더미 데이터로 캡처한 실제 앱 화면/)).toBeInTheDocument()
   })
 
   it('switches AI integration between clipboard copy periods and MCP direct integration', async () => {

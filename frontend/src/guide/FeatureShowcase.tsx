@@ -1,5 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { AI_COPY_PERIODS, type CopyPeriodKey } from './guideContent'
+import aicopyDarkSrc from './screenshots/aicopy-dark.webp'
+import aicopyLightSrc from './screenshots/aicopy-light.webp'
+import babyDarkSrc from './screenshots/baby-dark.webp'
+import babyLightSrc from './screenshots/baby-light.webp'
+import dietDarkSrc from './screenshots/diet-dark.webp'
+import dietLightSrc from './screenshots/diet-light.webp'
+import timerDarkSrc from './screenshots/timer-dark.webp'
+import timerLightSrc from './screenshots/timer-light.webp'
+import workoutDarkSrc from './screenshots/workout-dark.webp'
+import workoutLightSrc from './screenshots/workout-light.webp'
 import { handleTabListKeyDown } from './tabListKeyboard'
 import { useResettableTimeout } from './useResettableTimeout'
 
@@ -17,73 +27,37 @@ const FEATURE_TABS: readonly { key: FeatureKey; label: string }[] = [
 const FEATURE_KEYS: readonly FeatureKey[] = FEATURE_TABS.map((tab) => tab.key)
 const AI_MODE_KEYS: readonly AiModeKey[] = ['copy', 'mcp']
 
-const INITIAL_DEMO_SECONDS = 42 * 60 + 18
+const SCREENSHOT_WIDTH = 780
+const SCREENSHOT_HEIGHT = 1688
 
-function formatClock(totalSeconds: number): string {
-  const hours = String(Math.floor(totalSeconds / 3600)).padStart(2, '0')
-  const minutes = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, '0')
-  const seconds = String(totalSeconds % 60).padStart(2, '0')
-  return `${hours}:${minutes}:${seconds}`
+interface FeatureScreenshotProps {
+  lightSrc: string
+  darkSrc: string
+  alt: string
+  lazy?: boolean
+}
+
+function FeatureScreenshot({ lightSrc, darkSrc, alt, lazy = true }: FeatureScreenshotProps) {
+  return (
+    <div className="ft-screenshot-frame">
+      <picture className="ft-screenshot-picture">
+        <source media="(prefers-color-scheme: dark)" srcSet={darkSrc} type="image/webp" />
+        <img
+          src={lightSrc}
+          alt={alt}
+          width={SCREENSHOT_WIDTH}
+          height={SCREENSHOT_HEIGHT}
+          loading={lazy ? 'lazy' : undefined}
+          decoding="async"
+          className="ft-screenshot-img"
+        />
+      </picture>
+    </div>
+  )
 }
 
 interface FeatureShowcaseProps {
   onShowToast: (message: string) => void
-}
-
-function LiveTimerDemoCard({ onShowToast }: { onShowToast: (message: string) => void }) {
-  const [timerSeconds, setTimerSeconds] = useState(INITIAL_DEMO_SECONDS)
-  const [timerRunning, setTimerRunning] = useState(true)
-
-  useEffect(() => {
-    if (!timerRunning) return
-    const timerId = window.setInterval(() => {
-      setTimerSeconds((prev) => prev + 1)
-    }, 1000)
-    return () => window.clearInterval(timerId)
-  }, [timerRunning])
-
-  return (
-    <div className="ft-card ft-card-elevated ft-card-bordered ft-stack-sm">
-      <div className="ft-timer-panel ft-timer-surface ft-stack-sm">
-        <div className="ft-row-between">
-          <span className="ft-timer-status">
-            <span
-              className={
-                timerRunning ? 'ft-dot ft-dot-lg ft-live-dot' : 'ft-dot ft-dot-lg ft-dot-paused'
-              }
-              aria-hidden="true"
-            />
-            <span>{timerRunning ? '낮잠 타이머 진행 중' : '낮잠 타이머 일시정지 (예시)'}</span>
-          </span>
-          <span className="ft-text-xs ft-opacity-85">13:40 시작 · 엄마</span>
-        </div>
-        <div className="ft-timer-clock-row">
-          <span className="ft-timer-clock ft-tabular">{formatClock(timerSeconds)}</span>
-          <span className="ft-text-xs ft-opacity-85">실시간 예시</span>
-        </div>
-        <div className="ft-timer-actions">
-          <button
-            type="button"
-            onClick={() => setTimerRunning((prev) => !prev)}
-            className="ft-btn ft-btn-sm ft-btn-timer-surface"
-          >
-            {timerRunning ? '잠시 멈춰보기' : '다시 흘려보기'}
-          </button>
-          <button
-            type="button"
-            onClick={() => onShowToast('실제 앱에선 시간을 확인하고 보정한 뒤 안전하게 저장돼요!')}
-            className="ft-btn ft-btn-sm ft-btn-timer"
-          >
-            종료하기
-          </button>
-        </div>
-      </div>
-      <p className="ft-text-xs ft-text-secondary ft-leading-relaxed">
-        💤 아기를 재우다 깜빡 잠들어도 괜찮아요. 일어나서 종료할 때 실제 깬 시간으로 살짝만 고치면
-        돼요.
-      </p>
-    </div>
-  )
 }
 
 function AiIntegrationCard({ onShowToast }: { onShowToast: (message: string) => void }) {
@@ -252,7 +226,7 @@ export function FeatureShowcase({ onShowToast }: FeatureShowcaseProps) {
       <div className="ft-section-head">
         <p className="ft-eyebrow">핵심 사용법</p>
         <h2 className="ft-section-title">매일 쓰는 5가지 기능</h2>
-        <p className="ft-section-desc">탭을 눌러 실제 화면 느낌과 쓰는 법을 가볍게 살펴보세요.</p>
+        <p className="ft-section-desc">탭을 눌러 실제 앱 화면과 쓰는 법을 가볍게 살펴보세요.</p>
       </div>
 
       <div className="ft-tab-scroller">
@@ -318,66 +292,12 @@ export function FeatureShowcase({ onShowToast }: FeatureShowcaseProps) {
           </ul>
         </div>
 
-        <div className="ft-card ft-card-elevated ft-card-bordered ft-stack-sm">
-          <div className="ft-row-between">
-            <span className="ft-card-title">우리 아이 ▾</span>
-            <span className="ft-pill ft-subtle ft-text-secondary">+ 공지</span>
-          </div>
-          <div className="ft-notice-bar">
-            <span className="ft-notice-badge">안내</span>
-            <span className="ft-truncate">저녁 목욕 후 보습제 듬뿍 발라주기</span>
-          </div>
-          <div className="ft-metric-strip ft-metric-strip-compact">
-            <div>
-              <p className="ft-metric-label">수유</p>
-              <p className="ft-metric-value">2h 15m</p>
-            </div>
-            <div>
-              <p className="ft-metric-label">기저귀</p>
-              <p className="ft-metric-value">45m</p>
-            </div>
-            <div>
-              <p className="ft-metric-label">낮잠</p>
-              <p className="ft-metric-value">2h 10m</p>
-            </div>
-          </div>
-          <div className="ft-quick-grid">
-            <div className="ft-quick-tile ft-accent-soft">
-              <div className="ft-quick-emoji" aria-hidden="true">
-                🍼
-              </div>
-              수유
-            </div>
-            <div className="ft-quick-tile ft-timer-surface">
-              <div className="ft-quick-emoji" aria-hidden="true">
-                😴
-              </div>
-              낮잠
-            </div>
-            <div className="ft-quick-tile ft-subtle ft-text-primary">
-              <div className="ft-quick-emoji" aria-hidden="true">
-                💧
-              </div>
-              기저귀
-            </div>
-            <div className="ft-quick-tile ft-subtle ft-text-primary">
-              <div className="ft-quick-emoji" aria-hidden="true">
-                🛁
-              </div>
-              목욕
-            </div>
-          </div>
-          <div className="ft-timeline">
-            <div className="ft-timeline-row">
-              <span className="ft-timeline-title ft-truncate">분유 120ml</span>
-              <span className="ft-timeline-meta">14:10 · 엄마</span>
-            </div>
-            <div className="ft-timeline-row">
-              <span className="ft-timeline-title ft-truncate">기저귀 (소변)</span>
-              <span className="ft-timeline-meta">13:25 · 아빠</span>
-            </div>
-          </div>
-        </div>
+        <FeatureScreenshot
+          lightSrc={babyLightSrc}
+          darkSrc={babyDarkSrc}
+          alt="우리 아이 육아 기록장 실제 앱 화면 — 공지, 마지막 식사·수면·기저귀 경과 요약, 일과 가이드, 빠른 기록 버튼과 타임라인"
+          lazy={false}
+        />
       </div>
 
       <div
@@ -412,49 +332,11 @@ export function FeatureShowcase({ onShowToast }: FeatureShowcaseProps) {
           </ul>
         </div>
 
-        <div className="ft-card ft-card-elevated ft-card-bordered ft-stack-sm">
-          <div className="ft-row-between">
-            <span className="ft-card-title">식단 · 수면 ▾</span>
-            <span className="ft-pill ft-subtle ft-text-secondary">오늘</span>
-          </div>
-          <div className="ft-metric-strip ft-metric-strip-compact">
-            <div>
-              <p className="ft-metric-label">끼니</p>
-              <p className="ft-metric-value">2 / 3</p>
-            </div>
-            <div>
-              <p className="ft-metric-label">어젯밤 수면</p>
-              <p className="ft-metric-value">7h 20m</p>
-            </div>
-            <div>
-              <p className="ft-metric-label">물</p>
-              <p className="ft-metric-value">4잔</p>
-            </div>
-          </div>
-          <div className="ft-routine-banner ft-accent-soft">
-            <div className="ft-min-0">
-              <p className="ft-routine-label">일과 가이드</p>
-              <p className="ft-text-xs ft-truncate">점심 후 15분 가볍게 산책하기</p>
-            </div>
-            <span className="ft-routine-action">오늘 해제</span>
-          </div>
-          <div className="ft-timeline">
-            <div className="ft-timeline-row">
-              <div className="ft-min-0">
-                <p className="ft-timeline-title ft-truncate">점심 · 현미밥, 된장국, 두부</p>
-                <p className="ft-timeline-meta">적당히 배부름 · 야채 먼저 먹음</p>
-              </div>
-              <span className="ft-timeline-tag ft-tabular">12:30</span>
-            </div>
-            <div className="ft-timeline-row">
-              <div className="ft-min-0">
-                <p className="ft-timeline-title ft-truncate">기상 · 개운함</p>
-                <p className="ft-timeline-meta">23:50 ~ 07:10</p>
-              </div>
-              <span className="ft-timeline-tag ft-tabular">07:10</span>
-            </div>
-          </div>
-        </div>
+        <FeatureScreenshot
+          lightSrc={dietLightSrc}
+          darkSrc={dietDarkSrc}
+          alt="식단·수면 기록장 실제 앱 화면 — 공지, 오늘 식사·간식과 수면 요약, 일과 가이드, 기록 버튼과 타임라인"
+        />
       </div>
 
       <div
@@ -493,41 +375,11 @@ export function FeatureShowcase({ onShowToast }: FeatureShowcaseProps) {
           </ul>
         </div>
 
-        <div className="ft-card ft-card-elevated ft-card-bordered ft-stack-sm">
-          <div className="ft-row-between">
-            <div>
-              <p className="ft-text-xs ft-text-muted">오늘의 운동</p>
-              <p className="ft-card-title">상체 &amp; 코어 가볍게</p>
-            </div>
-            <span className="ft-badge ft-timer-surface ft-tabular">2 / 3 완료</span>
-          </div>
-          <div className="ft-progress-track">
-            <div className="ft-progress-fill" style={{ width: '66%' }} />
-          </div>
-          <div className="ft-list-box ft-timeline">
-            <div className="ft-timeline-row">
-              <span className="ft-timeline-title ft-truncate">✓ 푸쉬업</span>
-              <span className="ft-timeline-meta ft-tabular">12회 × 3세트</span>
-            </div>
-            <div className="ft-timeline-row">
-              <span className="ft-timeline-title ft-truncate">✓ 덤벨 로우</span>
-              <span className="ft-timeline-meta ft-tabular">10회 × 3세트</span>
-            </div>
-            <div className="ft-timeline-row">
-              <span className="ft-timeline-title ft-truncate ft-text-secondary">
-                ○ 어깨·허리 스트레칭
-              </span>
-              <span className="ft-accent-label ft-tabular">10분 예정</span>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => onShowToast('예시 화면이에요. 실제 앱에선 바로 세트 기록 창이 열려요!')}
-            className="ft-btn ft-btn-subtle ft-btn-block"
-          >
-            + 운동 기록 추가
-          </button>
-        </div>
+        <FeatureScreenshot
+          lightSrc={workoutLightSrc}
+          darkSrc={workoutDarkSrc}
+          alt="운동 기록장 실제 앱 화면 — 오늘의 운동 루틴 진행률, 완료한 종목 체크, 기록 추가 버튼과 타임라인"
+        />
       </div>
 
       <div
@@ -566,7 +418,11 @@ export function FeatureShowcase({ onShowToast }: FeatureShowcaseProps) {
           </ul>
         </div>
 
-        <LiveTimerDemoCard onShowToast={onShowToast} />
+        <FeatureScreenshot
+          lightSrc={timerLightSrc}
+          darkSrc={timerDarkSrc}
+          alt="실시간 타이머 실제 앱 화면 — 상단 경과 요약의 진행 중 표시와 수면 낮잠 타이머 경과 시간 및 종료 버튼"
+        />
       </div>
 
       <div
@@ -576,48 +432,57 @@ export function FeatureShowcase({ onShowToast }: FeatureShowcaseProps) {
         hidden={activeFeature !== 'aicopy'}
         className="ft-feature-grid"
       >
-        <div className="ft-stack-sm">
-          <span className="ft-badge ft-accent-soft">🤖 AI 연동 (복사 · MCP)</span>
-          <h3 className="ft-feature-title">
-            복사해서 바로 묻거나,
-            <br />
-            AI가 직접 읽어오게 연결해요
-          </h3>
-          <p className="ft-lead">
-            병원 진료나 컨디션 상담이 필요할 때 두 가지 방법으로 AI와 손쉽게 이어 쓸 수 있어요.
-          </p>
-          <ul className="ft-bullet-list">
-            <li>
-              <span className="ft-bullet-accent">①</span>
-              <span>
-                <strong>원탭 클립보드 복사</strong>: 오늘·최근 24시간·3일·7일·직접 선택 기간의
-                육아/식단·수면/운동 기록을 읽기 좋은 글로 한 번에 복사해 ChatGPT·Gemini·Claude에
-                그대로 붙여넣어요.
-              </span>
-            </li>
-            <li>
-              <span className="ft-bullet-timer">②</span>
-              <span>
-                <strong>MCP 자동 연동</strong>: 한 번 연결해 두면 매번 복사하지 않아도 AI 비서가
-                우리 가족 기록과 통계를 직접 읽고 <em>“이번 주 낮잠 패턴 분석해 줘”</em>,{' '}
-                <em>“오늘 운동 어땠어?”</em>에 바로 답해줘요.
-              </span>
-            </li>
-            <li>
-              <span className="ft-bullet-accent">•</span>
-              <span>
-                필요할 때는 AI가 <strong>임시 일과 가이드</strong>를 홈 화면에 살짝 띄워 주기도
-                해요. (연결·해제는 설정에서 언제든 버튼 하나로!)
-              </span>
-            </li>
-          </ul>
+        <div className="ft-stack-md">
+          <div className="ft-stack-sm">
+            <span className="ft-badge ft-accent-soft">🤖 AI 연동 (복사 · MCP)</span>
+            <h3 className="ft-feature-title">
+              복사해서 바로 묻거나,
+              <br />
+              AI가 직접 읽어오게 연결해요
+            </h3>
+            <p className="ft-lead">
+              병원 진료나 컨디션 상담이 필요할 때 두 가지 방법으로 AI와 손쉽게 이어 쓸 수 있어요.
+            </p>
+            <ul className="ft-bullet-list">
+              <li>
+                <span className="ft-bullet-accent">①</span>
+                <span>
+                  <strong>원탭 클립보드 복사</strong>: 오늘·최근 24시간·3일·7일·직접 선택 기간의
+                  육아/식단·수면/운동 기록을 읽기 좋은 글로 한 번에 복사해 ChatGPT·Gemini·Claude에
+                  그대로 붙여넣어요.
+                </span>
+              </li>
+              <li>
+                <span className="ft-bullet-timer">②</span>
+                <span>
+                  <strong>MCP 자동 연동</strong>: 한 번 연결해 두면 매번 복사하지 않아도 AI 비서가
+                  우리 가족 기록과 통계를 직접 읽고 <em>“이번 주 낮잠 패턴 분석해 줘”</em>,{' '}
+                  <em>“오늘 운동 어땠어?”</em>에 바로 답해줘요.
+                </span>
+              </li>
+              <li>
+                <span className="ft-bullet-accent">•</span>
+                <span>
+                  필요할 때는 AI가 <strong>임시 일과 가이드</strong>를 홈 화면에 살짝 띄워 주기도
+                  해요. (연결·해제는 설정에서 언제든 버튼 하나로!)
+                </span>
+              </li>
+            </ul>
+          </div>
+
+          <AiIntegrationCard onShowToast={onShowToast} />
         </div>
 
-        <AiIntegrationCard onShowToast={onShowToast} />
+        <FeatureScreenshot
+          lightSrc={aicopyLightSrc}
+          darkSrc={aicopyDarkSrc}
+          alt="AI 상담용 일과 복사 실제 앱 화면 — 기간 선택 버튼과 구조화된 마크다운 미리보기 및 클립보드 복사 버튼"
+        />
       </div>
 
       <p className="ft-footnote">
-        ※ 위 화면들은 실제 가족 정보나 실명이 없는 <strong>안내용 예시 카드</strong>예요.
+        ※ 위 화면들은 실제 가족 정보나 실명이 없는 <strong>더미 데이터로 캡처한 실제 앱 화면</strong>
+        이에요.
       </p>
     </section>
   )
