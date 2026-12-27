@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { scrollElementIntoView } from './useHorizontalScrollFade'
+import { focusActiveTimerBanner } from '../utils/activeTimerFocus'
 import type { EntryCreatePayload } from '../transport/trackerTransport'
 import type {
   ActivityTypeItem,
@@ -501,10 +501,7 @@ export function useWorkoutTodaySession({
       if (!canEdit || !activityType.supports_timer) return Promise.resolve()
       const runningTimer = activeTimers.find((timer) => timer.activity_type_id === activityType.id)
       if (runningTimer) {
-        const target =
-          document.querySelector<HTMLElement>(`[data-testid="active-timer-${runningTimer.id}"]`) ??
-          document.querySelector<HTMLElement>('[data-testid="active-timers-section"]')
-        scrollElementIntoView(target, { block: 'center' })
+        focusActiveTimerBanner(runningTimer.id)
         return Promise.resolve()
       }
       return runTimerStartExclusive(activityType.id, async () => {

@@ -279,6 +279,44 @@ function WorkoutActivityRowLayout({
   )
 }
 
+function WorkoutRoutineItemRow({
+  activityName,
+  note,
+  rightContent,
+  actionsContent,
+  collapseButton,
+  footerContent,
+  twoTierActions = false,
+}: {
+  activityName: string
+  note: string | null
+  rightContent: ReactNode
+  actionsContent: ReactNode
+  collapseButton?: ReactNode
+  footerContent?: ReactNode
+  twoTierActions?: boolean
+}) {
+  return (
+    <div className="px-3 py-2">
+      <WorkoutActivityRowLayout
+        leftContent={
+          <div className="min-w-0">
+            <span className="text-xs font-semibold text-[var(--ft-text-primary)]">
+              {activityName}
+            </span>
+            {note && <span className="ml-1.5 ft-text-xs text-[var(--ft-text-muted)]">{note}</span>}
+          </div>
+        }
+        statusContent={rightContent}
+        actionsContent={actionsContent}
+        collapseButton={collapseButton}
+        footerContent={footerContent}
+        twoTierActions={twoTierActions}
+      />
+    </div>
+  )
+}
+
 const ROUTINE_ITEM_LI_CLASS =
   'min-w-0 max-w-full rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)]'
 
@@ -440,8 +478,7 @@ function WorkoutMuscleGroupItemRow({
                   achieved ? 'text-[var(--ft-accent-text)]' : 'text-[var(--ft-text-secondary)]'
                 }`}
               >
-                {currentValue} / {goalValue}
-                {WORKOUT_GOAL_UNIT_LABEL[goalType]}
+                {formatGoalProgressLabel(goalType, goalValue, currentValue)}
               </span>
             ) : (
               <span className="ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
@@ -955,55 +992,43 @@ export function WorkoutTodaySection({
                       completionSnapshot: getRegularItemCompletionSnapshot(itemProgress),
                       hasActiveTimer: hasWorkoutItemActiveTimer(itemProgress),
                       renderExpanded: (collapseButton) => (
-                        <div className="px-3 py-2">
-                          <WorkoutActivityRowLayout
-                            leftContent={
-                              <div className="min-w-0">
-                                <span className="text-xs font-semibold text-[var(--ft-text-primary)]">
-                                  {activityName}
+                        <WorkoutRoutineItemRow
+                          activityName={activityName}
+                          note={item.note}
+                          twoTierActions={twoTierActions}
+                          collapseButton={collapseButton}
+                          rightContent={
+                            <>
+                              <WorkoutSideBadge badge={sideBadge} />
+                              <WorkoutElapsedBadge badge={runningTimer ? null : elapsedBadge} />
+                              {hasGoal ? (
+                                <span
+                                  className={`ft-text-xs font-bold tabular-nums ${
+                                    achieved
+                                      ? 'text-[var(--ft-accent-text)]'
+                                      : 'text-[var(--ft-text-secondary)]'
+                                  }`}
+                                >
+                                  {goalProgressLabel}
                                 </span>
-                                {item.note && (
-                                  <span className="ml-1.5 ft-text-xs text-[var(--ft-text-muted)]">
-                                    {item.note}
-                                  </span>
-                                )}
-                              </div>
-                            }
-                            statusContent={
-                              <>
-                                <WorkoutSideBadge badge={sideBadge} />
-                                <WorkoutElapsedBadge badge={runningTimer ? null : elapsedBadge} />
-                                {hasGoal ? (
-                                  <span
-                                    className={`ft-text-xs font-bold tabular-nums ${
-                                      achieved
-                                        ? 'text-[var(--ft-accent-text)]'
-                                        : 'text-[var(--ft-text-secondary)]'
-                                    }`}
-                                  >
-                                    {goalProgressLabel}
-                                  </span>
-                                ) : (
-                                  <span className="ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
-                                    오늘 {todayEntryCount}건
-                                  </span>
-                                )}
-                              </>
-                            }
-                            actionsContent={actionsContent}
-                            collapseButton={collapseButton}
-                            footerContent={
-                              hasGoal ? (
-                                <WorkoutGoalProgressBar
-                                  currentValue={currentValue}
-                                  goalValue={goalValue}
-                                  progressRatio={progressRatio}
-                                />
-                              ) : undefined
-                            }
-                            twoTierActions={twoTierActions}
-                          />
-                        </div>
+                              ) : (
+                                <span className="ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
+                                  오늘 {todayEntryCount}건
+                                </span>
+                              )}
+                            </>
+                          }
+                          actionsContent={actionsContent}
+                          footerContent={
+                            hasGoal ? (
+                              <WorkoutGoalProgressBar
+                                currentValue={currentValue}
+                                goalValue={goalValue}
+                                progressRatio={progressRatio}
+                              />
+                            ) : undefined
+                          }
+                        />
                       ),
                     })
                   })}
@@ -1054,62 +1079,49 @@ export function WorkoutTodaySection({
                       completionSnapshot: getBenchmarkItemCompletionSnapshot(benchItem),
                       hasActiveTimer: hasWorkoutItemActiveTimer(benchItem),
                       renderExpanded: (collapseButton) => (
-                        <div className="px-3 py-2">
-                          <WorkoutActivityRowLayout
-                            leftContent={
-                              <div className="min-w-0">
-                                <span className="text-xs font-semibold text-[var(--ft-text-primary)]">
-                                  {activityName}
-                                </span>
-                                {item.note && (
-                                  <span className="ml-1.5 ft-text-xs text-[var(--ft-text-muted)]">
-                                    {item.note}
-                                  </span>
-                                )}
-                              </div>
-                            }
-                            statusContent={
-                              <>
-                                <WorkoutElapsedBadge badge={elapsedBadge} />
-                                <span className="rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 ft-text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums">
-                                  {bestValue !== null ? `PR ${bestValue}${unit}` : 'PR 없음'}
-                                </span>
-                                <span
-                                  className={`rounded-full px-2 py-0.5 ft-text-xs font-bold tabular-nums ${
-                                    todayMeasureLabel !== null
-                                      ? 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-                                      : 'text-[var(--ft-text-muted)]'
-                                  }`}
-                                >
-                                  {todayMeasureLabel ?? '오늘 미측정'}
-                                </span>
-                              </>
-                            }
-                            actionsContent={
-                              <button
-                                type="button"
-                                disabled={!canEdit || !activityType}
-                                onClick={() => {
-                                  if (activityType) {
-                                    onSelectBenchmarkItem({
-                                      activityType,
-                                      context: {
-                                        unit,
-                                        previousPr: bestValue,
-                                        todayValue,
-                                      },
-                                    })
-                                  }
-                                }}
-                                className={ROUTINE_ITEM_ACTION_BUTTON_CLASS}
+                        <WorkoutRoutineItemRow
+                          activityName={activityName}
+                          note={item.note}
+                          collapseButton={collapseButton}
+                          rightContent={
+                            <>
+                              <WorkoutElapsedBadge badge={elapsedBadge} />
+                              <span className="rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 ft-text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums">
+                                {bestValue !== null ? `PR ${bestValue}${unit}` : 'PR 없음'}
+                              </span>
+                              <span
+                                className={`rounded-full px-2 py-0.5 ft-text-xs font-bold tabular-nums ${
+                                  todayMeasureLabel !== null
+                                    ? 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+                                    : 'text-[var(--ft-text-muted)]'
+                                }`}
                               >
-                                + 측정
-                              </button>
-                            }
-                            collapseButton={collapseButton}
-                            twoTierActions={false}
-                          />
-                        </div>
+                                {todayMeasureLabel ?? '오늘 미측정'}
+                              </span>
+                            </>
+                          }
+                          actionsContent={
+                            <button
+                              type="button"
+                              disabled={!canEdit || !activityType}
+                              onClick={() => {
+                                if (activityType) {
+                                  onSelectBenchmarkItem({
+                                    activityType,
+                                    context: {
+                                      unit,
+                                      previousPr: bestValue,
+                                      todayValue,
+                                    },
+                                  })
+                                }
+                              }}
+                              className={ROUTINE_ITEM_ACTION_BUTTON_CLASS}
+                            >
+                              + 측정
+                            </button>
+                          }
+                        />
                       ),
                     })
                 })}

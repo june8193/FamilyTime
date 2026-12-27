@@ -1,5 +1,9 @@
 import { useMemo } from 'react'
 import type { ActivityTypeItem, EntryItem, TrackerRole } from '../types/tracker'
+import {
+  ACTIVE_TIMERS_SECTION_TEST_ID,
+  getActiveTimerTestId,
+} from '../utils/activeTimerFocus'
 import { useVisibilityNow } from '../hooks/useVisibilityNow'
 import { formatEntrySummary, isTimerOverdue } from '../utils/activityCatalog'
 import { resolveEntryColor } from '../utils/activityColor'
@@ -39,7 +43,7 @@ export function ActiveTimerBanner({
 
   return (
     <section
-      data-testid="active-timers-section"
+      data-testid={ACTIVE_TIMERS_SECTION_TEST_ID}
       aria-label="진행 중 타이머"
       className={`space-y-2 ${EDGE_STRIP_SECTION_CLASS}`}
     >
@@ -53,7 +57,7 @@ export function ActiveTimerBanner({
         return (
           <div
             key={timer.id}
-            data-testid={`active-timer-${timer.id}`}
+            data-testid={getActiveTimerTestId(timer.id)}
             data-overdue={overdue ? 'true' : 'false'}
             data-pending={isPending ? 'true' : undefined}
             data-activity-color={overdue ? undefined : colorKey}

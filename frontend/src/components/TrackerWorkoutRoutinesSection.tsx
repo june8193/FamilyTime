@@ -76,11 +76,13 @@ export function TrackerWorkoutRoutinesSection({
     if (routine.items.length === 0) return '배치된 활동 없음'
     return routine.items
       .map((item) => {
+        const goalType = item.goal_type ?? 'none'
+        const hasGoal = hasPositiveWorkoutGoal(goalType, item.goal_value)
         if (item.muscle_group_id != null) {
           const groupName =
             muscleGroupNameById.get(item.muscle_group_id) ?? `부위 #${item.muscle_group_id}`
-          if (item.goal_type && hasPositiveWorkoutGoal(item.goal_type, item.goal_value)) {
-            return `[부위] ${groupName} ${formatGoalTargetLabel(item.goal_type, item.goal_value)}`
+          if (hasGoal) {
+            return `[부위] ${groupName} ${formatGoalTargetLabel(goalType, item.goal_value)}`
           }
           return `[부위] ${groupName}`
         }
@@ -93,16 +95,16 @@ export function TrackerWorkoutRoutinesSection({
         if (routine.routine_type === 'benchmark') {
           return `${actName}(${item.metric_unit ?? '회'})`
         }
-        if (item.goal_type && hasPositiveWorkoutGoal(item.goal_type, item.goal_value)) {
+        if (hasGoal) {
           const perSide =
             Boolean(item.goal_per_side) &&
             canUseGoalPerSide({
               routineType: routine.routine_type,
               targetKind: 'activity',
-              goalType: item.goal_type,
+              goalType,
               supportsSide: Boolean(activityType?.template_fields?.side),
             })
-          return `${actName} ${formatGoalTargetLabel(item.goal_type, item.goal_value, perSide)}`
+          return `${actName} ${formatGoalTargetLabel(goalType, item.goal_value, perSide)}`
         }
         return actName
       })
