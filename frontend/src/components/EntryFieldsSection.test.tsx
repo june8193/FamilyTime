@@ -854,4 +854,12 @@ describe('Linked start/end time range status feedback', () => {
     expect(endStatus).toHaveTextContent('시작 시각')
     expect(endInput).toHaveAttribute('aria-describedby', endStatus.id)
   })
+
+  it('keeps native radio chip inputs unconditionally hidden with sr-only so focus/active does not reveal them', () => {
+    render(buildSleepSection({ startedAt: '2026-12-18T14:00', endedAt: '' }))
+
+    const napRadio = screen.getByRole('radio', { name: '낮잠' })
+    expect(napRadio).toHaveClass('sr-only')
+    expect(napRadio).not.toHaveClass('visually-hidden')
+  })
 })

@@ -92,7 +92,11 @@ describe('MultiSelectChipField IME guard and accessibility', () => {
       />,
     )
 
-    const selectedLabel = screen.getByLabelText('맥주').closest('label')
+    const selectedInput = screen.getByLabelText('맥주')
+    expect(selectedInput).toHaveClass('sr-only')
+    expect(selectedInput).not.toHaveClass('visually-hidden')
+
+    const selectedLabel = selectedInput.closest('label')
     const idleLabel = screen.getByLabelText('와인').closest('label')
     expect(selectedLabel).toHaveClass('ft-touch-target', 'h-[30px]', 'rounded-lg', 'bg-[var(--ft-timer-bg)]', 'text-[var(--ft-timer-text)]')
     expect(selectedLabel).not.toHaveClass('ft-radio-chip', 'border', 'rounded-full')

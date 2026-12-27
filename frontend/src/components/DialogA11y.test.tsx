@@ -56,7 +56,27 @@ const SAMPLE_TYPES: ActivityTypeItem[] = [
   },
 ]
 
-describe('Dialog heading level 1 contract', () => {
+function expectDialogH1(name: string): HTMLElement {
+  const dialog = screen.getByRole('dialog', { name })
+  expect(within(dialog).getByRole('heading', { level: 1, name })).toBeInTheDocument()
+  return dialog
+}
+
+function expectDestructiveDialogContract(name: string): void {
+  const dialog = expectDialogH1(name)
+  const cancelBtn = within(dialog).getByRole('button', { name: '취소' })
+  expect(cancelBtn).toHaveAttribute('autofocus')
+  expect(cancelBtn).toHaveFocus()
+}
+
+function expectNoFieldAutofocus(name: string): void {
+  const dialog = expectDialogH1(name)
+  expect(
+    dialog.querySelector('input[autofocus], select[autofocus], textarea[autofocus]'),
+  ).toBeNull()
+}
+
+describe('Dialog heading level 1 & safe cancel autofocus contract', () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
@@ -100,25 +120,21 @@ describe('Dialog heading level 1 contract', () => {
     expect(within(dialog).getByRole('heading', { level: 1, name: '트래커 선택' })).toBeInTheDocument()
   })
 
-  it('uses h1 in CreateTrackerModal, AiCopyModal, QuickOrderModal, and ElapsedSummaryConfigModal', () => {
+  it('uses h1 and avoids field autofocus in CreateTrackerModal', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse([]))
-
-    const { unmount: u1 } = render(
+    render(
       <CreateTrackerModal
         currentMemberId={1}
         onClose={vi.fn()}
         onCreated={vi.fn(async () => {})}
       />,
     )
-    expect(
-      within(screen.getByRole('dialog', { name: '새 트래커 만들기' })).getByRole('heading', {
-        level: 1,
-        name: '새 트래커 만들기',
-      }),
-    ).toBeInTheDocument()
-    u1()
 
-    const { unmount: u2 } = render(
+    expectNoFieldAutofocus('새 트래커 만들기')
+  })
+
+  it('uses h1 in AiCopyModal', () => {
+    render(
       <AiCopyModal
         trackerId={1}
         initialResult={{
@@ -132,25 +148,19 @@ describe('Dialog heading level 1 contract', () => {
         onCopied={vi.fn()}
       />,
     )
-    expect(
-      within(screen.getByRole('dialog', { name: 'AI 상담용 일과 복사' })).getByRole('heading', {
-        level: 1,
-        name: 'AI 상담용 일과 복사',
-      }),
-    ).toBeInTheDocument()
-    u2()
 
-    const { unmount: u3 } = render(
+    expectDialogH1('AI 상담용 일과 복사')
+  })
+
+  it('uses h1 in QuickOrderModal', () => {
+    render(
       <QuickOrderModal activityTypes={SAMPLE_TYPES} onSave={vi.fn()} onClose={vi.fn()} />,
     )
-    expect(
-      within(screen.getByRole('dialog', { name: '기록 순서 변경' })).getByRole('heading', {
-        level: 1,
-        name: '기록 순서 변경',
-      }),
-    ).toBeInTheDocument()
-    u3()
 
+    expectDialogH1('기록 순서 변경')
+  })
+
+  it('uses h1 and avoids field autofocus in ElapsedSummaryConfigModal', () => {
     render(
       <ElapsedSummaryConfigModal
         open={true}
@@ -160,18 +170,12 @@ describe('Dialog heading level 1 contract', () => {
         onSaveKeys={vi.fn(async () => null)}
       />,
     )
-    expect(
-      within(screen.getByRole('dialog', { name: '경과 요약 항목 설정' })).getByRole('heading', {
-        level: 1,
-        name: '경과 요약 항목 설정',
-      }),
-    ).toBeInTheDocument()
+
+    expectNoFieldAutofocus('경과 요약 항목 설정')
   })
 
-  it('uses h1 in all 5 destructive confirmation dialogs', async () => {
-    const user = userEvent.setup()
-
-    const { unmount: u1 } = render(
+  it('uses h1 and autofocuses 취소 in RestrictedRuleConfirmModal', () => {
+    render(
       <RestrictedRuleConfirmModal
         activityName="연고"
         rules={[{ ruleId: 1, name: '휴약', timing: null, referenceSubtitle: null, message: null }]}
@@ -179,15 +183,13 @@ describe('Dialog heading level 1 contract', () => {
         onConfirm={vi.fn()}
       />,
     )
-    expect(
-      within(screen.getByRole('dialog', { name: '연고 제한 규칙 확인' })).getByRole('heading', {
-        level: 1,
-        name: '연고 제한 규칙 확인',
-      }),
-    ).toBeInTheDocument()
-    u1()
 
-    const { unmount: u2 } = render(
+    expectDestructiveDialogContract('연고 제한 규칙 확인')
+  })
+
+  it('avoids field autofocus in EntryDetailModal and uses h1 + safe cancel autofocus on delete confirm', async () => {
+    const user = userEvent.setup()
+    render(
       <EntryDetailModal
         entry={SAMPLE_ENTRY}
         canEdit={true}
@@ -197,16 +199,14 @@ describe('Dialog heading level 1 contract', () => {
         onDelete={vi.fn()}
       />,
     )
-    await user.click(screen.getByRole('button', { name: '삭제' }))
-    expect(
-      within(screen.getByRole('dialog', { name: '기록을 삭제할까요?' })).getByRole('heading', {
-        level: 1,
-        name: '기록을 삭제할까요?',
-      }),
-    ).toBeInTheDocument()
-    u2()
 
-    const { unmount: u3 } = render(
+    expectNoFieldAutofocus('수면 상세')
+    await user.click(screen.getByRole('button', { name: '삭제' }))
+    expectDestructiveDialogContract('기록을 삭제할까요?')
+  })
+
+  it('uses h1 and autofocuses 취소 in RevokeApiKeyDialog', () => {
+    render(
       <RevokeApiKeyDialog
         open={true}
         keyName="맥북 MCP"
@@ -216,15 +216,12 @@ describe('Dialog heading level 1 contract', () => {
         onClose={vi.fn()}
       />,
     )
-    expect(
-      within(screen.getByRole('dialog', { name: 'API 키를 폐기할까요?' })).getByRole('heading', {
-        level: 1,
-        name: 'API 키를 폐기할까요?',
-      }),
-    ).toBeInTheDocument()
-    u3()
 
-    const { unmount: u4 } = render(
+    expectDestructiveDialogContract('API 키를 폐기할까요?')
+  })
+
+  it('uses h1 and autofocuses 취소 in RevokeOAuthConnectionDialog', () => {
+    render(
       <RevokeOAuthConnectionDialog
         open={true}
         clientName="Claude Desktop"
@@ -233,14 +230,12 @@ describe('Dialog heading level 1 contract', () => {
         onClose={vi.fn()}
       />,
     )
-    expect(
-      within(screen.getByRole('dialog', { name: 'OAuth 연결을 해제할까요?' })).getByRole('heading', {
-        level: 1,
-        name: 'OAuth 연결을 해제할까요?',
-      }),
-    ).toBeInTheDocument()
-    u4()
 
+    expectDestructiveDialogContract('OAuth 연결을 해제할까요?')
+  })
+
+  it('uses h1 and autofocuses 취소 in AdminOAuthClientsSection delete dialog', async () => {
+    const user = userEvent.setup()
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       jsonResponse([
         {
@@ -255,150 +250,6 @@ describe('Dialog heading level 1 contract', () => {
     )
     render(<AdminOAuthClientsSection />)
     await user.click(await screen.findByRole('button', { name: '삭제' }))
-    expect(
-      within(
-        screen.getByRole('dialog', { name: '사전 등록 클라이언트를 삭제할까요?' }),
-      ).getByRole('heading', {
-        level: 1,
-        name: '사전 등록 클라이언트를 삭제할까요?',
-      }),
-    ).toBeInTheDocument()
-  })
-})
-
-describe('Destructive confirmation safe cancel autofocus contract', () => {
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
-  it('sets autofocus and focuses the 취소 button in all 5 destructive confirmation dialogs', async () => {
-    const user = userEvent.setup()
-
-    const { unmount: u1 } = render(
-      <RestrictedRuleConfirmModal
-        activityName="연고"
-        rules={[{ ruleId: 1, name: '휴약', timing: null, referenceSubtitle: null, message: null }]}
-        onCancel={vi.fn()}
-        onConfirm={vi.fn()}
-      />,
-    )
-    const restrictedCancel = within(
-      screen.getByRole('dialog', { name: '연고 제한 규칙 확인' }),
-    ).getByRole('button', { name: '취소' })
-    expect(restrictedCancel).toHaveAttribute('autofocus')
-    expect(restrictedCancel).toHaveFocus()
-    u1()
-
-    const { unmount: u2 } = render(
-      <EntryDetailModal
-        entry={SAMPLE_ENTRY}
-        canEdit={true}
-        supportsTimer={true}
-        onClose={vi.fn()}
-        onSave={vi.fn(async () => null)}
-        onDelete={vi.fn()}
-      />,
-    )
-    await user.click(screen.getByRole('button', { name: '삭제' }))
-    const deleteEntryCancel = within(
-      screen.getByRole('dialog', { name: '기록을 삭제할까요?' }),
-    ).getByRole('button', { name: '취소' })
-    expect(deleteEntryCancel).toHaveAttribute('autofocus')
-    expect(deleteEntryCancel).toHaveFocus()
-    u2()
-
-    const { unmount: u3 } = render(
-      <RevokeApiKeyDialog
-        open={true}
-        keyName="맥북 MCP"
-        keyPrefix="ft_live_abc"
-        submitting={false}
-        onConfirm={vi.fn()}
-        onClose={vi.fn()}
-      />,
-    )
-    const revokeKeyCancel = within(
-      screen.getByRole('dialog', { name: 'API 키를 폐기할까요?' }),
-    ).getByRole('button', { name: '취소' })
-    expect(revokeKeyCancel).toHaveAttribute('autofocus')
-    expect(revokeKeyCancel).toHaveFocus()
-    u3()
-
-    const { unmount: u4 } = render(
-      <RevokeOAuthConnectionDialog
-        open={true}
-        clientName="Claude Desktop"
-        submitting={false}
-        onConfirm={vi.fn()}
-        onClose={vi.fn()}
-      />,
-    )
-    const revokeOAuthCancel = within(
-      screen.getByRole('dialog', { name: 'OAuth 연결을 해제할까요?' }),
-    ).getByRole('button', { name: '취소' })
-    expect(revokeOAuthCancel).toHaveAttribute('autofocus')
-    expect(revokeOAuthCancel).toHaveFocus()
-    u4()
-
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      jsonResponse([
-        {
-          id: 7,
-          client_id: 'oauth-client-7',
-          client_name: 'ChatGPT Connector',
-          redirect_uris: ['https://example.com/callback'],
-          created_by_member_id: 1,
-          created_at: '2026-04-10T00:00:00Z',
-        },
-      ]),
-    )
-    render(<AdminOAuthClientsSection />)
-    await user.click(await screen.findByRole('button', { name: '삭제' }))
-    const deleteClientCancel = within(
-      screen.getByRole('dialog', { name: '사전 등록 클라이언트를 삭제할까요?' }),
-    ).getByRole('button', { name: '취소' })
-    expect(deleteClientCancel).toHaveAttribute('autofocus')
-    expect(deleteClientCancel).toHaveFocus()
-  })
-
-  it('does not autofocus input fields inside input/edit dialogs', () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse([]))
-
-    const { unmount: u1 } = render(
-      <CreateTrackerModal
-        currentMemberId={1}
-        onClose={vi.fn()}
-        onCreated={vi.fn(async () => {})}
-      />,
-    )
-    const createDialog = screen.getByRole('dialog', { name: '새 트래커 만들기' })
-    expect(createDialog.querySelector('input[autofocus], select[autofocus], textarea[autofocus]')).toBeNull()
-    u1()
-
-    const { unmount: u2 } = render(
-      <EntryDetailModal
-        entry={SAMPLE_ENTRY}
-        canEdit={true}
-        supportsTimer={true}
-        onClose={vi.fn()}
-        onSave={vi.fn(async () => null)}
-        onDelete={vi.fn()}
-      />,
-    )
-    const detailDialog = screen.getByRole('dialog', { name: '수면 상세' })
-    expect(detailDialog.querySelector('input[autofocus], select[autofocus], textarea[autofocus]')).toBeNull()
-    u2()
-
-    render(
-      <ElapsedSummaryConfigModal
-        open={true}
-        options={[{ key: 'sleep', label: '수면' }]}
-        initialSelectedKeys={['sleep']}
-        onClose={vi.fn()}
-        onSaveKeys={vi.fn(async () => null)}
-      />,
-    )
-    const configDialog = screen.getByRole('dialog', { name: '경과 요약 항목 설정' })
-    expect(configDialog.querySelector('input[autofocus], select[autofocus], textarea[autofocus]')).toBeNull()
+    expectDestructiveDialogContract('사전 등록 클라이언트를 삭제할까요?')
   })
 })
