@@ -6,7 +6,7 @@
 
 **Blocked by:** `01-skip-link-view-headings-and-modal-a11y`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] `@supports not (scrollbar-color: auto)` 블록으로 구형 WebKit 스크롤바 썸/트랙 폴백이 선언되며, `scrollbar-color`에는 어떤 `transition`/`animation`도 적용되지 않는다.
 - [ ] `<dialog>`(`::backdrop` 포함) 및 `[popover]` 토스트 영역에 `transition-behavior: allow-discrete`와 `@starting-style` 진입·퇴장 전환이 적용되며, `@media (prefers-reduced-motion: reduce)`에서 비활성화된다.
