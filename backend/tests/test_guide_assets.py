@@ -24,22 +24,10 @@ def _read_webp_dimensions(data: bytes) -> tuple[int, int]:
     assert declared_size + 8 == len(data), "WebP RIFF chunk size mismatch"
 
     chunk_type = data[12:16]
-    if chunk_type == b"VP8X":
-        width = int.from_bytes(data[24:27], "little") + 1
-        height = int.from_bytes(data[27:30], "little") + 1
-        return width, height
-    if chunk_type == b"VP8 ":
-        assert data[23:26] == b"\x9d\x01\x2a", "Invalid VP8 frame start code"
-        width = struct.unpack("<H", data[26:28])[0] & 0x3FFF
-        height = struct.unpack("<H", data[28:30])[0] & 0x3FFF
-        return width, height
-    if chunk_type == b"VP8L":
-        assert data[20] == 0x2F, "Invalid VP8L signature byte"
-        bits = struct.unpack("<I", data[21:25])[0]
-        width = (bits & 0x3FFF) + 1
-        height = ((bits >> 14) & 0x3FFF) + 1
-        return width, height
-    raise AssertionError(f"Unsupported WebP chunk type: {chunk_type!r}")
+    assert chunk_type == b"VP8X", f"Expected VP8X WebP header, got {chunk_type!r}"
+    width = int.from_bytes(data[24:27], "little") + 1
+    height = int.from_bytes(data[27:30], "little") + 1
+    return width, height
 
 
 def test_guide_static_sources_contain_og_meta_robots_valid_png_and_warm_paper_manifest():
