@@ -4,7 +4,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.models import ActivityType, Entry, WorkoutMuscleGroup
-from app.stats.aggregator import aggregate_date_range_metrics
+from app.stats.aggregator import aggregate_date_range_metrics, resolve_tz, utc_window_for_local_dates
+from app.stats.service import _fetch_workout_muscle_groups, fetch_completed_entries
 from app.stats.workout import (
     extract_workout_duration_seconds,
     resolve_workout_duration,
@@ -1647,3 +1648,124 @@ def test_summarize_workout_window_metrics_single_pass_metadata_and_parity() -> N
     assert by_act["걷기"].total_duration_minutes == 3
     assert by_act["벤치프레스"].total_sets == 4  # 2 from sets + 1 + 1 from non-benchmark reps
     assert by_act["벤치프레스"].total_volume_kg == 1000.0
+
+
+def test_summarize_workout_window_metrics_merges_colliding_activity_type_ids() -> None:
+    kst = timezone(timedelta(hours=9))
+    chest = WorkoutMuscleGroup(id=10, tracker_id=1, name="가슴", color="rose", display_order=0)
+    variant_a = ActivityType(
+        id=0, tracker_id=1, category="workout", code="custom_a", name="종목A",
+        source_type="custom", muscle_group_id=10,
+    )
+    variant_b = ActivityType(
+        id=0, tracker_id=1, category="workout", code="custom_b", name="종목B",
+        source_type="custom", muscle_group_id=None,
+    )
+    rows = [
+        (
+            Entry(
+                id=1, tracker_id=1, activity_type_id=0,
+                started_at=datetime(2026, 12, 18, 8, 0, tzinfo=kst),
+                ended_at=datetime(2026, 12, 18, 8, 1, tzinfo=kst),
+                details={},
+            ),
+            variant_a,
+        ),
+        (
+            Entry(
+                id=2, tracker_id=1, activity_type_id=0,
+                started_at=datetime(2026, 12, 18, 8, 5, tzinfo=kst),
+                ended_at=datetime(2026, 12, 18, 8, 5, tzinfo=kst),
+                details={"duration_seconds": 30},
+            ),
+            variant_b,
+        ),
+    ]
+    agg = aggregate_date_range_metrics(rows, date(2026, 12, 18), date(2026, 12, 18), kst)
+    metrics = summarize_workout_window_metrics(agg, muscle_groups=[chest])
+
+    merged = metrics.activity_metrics[0]
+    assert merged.total_duration_seconds == 90.0
+    assert merged.has_manual_duration_seconds is True
+    assert merged.muscle_group_name == "가슴"
+
+
+def test_workout_window_metrics_matches_stats_and_ai_copy_endpoints(
+    client: TestClient, db_session: Session
+) -> None:
+    tracker_id, activity_map, owner, _viewer, _outsider = _setup_workout_tracker(
+        client, db_session
+    )
+    _login_as(client, db_session, owner)
+
+    groups_by_name = {
+        g["name"]: g for g in client.get(f"/api/trackers/{tracker_id}/muscle-groups").json()
+    }
+    chest_id = groups_by_name["가슴"]["id"]
+    assert (
+        client.patch(
+            f"/api/trackers/{tracker_id}/activity-types/{activity_map['custom_bench']}",
+            json={"muscle_group_id": chest_id},
+        ).status_code
+        == 200
+    )
+    stretch_id = client.post(
+        f"/api/trackers/{tracker_id}/activity-types",
+        json={
+            "name": "종아리 늘리기",
+            "color": "teal",
+            "supports_timer": False,
+            "standalone": True,
+            "template_fields": {"duration_seconds": True, "side": True, "memo": True},
+        },
+    ).json()["id"]
+
+    for payload in (
+        {
+            "activity_type_id": activity_map["custom_bench"],
+            "started_at": "2026-12-18T07:00:00+09:00",
+            "ended_at": "2026-12-18T07:30:00+09:00",
+            "details": {"sets": [{"weight_kg": 60, "reps": 10}]},
+        },
+        {
+            "activity_type_id": stretch_id,
+            "started_at": "2026-12-18T08:00:00+09:00",
+            "ended_at": "2026-12-18T08:00:00+09:00",
+            "details": {"side": "좌", "duration_seconds": 30},
+        },
+        {
+            "activity_type_id": activity_map["benchmark"],
+            "started_at": "2026-12-19T09:00:00+09:00",
+            "ended_at": "2026-12-19T09:00:00+09:00",
+            "details": {"exercise_name": "푸시업", "metric_value": 30, "unit": "회"},
+        },
+    ):
+        assert client.post(f"/api/trackers/{tracker_id}/entries", json=payload).status_code == 201
+
+    tz = resolve_tz(540, "Asia/Seoul")
+    start_d, end_d = date(2026, 12, 14), date(2026, 12, 20)
+    win_start, win_end = utc_window_for_local_dates(start_d, end_d, tz)
+    rows = fetch_completed_entries(db_session, tracker_id, win_start, win_end)
+    muscle_groups = _fetch_workout_muscle_groups(db_session, tracker_id)
+    agg = aggregate_date_range_metrics(rows, start_d, end_d, tz)
+    metrics = summarize_workout_window_metrics(agg, muscle_groups=muscle_groups)
+
+    stats_body = client.get(
+        f"/api/trackers/{tracker_id}/stats",
+        params={"start_date": start_d.isoformat(), "end_date": end_d.isoformat(), "time_zone": "Asia/Seoul"},
+    ).json()["workout"]
+    ai_md = client.get(
+        f"/api/trackers/{tracker_id}/stats/ai-copy",
+        params={"preset": "last_7d", "now_iso": "2026-12-20T21:00:00+09:00", "time_zone": "Asia/Seoul"},
+    ).json()["markdown"]
+
+    assert metrics.payload.kpi.model_dump() == stats_body["kpi"]
+    assert metrics.payload.model_dump()["by_activity_type"] == stats_body["by_activity_type"]
+    assert metrics.payload.model_dump()["by_muscle_group"] == stats_body["by_muscle_group"]
+    assert metrics.benchmark_count == 1
+    assert "- 기록 측정: 1건" in ai_md
+    assert metrics.activity_metrics[stretch_id].has_manual_duration_seconds is True
+    assert metrics.activity_metrics[stretch_id].total_duration_seconds == 30.0
+    assert "- 종아리 늘리기: 1회 · 30초" in ai_md
+    assert metrics.activity_metrics[activity_map["custom_bench"]].muscle_group_name == "가슴"
+    assert "- 벤치프레스 [가슴]: 1회 · 1세트 · 총 600kg · 30분" in ai_md

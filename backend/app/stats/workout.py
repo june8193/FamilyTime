@@ -456,43 +456,61 @@ def summarize_workout_benchmarks(
     )
 
 
+@dataclass
+class _WorkoutWindowAcc:
+    group_by_id: dict[int, WorkoutMuscleGroup]
+    activity_map: dict[_ActivityKey, _WorkoutActivityAcc]
+    mg_map: dict[int | None, _MuscleGroupAcc]
+    benchmark_count: int = 0
+
+
+def _add_workout_totals(
+    target: _WorkoutDayAcc | _WorkoutActivityAcc | _MuscleGroupAcc,
+    set_count: int,
+    volume_kg: float,
+) -> None:
+    target.total_sets += set_count
+    target.total_volume_kg = round(target.total_volume_kg + volume_kg, 2)
+
+
 def _accumulate_window_entry(
-    entry: WindowEntry,
+    window_acc: _WorkoutWindowAcc,
     day_acc: _WorkoutDayAcc,
     day_activities: dict[_ActivityKey, WorkoutDayActivityItem],
-    day_entries: list[WorkoutDayEntryItem],
-    activity_map: dict[_ActivityKey, _WorkoutActivityAcc],
-    mg_map: dict[int | None, _MuscleGroupAcc],
-    group_by_id: dict[int, WorkoutMuscleGroup],
-) -> bool:
-    """Accumulate a single entry across day, activity, and muscle-group buckets; return is_benchmark."""
+    entry: WindowEntry,
+) -> None:
+    """Accumulate a single entry across day, activity, and muscle-group buckets in one pass."""
     key = _entry_activity_key(entry)
     is_benchmark = is_benchmark_entry(entry.code, entry.details)
     if is_benchmark:
+        window_acc.benchmark_count += 1
         set_count = 0
         total_reps = 0
         volume_kg = 0.0
     else:
         set_count, total_reps, volume_kg = extract_sets_and_reps(entry.details)
     duration = resolve_workout_duration(entry.details, entry.start_local, entry.end_local)
-    group = group_by_id.get(entry.muscle_group_id) if entry.muscle_group_id is not None else None
+    group = (
+        window_acc.group_by_id.get(entry.muscle_group_id)
+        if entry.muscle_group_id is not None
+        else None
+    )
 
     day_acc.workout_count += 1
-    day_acc.total_sets += set_count
-    day_acc.total_volume_kg = round(day_acc.total_volume_kg + volume_kg, 2)
+    _add_workout_totals(day_acc, set_count, volume_kg)
 
     day_act = day_activities.get(key)
     if day_act is None:
         day_activities[key] = WorkoutDayActivityItem(**key.as_ref(), count=1)
     else:
         day_act.count += 1
-    day_entries.append(_build_day_entry_item(entry))
+    assert day_acc.entries is not None
+    day_acc.entries.append(_build_day_entry_item(entry))
 
-    act_acc = activity_map.setdefault(key, _WorkoutActivityAcc(key=key))
+    act_acc = window_acc.activity_map.setdefault(key, _WorkoutActivityAcc(key=key))
     act_acc.count += 1
-    act_acc.total_sets += set_count
     act_acc.total_reps += total_reps
-    act_acc.total_volume_kg = round(act_acc.total_volume_kg + volume_kg, 2)
+    _add_workout_totals(act_acc, set_count, volume_kg)
     act_acc.total_duration_seconds += duration.seconds
     if duration.is_manual_seconds:
         act_acc.has_manual_duration_seconds = True
@@ -500,7 +518,7 @@ def _accumulate_window_entry(
         act_acc.muscle_group_name = group.name
 
     bucket_id = group.id if group is not None else None
-    mg_acc = mg_map.get(bucket_id)
+    mg_acc = window_acc.mg_map.get(bucket_id)
     if mg_acc is None:
         mg_acc = _MuscleGroupAcc(
             muscle_group_id=bucket_id,
@@ -508,12 +526,38 @@ def _accumulate_window_entry(
             color=group.color if group is not None else None,
             display_order=group.display_order if group is not None else 10**9,
         )
-        mg_map[bucket_id] = mg_acc
+        window_acc.mg_map[bucket_id] = mg_acc
     mg_acc.workout_count += 1
-    mg_acc.total_sets += set_count
-    mg_acc.total_volume_kg = round(mg_acc.total_volume_kg + volume_kg, 2)
+    _add_workout_totals(mg_acc, set_count, volume_kg)
 
-    return is_benchmark
+
+def _merge_activity_metrics(
+    activity_map: dict[_ActivityKey, _WorkoutActivityAcc],
+) -> dict[int, WorkoutActivityWindowMetrics]:
+    """Build per-activity_type_id AI-copy metadata, merging buckets if an ID repeats."""
+    merged: dict[int, WorkoutActivityWindowMetrics] = {}
+    for acc in activity_map.values():
+        act_id = acc.key.activity_type_id
+        existing = merged.get(act_id)
+        if existing is None:
+            merged[act_id] = WorkoutActivityWindowMetrics(
+                activity_type_id=act_id,
+                total_duration_seconds=acc.total_duration_seconds,
+                has_manual_duration_seconds=acc.has_manual_duration_seconds,
+                muscle_group_name=acc.muscle_group_name,
+            )
+        else:
+            merged[act_id] = WorkoutActivityWindowMetrics(
+                activity_type_id=act_id,
+                total_duration_seconds=(
+                    existing.total_duration_seconds + acc.total_duration_seconds
+                ),
+                has_manual_duration_seconds=(
+                    existing.has_manual_duration_seconds or acc.has_manual_duration_seconds
+                ),
+                muscle_group_name=acc.muscle_group_name or existing.muscle_group_name,
+            )
+    return merged
 
 
 def summarize_workout_window_metrics(
@@ -523,46 +567,33 @@ def summarize_workout_window_metrics(
 ) -> WorkoutWindowMetrics:
     """Build WorkoutStatsPayload and AI-copy metadata in a single pass over window entries."""
     day_map: dict[date, _WorkoutDayAcc] = {}
-    activity_map: dict[_ActivityKey, _WorkoutActivityAcc] = {}
-    mg_map: dict[int | None, _MuscleGroupAcc] = {}
-    group_by_id = {g.id: g for g in muscle_groups}
+    window_acc = _WorkoutWindowAcc(
+        group_by_id={g.id: g for g in muscle_groups},
+        activity_map={},
+        mg_map={},
+    )
     muscle_group_names = {g.id: g.name for g in muscle_groups}
-    benchmark_count = 0
 
     for d in agg.daily:
-        acc = _WorkoutDayAcc(day=d.day)
+        acc = _WorkoutDayAcc(day=d.day, entries=[])
         day_activities: dict[_ActivityKey, WorkoutDayActivityItem] = {}
-        day_entries: list[WorkoutDayEntryItem] = []
         ordered_entries = sorted(d.entries, key=lambda e: (e.start_local, e.entry_id))
         for entry in ordered_entries:
-            if _accumulate_window_entry(
-                entry, acc, day_activities, day_entries, activity_map, mg_map, group_by_id
-            ):
-                benchmark_count += 1
+            _accumulate_window_entry(window_acc, acc, day_activities, entry)
         acc.activities = list(day_activities.values())
-        acc.entries = day_entries
         day_map[d.day] = acc
 
     payload = _finalize_workout_payload(
-        agg.start_date, agg.end_date, day_map, activity_map, mg_map
+        agg.start_date, agg.end_date, day_map, window_acc.activity_map, window_acc.mg_map
     )
     if benchmarks is not None:
         payload.benchmarks = benchmarks
 
-    activity_metrics = {
-        acc.key.activity_type_id: WorkoutActivityWindowMetrics(
-            activity_type_id=acc.key.activity_type_id,
-            total_duration_seconds=acc.total_duration_seconds,
-            has_manual_duration_seconds=acc.has_manual_duration_seconds,
-            muscle_group_name=acc.muscle_group_name,
-        )
-        for acc in activity_map.values()
-    }
     return WorkoutWindowMetrics(
         payload=payload,
-        activity_metrics=activity_metrics,
+        activity_metrics=_merge_activity_metrics(window_acc.activity_map),
         muscle_group_names=muscle_group_names,
-        benchmark_count=benchmark_count,
+        benchmark_count=window_acc.benchmark_count,
     )
 
 
@@ -593,9 +624,9 @@ def compute_workout_stats(
         benchmark_rows if benchmark_rows is not None else rows,
         tz,
     )
-    payload = summarize_workout_window(
+    payload = summarize_workout_window_metrics(
         agg, benchmarks=benchmarks, muscle_groups=muscle_groups
-    )
+    ).payload
     num_days = (end_date - start_date).days + 1
     return TrackerStatsResponse(
         tracker_id=tracker_id,
