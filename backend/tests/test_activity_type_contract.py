@@ -1,4 +1,11 @@
-"""Cross-stack contract tests between backend specs/schemas and frontend catalog/in-memory adapter."""
+"""Cross-stack contract tests between backend specs/schemas and frontend catalog/in-memory adapter.
+
+Per ADR-0001, the backend remains the single source of truth for Entry.details validation.
+Known UI-only omissions intentionally not enforced in frontend metadata checks:
+- Text `max_length` hints are omitted on several frontend fields (only `benchmark.exercise_name` sets `maxLength: 120`).
+- Some built-in integer fields (`formula.amount_ml`, `baby_food.amount_g`, `calories_kcal`) use
+  `inputMode: 'numeric'` with `step: 'any'` (or `'1'`) in the UI while the backend strictly enforces `integer_only=True`.
+"""
 
 from __future__ import annotations
 
@@ -6,7 +13,7 @@ import json
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from fastapi.testclient import TestClient
@@ -27,6 +34,10 @@ from app.workout_routines.schemas import WorkoutRoutineCreateRequest, WorkoutRou
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FRONTEND_DIR = REPO_ROOT / "frontend"
 
+PROBE_STRETCH_ID = 201
+PROBE_PUSHUP_ID = 202
+PROBE_MUSCLE_GROUP_ID = 301
+
 # Single reusable probe that loads the live TypeScript modules via Vite SSR without regex parsing.
 _FRONTEND_PROBE_SCRIPT = r"""
 import { createServer } from 'vite'
@@ -40,144 +51,101 @@ const inputRaw = await new Promise((resolve, reject) => {
 })
 const input = JSON.parse(inputRaw)
 
-const server = await createServer({
-  logLevel: 'silent',
-  server: { middlewareMode: true },
-  appType: 'custom',
-})
+function buildCustomActivity({ id, code, name, supportsTimer = false, color = 'teal', templateFields }) {
+  return {
+    id,
+    tracker_id: 1,
+    category: 'workout',
+    code,
+    name,
+    source_type: 'custom',
+    supports_timer: supportsTimer,
+    is_active: true,
+    display_order: 1,
+    color,
+    subtype_colors: null,
+    field_schema: [],
+    template_fields: templateFields,
+  }
+}
 
-try {
-  const catalogMod = await server.ssrLoadModule('/src/utils/activityCatalog.ts')
-  const transportMod = await server.ssrLoadModule('/src/transport/inMemoryTrackerTransport.ts')
+function mapCatalogField(f) {
+  return {
+    key: f.key,
+    type: f.type,
+    required: Boolean(f.required),
+    options: f.options ? [...f.options] : [],
+    filterOptions: f.filterOptions ? [...f.filterOptions] : null,
+    allowOptionOverride: Boolean(f.allowOptionOverride),
+    min: f.min ?? null,
+    max: f.max ?? null,
+    step: f.step ?? null,
+    inputMode: f.inputMode ?? null,
+    skipCopyPrevious: Boolean(f.skipCopyPrevious),
+  }
+}
 
-  const builtinCatalogs = {}
-  for (const code of input.builtinCodes) {
+function probeBuiltinCatalogs(catalogMod, builtinCodes) {
+  const result = {}
+  for (const code of builtinCodes) {
     const resolved = catalogMod.resolveActivityCatalog({ code, field_schema: null })
-    builtinCatalogs[code] = {
+    result[code] = {
       code: resolved.code,
       requiresQuickEntryModal: Boolean(resolved.requiresQuickEntryModal),
-      fields: resolved.fields.map((f) => ({
-        key: f.key,
-        type: f.type,
-        required: Boolean(f.required),
-        options: f.options ? [...f.options] : [],
-        filterOptions: f.filterOptions ? [...f.filterOptions] : null,
-        allowOptionOverride: Boolean(f.allowOptionOverride),
-        min: f.min ?? null,
-        max: f.max ?? null,
-        inputMode: f.inputMode ?? null,
-        step: f.step ?? null,
-        skipCopyPrevious: Boolean(f.skipCopyPrevious),
-      })),
+      fields: resolved.fields.map(mapCatalogField),
     }
   }
+  return result
+}
 
-  const templateProbes = {}
-  for (const [name, templateFields] of Object.entries(input.templateCases)) {
-    const resolved = catalogMod.resolveActivityCatalog({
-      id: 901,
-      category: 'workout',
+function probeTemplateFields(catalogMod, templateCases) {
+  const result = {}
+  for (const [name, templateFields] of Object.entries(templateCases)) {
+    const descriptor = buildCustomActivity({
+      id: input.ids.stretch,
       code: `custom_${name}`,
-      field_schema: [],
-      template_fields: templateFields,
+      name,
+      templateFields,
     })
-    templateProbes[name] = {
+    const resolved = catalogMod.resolveActivityCatalog(descriptor)
+    result[name] = {
       showMemo: resolved.showMemo,
-      fields: resolved.fields.map((f) => ({
-        key: f.key,
-        type: f.type,
-        required: Boolean(f.required),
-        options: f.options ? [...f.options] : [],
-        min: f.min ?? null,
-        max: f.max ?? null,
-        skipCopyPrevious: Boolean(f.skipCopyPrevious),
-      })),
-      supportedPresetKeys: catalogMod.getSupportedPresetFields({
-        id: 901,
-        category: 'workout',
-        code: `custom_${name}`,
-        field_schema: [],
-        template_fields: templateFields,
-      }).map((f) => f.key),
+      fields: resolved.fields.map(mapCatalogField),
+      supportedPresetKeys: catalogMod.getSupportedPresetFields(descriptor).map((f) => f.key),
     }
   }
+  return result
+}
 
-  const benchmarkSummaryProbe = {}
-  for (const unit of input.benchmarkUnits) {
-    benchmarkSummaryProbe[unit] = catalogMod.formatEntrySummary(
+function probeBenchmark(catalogMod, benchmarkUnits, stretchType, pushupType) {
+  const customSummaries = {}
+  for (const unit of benchmarkUnits) {
+    customSummaries[unit] = catalogMod.formatEntrySummary(
       {
-        activity_type_id: 902,
-        activity_type_code: 'custom_pushup',
+        activity_type_id: pushupType.id,
+        activity_type_code: pushupType.code,
         details: { is_benchmark: true, metric_value: 15, unit },
         memo: null,
       },
-      [
-        {
-          id: 902,
-          tracker_id: 1,
-          category: 'workout',
-          code: 'custom_pushup',
-          name: '푸시업',
-          source_type: 'custom',
-          supports_timer: false,
-          display_order: 1,
-          field_schema: [],
-          template_fields: {
-            sets: false,
-            reps: true,
-            duration_seconds: true,
-            side: true,
-            memo: true,
-          },
-        },
-      ],
+      [pushupType],
     )
   }
 
-  const stretchType = {
-    id: 201,
-    tracker_id: 1,
-    category: 'workout',
-    code: 'custom_stretch',
-    name: '발목 스트레칭',
-    source_type: 'custom',
-    supports_timer: true,
-    is_active: true,
-    display_order: 1,
-    color: 'teal',
-    subtype_colors: null,
-    field_schema: [],
-    template_fields: {
-      sets: false,
-      reps: false,
-      duration_seconds: true,
-      side: true,
-      memo: true,
-    },
-  }
-  const pushupType = {
-    id: 202,
-    tracker_id: 1,
-    category: 'workout',
-    code: 'custom_pushup',
-    name: '푸시업',
-    source_type: 'custom',
-    supports_timer: false,
-    is_active: true,
-    display_order: 2,
-    color: 'indigo',
-    subtype_colors: null,
-    field_schema: [],
-    template_fields: {
-      sets: false,
-      reps: true,
-      duration_seconds: false,
-      side: false,
-      memo: true,
-    },
-  }
+  const builtinSummary = catalogMod.formatEntrySummary({
+    activity_type_id: 999,
+    activity_type_code: 'benchmark',
+    details: { exercise_name: '푸시업', metric_value: 30, unit: '회' },
+    memo: null,
+  })
 
-  const benchmarkHydrateDraft = catalogMod.hydrateEntryDraft({
+  const filteredDetails = catalogMod.filterValidFieldDetails(stretchType, {
+    is_benchmark: true,
+    metric_value: 60,
+    unit: '초',
+    duration_seconds: 45,
+  })
+
+  const hydrateDraft = catalogMod.hydrateEntryDraft({
     activityType: stretchType,
     entry: {
       started_at: '2026-12-25T08:00:00.000Z',
@@ -187,6 +155,15 @@ try {
     },
   })
 
+  return {
+    customSummaries,
+    builtinSummary,
+    filteredDetails,
+    hydrateDetails: hydrateDraft.details,
+  }
+}
+
+async function probeRoutines(transportMod, routineCases, stretchType, pushupType) {
   const makeTransport = () =>
     transportMod.createInMemoryTrackerTransport({
       trackers: [
@@ -203,7 +180,7 @@ try {
       ],
       muscleGroups: [
         {
-          id: 301,
+          id: input.ids.muscleGroup,
           tracker_id: 1,
           name: '가슴',
           color: 'rose',
@@ -215,7 +192,7 @@ try {
     })
 
   const routineResults = {}
-  for (const tc of input.routineCases) {
+  for (const tc of routineCases) {
     const transport = makeTransport()
     try {
       await transport.createWorkoutRoutine(1, tc.payload)
@@ -235,37 +212,69 @@ try {
     routine_type: 'regular',
     items: [
       {
-        activity_type_id: 201,
+        activity_type_id: stretchType.id,
         goal_type: 'seconds',
         goal_value: 30,
         goal_per_side: true,
       },
     ],
   })
-  let switchToBenchmarkAccepted = true
-  let switchToBenchmarkStatus = 200
+  let switchToBenchmark = { accepted: true, status: 200 }
   try {
     await switchTransport.updateWorkoutRoutine(1, seedRoutine.id, {
       routine_type: 'benchmark',
     })
   } catch (err) {
-    switchToBenchmarkAccepted = false
-    switchToBenchmarkStatus = err?.status ?? null
+    switchToBenchmark = { accepted: false, status: err?.status ?? null }
   }
 
-  console.log(
-    JSON.stringify({
-      builtinCatalogs,
-      templateProbes,
-      benchmarkSummaryProbe,
-      benchmarkHydrateDetails: benchmarkHydrateDraft.details,
-      routineResults,
-      switchToBenchmark: {
-        accepted: switchToBenchmarkAccepted,
-        status: switchToBenchmarkStatus,
-      },
-    }),
-  )
+  return { routineResults, switchToBenchmark }
+}
+
+const server = await createServer({
+  logLevel: 'silent',
+  server: { middlewareMode: true },
+  appType: 'custom',
+})
+
+try {
+  const catalogMod = await server.ssrLoadModule('/src/utils/activityCatalog.ts')
+  const transportMod = await server.ssrLoadModule('/src/transport/inMemoryTrackerTransport.ts')
+
+  const stretchType = buildCustomActivity({
+    id: input.ids.stretch,
+    code: 'custom_stretch',
+    name: '발목 스트레칭',
+    supportsTimer: true,
+    color: 'teal',
+    templateFields: {
+      sets: false,
+      reps: false,
+      duration_seconds: true,
+      side: true,
+      memo: true,
+    },
+  })
+  const pushupType = buildCustomActivity({
+    id: input.ids.pushup,
+    code: 'custom_pushup',
+    name: '푸시업',
+    color: 'indigo',
+    templateFields: {
+      sets: false,
+      reps: true,
+      duration_seconds: false,
+      side: false,
+      memo: true,
+    },
+  })
+
+  const builtinCatalogs = probeBuiltinCatalogs(catalogMod, input.builtinCodes)
+  const templateProbes = probeTemplateFields(catalogMod, input.templateCases)
+  const benchmark = probeBenchmark(catalogMod, input.benchmarkUnits, stretchType, pushupType)
+  const routines = await probeRoutines(transportMod, input.routineCases, stretchType, pushupType)
+
+  console.log(JSON.stringify({ builtinCatalogs, templateProbes, benchmark, ...routines }))
 } finally {
   await server.close()
 }
@@ -280,7 +289,7 @@ _GOAL_PER_SIDE_AND_ROUTINE_CASES: list[dict[str, Any]] = [
             "routine_type": "regular",
             "items": [
                 {
-                    "activity_type_id": 201,
+                    "activity_type_id": PROBE_STRETCH_ID,
                     "goal_type": "seconds",
                     "goal_value": 30,
                     "goal_per_side": True,
@@ -296,7 +305,7 @@ _GOAL_PER_SIDE_AND_ROUTINE_CASES: list[dict[str, Any]] = [
             "routine_type": "regular",
             "items": [
                 {
-                    "activity_type_id": 201,
+                    "activity_type_id": PROBE_STRETCH_ID,
                     "goal_type": "reps",
                     "goal_value": 15,
                     "goal_per_side": True,
@@ -312,7 +321,7 @@ _GOAL_PER_SIDE_AND_ROUTINE_CASES: list[dict[str, Any]] = [
             "routine_type": "regular",
             "items": [
                 {
-                    "activity_type_id": 201,
+                    "activity_type_id": PROBE_STRETCH_ID,
                     "goal_type": "sets",
                     "goal_value": 3,
                     "goal_per_side": True,
@@ -328,7 +337,7 @@ _GOAL_PER_SIDE_AND_ROUTINE_CASES: list[dict[str, Any]] = [
             "routine_type": "regular",
             "items": [
                 {
-                    "activity_type_id": 201,
+                    "activity_type_id": PROBE_STRETCH_ID,
                     "goal_type": "minutes",
                     "goal_value": 5,
                     "goal_per_side": True,
@@ -344,7 +353,7 @@ _GOAL_PER_SIDE_AND_ROUTINE_CASES: list[dict[str, Any]] = [
             "routine_type": "regular",
             "items": [
                 {
-                    "activity_type_id": 201,
+                    "activity_type_id": PROBE_STRETCH_ID,
                     "goal_type": "count",
                     "goal_value": 2,
                     "goal_per_side": True,
@@ -360,7 +369,7 @@ _GOAL_PER_SIDE_AND_ROUTINE_CASES: list[dict[str, Any]] = [
             "routine_type": "regular",
             "items": [
                 {
-                    "activity_type_id": 201,
+                    "activity_type_id": PROBE_STRETCH_ID,
                     "goal_type": "none",
                     "goal_per_side": True,
                 }
@@ -375,7 +384,7 @@ _GOAL_PER_SIDE_AND_ROUTINE_CASES: list[dict[str, Any]] = [
             "routine_type": "regular",
             "items": [
                 {
-                    "activity_type_id": 201,
+                    "activity_type_id": PROBE_STRETCH_ID,
                     "goal_per_side": True,
                 }
             ],
@@ -389,7 +398,7 @@ _GOAL_PER_SIDE_AND_ROUTINE_CASES: list[dict[str, Any]] = [
             "routine_type": "regular",
             "items": [
                 {
-                    "activity_type_id": 202,
+                    "activity_type_id": PROBE_PUSHUP_ID,
                     "goal_type": "reps",
                     "goal_value": 20,
                     "goal_per_side": True,
@@ -405,7 +414,7 @@ _GOAL_PER_SIDE_AND_ROUTINE_CASES: list[dict[str, Any]] = [
             "routine_type": "regular",
             "items": [
                 {
-                    "muscle_group_id": 301,
+                    "muscle_group_id": PROBE_MUSCLE_GROUP_ID,
                     "goal_type": "sets",
                     "goal_value": 5,
                     "goal_per_side": True,
@@ -421,7 +430,7 @@ _GOAL_PER_SIDE_AND_ROUTINE_CASES: list[dict[str, Any]] = [
             "routine_type": "benchmark",
             "items": [
                 {
-                    "activity_type_id": 201,
+                    "activity_type_id": PROBE_STRETCH_ID,
                     "metric_unit": "초",
                     "goal_per_side": True,
                 }
@@ -436,8 +445,8 @@ _GOAL_PER_SIDE_AND_ROUTINE_CASES: list[dict[str, Any]] = [
             "routine_type": "regular",
             "items": [
                 {
-                    "activity_type_id": 201,
-                    "muscle_group_id": 301,
+                    "activity_type_id": PROBE_STRETCH_ID,
+                    "muscle_group_id": PROBE_MUSCLE_GROUP_ID,
                     "goal_type": "sets",
                     "goal_value": 3,
                 }
@@ -466,7 +475,7 @@ _GOAL_PER_SIDE_AND_ROUTINE_CASES: list[dict[str, Any]] = [
             "routine_type": "benchmark",
             "items": [
                 {
-                    "muscle_group_id": 301,
+                    "muscle_group_id": PROBE_MUSCLE_GROUP_ID,
                     "metric_unit": "회",
                 }
             ],
@@ -480,7 +489,7 @@ _GOAL_PER_SIDE_AND_ROUTINE_CASES: list[dict[str, Any]] = [
             "routine_type": "regular",
             "items": [
                 {
-                    "activity_type_id": 202,
+                    "activity_type_id": PROBE_PUSHUP_ID,
                     "goal_type": "reps",
                     "goal_value": 20,
                     "metric_unit": "회",
@@ -496,7 +505,7 @@ _GOAL_PER_SIDE_AND_ROUTINE_CASES: list[dict[str, Any]] = [
             "routine_type": "regular",
             "items": [
                 {
-                    "activity_type_id": 202,
+                    "activity_type_id": PROBE_PUSHUP_ID,
                     "goal_type": "none",
                     "goal_value": 10,
                 }
@@ -511,8 +520,53 @@ _GOAL_PER_SIDE_AND_ROUTINE_CASES: list[dict[str, Any]] = [
             "routine_type": "regular",
             "items": [
                 {
-                    "activity_type_id": 202,
+                    "activity_type_id": PROBE_PUSHUP_ID,
                     "goal_type": "reps",
+                }
+            ],
+        },
+    },
+    {
+        "id": "regular_positive_goal_zero_value_rejected",
+        "expected_accepted": False,
+        "payload": {
+            "name": "목표값 0",
+            "routine_type": "regular",
+            "items": [
+                {
+                    "activity_type_id": PROBE_PUSHUP_ID,
+                    "goal_type": "reps",
+                    "goal_value": 0,
+                }
+            ],
+        },
+    },
+    {
+        "id": "regular_positive_goal_over_max_rejected",
+        "expected_accepted": False,
+        "payload": {
+            "name": "목표값 상한 초과",
+            "routine_type": "regular",
+            "items": [
+                {
+                    "activity_type_id": PROBE_PUSHUP_ID,
+                    "goal_type": "reps",
+                    "goal_value": 100001,
+                }
+            ],
+        },
+    },
+    {
+        "id": "regular_positive_goal_non_integer_rejected",
+        "expected_accepted": False,
+        "payload": {
+            "name": "목표값 소수",
+            "routine_type": "regular",
+            "items": [
+                {
+                    "activity_type_id": PROBE_PUSHUP_ID,
+                    "goal_type": "reps",
+                    "goal_value": 1.5,
                 }
             ],
         },
@@ -525,7 +579,21 @@ _GOAL_PER_SIDE_AND_ROUTINE_CASES: list[dict[str, Any]] = [
             "routine_type": "benchmark",
             "items": [
                 {
-                    "activity_type_id": 202,
+                    "activity_type_id": PROBE_PUSHUP_ID,
+                }
+            ],
+        },
+    },
+    {
+        "id": "benchmark_invalid_metric_unit_rejected",
+        "expected_accepted": False,
+        "payload": {
+            "name": "측정 단위 오류",
+            "routine_type": "benchmark",
+            "items": [
+                {
+                    "activity_type_id": PROBE_PUSHUP_ID,
+                    "metric_unit": "lb",
                 }
             ],
         },
@@ -538,7 +606,7 @@ _GOAL_PER_SIDE_AND_ROUTINE_CASES: list[dict[str, Any]] = [
             "routine_type": "benchmark",
             "items": [
                 {
-                    "activity_type_id": 202,
+                    "activity_type_id": PROBE_PUSHUP_ID,
                     "goal_type": "reps",
                     "goal_value": 10,
                     "metric_unit": "회",
@@ -565,6 +633,11 @@ def frontend_contract_snapshot() -> dict[str, Any]:
     assert node_bin is not None, "node is required to run cross-stack contract tests"
 
     payload = {
+        "ids": {
+            "stretch": PROBE_STRETCH_ID,
+            "pushup": PROBE_PUSHUP_ID,
+            "muscleGroup": PROBE_MUSCLE_GROUP_ID,
+        },
         "builtinCodes": sorted(BUILTIN_SPECS.keys()),
         "templateCases": _TEMPLATE_FIELD_CASES,
         "benchmarkUnits": list(BENCHMARK_UNITS),
@@ -619,6 +692,10 @@ def test_builtin_activity_type_specs_match_frontend_catalog(
                 assert fe_field["max"] == be_field.max_value, (
                     f"{code}.{be_field.key} max_value mismatch"
                 )
+                if be_field.integer_only:
+                    assert fe_field["inputMode"] == "numeric", (
+                        f"{code}.{be_field.key} expected numeric inputMode for integer_only field"
+                    )
 
 
 def test_workout_template_fields_contract_matches_across_stack(
@@ -644,6 +721,9 @@ def test_workout_template_fields_contract_matches_across_stack(
             assert set(fe_field["options"]) == set(be_field.options)
             assert fe_field["min"] == be_field.min_value
             assert fe_field["max"] == be_field.max_value
+            if be_field.integer_only:
+                assert fe_field["inputMode"] == "numeric"
+                assert fe_field["step"] == "1"
             if be_field.key == "side":
                 assert fe_field["skipCopyPrevious"] is True
 
@@ -668,6 +748,7 @@ def test_is_benchmark_rules_match_across_stack(
         [],
         template_fields={"sets": False, "reps": True, "duration_seconds": True, "side": True, "memo": True},
     )
+    fe_benchmark = frontend_contract_snapshot["benchmark"]
     for unit in BENCHMARK_UNITS:
         normalized, _ = custom_workout_spec.validate_entry_payload(
             {"is_benchmark": True, "metric_value": 15, "unit": unit},
@@ -675,7 +756,10 @@ def test_is_benchmark_rules_match_across_stack(
             allow_benchmark_metadata=True,
         )
         assert normalized == {"is_benchmark": True, "metric_value": 15, "unit": unit}
-        assert frontend_contract_snapshot["benchmarkSummaryProbe"][unit] == f"기록 측정 15{unit}"
+        assert fe_benchmark["customSummaries"][unit] == f"기록 측정 15{unit}"
+
+    assert fe_benchmark["builtinSummary"] == "푸시업 · 30회"
+    assert fe_benchmark["filteredDetails"] == {"duration_seconds": 45}
 
     # Reject benchmark metadata when not allowed (non-workout) or with invalid values
     with pytest.raises(ValueError):
@@ -696,7 +780,7 @@ def test_is_benchmark_rules_match_across_stack(
             )
 
     # Opening a benchmark Entry on a side/duration_seconds custom Activity Type keeps those inputs blank
-    hydrate_details = frontend_contract_snapshot["benchmarkHydrateDetails"]
+    hydrate_details = fe_benchmark["hydrateDetails"]
     assert hydrate_details["side"] == ""
     assert hydrate_details["duration_seconds"] == ""
 
@@ -758,7 +842,11 @@ def test_goal_per_side_and_routine_item_validation_matches_backend_and_inmemory(
     ).json()["id"]
     muscle_group_id = client.get(f"/api/trackers/{tracker_id}/muscle-groups").json()[0]["id"]
 
-    id_map = {201: stretch_id, 202: pushup_id, 301: muscle_group_id}
+    id_map = {
+        PROBE_STRETCH_ID: stretch_id,
+        PROBE_PUSHUP_ID: pushup_id,
+        PROBE_MUSCLE_GROUP_ID: muscle_group_id,
+    }
 
     def remap_payload(raw: dict[str, Any]) -> dict[str, Any]:
         remapped_items = []
@@ -771,8 +859,13 @@ def test_goal_per_side_and_routine_item_validation_matches_backend_and_inmemory(
             remapped_items.append(copy_item)
         return {**raw, "items": remapped_items}
 
-    # Ensure WorkoutRoutineGoalType covers all goal types tested above
-    assert "none" in WorkoutRoutineGoalType.__args__
+    tested_goal_types = {
+        item["goal_type"]
+        for tc in _GOAL_PER_SIDE_AND_ROUTINE_CASES
+        for item in tc["payload"]["items"]
+        if "goal_type" in item
+    }
+    assert tested_goal_types == set(get_args(WorkoutRoutineGoalType))
 
     fe_results = frontend_contract_snapshot["routineResults"]
     mismatches: list[str] = []

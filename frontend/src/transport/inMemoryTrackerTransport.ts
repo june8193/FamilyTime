@@ -47,6 +47,17 @@ const DEFAULT_WORKOUT_MUSCLE_GROUPS: readonly { name: string; color: string }[] 
   { name: '유산소', color: 'orange' },
 ]
 
+const VALID_WORKOUT_BENCHMARK_UNITS: ReadonlySet<string> = new Set([
+  '회',
+  'kg',
+  '초',
+  '분',
+  'km',
+  'm',
+])
+
+const MAX_WORKOUT_ROUTINE_GOAL_VALUE = 100000
+
 export interface InMemoryTrackerTransport extends TrackerTransport {
   failNext(operation: keyof TrackerTransport, error: Error): void
   clearFailures(operation?: keyof TrackerTransport): void
@@ -290,6 +301,12 @@ export function createInMemoryTrackerTransport(
             422,
           )
         }
+        if (!VALID_WORKOUT_BENCHMARK_UNITS.has(item.metric_unit)) {
+          throw new TransportError(
+            `metric_unit must be one of ${Array.from(VALID_WORKOUT_BENCHMARK_UNITS).join(', ')}`,
+            422,
+          )
+        }
       } else {
         if (item.metric_unit != null) {
           throw new TransportError(
@@ -314,10 +331,11 @@ export function createInMemoryTrackerTransport(
         } else if (
           item.goal_value == null ||
           !Number.isInteger(item.goal_value) ||
-          item.goal_value < 1
+          item.goal_value < 1 ||
+          item.goal_value > MAX_WORKOUT_ROUTINE_GOAL_VALUE
         ) {
           throw new TransportError(
-            `goal_value must be a positive integer for goal_type '${effectiveGoalType}'`,
+            `goal_value must be an integer between 1 and ${MAX_WORKOUT_ROUTINE_GOAL_VALUE} for goal_type '${effectiveGoalType}'`,
             422,
           )
         }

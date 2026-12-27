@@ -758,9 +758,24 @@ describe('InMemoryTrackerTransport', () => {
         items: [{ activity_type_id: 202, goal_type: 'reps' as const }],
       },
       {
+        name: 'goal_value 0',
+        routine_type: 'regular' as const,
+        items: [{ activity_type_id: 202, goal_type: 'reps' as const, goal_value: 0 }],
+      },
+      {
+        name: 'goal_value 상한 초과',
+        routine_type: 'regular' as const,
+        items: [{ activity_type_id: 202, goal_type: 'reps' as const, goal_value: 100001 }],
+      },
+      {
         name: '측정 단위 누락',
         routine_type: 'benchmark' as const,
         items: [{ activity_type_id: 202 }],
+      },
+      {
+        name: '측정 단위 오류',
+        routine_type: 'benchmark' as const,
+        items: [{ activity_type_id: 202, metric_unit: 'lb' as unknown as '회' }],
       },
       {
         name: '측정 목표 필드',
