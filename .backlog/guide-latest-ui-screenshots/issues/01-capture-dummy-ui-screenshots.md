@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately *(단, 반드시 `modal-sticky-save-header` 및 `mobile-ui-button-pill-refresh` 병합 완료 이후 실행)*
 
-**Status:** claimed
+**Status:** resolved
 
 - [ ] 5개 핵심 화면(육아, 식단/수면, 운동, 실시간 타이머, AI 연동)의 라이트·다크 모드 총 10개 이미지가 동일한 모바일 뷰포트·비율로 캡처되어 경량 최적화 포맷(WebP/PNG)으로 저장된다.
 - [ ] 운영 DB가 아닌 격리된 더미 데이터만 사용해 실제 가족 실명·이메일·개인 기록 노출이 0건임이 확인된다.
