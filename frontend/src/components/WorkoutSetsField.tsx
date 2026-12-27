@@ -11,7 +11,7 @@ interface WorkoutSetsFieldProps {
 
 /**
  * Dynamic set list editor for workout entries (`weight_kg` optional/bodyweight, `reps` required >= 1).
- * Uses `min-w-0` and `flex-wrap` so controls remain usable without horizontal overflow on mobile and largeTextMode.
+ * Uses `min-w-0` and `flex-wrap` so controls remain usable without horizontal overflow on mobile.
  */
 export function WorkoutSetsField({
   label,

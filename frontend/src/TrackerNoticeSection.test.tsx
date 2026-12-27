@@ -332,13 +332,12 @@ describe('Tracker Notice Section (Option A)', () => {
     expect(within(noticeSection).getByText('수정된 기존 공지 1')).toBeInTheDocument()
   })
 
-  it('applies largeTextMode typography and overflow-safe wrapping for mobile viewports', async () => {
-    localStorage.setItem('familytime:large-text', 'true')
+  it('applies overflow-safe wrapping for mobile viewports', async () => {
     const transport = createInMemoryTrackerTransport(
       makeSeed([
         makeNotice({
           id: 1,
-          content: '큰글씨모드공지사항테스트텍스트',
+          content: '긴공지사항모바일줄바꿈테스트텍스트',
           level: 'normal',
           display_order: 0,
         }),
@@ -354,8 +353,8 @@ describe('Tracker Notice Section (Option A)', () => {
       />,
     )
     const noticeSection = await screen.findByTestId('tracker-notice-section')
-    const contentEl = within(noticeSection).getByText('큰글씨모드공지사항테스트텍스트')
-    expect(contentEl).toHaveClass('text-base', 'break-words', 'whitespace-pre-line')
-    expect(within(noticeSection).getByText('공지 (1)')).toHaveClass('text-sm')
+    const contentEl = within(noticeSection).getByText('긴공지사항모바일줄바꿈테스트텍스트')
+    expect(contentEl).toHaveClass('text-sm', 'break-words', 'whitespace-pre-line')
+    expect(within(noticeSection).getByText('공지 (1)')).toHaveClass('text-xs')
   })
 })

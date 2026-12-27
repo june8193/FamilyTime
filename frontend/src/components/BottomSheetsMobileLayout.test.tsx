@@ -167,7 +167,7 @@ describe('Bottom sheets & EntryFieldsSection mobile responsive layout', () => {
     expect(rightGroup).toHaveClass('flex-wrap')
   })
 
-  it('keeps custom workout set rows min-w-0 and flex-wrapped with non-wrapping action buttons for mobile and largeTextMode', () => {
+  it('keeps custom workout set rows min-w-0 and flex-wrapped with non-wrapping action buttons for mobile', () => {
     render(
       <EntryFieldsSection
         activityType={{

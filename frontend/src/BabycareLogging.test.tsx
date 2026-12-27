@@ -89,7 +89,7 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
     vi.restoreAllMocks()
   })
 
-  it('supports single-row quick actions with diaper SVG, reorder save, large-text toggle, and 1-tap prefill save', async () => {
+  it('supports single-row quick actions with diaper SVG, reorder save, and 1-tap prefill save', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date('2026-12-17T21:30:00'))
 
@@ -232,24 +232,23 @@ describe('Babycare quick actions, prefill bottom sheet, timeline, and soft delet
       expect(btn.textContent).not.toMatch(/🌙|🤱|🍼|🥣|💊|🏥|🛁|📝|📌|🧷|📎/)
     }
 
-    // Large text toggle is removed from QuickActionBar; toggling it in 앱 설정 > 화면 · 계정 still scales 기록/timer/timeline
+    // Large text mode is removed; OS text-scale applies instead
     expect(screen.queryByRole('button', { name: /큰 글씨/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /순서 변경/ })).toBeInTheDocument()
 
     const sidebar = screen.getByTestId('desktop-sidebar')
     await user.click(within(sidebar).getByRole('button', { name: /앱 설정/ }))
-    const largeTextSwitch = await screen.findByRole('switch', { name: '큰 글씨 모드' })
-    await user.click(largeTextSwitch)
+    expect(screen.queryByRole('switch', { name: '큰 글씨 모드' })).not.toBeInTheDocument()
     await user.click(within(sidebar).getByRole('button', { name: '기록' }))
 
     const trackerContent = screen.getByTestId('tracker-content')
-    expect(trackerContent).toHaveAttribute('data-large-text', 'true')
+    expect(trackerContent).not.toHaveAttribute('data-large-text')
     expect(document.querySelector('[class*="min-h-dvh"]')).not.toBeNull()
     expect(document.querySelector('[class*="text-[10px]"]')).toBeNull()
     expect(document.querySelector('[class*="text-[11px]"]')).toBeNull()
 
     quickBar = screen.getByTestId('quick-action-bar')
-    expect(within(quickBar).getByRole('button', { name: /분유/ }).className).toContain('text-sm')
+    expect(within(quickBar).getByRole('button', { name: /분유/ }).className).toContain('text-xs')
 
     // Reorder quick actions: move 분유 up via drag handle keyboard shortcut (immediately saved) and close
     await user.click(screen.getByRole('button', { name: /순서 변경/ }))

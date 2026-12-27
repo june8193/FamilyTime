@@ -16,23 +16,17 @@ const FOOTER_CHIP_BASE_CLASS =
 interface RoutineFooterSubsectionProps {
   title: string
   withTopDivider: boolean
-  largeTextMode: boolean
   children: ReactNode
 }
 
 function RoutineFooterSubsection({
   title,
   withTopDivider,
-  largeTextMode,
   children,
 }: RoutineFooterSubsectionProps) {
   return (
     <div className={withTopDivider ? 'border-t border-[var(--ft-border)] pt-2' : ''}>
-      <p
-        className={`mb-1.5 font-semibold text-[var(--ft-text-muted)] ${
-          largeTextMode ? 'text-xs' : 'text-[11px]'
-        }`}
-      >
+      <p className="mb-1.5 ft-text-xs font-semibold text-[var(--ft-text-muted)]">
         {title}
       </p>
       <ul className="space-y-2">{children}</ul>
@@ -44,7 +38,6 @@ interface RoutineFooterRowProps {
   rule: RoutineRuleItem
   badgeStatus: 'restricted' | 'active'
   subtitle: string | null
-  largeTextMode: boolean
   muted?: boolean
   align?: 'baseline' | 'center'
   trailing: ReactNode
@@ -54,14 +47,13 @@ function RoutineFooterRow({
   rule,
   badgeStatus,
   subtitle,
-  largeTextMode,
   muted = false,
   align = 'baseline',
   trailing,
 }: RoutineFooterRowProps) {
   const intentMeta = ROUTINE_BADGE_META[badgeStatus]
   return (
-    <li className={`space-y-0.5 ${largeTextMode ? 'text-sm' : 'text-xs'}`}>
+    <li className="space-y-0.5 text-xs">
       <div
         className={`flex flex-wrap justify-between gap-2 ${
           align === 'center' ? 'items-center' : 'items-baseline'
@@ -69,9 +61,7 @@ function RoutineFooterRow({
       >
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <span
-            className={`shrink-0 rounded-full px-1.5 py-0.5 font-bold ${
-              largeTextMode ? 'text-[11px]' : 'text-[10px]'
-            } ${intentMeta.badgeClass}`}
+            className={`shrink-0 rounded-full px-1.5 py-0.5 ft-text-2xs font-bold ${intentMeta.badgeClass}`}
           >
             {intentMeta.label}
           </span>
@@ -95,11 +85,7 @@ function RoutineFooterRow({
         {trailing}
       </div>
       {subtitle && (
-        <p
-          className={`tabular-nums text-[var(--ft-text-muted)] ${
-            largeTextMode ? 'text-xs' : 'text-[11px]'
-          }`}
-        >
+        <p className="ft-text-xs tabular-nums text-[var(--ft-text-muted)]">
           {subtitle}
         </p>
       )}
@@ -114,7 +100,6 @@ interface RoutineGuideSectionProps {
   waitingWindowRules?: readonly WaitingWindowRoutineRuleItem[]
   standbyDailyGoals?: readonly RoutineRuleItem[]
   deactivatableRuleIds?: ReadonlySet<number>
-  largeTextMode?: boolean
   canEdit?: boolean
   onOpenSettings?: () => void
   onQuickAddTemporaryGuide?: () => void
@@ -131,7 +116,6 @@ export function RoutineGuideSection({
   waitingWindowRules = [],
   standbyDailyGoals = [],
   deactivatableRuleIds,
-  largeTextMode = false,
   canEdit = false,
   onOpenSettings,
   onQuickAddTemporaryGuide,
@@ -184,11 +168,7 @@ export function RoutineGuideSection({
     >
       {showHeader && (
         <div className="flex items-center justify-between gap-2 px-0 lg:px-1">
-          <span
-            className={`font-bold uppercase tracking-wider text-[var(--ft-text-muted)] ${
-              largeTextMode ? 'text-xs' : 'text-[11px]'
-            }`}
-          >
+          <span className="ft-text-xs font-bold uppercase tracking-wider text-[var(--ft-text-muted)]">
             일과 가이드
           </span>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -196,9 +176,7 @@ export function RoutineGuideSection({
               <button
                 type="button"
                 onClick={onQuickAddTemporaryGuide}
-                className={`shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] px-2.5 py-1 font-semibold text-[var(--ft-accent-text)] transition hover:opacity-90 ${
-                  largeTextMode ? 'text-xs' : 'text-[11px]'
-                }`}
+                className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-accent-text)] transition hover:opacity-90"
               >
                 + 임시 가이드
               </button>
@@ -207,9 +185,7 @@ export function RoutineGuideSection({
               <button
                 type="button"
                 onClick={onOpenSettings}
-                className={`shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2.5 py-1 font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] ${
-                  largeTextMode ? 'text-xs' : 'text-[11px]'
-                }`}
+                className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]"
               >
                 규칙 설정
               </button>
@@ -229,7 +205,6 @@ export function RoutineGuideSection({
               <RoutineGuideCard
                 key={card.ruleId ?? card.name}
                 card={card}
-                largeTextMode={largeTextMode}
                 onDeactivate={
                   canDeactivate && card.ruleId !== null && onDeactivateDailyGoal
                     ? () => void runRuleAction(card.ruleId!, onDeactivateDailyGoal)
@@ -258,9 +233,7 @@ export function RoutineGuideSection({
                 disabled={isPending}
                 aria-busy={isPending || undefined}
                 onClick={() => void runRuleAction(rule.id, onActivateDailyGoal)}
-                className={`rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1 font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)] disabled:cursor-not-allowed disabled:opacity-60 ${
-                  largeTextMode ? 'text-xs' : 'text-[11px]'
-                }`}
+                className="rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1 ft-text-xs font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 + {rule.name}
               </button>
@@ -280,59 +253,33 @@ export function RoutineGuideSection({
             <span className="flex min-w-0 flex-wrap items-center gap-1.5">
               {soonestUpcoming && soonestIntentMeta ? (
                 <>
-                  <span
-                    className={`${FOOTER_CHIP_BASE_CLASS} ${
-                      largeTextMode ? 'text-xs' : 'text-[11px]'
-                    }`}
-                  >
+                  <span className={`${FOOTER_CHIP_BASE_CLASS} ft-text-xs`}>
                     다음 규칙
                   </span>
                   <span
-                    className={`shrink-0 rounded-full px-1.5 py-0.5 font-bold ${
-                      largeTextMode ? 'text-[11px]' : 'text-[10px]'
-                    } ${soonestIntentMeta.badgeClass}`}
+                    className={`shrink-0 rounded-full px-1.5 py-0.5 ft-text-2xs font-bold ${soonestIntentMeta.badgeClass}`}
                   >
                     {soonestIntentMeta.label}
                   </span>
-                  <span
-                    className={`truncate font-semibold text-[var(--ft-text-primary)] ${
-                      largeTextMode ? 'text-sm' : 'text-xs'
-                    }`}
-                  >
+                  <span className="truncate text-xs font-semibold text-[var(--ft-text-primary)]">
                     {soonestUpcoming.rule.name}
                   </span>
-                  <span
-                    className={`shrink-0 font-medium tabular-nums text-[var(--ft-text-muted)] ${
-                      largeTextMode ? 'text-sm' : 'text-xs'
-                    }`}
-                  >
+                  <span className="shrink-0 text-xs font-medium tabular-nums text-[var(--ft-text-muted)]">
                     {soonestUpcoming.targetLabel}
                   </span>
                 </>
               ) : (
-                <span
-                  className={`${FOOTER_CHIP_BASE_CLASS} ${
-                    largeTextMode ? 'text-xs' : 'text-[11px]'
-                  }`}
-                >
+                <span className={`${FOOTER_CHIP_BASE_CLASS} ft-text-xs`}>
                   규칙 상태
                 </span>
               )}
               {dismissedRules.length > 0 && (
-                <span
-                  className={`${FOOTER_CHIP_BASE_CLASS} ${
-                    largeTextMode ? 'text-[11px]' : 'text-[10px]'
-                  }`}
-                >
+                <span className={`${FOOTER_CHIP_BASE_CLASS} ft-text-2xs`}>
                   해제 {dismissedRules.length}
                 </span>
               )}
               {waitingWindowRules.length > 0 && (
-                <span
-                  className={`${FOOTER_CHIP_BASE_CLASS} ${
-                    largeTextMode ? 'text-[11px]' : 'text-[10px]'
-                  }`}
-                >
+                <span className={`${FOOTER_CHIP_BASE_CLASS} ft-text-2xs`}>
                   대기 {waitingWindowRules.length}
                 </span>
               )}
@@ -355,7 +302,6 @@ export function RoutineGuideSection({
                       rule={item.rule}
                       badgeStatus={item.badgeStatus}
                       subtitle={item.subtitle}
-                      largeTextMode={largeTextMode}
                       trailing={
                         <span className="shrink-0 tabular-nums text-[var(--ft-text-muted)]">
                           {item.targetLabel}
@@ -370,7 +316,6 @@ export function RoutineGuideSection({
                 <RoutineFooterSubsection
                   title="이번 회차 해제됨"
                   withTopDivider={upcomingRules.length > 0}
-                  largeTextMode={largeTextMode}
                 >
                   {dismissedRules.map((item) => {
                     const isPending = pendingRuleIds.has(item.rule.id)
@@ -380,7 +325,6 @@ export function RoutineGuideSection({
                         rule={item.rule}
                         badgeStatus={item.badgeStatus}
                         subtitle={item.subtitle}
-                        largeTextMode={largeTextMode}
                         muted
                         align="center"
                         trailing={
@@ -389,9 +333,7 @@ export function RoutineGuideSection({
                               type="button"
                               disabled={isPending}
                               onClick={() => void runRuleAction(item.rule.id, onRestoreRule)}
-                              className={`${ROUTINE_INLINE_ACTION_BTN_CLASS} ${
-                                largeTextMode ? 'text-xs' : 'text-[11px]'
-                              }`}
+                              className={`${ROUTINE_INLINE_ACTION_BTN_CLASS} ft-text-xs`}
                             >
                               복원
                             </button>
@@ -407,7 +349,6 @@ export function RoutineGuideSection({
                 <RoutineFooterSubsection
                   title="활성시간대 외 대기 중"
                   withTopDivider={upcomingRules.length > 0 || dismissedRules.length > 0}
-                  largeTextMode={largeTextMode}
                 >
                   {waitingWindowRules.map((item) => (
                     <RoutineFooterRow
@@ -415,7 +356,6 @@ export function RoutineGuideSection({
                       rule={item.rule}
                       badgeStatus={item.badgeStatus}
                       subtitle={item.subtitle}
-                      largeTextMode={largeTextMode}
                       muted
                       trailing={
                         <span className="shrink-0 tabular-nums text-[var(--ft-text-muted)]">

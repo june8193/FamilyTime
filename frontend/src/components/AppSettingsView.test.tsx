@@ -25,8 +25,6 @@ function renderAppSettings(overrides: Partial<Parameters<typeof AppSettingsView>
       themePreference="system"
       osScheme="light"
       onChangeTheme={vi.fn()}
-      largeTextMode={false}
-      onToggleLargeText={vi.fn()}
       onLogout={vi.fn().mockResolvedValue(undefined)}
       {...overrides}
     />,
@@ -109,15 +107,13 @@ describe('AppSettingsView', () => {
     expect(familyTab).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('supports theme selection, large-text switch, member identity/role badge, and logout in 화면 · 계정 tab', async () => {
+  it('supports theme selection, member identity/role badge, and logout without large-text switch in 화면 · 계정 tab', async () => {
     const user = userEvent.setup()
     const onChangeTheme = vi.fn()
-    const onToggleLargeText = vi.fn()
     const onLogout = vi.fn().mockResolvedValue(undefined)
 
     const { rerender } = renderAppSettings({
       onChangeTheme,
-      onToggleLargeText,
       onLogout,
     })
 
@@ -130,28 +126,18 @@ describe('AppSettingsView', () => {
     await user.click(within(themeGroup).getByRole('button', { name: '다크' }))
     expect(onChangeTheme).toHaveBeenCalledWith('dark')
 
-    const largeTextSwitch = within(view).getByRole('switch', { name: '큰 글씨 모드' })
-    expect(largeTextSwitch).toHaveAttribute('aria-checked', 'false')
-    await user.click(largeTextSwitch)
-    expect(onToggleLargeText).toHaveBeenCalledTimes(1)
+    expect(within(view).queryByRole('switch', { name: '큰 글씨 모드' })).not.toBeInTheDocument()
 
+    // Admin badge & identity
     rerender(
       <AppSettingsView
         member={ADMIN_MEMBER}
         themePreference="dark"
         osScheme="light"
         onChangeTheme={onChangeTheme}
-        largeTextMode={true}
-        onToggleLargeText={onToggleLargeText}
         onLogout={onLogout}
       />,
     )
-    expect(within(view).getByRole('switch', { name: '큰 글씨 모드' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    )
-
-    // Admin badge & identity
     expect(within(view).getByText('아빠')).toBeInTheDocument()
     expect(within(view).getByText('dad@family.org')).toBeInTheDocument()
     expect(within(view).getByText('시스템 관리자')).toBeInTheDocument()
@@ -163,8 +149,6 @@ describe('AppSettingsView', () => {
         themePreference="system"
         osScheme="light"
         onChangeTheme={onChangeTheme}
-        largeTextMode={false}
-        onToggleLargeText={onToggleLargeText}
         onLogout={onLogout}
       />,
     )
@@ -555,8 +539,6 @@ describe('AppSettingsView', () => {
         themePreference="system"
         osScheme="light"
         onChangeTheme={vi.fn()}
-        largeTextMode={false}
-        onToggleLargeText={vi.fn()}
         onLogout={vi.fn().mockResolvedValue(undefined)}
         metadata={{ version: '1.6.1', buildId: 'build-1', releaseDate: '2026-12-19', changelog: [] }}
         updateSnapshot={updateSnapshot}

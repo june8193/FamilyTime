@@ -11,7 +11,6 @@ interface ActiveTimerBannerProps {
   timers: EntryItem[]
   activityTypes?: ActivityTypeItem[]
   myRole: TrackerRole
-  largeTextMode: boolean
   pendingEntryIds?: ReadonlySet<number>
   onStopTimer: (timer: EntryItem) => Promise<void>
   onSelectTimer: (timer: EntryItem) => void
@@ -21,7 +20,6 @@ export function ActiveTimerBanner({
   timers,
   activityTypes,
   myRole,
-  largeTextMode,
   pendingEntryIds,
   onStopTimer,
   onSelectTimer,
@@ -77,7 +75,7 @@ export function ActiveTimerBanner({
               </span>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={`font-extrabold ${largeTextMode ? 'text-base' : 'text-sm'}`}>
+                  <span className="text-sm font-extrabold">
                     {timer.activity_type_name}
                   </span>
                   {summary && (

@@ -358,8 +358,7 @@ describe('타임라인 헤더 일과 복사 스플릿 버튼 및 원클릭 24시
     expect(aiCopyRequests).toHaveLength(1)
   })
 
-  it('prevents wrapping under largeTextMode and preserves TodaySummaryCard AI 일과 복사 coexistence on babycare tracker', async () => {
-    localStorage.setItem('familytime:large-text', 'true')
+  it('prevents wrapping and preserves TodaySummaryCard AI 일과 복사 coexistence on babycare tracker', async () => {
     mockFetchForTimelineCopy({ category: 'babycare', myRole: 'Owner' })
 
     const user = userEvent.setup()

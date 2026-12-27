@@ -14,7 +14,6 @@ import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
 interface EntryTimelineProps {
   entries: EntryItem[]
   activityTypes?: ActivityTypeItem[]
-  largeTextMode: boolean
   pendingEntryIds?: ReadonlySet<number>
   hasMore?: boolean
   loadingMore?: boolean
@@ -61,7 +60,6 @@ function hasDistinctEditor(entry: EntryItem): boolean {
 export function EntryTimeline({
   entries,
   activityTypes,
-  largeTextMode,
   pendingEntryIds,
   hasMore = false,
   loadingMore = false,
@@ -218,9 +216,7 @@ export function EntryTimeline({
                           </span>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span
-                                className={`font-bold text-[var(--ft-text-primary)] ${largeTextMode ? 'text-base' : 'text-sm'}`}
-                              >
+                              <span className="text-sm font-bold text-[var(--ft-text-primary)]">
                                 {entry.activity_type_name}
                               </span>
                               <span className="text-xs font-medium text-[var(--ft-text-muted)] tabular-nums">{timeText}</span>
@@ -243,9 +239,7 @@ export function EntryTimeline({
                               )}
                             </div>
                             {(summary || (entry.activity_type_code !== 'memo' && entry.memo)) && (
-                              <p
-                                className={`truncate text-[var(--ft-text-secondary)] tabular-nums ${largeTextMode ? 'text-sm' : 'text-xs'}`}
-                              >
+                              <p className="truncate text-xs text-[var(--ft-text-secondary)] tabular-nums">
                                 {summary}
                                 {summary && entry.activity_type_code !== 'memo' && entry.memo
                                   ? ` · ${entry.memo}`

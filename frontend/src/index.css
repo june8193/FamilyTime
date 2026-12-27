@@ -73,8 +73,6 @@
   --ft-danger-border: var(--ft-danger-border-light);
   --ft-danger-text: var(--ft-danger-text-light);
 
-  --ft-text-scale: 1;
-
   accent-color: var(--ft-accent);
   scrollbar-color: #968F86 #F4F0EA;
 
@@ -219,16 +217,12 @@ textarea {
   }
 }
 
-[data-large-text="true"] {
-  --ft-text-scale: 1.15;
-}
-
 .ft-text-2xs {
-  font-size: calc(0.625rem * var(--ft-text-scale));
+  font-size: 0.625rem;
 }
 
 .ft-text-xs {
-  font-size: calc(0.6875rem * var(--ft-text-scale));
+  font-size: 0.6875rem;
 }
 
 .ft-safe-bottom {

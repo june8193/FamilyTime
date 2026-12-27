@@ -87,7 +87,6 @@ describe('ActiveTimerBanner activity colors', () => {
         timers={timers}
         activityTypes={activityTypes}
         myRole="Editor"
-        largeTextMode={false}
         onStopTimer={vi.fn(async () => {})}
         onSelectTimer={vi.fn()}
       />,
@@ -146,7 +145,6 @@ describe('ActiveTimerBanner activity colors', () => {
         timers={timers}
         activityTypes={activityTypes}
         myRole="Editor"
-        largeTextMode={false}
         onStopTimer={vi.fn(async () => {})}
         onSelectTimer={vi.fn()}
       />,
@@ -183,7 +181,6 @@ describe('ActiveTimerBanner activity colors', () => {
         ]}
         activityTypes={[]}
         myRole="Editor"
-        largeTextMode={false}
         onStopTimer={vi.fn(async () => {})}
         onSelectTimer={vi.fn()}
       />,
@@ -202,7 +199,6 @@ describe('ActiveTimerBanner activity colors', () => {
         timers={[makeTimer({ id: -1, activity_type_id: 1, activity_type_code: 'sleep', activity_type_name: '수면' })]}
         activityTypes={[]}
         myRole="Editor"
-        largeTextMode={false}
         pendingEntryIds={new Set([-1])}
         onStopTimer={onStop}
         onSelectTimer={onSelect}
@@ -250,7 +246,6 @@ describe('ActiveTimerBanner activity colors', () => {
         ]}
         activityTypes={[]}
         myRole="Editor"
-        largeTextMode={false}
         onStopTimer={vi.fn(async () => {})}
         onSelectTimer={vi.fn()}
       />,

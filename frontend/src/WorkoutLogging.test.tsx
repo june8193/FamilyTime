@@ -242,8 +242,7 @@ describe('Workout logging, set editing, timers, and timeline rendering', () => {
     expect(within(timeline).getByText(/2세트 · 맨몸 · 턱걸이 · 등/)).toBeInTheDocument()
   })
 
-  it('logs cardio and mobility via quick entry modal and supports largeTextMode without horizontal overflow structure', async () => {
-    localStorage.setItem('familytime:large-text', 'true')
+  it('logs cardio and mobility via quick entry modal without horizontal overflow structure', async () => {
     const user = userEvent.setup()
     const transport = createInMemoryTrackerTransport({
       trackers: [WORKOUT_TRACKER],

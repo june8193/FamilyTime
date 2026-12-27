@@ -74,7 +74,6 @@ describe('EntryTimeline activity colors', () => {
       <EntryTimeline
         entries={entries}
         activityTypes={activityTypes}
-        largeTextMode={false}
         onSelectEntry={vi.fn()}
       />,
     )
@@ -165,7 +164,6 @@ describe('EntryTimeline activity colors', () => {
       <EntryTimeline
         entries={entries}
         activityTypes={activityTypes}
-        largeTextMode={false}
         onSelectEntry={vi.fn()}
       />,
     )
@@ -192,7 +190,6 @@ describe('EntryTimeline activity colors', () => {
           }),
         ]}
         activityTypes={[]}
-        largeTextMode={false}
         onSelectEntry={vi.fn()}
       />,
     )
@@ -254,7 +251,6 @@ describe('EntryTimeline author and editor badges', () => {
       <EntryTimeline
         entries={entries}
         activityTypes={[]}
-        largeTextMode={false}
         onSelectEntry={vi.fn()}
       />,
     )
@@ -337,7 +333,6 @@ describe('EntryTimeline author and editor badges', () => {
       <EntryTimeline
         entries={entries}
         activityTypes={[]}
-        largeTextMode={false}
         onSelectEntry={vi.fn()}
       />,
     )
@@ -374,7 +369,6 @@ describe('EntryTimeline author and editor badges', () => {
           }),
         ]}
         activityTypes={[]}
-        largeTextMode={false}
         onSelectEntry={vi.fn()}
       />,
     )
@@ -537,7 +531,6 @@ describe('EntryTimeline duration display', () => {
       <EntryTimeline
         entries={entries}
         activityTypes={activityTypes}
-        largeTextMode={false}
         onSelectEntry={vi.fn()}
       />,
     )
@@ -611,7 +604,6 @@ describe('EntryTimeline duration display', () => {
       <EntryTimeline
         entries={entries}
         activityTypes={activityTypes}
-        largeTextMode={false}
         onSelectEntry={vi.fn()}
       />,
     )
@@ -640,7 +632,6 @@ describe('EntryTimeline duration display', () => {
           }),
         ]}
         activityTypes={[]}
-        largeTextMode={false}
         pendingEntryIds={new Set([-1])}
         onSelectEntry={onSelectEntry}
       />,
@@ -681,7 +672,6 @@ describe('EntryTimeline duration display', () => {
         <EntryTimeline
           entries={entries}
           activityTypes={[]}
-          largeTextMode={false}
           hasMore={true}
           loadingMore={false}
           loadMoreError={null}
@@ -703,7 +693,6 @@ describe('EntryTimeline duration display', () => {
         <EntryTimeline
           entries={entries}
           activityTypes={[]}
-          largeTextMode={false}
           hasMore={true}
           loadingMore={true}
           loadMoreError={null}
@@ -717,7 +706,6 @@ describe('EntryTimeline duration display', () => {
         <EntryTimeline
           entries={entries}
           activityTypes={[]}
-          largeTextMode={false}
           hasMore={true}
           loadingMore={false}
           loadMoreError="네트워크 오류"
@@ -828,7 +816,6 @@ describe('EntryTimeline duration display', () => {
       <EntryTimeline
         entries={entries}
         activityTypes={workoutActivityTypes}
-        largeTextMode={false}
         onSelectEntry={vi.fn()}
       />,
     )
@@ -900,7 +887,6 @@ describe('EntryTimeline duration display', () => {
       <EntryTimeline
         entries={[ongoingSleep, completedSleep, pointFormula]}
         activityTypes={activityTypes}
-        largeTextMode={false}
         onSelectEntry={onSelectEntry}
       />,
     )

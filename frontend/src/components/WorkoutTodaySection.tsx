@@ -43,7 +43,6 @@ interface WorkoutTodaySectionProps {
   trackerId?: number
   projection: WorkoutTodayProjection
   myRole: TrackerRole
-  largeTextMode: boolean
   pendingTimerActivityTypeIds?: ReadonlySet<number>
   pendingEntryIds?: ReadonlySet<number>
   latestByActivity?: Record<string, LatestEntryTemplate>
@@ -195,7 +194,6 @@ function WorkoutCollapsedSummaryContent({
 
 function WorkoutRoutineCardShell({
   routine,
-  largeTextMode,
   canEdit,
   isPending,
   badge,
@@ -205,7 +203,6 @@ function WorkoutRoutineCardShell({
   children,
 }: {
   routine: WorkoutRoutine
-  largeTextMode: boolean
   canEdit: boolean
   isPending: boolean
   badge?: ReactNode
@@ -228,9 +225,7 @@ function WorkoutRoutineCardShell({
         <div className="min-w-0 flex-1">
           <div className={isCollapsed ? '' : 'flex flex-wrap items-center gap-1.5'}>
             <h3
-              className={`font-bold text-[var(--ft-text-primary)] ${
-                largeTextMode ? 'text-sm' : 'text-xs'
-              } ${isCollapsed ? 'min-w-0' : ''}`}
+              className={`text-xs font-bold text-[var(--ft-text-primary)] ${isCollapsed ? 'min-w-0' : ''}`}
             >
               {canToggleCollapse ? (
                 <button
@@ -247,9 +242,7 @@ function WorkoutRoutineCardShell({
                     <WorkoutCollapsedSummaryContent
                       label={routine.name}
                       summaryText={disclosure.summaryLabel}
-                      labelClassName={`font-bold text-[var(--ft-text-primary)] ${
-                        largeTextMode ? 'text-sm' : 'text-xs'
-                      }`}
+                      labelClassName="text-xs font-bold text-[var(--ft-text-primary)]"
                       summaryClassName="whitespace-nowrap rounded-full bg-[var(--ft-accent-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--ft-accent-text)] tabular-nums"
                     />
                   ) : (
@@ -355,13 +348,11 @@ function WorkoutCollapsedItemButton({
   name,
   achievedText,
   dotColor,
-  largeTextMode,
   onExpand,
 }: {
   name: string
   achievedText: string
   dotColor?: ActivityColorKey
-  largeTextMode: boolean
   onExpand: () => void
 }) {
   return (
@@ -375,12 +366,8 @@ function WorkoutCollapsedItemButton({
         label={name}
         summaryText={achievedText}
         dotColor={dotColor}
-        labelClassName={`font-semibold text-[var(--ft-text-primary)] ${
-          largeTextMode ? 'text-sm' : 'text-xs'
-        }`}
-        summaryClassName={`font-bold tabular-nums text-[var(--ft-accent-text)] ${
-          largeTextMode ? 'text-xs' : 'text-[11px]'
-        }`}
+        labelClassName="text-xs font-semibold text-[var(--ft-text-primary)]"
+        summaryClassName="ft-text-xs font-bold tabular-nums text-[var(--ft-accent-text)]"
       />
     </button>
   )
@@ -399,7 +386,6 @@ function formatGoalProgressLabel(
 function WorkoutRoutineItemRow({
   activityName,
   note,
-  largeTextMode,
   rightContent,
   actionsContent,
   collapseButton,
@@ -408,7 +394,6 @@ function WorkoutRoutineItemRow({
 }: {
   activityName: string
   note: string | null
-  largeTextMode: boolean
   rightContent: ReactNode
   actionsContent: ReactNode
   collapseButton?: ReactNode
@@ -420,11 +405,7 @@ function WorkoutRoutineItemRow({
       <WorkoutActivityRowLayout
         leftContent={
           <div className="min-w-0">
-            <span
-              className={`font-semibold text-[var(--ft-text-primary)] ${
-                largeTextMode ? 'text-sm' : 'text-xs'
-              }`}
-            >
+            <span className="text-xs font-semibold text-[var(--ft-text-primary)]">
               {activityName}
             </span>
             {note && <span className="ml-1.5 ft-text-xs text-[var(--ft-text-muted)]">{note}</span>}
@@ -491,9 +472,9 @@ function resolveRegularActivityActionState({
 }
 
 const ROUTINE_ITEM_BOLD_BUTTON_BASE_CLASS =
-  'shrink-0 whitespace-nowrap rounded-lg px-2 py-1 font-bold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60'
+  'shrink-0 whitespace-nowrap rounded-lg px-2 py-1 ft-text-xs font-bold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60'
 const ROUTINE_ITEM_ACTION_BUTTON_CLASS =
-  'shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2 py-1 font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)] disabled:cursor-not-allowed disabled:opacity-60'
+  'shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2 py-1 ft-text-xs font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)] disabled:cursor-not-allowed disabled:opacity-60'
 const ROUTINE_ITEM_ACCENT_BUTTON_CLASS =
   `${ROUTINE_ITEM_BOLD_BUTTON_BASE_CLASS} border border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]`
 const ROUTINE_ITEM_TIMER_ACTIVE_BUTTON_CLASS =
@@ -521,7 +502,6 @@ function WorkoutInlineTimerControls({
   nowMs,
   canEdit,
   isPending,
-  textSizeClass,
   onStopTimer,
   onSelectTimer,
 }: {
@@ -529,7 +509,6 @@ function WorkoutInlineTimerControls({
   nowMs: number
   canEdit: boolean
   isPending: boolean
-  textSizeClass: string
   onStopTimer?: (timer: EntryItem) => Promise<void> | void
   onSelectTimer?: (timer: EntryItem) => void
 }) {
@@ -546,7 +525,7 @@ function WorkoutInlineTimerControls({
           overdue
             ? ROUTINE_ITEM_TIMER_OVERDUE_BUTTON_CLASS
             : ROUTINE_ITEM_TIMER_ACTIVE_BUTTON_CLASS
-        } font-mono tabular-nums ${textSizeClass}`}
+        } font-mono tabular-nums`}
       >
         {formatInlineTimerLabel(runningTimer, nowMs)}
       </button>
@@ -562,11 +541,11 @@ function WorkoutInlineTimerControls({
               void onStopTimer?.(runningTimer)
             }
           }}
-          className={`${
+          className={
             overdue
               ? ROUTINE_ITEM_OVERDUE_STOP_BUTTON_CLASS
               : ROUTINE_ITEM_STOP_BUTTON_CLASS
-          } ${textSizeClass}`}
+          }
         >
           종료
         </button>
@@ -578,7 +557,6 @@ function WorkoutInlineTimerControls({
 function WorkoutRegularActivityActions({
   activityType,
   canEdit,
-  largeTextMode,
   pendingTimerActivityTypeIds,
   pendingEntryIds,
   pendingQuickLogActivityTypeIds,
@@ -594,7 +572,6 @@ function WorkoutRegularActivityActions({
 }: {
   activityType: ActivityTypeItem | null
   canEdit: boolean
-  largeTextMode: boolean
   pendingTimerActivityTypeIds?: ReadonlySet<number>
   pendingEntryIds?: ReadonlySet<number>
   pendingQuickLogActivityTypeIds: ReadonlySet<number>
@@ -621,7 +598,6 @@ function WorkoutRegularActivityActions({
     ? pendingQuickLogActivityTypeIds.has(activityType.id)
     : false
   const isActionPending = isPendingTimer || isPendingTimerEntry || isPendingQuickLog
-  const textSizeClass = largeTextMode ? 'text-xs' : 'text-[11px]'
   const { quickLogLabel, showTimerControls, hasSideField, recommendedSide } = actionState
 
   return (
@@ -632,7 +608,7 @@ function WorkoutRegularActivityActions({
           disabled={isActionPending}
           aria-busy={isPendingQuickLog || undefined}
           onClick={() => void onQuickLog(activityType)}
-          className={`${ROUTINE_ITEM_ACCENT_BUTTON_CLASS} ${textSizeClass}`}
+          className={ROUTINE_ITEM_ACCENT_BUTTON_CLASS}
         >
           {quickLogLabel}
         </button>
@@ -643,7 +619,6 @@ function WorkoutRegularActivityActions({
           nowMs={nowMs}
           canEdit={canEdit}
           isPending={isPendingTimerEntry}
-          textSizeClass={textSizeClass}
           onStopTimer={onStopTimer}
           onSelectTimer={onSelectTimer}
         />
@@ -661,9 +636,9 @@ function WorkoutRegularActivityActions({
                 aria-busy={isPendingTimer || undefined}
                 data-recommended={isRecommended ? 'true' : undefined}
                 onClick={() => void onStartDirectTimer?.(activityType, side)}
-                className={`${
+                className={
                   isRecommended ? ROUTINE_ITEM_ACCENT_BUTTON_CLASS : ROUTINE_ITEM_ACTION_BUTTON_CLASS
-                } ${textSizeClass}`}
+                }
               >
                 ▶ {side}
               </button>
@@ -675,7 +650,7 @@ function WorkoutRegularActivityActions({
             disabled={isActionPending}
             aria-busy={isPendingTimer || undefined}
             onClick={() => void onStartDirectTimer?.(activityType)}
-            className={`${ROUTINE_ITEM_ACCENT_BUTTON_CLASS} ${textSizeClass}`}
+            className={ROUTINE_ITEM_ACCENT_BUTTON_CLASS}
           >
             ▶ 시작
           </button>
@@ -687,7 +662,7 @@ function WorkoutRegularActivityActions({
         onClick={() => {
           if (activityType) onSelectActivityType(activityType)
         }}
-        className={`${ROUTINE_ITEM_ACTION_BUTTON_CLASS} ${textSizeClass}`}
+        className={ROUTINE_ITEM_ACTION_BUTTON_CLASS}
       >
         + 기록
       </button>
@@ -732,7 +707,6 @@ function WorkoutGoalProgressBar({
 function WorkoutMuscleGroupItemRow({
   itemProgress,
   canEdit,
-  largeTextMode,
   pendingActivityIds,
   isPickerOpen,
   collapseButton,
@@ -743,7 +717,6 @@ function WorkoutMuscleGroupItemRow({
 }: {
   itemProgress: WorkoutRegularMuscleGroupItemProgress
   canEdit: boolean
-  largeTextMode: boolean
   pendingActivityIds: readonly number[]
   isPickerOpen: boolean
   collapseButton?: ReactNode
@@ -813,11 +786,7 @@ function WorkoutMuscleGroupItemRow({
               data-activity-color={muscleGroupColor}
               className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-[var(--ft-at-border)] bg-[var(--ft-at-bar)]"
             />
-            <span
-              className={`font-semibold text-[var(--ft-text-primary)] ${
-                largeTextMode ? 'text-sm' : 'text-xs'
-              }`}
-            >
+            <span className="text-xs font-semibold text-[var(--ft-text-primary)]">
               {muscleGroupName}
             </span>
             {item.note && (
@@ -830,9 +799,9 @@ function WorkoutMuscleGroupItemRow({
             <WorkoutElapsedBadge badge={elapsedBadge} />
             {hasGoal ? (
               <span
-                className={`font-bold tabular-nums ${
+                className={`ft-text-xs font-bold tabular-nums ${
                   achieved ? 'text-[var(--ft-accent-text)]' : 'text-[var(--ft-text-secondary)]'
-                } ${largeTextMode ? 'text-xs' : 'text-[11px]'}`}
+                }`}
               >
                 {currentValue} / {goalValue}
                 {WORKOUT_GOAL_UNIT_LABEL[goalType]}
@@ -850,9 +819,7 @@ function WorkoutMuscleGroupItemRow({
               type="button"
               aria-expanded={isPickerOpen}
               onClick={onTogglePicker}
-              className={`${ROUTINE_ITEM_ACTION_BUTTON_CLASS} ${
-                largeTextMode ? 'text-xs' : 'text-[11px]'
-              }`}
+              className={ROUTINE_ITEM_ACTION_BUTTON_CLASS}
             >
               + 활동 추가
             </button>
@@ -880,9 +847,7 @@ function WorkoutMuscleGroupItemRow({
                   key={at.id}
                   type="button"
                   onClick={() => onAddPendingActivity(at.id)}
-                  className={`rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)] ${
-                    largeTextMode ? 'text-xs' : 'text-[11px]'
-                  }`}
+                  className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)]"
                 >
                   {at.name}
                 </button>
@@ -925,11 +890,7 @@ function WorkoutMuscleGroupItemRow({
               >
                 <WorkoutActivityRowLayout
                   leftContent={
-                    <span
-                      className={`min-w-0 font-medium text-[var(--ft-text-primary)] ${
-                        largeTextMode ? 'text-xs' : 'text-[11px]'
-                      }`}
-                    >
+                    <span className="min-w-0 ft-text-xs font-medium text-[var(--ft-text-primary)]">
                       {row.activityType.name}
                     </span>
                   }
@@ -938,9 +899,9 @@ function WorkoutMuscleGroupItemRow({
                       <WorkoutSideBadge badge={row.sideBadge} />
                       <WorkoutElapsedBadge badge={row.runningTimer ? null : row.elapsedBadge} />
                       <span
-                        className={`font-semibold tabular-nums ${
+                        className={`ft-text-xs font-semibold tabular-nums ${
                           row.isPending ? 'text-[var(--ft-text-muted)]' : 'text-[var(--ft-text-secondary)]'
-                        } ${largeTextMode ? 'text-xs' : 'text-[11px]'}`}
+                        }`}
                       >
                         {hasGoal
                           ? `${row.currentValue}${WORKOUT_GOAL_UNIT_LABEL[goalType]}`
@@ -985,7 +946,6 @@ export function WorkoutTodaySection({
   trackerId,
   projection,
   myRole,
-  largeTextMode,
   pendingTimerActivityTypeIds,
   pendingEntryIds,
   latestByActivity,
@@ -1059,7 +1019,6 @@ export function WorkoutTodaySection({
             name={name}
             achievedText={achievedText}
             dotColor={dotColor}
-            largeTextMode={largeTextMode}
             onExpand={() => expandItem(itemId, completionSnapshot)}
           />
         ) : (
@@ -1120,9 +1079,7 @@ export function WorkoutTodaySection({
           <button
             type="button"
             onClick={onOpenSettings}
-            className={`shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] ${
-              largeTextMode ? 'text-xs' : 'text-[11px]'
-            }`}
+            className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]"
           >
             루틴 관리
           </button>
@@ -1143,9 +1100,7 @@ export function WorkoutTodaySection({
                 disabled={isPending}
                 aria-busy={isPending || undefined}
                 onClick={() => void runRoutineAction(routine.id, onActivateRoutine)}
-                className={`rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)] disabled:cursor-not-allowed disabled:opacity-60 ${
-                  largeTextMode ? 'text-xs' : 'text-[11px]'
-                }`}
+                className="rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 ft-text-xs font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 + {routine.name}
               </button>
@@ -1163,9 +1118,7 @@ export function WorkoutTodaySection({
                 disabled={!canEdit || isPendingTimer}
                 aria-busy={isPendingTimer || undefined}
                 onClick={() => onSelectActivityType(at)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-at-bar)] hover:bg-[var(--ft-at-bg)] disabled:cursor-not-allowed disabled:opacity-60 ${
-                  largeTextMode ? 'text-xs' : 'text-[11px]'
-                }`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 ft-text-xs font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-at-bar)] hover:bg-[var(--ft-at-bg)] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--ft-at-bg)] text-[var(--ft-at-fg)]">
                   <ActivityIcon code={at.code} className="h-3.5 w-3.5" />
@@ -1185,7 +1138,6 @@ export function WorkoutTodaySection({
               <WorkoutRoutineCardShell
                 key={routine.id}
                 routine={routine}
-                largeTextMode={largeTextMode}
                 canEdit={canEdit}
                 isPending={pendingRoutineIds.has(routine.id)}
                 disclosure={buildRoutineDisclosure(card, '목표 달성')}
@@ -1219,7 +1171,6 @@ export function WorkoutTodaySection({
                           <WorkoutRegularActivityActions
                             activityType={activityType}
                             canEdit={canEdit}
-                            largeTextMode={largeTextMode}
                             pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
                             pendingEntryIds={pendingEntryIds}
                             pendingQuickLogActivityTypeIds={pendingQuickLogActivityTypeIds}
@@ -1254,7 +1205,6 @@ export function WorkoutTodaySection({
                           <WorkoutMuscleGroupItemRow
                             itemProgress={itemProgress}
                             canEdit={canEdit}
-                            largeTextMode={largeTextMode}
                             pendingActivityIds={pendingMap[String(itemProgress.item.id)] ?? []}
                             isPickerOpen={openPickerItemId === itemProgress.item.id}
                             collapseButton={collapseButton}
@@ -1315,7 +1265,6 @@ export function WorkoutTodaySection({
                         <WorkoutRoutineItemRow
                           activityName={activityName}
                           note={item.note}
-                          largeTextMode={largeTextMode}
                           twoTierActions={twoTierActions}
                           collapseButton={collapseButton}
                           rightContent={
@@ -1324,11 +1273,11 @@ export function WorkoutTodaySection({
                               <WorkoutElapsedBadge badge={runningTimer ? null : elapsedBadge} />
                               {hasGoal ? (
                                 <span
-                                  className={`font-bold tabular-nums ${
+                                  className={`ft-text-xs font-bold tabular-nums ${
                                     achieved
                                       ? 'text-[var(--ft-accent-text)]'
                                       : 'text-[var(--ft-text-secondary)]'
-                                  } ${largeTextMode ? 'text-xs' : 'text-[11px]'}`}
+                                  }`}
                                 >
                                   {goalProgressLabel}
                                 </span>
@@ -1368,7 +1317,6 @@ export function WorkoutTodaySection({
               <WorkoutRoutineCardShell
                 key={routine.id}
                 routine={routine}
-                largeTextMode={largeTextMode}
                 canEdit={canEdit}
                 isPending={pendingRoutineIds.has(routine.id)}
                 disclosure={buildRoutineDisclosure(card, '측정 완료')}
@@ -1404,7 +1352,6 @@ export function WorkoutTodaySection({
                         <WorkoutRoutineItemRow
                           activityName={activityName}
                           note={item.note}
-                          largeTextMode={largeTextMode}
                           collapseButton={collapseButton}
                           rightContent={
                             <>
@@ -1439,9 +1386,7 @@ export function WorkoutTodaySection({
                                   })
                                 }
                               }}
-                              className={`${ROUTINE_ITEM_ACTION_BUTTON_CLASS} ${
-                                largeTextMode ? 'text-xs' : 'text-[11px]'
-                              }`}
+                              className={ROUTINE_ITEM_ACTION_BUTTON_CLASS}
                             >
                               + 측정
                             </button>

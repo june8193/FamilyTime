@@ -37,7 +37,7 @@ describe('RoutineGuideCard', () => {
       message: null,
     }
 
-    render(<RoutineGuideCard card={card} testId="routine-rule-preview" largeTextMode />)
+    render(<RoutineGuideCard card={card} testId="routine-rule-preview" />)
 
     const cardEl = screen.getByTestId('routine-rule-preview')
     expect(cardEl).toHaveTextContent('제한')
