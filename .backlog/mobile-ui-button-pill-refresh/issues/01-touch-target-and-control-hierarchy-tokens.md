@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 전역 `@media (pointer: coarse)` 규칙이 컴팩트 인라인 칩/텍스트 버튼을 44px 시각 박스로 팽창시키지 않도록 조정되고, `.ft-touch-target` 유틸리티가 `44×44px` 투명 히트 영역을 보장한다.
 - [ ] Primary/Tonal/Ghost/Choice Chip/Status Badge 공용 스타일과 5중 신호를 걷어낸 Underline 서브탭 스타일이 정의된다.
