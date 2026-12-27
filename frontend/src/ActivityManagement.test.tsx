@@ -444,7 +444,7 @@ describe('활동 관리 tab — unified Option A accordion & built-in overrides'
     await user.type(within(quickDialog).getByLabelText(/측정값/), '30')
     await user.click(within(quickDialog).getByRole('radio', { name: '회' }))
     await user.type(within(quickDialog).getByLabelText(/평균 심박수/), '145')
-    await user.click(within(quickDialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(quickDialog).getByRole('button', { name: '저장' }))
 
     const workoutTimeline = await screen.findByTestId('entries-timeline')
     await waitFor(() => {

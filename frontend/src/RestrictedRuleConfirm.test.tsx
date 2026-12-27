@@ -362,7 +362,7 @@ describe('Restricted rule confirmation modal across all entry points', () => {
     await user.type(within(quickModal).getByLabelText(/종목명/), '스쿼트')
     await user.type(within(quickModal).getByPlaceholderText('횟수'), '10')
     await user.click(within(quickModal).getByRole('radio', { name: '하체' }))
-    await user.click(within(quickModal).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(quickModal).getByRole('button', { name: '저장' }))
 
     const confirmDialog = await screen.findByRole('dialog', { name: /근력 운동 제한 규칙 확인/i })
     expect(within(confirmDialog).getByText('하체 휴약 기간')).toBeInTheDocument()
@@ -378,7 +378,7 @@ describe('Restricted rule confirmation modal across all entry points', () => {
 
     // Switch to non-matching option '가슴' -> saves immediately without confirmation dialog
     await user.click(within(quickModal).getByRole('radio', { name: '가슴' }))
-    await user.click(within(quickModal).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(quickModal).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(createEntrySpy).toHaveBeenCalledTimes(1)
@@ -392,7 +392,7 @@ describe('Restricted rule confirmation modal across all entry points', () => {
     await user.type(within(quickModal2).getByLabelText(/종목명/), '런지')
     await user.type(within(quickModal2).getByPlaceholderText('횟수'), '10')
     await user.click(within(quickModal2).getByRole('radio', { name: '하체' }))
-    await user.click(within(quickModal2).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(quickModal2).getByRole('button', { name: '저장' }))
     const confirmDialog2 = await screen.findByRole('dialog', { name: /근력 운동 제한 규칙 확인/i })
     await user.click(within(confirmDialog2).getByRole('button', { name: '그래도 기록하기' }))
 

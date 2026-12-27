@@ -260,7 +260,7 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     const endedInput = within(sleepSheet).getByLabelText('종료 시각 (선택)')
     await user.clear(endedInput)
     await user.type(endedInput, '2026-12-17T06:30')
-    await user.click(within(sleepSheet).getByRole('button', { name: '보정 후 종료' }))
+    await user.click(within(sleepSheet).getByRole('button', { name: '종료' }))
 
     await waitFor(() => {
       expect(stoppedPayload).not.toBeNull()
@@ -609,7 +609,7 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
 
     await user.click(within(timeline).getByTestId('entry-row-702'))
     const detailModal = await screen.findByRole('dialog', { name: '수면 상세' })
-    await user.click(within(detailModal).getAllByRole('button', { name: '닫기' })[0])
+    await user.click(within(detailModal).getByRole('button', { name: '취소' }))
   })
 
   it('optimistically updates QuickActionBar, ActiveTimerBanner, and EntryTimeline on start/stop/non-timer clicks with pending protection and rollback', async () => {
@@ -795,7 +795,7 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     await user.click(within(timerBanner).getByRole('button', { name: /수면/ }))
     const timerSheet = await screen.findByRole('dialog', { name: '수면 타이머 보정' })
     transport.failNext('stopTimer', new TransportError('이미 종료된 타이머입니다.', 409))
-    await user.click(within(timerSheet).getByRole('button', { name: '보정 후 종료' }))
+    await user.click(within(timerSheet).getByRole('button', { name: '종료' }))
     expect(await within(timerSheet).findByText('이미 종료된 타이머입니다.')).toBeInTheDocument()
   })
 

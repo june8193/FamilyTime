@@ -487,7 +487,7 @@ describe('Diet tracker routine rules end-to-end', () => {
     // QuickEntryModal flow: cancel aborts save, confirm saves
     await user.click(mealBtn)
     const mealModal = await screen.findByRole('dialog', { name: '식사 기록' })
-    await user.click(within(mealModal).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(mealModal).getByRole('button', { name: '저장' }))
 
     const confirmDialog1 = await screen.findByRole('dialog', { name: '식사 제한 규칙 확인' })
     expect(within(confirmDialog1).getByText('야간 식사 컷오프')).toBeInTheDocument()
@@ -497,7 +497,7 @@ describe('Diet tracker routine rules end-to-end', () => {
     })
     expect((await transport.listEntries(30)).items).toHaveLength(0)
 
-    await user.click(within(mealModal).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(mealModal).getByRole('button', { name: '저장' }))
     const confirmDialog2 = await screen.findByRole('dialog', { name: '식사 제한 규칙 확인' })
     await user.click(within(confirmDialog2).getByRole('button', { name: '그래도 기록하기' }))
     await waitFor(async () => {

@@ -46,6 +46,8 @@ export function ActiveTimerSheet({
       allowCoreFieldOptionUpdates={false}
       fieldPresets={fieldPresets}
       nightSleepWindow={nightSleepWindow}
+      dismissLabel="닫기"
+      submitLabel="종료"
       onClose={onClose}
       onSubmit={(payload) =>
         onStopWithCorrection(timer.id, {
@@ -55,7 +57,7 @@ export function ActiveTimerSheet({
       }
       renderFooter={({ submitting, readOnly, runAction }) =>
         readOnly ? null : (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ft-border)] pt-3">
             <button
               type="button"
               disabled={submitting}
@@ -64,31 +66,22 @@ export function ActiveTimerSheet({
             >
               타이머 취소
             </button>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() =>
-                  void runAction((payload) =>
-                    onSaveProgress(timer.id, {
-                      started_at: payload.started_at,
-                      memo: payload.memo,
-                      details: payload.details,
-                    }),
-                  )
-                }
-                className="shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-3 py-2 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
-              >
-                진행 정보 저장
-              </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="shrink-0 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-bold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
-              >
-                보정 후 종료
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() =>
+                void runAction((payload) =>
+                  onSaveProgress(timer.id, {
+                    started_at: payload.started_at,
+                    memo: payload.memo,
+                    details: payload.details,
+                  }),
+                )
+              }
+              className="shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-3 py-2 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+            >
+              진행 정보 저장
+            </button>
           </div>
         )
       }

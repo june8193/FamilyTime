@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ActivityTypeItem } from '../types/tracker'
 import { QuickEntryModal } from './QuickEntryModal'
@@ -47,7 +47,7 @@ describe('QuickEntryModal accessibility and unified lifecycle', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: '기록 저장' }))
+    fireEvent.click(screen.getByRole('button', { name: '저장' }))
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('기록 저장에 실패했습니다.')
@@ -73,7 +73,7 @@ describe('QuickEntryModal accessibility and unified lifecycle', () => {
       />,
     )
 
-    const submitBtn = screen.getByRole('button', { name: '기록 저장' })
+    const submitBtn = screen.getByRole('button', { name: '저장' })
     fireEvent.click(submitBtn)
     fireEvent.click(submitBtn)
 
@@ -98,7 +98,7 @@ describe('QuickEntryModal accessibility and unified lifecycle', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: '기록 저장' }))
+    fireEvent.click(screen.getByRole('button', { name: '저장' }))
     await waitFor(() => expect(onCreateSleep).toHaveBeenCalledTimes(1))
     expect(onCreateSleep).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -119,7 +119,7 @@ describe('QuickEntryModal accessibility and unified lifecycle', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: '기록 저장' }))
+    fireEvent.click(screen.getByRole('button', { name: '저장' }))
     await waitFor(() => expect(onCreateFormula).toHaveBeenCalledTimes(1))
     expect(onCreateFormula).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -154,7 +154,7 @@ describe('QuickEntryModal accessibility and unified lifecycle', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: '기록 저장' }))
+    fireEvent.click(screen.getByRole('button', { name: '저장' }))
     await waitFor(() => expect(onCreateBenchmark).toHaveBeenCalledTimes(1))
     expect(confirmRestrictedAction).toHaveBeenCalledWith(21, {
       is_benchmark: true,
@@ -173,5 +173,55 @@ describe('QuickEntryModal accessibility and unified lifecycle', () => {
         },
       }),
     )
+  })
+
+  it('pins [취소 | 제목 | 저장] header with form linking, removes duplicate buttons, and separates 타이머 시작 in scroll body', async () => {
+    const onCreateEntry = vi.fn(async () => '입력값 오류')
+    const { unmount } = render(
+      <QuickEntryModal
+        activityType={SLEEP_ACTIVITY}
+        onClose={vi.fn()}
+        onCreateEntry={onCreateEntry}
+        onStartTimer={vi.fn(async () => null)}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '수면 기록' })
+    const form = dialog.querySelector('form')!
+    const heading = within(dialog).getByRole('heading', { name: '수면 기록' })
+    const headerWrapper = heading.closest<HTMLElement>('.shrink-0')!
+    const scrollContainer = form.parentElement!
+
+    const cancelBtn = within(dialog).getByRole('button', { name: '취소' })
+    const saveBtn = within(dialog).getByRole('button', { name: '저장' })
+    const timerBtn = within(dialog).getByRole('button', { name: '타이머 시작' })
+
+    expect(headerWrapper).toContainElement(cancelBtn)
+    expect(headerWrapper).toContainElement(saveBtn)
+    expect(headerWrapper).not.toContainElement(timerBtn)
+    expect(scrollContainer).toContainElement(timerBtn)
+    expect(saveBtn).toHaveAttribute('type', 'submit')
+    expect(saveBtn).toHaveAttribute('form', form.id)
+    expect(within(dialog).getAllByRole('button', { name: '취소' })).toHaveLength(1)
+    expect(within(dialog).queryByRole('button', { name: '닫기' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: '기록 저장' })).not.toBeInTheDocument()
+
+    fireEvent.click(saveBtn)
+    const alert = await within(dialog).findByRole('alert')
+    expect(scrollContainer).toContainElement(alert)
+    expect(Boolean(alert.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(
+      true,
+    )
+    unmount()
+
+    render(
+      <QuickEntryModal
+        activityType={FORMULA_ACTIVITY}
+        onClose={vi.fn()}
+        onCreateEntry={vi.fn(async () => null)}
+        onStartTimer={vi.fn(async () => null)}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: '타이머 시작' })).not.toBeInTheDocument()
   })
 })

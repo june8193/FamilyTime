@@ -865,3 +865,73 @@ describe('EntryDetailModal original timestamp seconds preservation', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
   })
 })
+
+describe('EntryDetailModal sticky header layout and duplicate button removal', () => {
+  it('renders [취소 | 제목 | 저장] in pinned header with form linking, removes duplicate 닫기, separates 삭제 above 기록 이력, and places error alert at top', async () => {
+    render(
+      <EntryDetailModal
+        entry={makeEntry()}
+        canEdit={true}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onSave={vi.fn(async () => '저장 실패 테스트')}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '수면 상세' })
+    const form = dialog.querySelector('form')!
+    const heading = within(dialog).getByRole('heading', { name: '수면 상세' })
+    const headerWrapper = heading.closest<HTMLElement>('.shrink-0')!
+    const scrollContainer = form.parentElement!
+
+    const cancelBtn = within(dialog).getByRole('button', { name: '취소' })
+    const saveBtn = within(dialog).getByRole('button', { name: '저장' })
+    expect(headerWrapper).toContainElement(cancelBtn)
+    expect(headerWrapper).toContainElement(saveBtn)
+    expect(scrollContainer).not.toContainElement(headerWrapper)
+    expect(saveBtn).toHaveAttribute('type', 'submit')
+    expect(saveBtn).toHaveAttribute('form', form.id)
+
+    expect(within(dialog).queryByRole('button', { name: '닫기' })).not.toBeInTheDocument()
+    expect(within(dialog).getAllByRole('button', { name: '취소' })).toHaveLength(1)
+
+    const deleteBtn = within(dialog).getByRole('button', { name: '삭제' })
+    const historyRegion = within(dialog).getByRole('region', { name: '기록 이력' })
+    expect(scrollContainer).toContainElement(deleteBtn)
+    expect(
+      Boolean(deleteBtn.compareDocumentPosition(historyRegion) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true)
+
+    fireEvent.click(saveBtn)
+    const alert = await within(dialog).findByRole('alert')
+    const topSummary = within(dialog).getByTestId('entry-top-summary')
+    expect(
+      Boolean(alert.compareDocumentPosition(topSummary) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true)
+  })
+
+  it('renders [닫기 | 제목] without 저장, 삭제, or duplicate 닫기 in Viewer mode', () => {
+    render(
+      <EntryDetailModal
+        entry={makeEntry()}
+        canEdit={false}
+        supportsTimer={true}
+        onClose={vi.fn()}
+        onSave={vi.fn(async () => null)}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '수면 상세' })
+    const heading = within(dialog).getByRole('heading', { name: '수면 상세' })
+    const headerWrapper = heading.closest<HTMLElement>('.shrink-0')!
+    const closeBtns = within(dialog).getAllByRole('button', { name: '닫기' })
+    expect(closeBtns).toHaveLength(1)
+    expect(headerWrapper).toContainElement(closeBtns[0]!)
+    expect(within(dialog).queryByRole('button', { name: '취소' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: '저장' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: '삭제' })).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('region', { name: '기록 이력' })).toBeInTheDocument()
+  })
+})

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { NativeDialog } from './NativeDialog'
+import { BottomSheetDialog, NativeDialog } from './NativeDialog'
 
 describe('NativeDialog', () => {
   it('opens via showModal() with aria-labelledby and without redundant role="dialog" or aria-modal', () => {
@@ -91,5 +91,61 @@ describe('NativeDialog', () => {
         Object.defineProperty(HTMLDialogElement.prototype, 'closedBy', originalDescriptor)
       }
     }
+  })
+})
+
+describe('BottomSheetDialog', () => {
+  it('separates pinned header from independent scroll body and removes ft-safe-bottom', () => {
+    render(
+      <BottomSheetDialog
+        open={true}
+        onClose={vi.fn()}
+        labelledBy="sheet-title"
+        header={<h2 id="sheet-title">고정 헤더</h2>}
+      >
+        <div data-testid="sheet-body">스크롤 본문</div>
+      </BottomSheetDialog>,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '고정 헤더' })
+    expect(dialog.querySelector('.ft-safe-bottom')).toBeNull()
+
+    const headerHeading = screen.getByRole('heading', { name: '고정 헤더' })
+    const headerWrapper = headerHeading.parentElement!
+    const bodyEl = screen.getByTestId('sheet-body')
+    const scrollContainer = bodyEl.parentElement!
+    const sheetSurface = scrollContainer.parentElement!
+
+    expect(sheetSurface).toHaveClass('flex', 'flex-col', 'overflow-hidden', 'max-h-[92dvh]', 'sm:max-h-[90dvh]')
+    expect(headerWrapper).toHaveClass('shrink-0')
+    expect(scrollContainer).toHaveClass(
+      'min-h-0',
+      'flex-1',
+      'overflow-y-auto',
+      'pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]',
+    )
+    expect(scrollContainer).not.toContainElement(headerWrapper)
+    expect(sheetSurface).toContainElement(headerWrapper)
+  })
+
+  it('keeps backward-compatible flex scroll container without ft-safe-bottom when header is omitted', () => {
+    render(
+      <BottomSheetDialog open={true} onClose={vi.fn()} labelledBy="legacy-sheet-title">
+        <h2 id="legacy-sheet-title">기존 시트</h2>
+      </BottomSheetDialog>,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '기존 시트' })
+    expect(dialog.querySelector('.ft-safe-bottom')).toBeNull()
+
+    const scrollContainer = screen.getByRole('heading', { name: '기존 시트' }).parentElement!
+    const sheetSurface = scrollContainer.parentElement!
+    expect(sheetSurface).toHaveClass('flex', 'flex-col', 'overflow-hidden', 'max-h-[92dvh]', 'sm:max-h-[90dvh]')
+    expect(scrollContainer).toHaveClass(
+      'min-h-0',
+      'flex-1',
+      'overflow-y-auto',
+      'pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]',
+    )
   })
 })

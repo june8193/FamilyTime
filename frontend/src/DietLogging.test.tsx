@@ -174,7 +174,7 @@ describe('Diet tracker entries, meal auto-suggestion, presets, and elapsed banne
     await user.click(within(dialog).getByRole('button', { name: '450' }))
     expect(within(dialog).getByLabelText('칼로리 (kcal, 선택)')).toHaveValue(450)
 
-    await user.click(within(dialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
@@ -226,7 +226,7 @@ describe('Diet tracker entries, meal auto-suggestion, presets, and elapsed banne
     const snackDialog = await screen.findByRole('dialog', { name: '간식 기록' })
     await user.type(within(snackDialog).getByLabelText('메뉴 (선택)'), '그릭요거트')
     await user.type(within(snackDialog).getByLabelText('칼로리 (kcal, 선택)'), '150')
-    await user.click(within(snackDialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(snackDialog).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
@@ -236,7 +236,7 @@ describe('Diet tracker entries, meal auto-suggestion, presets, and elapsed banne
     const alcoholDialog = await screen.findByRole('dialog', { name: '음주 기록' })
     await user.click(within(alcoholDialog).getByRole('checkbox', { name: '와인' }))
     await user.click(within(alcoholDialog).getByRole('button', { name: '2잔' }))
-    await user.click(within(alcoholDialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(alcoholDialog).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
@@ -374,7 +374,7 @@ describe('Diet home summary bar and babycare cleanup', () => {
     const mealDialog = await screen.findByRole('dialog', { name: '식사 기록' })
     await user.type(within(mealDialog).getByLabelText('메뉴 (선택)'), '닭가슴살 샐러드')
     await user.type(within(mealDialog).getByLabelText('칼로리 (kcal, 선택)'), '450')
-    await user.click(within(mealDialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(mealDialog).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
@@ -483,7 +483,7 @@ describe('Diet home summary bar and babycare cleanup', () => {
     const amountInput = within(alcoholDialog).getByLabelText('음주량 (선택)')
     await user.clear(amountInput)
     await user.type(amountInput, '하이볼 2잔, 소주 1병')
-    await user.click(within(alcoholDialog).getByRole('button', { name: '기록 저장' }))
+    await user.click(within(alcoholDialog).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
@@ -497,7 +497,7 @@ describe('Diet home summary bar and babycare cleanup', () => {
     expect(within(copiedDialog).getByRole('checkbox', { name: '하이볼' })).toBeChecked()
     expect(within(copiedDialog).getByRole('checkbox', { name: '소주' })).toBeChecked()
     expect(within(copiedDialog).queryByRole('checkbox', { name: '기타' })).not.toBeInTheDocument()
-    await user.click(within(copiedDialog).getByRole('button', { name: '닫기' }))
+    await user.click(within(copiedDialog).getByRole('button', { name: '취소' }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })

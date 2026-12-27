@@ -119,7 +119,7 @@ describe('Bottom sheets & EntryFieldsSection mobile responsive layout', () => {
     expect(screen.getByRole('button', { name: '편집' })).toHaveClass('shrink-0', 'whitespace-nowrap')
   })
 
-  it('prevents vertical wrapping on EntryDetailModal and ActiveTimerSheet footer action buttons', () => {
+  it('prevents vertical wrapping on EntryDetailModal and ActiveTimerSheet pinned header and bottom action buttons', () => {
     const { unmount } = render(
       <EntryDetailModal
         entry={makeEntry()}
@@ -132,11 +132,15 @@ describe('Bottom sheets & EntryFieldsSection mobile responsive layout', () => {
     )
 
     const detailDialog = screen.getByRole('dialog', { name: '이유식 상세' })
-    expect(within(detailDialog).getByRole('button', { name: '삭제' })).toHaveClass(
+    expect(within(detailDialog).getByRole('button', { name: '취소' })).toHaveClass(
       'shrink-0',
       'whitespace-nowrap',
     )
     expect(within(detailDialog).getByRole('button', { name: '저장' })).toHaveClass(
+      'shrink-0',
+      'whitespace-nowrap',
+    )
+    expect(within(detailDialog).getByRole('button', { name: '삭제' })).toHaveClass(
       'shrink-0',
       'whitespace-nowrap',
     )
@@ -157,14 +161,14 @@ describe('Bottom sheets & EntryFieldsSection mobile responsive layout', () => {
     )
 
     const timerDialog = screen.getByRole('dialog', { name: '수면 타이머 보정' })
-    for (const label of ['타이머 취소', '진행 정보 저장', '보정 후 종료']) {
+    for (const label of ['닫기', '종료', '타이머 취소', '진행 정보 저장']) {
       expect(within(timerDialog).getByRole('button', { name: label })).toHaveClass(
         'shrink-0',
         'whitespace-nowrap',
       )
     }
-    const rightGroup = within(timerDialog).getByRole('button', { name: '진행 정보 저장' }).parentElement
-    expect(rightGroup).toHaveClass('flex-wrap')
+    const secondaryRow = within(timerDialog).getByRole('button', { name: '진행 정보 저장' }).parentElement
+    expect(secondaryRow).toHaveClass('flex-wrap')
   })
 
   it('keeps custom workout set rows min-w-0 and flex-wrapped with non-wrapping action buttons for mobile', () => {

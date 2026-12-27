@@ -93,6 +93,8 @@ export interface EntryEditorSheetProps {
   onUpdateCoreFieldOptions?: CoreFieldOptionsUpdater
   confirmRestrictedAction?: (details: Record<string, unknown>) => Promise<boolean>
   buildDetails?: (draft: EntryDraft) => Record<string, unknown>
+  dismissLabel?: string
+  submitLabel?: string
   beforeForm?: ReactNode
   renderBody?: (ctx: EntryEditorSheetBodyContext) => ReactNode
   renderFooter?: (ctx: EntryEditorSheetActionContext) => ReactNode
@@ -135,63 +137,71 @@ function buildEffectivePayload({
 
 function EntryEditorHeader({
   titleId,
+  formId,
   iconCode,
   title,
+  dismissLabel,
+  submitLabel,
+  showSubmit,
+  submitting,
   onClose,
 }: {
   titleId: string
+  formId: string
   iconCode: string
   title: string
+  dismissLabel: string
+  submitLabel?: string
+  showSubmit: boolean
+  submitting: boolean
   onClose: () => void
 }) {
   return (
-    <div className="flex items-center justify-between gap-2 border-b border-[var(--ft-border)] pb-3">
-      <div className="flex min-w-0 items-center gap-2 text-[var(--ft-text-primary)]">
-        <ActivityIcon code={iconCode} className="h-5 w-5 shrink-0" />
-        <h2 id={titleId} className="truncate text-base font-bold text-[var(--ft-text-primary)]">
-          {title}
-        </h2>
-      </div>
+    <div className="flex items-center justify-between gap-2">
       <button
         type="button"
         onClick={onClose}
         className="shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)]"
       >
-        닫기
+        {dismissLabel}
       </button>
+      <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 text-[var(--ft-text-primary)]">
+        <ActivityIcon code={iconCode} className="h-4 w-4 shrink-0" />
+        <h2 id={titleId} className="truncate text-base font-bold text-[var(--ft-text-primary)]">
+          {title}
+        </h2>
+      </div>
+      {showSubmit && submitLabel ? (
+        <button
+          type="submit"
+          form={formId}
+          disabled={submitting}
+          className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-bold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
+        >
+          {submitLabel}
+        </button>
+      ) : (
+        <span aria-hidden="true" className="w-10 shrink-0" />
+      )}
     </div>
   )
 }
 
 /**
- * Renders the inline submit/action error alert together with the footer slot.
+ * Renders the footer slot.
  * Passing `runAction` across a JSX component boundary satisfies React Compiler's
  * `react(refs)` check without remounting footer buttons on each render.
  */
 function EntryEditorFooter({
-  error,
   renderFooter,
   submitting,
   readOnly,
   close,
   runAction,
 }: EntryEditorSheetActionContext & {
-  error: string | null
-  renderFooter?: (ctx: EntryEditorSheetActionContext) => ReactNode
+  renderFooter: (ctx: EntryEditorSheetActionContext) => ReactNode
 }) {
-  return (
-    <>
-      {error && (
-        <p
-          role="alert"
-          className="rounded-xl border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs font-medium text-[var(--ft-danger-text)]"
-        >
-          {error}
-        </p>
-      )}
-      {renderFooter?.({ submitting, readOnly, close, runAction })}
-    </>
-  )
+  return <>{renderFooter({ submitting, readOnly, close, runAction })}</>
 }
 
 /**
@@ -220,6 +230,8 @@ export function EntryEditorSheet({
   onUpdateCoreFieldOptions,
   confirmRestrictedAction,
   buildDetails,
+  dismissLabel,
+  submitLabel,
   beforeForm,
   renderBody,
   renderFooter,
@@ -227,6 +239,7 @@ export function EntryEditorSheet({
   extraDialogs,
 }: EntryEditorSheetProps) {
   const titleId = useId()
+  const formId = useId()
   const formRef = useRef<HTMLFormElement>(null)
   const submittingRef = useRef(false)
   const shellConfig = useContext(EntryEditorShellContext)
@@ -319,13 +332,44 @@ export function EntryEditorSheet({
     await runAction(onSubmit, { confirmRestricted: true })
   }
 
+  const resolvedDismissLabel = dismissLabel ?? (readOnly ? '닫기' : '취소')
+
   return (
-    <BottomSheetDialog open={true} onClose={onClose} labelledBy={titleId}>
-      <EntryEditorHeader titleId={titleId} iconCode={iconCode} title={title} onClose={onClose} />
+    <BottomSheetDialog
+      open={true}
+      onClose={onClose}
+      labelledBy={titleId}
+      header={
+        <EntryEditorHeader
+          titleId={titleId}
+          formId={formId}
+          iconCode={iconCode}
+          title={title}
+          dismissLabel={resolvedDismissLabel}
+          submitLabel={submitLabel}
+          showSubmit={!readOnly && Boolean(submitLabel)}
+          submitting={submitting}
+          onClose={onClose}
+        />
+      }
+    >
+      {error && (
+        <p
+          role="alert"
+          className="mb-3 rounded-xl border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs font-medium text-[var(--ft-danger-text)]"
+        >
+          {error}
+        </p>
+      )}
 
       {beforeForm}
 
-      <form ref={formRef} onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-4">
+      <form
+        id={formId}
+        ref={formRef}
+        onSubmit={(e) => void handleSubmit(e)}
+        className={beforeForm ? 'mt-4 space-y-4' : 'space-y-4'}
+      >
         {renderBody ? (
           renderBody({
             draft,
@@ -352,14 +396,15 @@ export function EntryEditorSheet({
           />
         )}
 
-        <EntryEditorFooter
-          error={error}
-          renderFooter={renderFooter}
-          submitting={submitting}
-          readOnly={readOnly}
-          close={onClose}
-          runAction={runAction}
-        />
+        {renderFooter && (
+          <EntryEditorFooter
+            renderFooter={renderFooter}
+            submitting={submitting}
+            readOnly={readOnly}
+            close={onClose}
+            runAction={runAction}
+          />
+        )}
       </form>
 
       {afterForm}

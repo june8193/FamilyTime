@@ -111,7 +111,7 @@ describe('ActiveTimerSheet draft codec integration', () => {
     expect(screen.getByLabelText('체온 (℃, 선택)')).toHaveValue(38.2)
 
     fireEvent.change(screen.getByLabelText('체온 (℃, 선택)'), { target: { value: '37.8' } })
-    fireEvent.click(screen.getByRole('button', { name: '보정 후 종료' }))
+    fireEvent.click(screen.getByRole('button', { name: '종료' }))
 
     await waitFor(() => {
       expect(onStopWithCorrection).toHaveBeenCalledTimes(1)
@@ -183,7 +183,7 @@ describe('ActiveTimerSheet draft codec integration', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: '보정 후 종료' }))
+    fireEvent.click(screen.getByRole('button', { name: '종료' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('이미 종료된 타이머입니다.')
     expect(onClose).not.toHaveBeenCalled()
   })
@@ -231,7 +231,7 @@ describe('ActiveTimerSheet draft codec integration', () => {
       }),
     )
 
-    fireEvent.click(screen.getByRole('button', { name: '보정 후 종료' }))
+    fireEvent.click(screen.getByRole('button', { name: '종료' }))
     await waitFor(() => expect(onStopWithCorrection).toHaveBeenCalledTimes(1))
     expect(onStopWithCorrection).toHaveBeenCalledWith(
       60,
@@ -313,7 +313,7 @@ describe('ActiveTimerSheet draft codec integration', () => {
 
       expect(screen.getByTestId('entry-duration-display')).toHaveTextContent('소요 시간: 30초')
       fireEvent.click(within(screen.getByRole('group', { name: '방향' })).getByRole('radio', { name: '우' }))
-      fireEvent.click(screen.getByRole('button', { name: '보정 후 종료' }))
+      fireEvent.click(screen.getByRole('button', { name: '종료' }))
 
       await waitFor(() => expect(onStopWithCorrection).toHaveBeenCalledTimes(1))
       expect(onStopWithCorrection).toHaveBeenCalledWith(
@@ -457,7 +457,7 @@ describe('ActiveTimerSheet start time nudge and now controls', () => {
     expect(screen.getByLabelText('종료 시각 (선택)')).toHaveValue('2026-04-10T18:26')
     expect(screen.getByTestId('entry-duration-display')).toHaveTextContent('소요 시간: 26분')
 
-    fireEvent.click(screen.getByRole('button', { name: '보정 후 종료' }))
+    fireEvent.click(screen.getByRole('button', { name: '종료' }))
     await waitFor(() => expect(onStopWithCorrection).toHaveBeenCalledTimes(1))
     expect(onStopWithCorrection).toHaveBeenCalledWith(
       52,
@@ -511,7 +511,7 @@ describe('ActiveTimerSheet start time nudge and now controls', () => {
     const saveProgressBtn = screen.getByRole('button', { name: '진행 정보 저장' })
     fireEvent.click(saveProgressBtn)
     fireEvent.click(saveProgressBtn)
-    fireEvent.click(screen.getByRole('button', { name: '보정 후 종료' }))
+    fireEvent.click(screen.getByRole('button', { name: '종료' }))
 
     expect(onSaveProgress).toHaveBeenCalledTimes(1)
     expect(onStopWithCorrection).not.toHaveBeenCalled()
@@ -521,8 +521,71 @@ describe('ActiveTimerSheet start time nudge and now controls', () => {
     resolveProgress(null)
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
 
-    fireEvent.click(screen.getByRole('button', { name: '보정 후 종료' }))
+    fireEvent.click(screen.getByRole('button', { name: '종료' }))
     await waitFor(() => expect(onStopWithCorrection).toHaveBeenCalledTimes(1))
     expect(onStopWithCorrection.mock.calls[0]?.[1]).not.toHaveProperty('activity_type_id')
+  })
+
+  it('pins [닫기 | 제목 | 종료] header with form linking, separates secondary actions at bottom, and hides 종료 for Viewers', async () => {
+    const { unmount } = render(
+      <ActiveTimerSheet
+        timer={makeTimer({ id: 71 })}
+        canEdit
+        onClose={vi.fn()}
+        onSaveProgress={vi.fn(async () => null)}
+        onStopWithCorrection={vi.fn(async () => '종료 오류')}
+        onCancelTimer={vi.fn(async () => null)}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '분유 타이머 보정' })
+    const form = dialog.querySelector('form')!
+    const heading = within(dialog).getByRole('heading', { name: '분유 타이머 보정' })
+    const headerWrapper = heading.closest<HTMLElement>('.shrink-0')!
+    const scrollContainer = form.parentElement!
+
+    const closeBtn = within(dialog).getByRole('button', { name: '닫기' })
+    const stopBtn = within(dialog).getByRole('button', { name: '종료' })
+    const saveProgressBtn = within(dialog).getByRole('button', { name: '진행 정보 저장' })
+    const cancelTimerBtn = within(dialog).getByRole('button', { name: '타이머 취소' })
+
+    expect(headerWrapper).toContainElement(closeBtn)
+    expect(headerWrapper).toContainElement(stopBtn)
+    expect(stopBtn).toHaveAttribute('type', 'submit')
+    expect(stopBtn).toHaveAttribute('form', form.id)
+    expect(headerWrapper).not.toContainElement(saveProgressBtn)
+    expect(headerWrapper).not.toContainElement(cancelTimerBtn)
+    expect(scrollContainer).toContainElement(saveProgressBtn)
+    expect(scrollContainer).toContainElement(cancelTimerBtn)
+    expect(within(dialog).getAllByRole('button', { name: '닫기' })).toHaveLength(1)
+    expect(within(dialog).queryByRole('button', { name: '보정 후 종료' })).not.toBeInTheDocument()
+
+    fireEvent.click(stopBtn)
+    const alert = await within(dialog).findByRole('alert')
+    expect(Boolean(alert.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(
+      true,
+    )
+    unmount()
+
+    render(
+      <ActiveTimerSheet
+        timer={makeTimer({ id: 72 })}
+        canEdit={false}
+        onClose={vi.fn()}
+        onSaveProgress={vi.fn(async () => null)}
+        onStopWithCorrection={vi.fn(async () => null)}
+        onCancelTimer={vi.fn(async () => null)}
+      />,
+    )
+
+    const viewerDialog = screen.getByRole('dialog', { name: '분유 타이머 보정' })
+    expect(within(viewerDialog).getAllByRole('button', { name: '닫기' })).toHaveLength(1)
+    expect(within(viewerDialog).queryByRole('button', { name: '종료' })).not.toBeInTheDocument()
+    expect(
+      within(viewerDialog).queryByRole('button', { name: '진행 정보 저장' }),
+    ).not.toBeInTheDocument()
+    expect(
+      within(viewerDialog).queryByRole('button', { name: '타이머 취소' }),
+    ).not.toBeInTheDocument()
   })
 })

@@ -91,9 +91,13 @@ export function NativeDialog({
   )
 }
 
+interface BottomSheetDialogProps extends Omit<NativeDialogProps, 'className'> {
+  header?: ReactNode
+}
+
 /**
  * Mobile bottom-sheet / desktop centered-modal variant of `NativeDialog`
- * with Safe Area bottom padding and scroll-contained surface.
+ * with an optional pinned header, independent scroll body, and minimal Safe Area bottom padding.
  */
 export function BottomSheetDialog({
   id,
@@ -101,8 +105,9 @@ export function BottomSheetDialog({
   onClose,
   labelledBy,
   lightDismiss = true,
+  header,
   children,
-}: Omit<NativeDialogProps, 'className'>) {
+}: BottomSheetDialogProps) {
   return (
     <NativeDialog
       id={id}
@@ -112,8 +117,17 @@ export function BottomSheetDialog({
       lightDismiss={lightDismiss}
       className="ft-bottom-sheet w-full sm:max-w-md"
     >
-      <div className="ft-safe-bottom max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-5 text-[var(--ft-text-primary)] shadow-2xl sm:rounded-2xl">
-        {children}
+      <div className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] text-[var(--ft-text-primary)] shadow-2xl sm:max-h-[90dvh] sm:rounded-2xl">
+        {header && (
+          <div className="shrink-0 border-b border-[var(--ft-border)] px-5 pb-3 pt-4">
+            {header}
+          </div>
+        )}
+        <div
+          className={`min-h-0 flex-1 overflow-y-auto px-5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] ${header ? 'pt-4' : 'pt-5'}`}
+        >
+          {children}
+        </div>
       </div>
     </NativeDialog>
   )
