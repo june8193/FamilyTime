@@ -11,6 +11,15 @@ WORKOUT_TEMPLATE_DETAIL_KEYS: tuple[Literal["sets", "reps", "duration_seconds", 
     "side",
 )
 
+_WORKOUT_BENCHMARK_VALUE_KEYS: tuple[Literal["metric_value", "unit"], ...] = (
+    "metric_value",
+    "unit",
+)
+
+WORKOUT_SUMMARY_EXCLUDED_DETAIL_KEYS: frozenset[str] = frozenset(
+    (*WORKOUT_TEMPLATE_DETAIL_KEYS, "is_benchmark", *_WORKOUT_BENCHMARK_VALUE_KEYS)
+)
+
 
 class WorkoutTemplateFieldsMap(TypedDict):
     """Toggle map for built-in workout template fields on a custom Activity Type."""
@@ -270,7 +279,9 @@ class ActivityTypeSpec:
             remaining_details = {
                 k: v
                 for k, v in details.items()
-                if k != "is_benchmark" and (k not in ("metric_value", "unit") or k in fields_by_key)
+                if k != "is_benchmark" and (
+                    k not in _WORKOUT_BENCHMARK_VALUE_KEYS or k in fields_by_key
+                )
             }
 
         unknown_keys = set(remaining_details.keys()) - set(fields_by_key.keys())
