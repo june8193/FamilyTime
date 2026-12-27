@@ -349,6 +349,7 @@ describe('Workout routines settings and category branching', () => {
 
     // Deleting 가슴 muscle group removes its routine item from the routine
     await user.click(within(settingsView).getByRole('tab', { name: '활동 관리' }))
+    await user.click(within(settingsView).getByRole('button', { name: '부위 편집' }))
     const muscleGroupList = within(settingsView).getByRole('list', { name: '운동 부위 목록' })
     const chestRow = within(muscleGroupList).getByText('가슴').closest('li')!
     await user.click(within(chestRow).getByRole('button', { name: '삭제' }))

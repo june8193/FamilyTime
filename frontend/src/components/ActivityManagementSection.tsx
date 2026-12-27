@@ -22,7 +22,14 @@ import {
   resolveActivityTypeColor,
   type ActivityColorKey,
 } from '../utils/activityColor'
+import {
+  matchesActivityNameSearch,
+  matchesMuscleGroupFilter,
+  normalizeMuscleGroupFilter,
+  type MuscleGroupFilterValue,
+} from '../utils/muscleGroupFilter'
 import { ColorSwatchPicker } from './ColorSwatchPicker'
+import { MuscleGroupFilterBar } from './MuscleGroupFilterBar'
 import {
   EDITABLE_CHIP_DELETE_BTN_CLASS,
   EDITABLE_CHIP_WRAPPER_CLASS,
@@ -1101,8 +1108,32 @@ export function ActivityManagementSection({
   const [newFields, setNewFields] = useState<DraftField[]>([])
   const [creating, setCreating] = useState(false)
   const [bulkSaving, setBulkSaving] = useState(false)
+  const [muscleGroupFilter, setMuscleGroupFilter] = useState<MuscleGroupFilterValue>('all')
+  const [searchQuery, setSearchQuery] = useState('')
+  const searchInputId = `${idPrefix}-search`
 
   const builtInTypes = allActivityTypes.filter((t) => t.source_type === 'built-in')
+  const effectiveMuscleGroupFilter = isWorkout
+    ? normalizeMuscleGroupFilter(muscleGroupFilter, muscleGroups, allActivityTypes)
+    : 'all'
+  if (isWorkout && effectiveMuscleGroupFilter !== muscleGroupFilter) {
+    setMuscleGroupFilter(effectiveMuscleGroupFilter)
+  }
+  const validGroupIds = new Set(muscleGroups.map((g) => g.id))
+  const visibleActivityTypes = isWorkout
+    ? allActivityTypes.filter(
+        (t) =>
+          matchesMuscleGroupFilter(t, effectiveMuscleGroupFilter, validGroupIds) &&
+          matchesActivityNameSearch(t, searchQuery),
+      )
+    : allActivityTypes
+  const hasActiveFilter =
+    isWorkout && (effectiveMuscleGroupFilter !== 'all' || searchQuery.trim().length > 0)
+
+  const handleResetFilters = () => {
+    setMuscleGroupFilter('all')
+    setSearchQuery('')
+  }
 
   const resetCreateForm = () => {
     setNewName('')
@@ -1197,7 +1228,18 @@ export function ActivityManagementSection({
           <button
             type="button"
             aria-expanded={createOpen}
-            onClick={() => setCreateOpen((prev) => !prev)}
+            onClick={() => {
+              if (createOpen) {
+                resetCreateForm()
+                return
+              }
+              setNewMuscleGroupId(
+                isWorkout && typeof effectiveMuscleGroupFilter === 'number'
+                  ? effectiveMuscleGroupFilter
+                  : null,
+              )
+              setCreateOpen(true)
+            }}
             className={PRIMARY_COMPACT_BTN_CLASS}
           >
             + 새 활동 추가
@@ -1302,21 +1344,60 @@ export function ActivityManagementSection({
         </form>
       )}
 
-      <div className="space-y-2">
-        {allActivityTypes.map((activityType) => (
-          <ActivityAccordionItem
-            key={activityType.id}
-            activityType={activityType}
-            isWorkout={isWorkout}
+      {isWorkout && (
+        <div className="space-y-2">
+          <MuscleGroupFilterBar
             muscleGroups={muscleGroups}
-            canManage={canManage}
-            store={store}
-            bulkSaving={bulkSaving}
-            makeUid={makeUid}
-            onError={onError}
+            items={allActivityTypes}
+            value={effectiveMuscleGroupFilter}
+            onChange={setMuscleGroupFilter}
           />
-        ))}
-      </div>
+          <div>
+            <label htmlFor={searchInputId} className="sr-only">
+              활동 이름 검색
+            </label>
+            <input
+              id={searchInputId}
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="활동 이름으로 검색"
+              className="w-full min-w-0 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs text-[var(--ft-text-primary)] placeholder:text-[var(--ft-text-muted)]"
+            />
+          </div>
+        </div>
+      )}
+
+      {hasActiveFilter && visibleActivityTypes.length === 0 ? (
+        <div className="space-y-2 rounded-xl bg-[var(--ft-bg-subtle)] px-4 py-6 text-center">
+          <p className="text-xs text-[var(--ft-text-muted)]">
+            조건에 맞는 활동 유형이 없습니다.
+          </p>
+          <button
+            type="button"
+            onClick={handleResetFilters}
+            className={GHOST_ACCENT_BTN_CLASS}
+          >
+            필터 초기화
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {visibleActivityTypes.map((activityType) => (
+            <ActivityAccordionItem
+              key={activityType.id}
+              activityType={activityType}
+              isWorkout={isWorkout}
+              muscleGroups={muscleGroups}
+              canManage={canManage}
+              store={store}
+              bulkSaving={bulkSaving}
+              makeUid={makeUid}
+              onError={onError}
+            />
+          ))}
+        </div>
+      )}
     </section>
   )
 }
