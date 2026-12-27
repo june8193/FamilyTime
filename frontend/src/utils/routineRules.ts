@@ -2009,8 +2009,8 @@ function areActivityFieldMapsEqual(
   for (const [key, valsA] of entriesA) {
     const valsB = mapB.get(key)
     if (!valsB || valsA.length !== valsB.length) return false
-    const sortedA = [...valsA].sort()
-    const sortedB = [...valsB].sort()
+    const sortedA = valsA.toSorted()
+    const sortedB = valsB.toSorted()
     if (sortedA.some((v, idx) => v !== sortedB[idx])) return false
   }
   return true

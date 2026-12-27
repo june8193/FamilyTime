@@ -38,9 +38,9 @@ export function BottomSheetActionHeader({
       </button>
       <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 text-[var(--ft-text-primary)]">
         {iconCode ? <ActivityIcon code={iconCode} className="h-4 w-4 shrink-0" /> : null}
-        <h2 id={titleId} className="truncate text-base font-bold text-[var(--ft-text-primary)]">
+        <h1 id={titleId} className="truncate text-base font-bold text-[var(--ft-text-primary)]">
           {title}
-        </h2>
+        </h1>
       </div>
       {submitAction ? (
         <button

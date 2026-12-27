@@ -193,7 +193,7 @@ export function MultiSelectChipField({
                     checked={isSelected}
                     disabled={disabled}
                     onChange={() => toggleOption(opt)}
-                    className="visually-hidden"
+                    className="sr-only"
                   />
                   <span>{opt}</span>
                 </label>

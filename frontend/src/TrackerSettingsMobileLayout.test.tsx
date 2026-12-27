@@ -119,8 +119,9 @@ describe('TrackerSettingsView mobile responsive forms & 2-tier management cards'
     expect(settingsView).not.toHaveClass('rounded-2xl', 'border', 'shadow-sm')
     expect(settingsView).toHaveClass('lg:rounded-2xl', 'lg:border', 'lg:p-6', 'lg:shadow-sm')
 
-    const heading = within(settingsView).getByRole('heading', { name: '트래커 설정' })
-    expect(heading.parentElement).toHaveClass('hidden', 'lg:block')
+    const heading = within(settingsView).getByRole('heading', { level: 1, name: '트래커 설정' })
+    expect(heading.parentElement).toHaveClass('max-lg:sr-only', 'border-b', 'pb-3')
+    expect(heading.parentElement).not.toHaveClass('hidden')
 
     const trackerInput = screen.getByLabelText('트래커 이름')
     const birthInput = screen.getByLabelText('생년월일 (선택)')

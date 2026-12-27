@@ -479,4 +479,65 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     })
     expect(within(mobileHeader).queryByRole('button', { name: '+ 공지' })).not.toBeInTheDocument()
   })
+
+  it('renders a skip link before mobile header and desktop sidebar connected to #main-content', async () => {
+    mockNavigationFetch({ isSystemAdmin: true, includeFitnessTracker: true })
+
+    render(<App />)
+
+    const skipLink = await screen.findByRole('link', { name: '본문으로 건너뛰기' })
+    const mobileHeader = screen.getByTestId('mobile-header')
+    const desktopSidebar = screen.getByTestId('desktop-sidebar')
+    const main = screen.getByRole('main')
+
+    expect(skipLink).toHaveAttribute('href', '#main-content')
+    expect(skipLink).toHaveClass('visually-hidden')
+    expect(main).toHaveAttribute('id', 'main-content')
+    expect(
+      skipLink.compareDocumentPosition(mobileHeader) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      skipLink.compareDocumentPosition(desktopSidebar) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('exposes exactly one h1 heading on every active primary view (log, summary, settings, app-settings)', async () => {
+    mockNavigationFetch({ isSystemAdmin: true, includeFitnessTracker: true })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const mainNav = await screen.findByRole('navigation', { name: '주 메뉴' })
+
+    // 1. 기록 view
+    await waitFor(() => {
+      const h1s = screen.getAllByRole('heading', { level: 1 })
+      expect(h1s).toHaveLength(1)
+      expect(h1s[0]).toHaveTextContent('장현 육아')
+    })
+
+    // 2. 요약·통계 view
+    await user.click(within(mainNav).getByRole('button', { name: '요약·통계' }))
+    await waitFor(() => {
+      const h1s = screen.getAllByRole('heading', { level: 1 })
+      expect(h1s).toHaveLength(1)
+      expect(h1s[0]).toHaveTextContent(/장현 육아.*요약/)
+    })
+
+    // 3. 트래커 설정 view
+    await user.click(within(mainNav).getByRole('button', { name: '트래커 설정' }))
+    await waitFor(() => {
+      const h1s = screen.getAllByRole('heading', { level: 1 })
+      expect(h1s).toHaveLength(1)
+      expect(h1s[0]).toHaveTextContent('트래커 설정')
+    })
+
+    // 4. 앱 설정 view
+    await user.click(within(screen.getByTestId('desktop-sidebar')).getByRole('button', { name: /앱 설정/ }))
+    await waitFor(() => {
+      const h1s = screen.getAllByRole('heading', { level: 1 })
+      expect(h1s).toHaveLength(1)
+      expect(h1s[0]).toHaveTextContent('앱 설정')
+    })
+  })
 })

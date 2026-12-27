@@ -1534,4 +1534,49 @@ describe('TrackerLiveStore', () => {
       toast.dispose()
     }
   })
+
+  it('sorts loaded entries descending without mutating the source page items array', async () => {
+    const seed = makeSeed()
+    const transport = createInMemoryTrackerTransport(seed)
+    const unsortedItems: EntryItem[] = [
+      makeEntry({
+        id: 11,
+        started_at: '2026-12-20T08:00:00Z',
+        ended_at: '2026-12-20T08:15:00Z',
+        details: { amount_ml: 120 },
+        created_at: '2026-12-20T08:00:00Z',
+        updated_at: '2026-12-20T08:15:00Z',
+      }),
+      makeEntry({
+        id: 12,
+        started_at: '2026-12-20T10:00:00Z',
+        ended_at: '2026-12-20T10:15:00Z',
+        details: { amount_ml: 140 },
+        created_at: '2026-12-20T10:00:00Z',
+        updated_at: '2026-12-20T10:15:00Z',
+      }),
+      makeEntry({
+        id: 13,
+        started_at: '2026-12-20T10:00:00Z',
+        ended_at: '2026-12-20T10:20:00Z',
+        details: { amount_ml: 150 },
+        created_at: '2026-12-20T10:00:00Z',
+        updated_at: '2026-12-20T10:20:00Z',
+      }),
+    ]
+    const originalOrder = unsortedItems.map((e) => e.id)
+    vi.spyOn(transport, 'listEntries').mockResolvedValue({
+      items: unsortedItems,
+      has_more: false,
+      next_cursor: null,
+    })
+
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+    await store.loadTrackers()
+
+    expect(store.getSnapshot().entries.map((e) => e.id)).toEqual([13, 12, 11])
+    expect(unsortedItems.map((e) => e.id)).toEqual(originalOrder)
+    toast.dispose()
+  })
 })

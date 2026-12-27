@@ -101,9 +101,9 @@ export function AiCopyModal({
       <div className="max-h-[90dvh] w-full overflow-y-auto rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-5 text-[var(--ft-text-primary)] shadow-xl">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-base font-bold text-[var(--ft-text-primary)]">
+            <h1 id={titleId} className="text-base font-bold text-[var(--ft-text-primary)]">
               AI 상담용 일과 복사
-            </h2>
+            </h1>
             <p className="mt-0.5 text-xs text-[var(--ft-text-muted)]">
               완료된 기록만 구조화된 마크다운으로 정리합니다.
             </p>

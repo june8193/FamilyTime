@@ -95,7 +95,7 @@ function RadioChipGroup({
               checked={value === opt.value}
               disabled={disabled}
               onChange={() => onSelect(opt.value)}
-              className="visually-hidden"
+              className="sr-only"
             />
             <span>{opt.label}</span>
           </label>

@@ -3,6 +3,7 @@ import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidatio
 import type { AdminOAuthClient, CreatedAdminOAuthClient } from '../types/oauth'
 import { readErrorDetail } from '../utils/api'
 import { copyTextToClipboard, formatApiKeyTimestamp } from '../utils/apiKeys'
+import { setAutofocusAttribute } from '../utils/autofocus'
 import {
   DANGER_ALERT_CLASS,
   DANGER_COMPACT_BTN_CLASS,
@@ -351,9 +352,9 @@ export function AdminOAuthClientsSection() {
         className="w-full max-w-sm"
       >
         <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-5 text-[var(--ft-text-primary)] shadow-xl">
-          <h3 id={deleteDialogTitleId} className="text-sm font-semibold text-[var(--ft-text-primary)]">
+          <h1 id={deleteDialogTitleId} className="text-sm font-semibold text-[var(--ft-text-primary)]">
             사전 등록 클라이언트를 삭제할까요?
-          </h3>
+          </h1>
           <p className="mt-2 text-xs text-[var(--ft-text-secondary)]">
             <strong className="font-semibold text-[var(--ft-text-primary)]">
               {deleteTarget?.client_name}
@@ -363,6 +364,7 @@ export function AdminOAuthClientsSection() {
           <div className="mt-4 flex justify-end gap-2">
             <button
               type="button"
+              ref={setAutofocusAttribute}
               disabled={deleting}
               onClick={() => setDeleteTarget(null)}
               className={TONAL_BTN_CLASS}

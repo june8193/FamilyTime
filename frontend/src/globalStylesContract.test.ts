@@ -64,6 +64,25 @@ function findUnguardedViolations(pattern: RegExp): string[] {
   return violations
 }
 
+function findClosingBraceIndex(css: string, openBraceIndex: number): number {
+  let depth = 1
+  let i = openBraceIndex + 1
+  while (i < css.length && depth > 0) {
+    if (css[i] === '{') depth += 1
+    else if (css[i] === '}') depth -= 1
+    i += 1
+  }
+  return i
+}
+
+function extractAtRuleBlock(css: string, headerPattern: RegExp): string | null {
+  const match = headerPattern.exec(css)
+  if (!match) return null
+  const openBraceIndex = match.index + match[0].length - 1
+  const endIndex = findClosingBraceIndex(css, openBraceIndex)
+  return css.slice(openBraceIndex + 1, endIndex - 1)
+}
+
 function extractLayerBaseBlocks(css: string): { insideBase: string; outsideBase: string } {
   const insideParts: string[] = []
   const outsideParts: string[] = []
@@ -74,16 +93,10 @@ function extractLayerBaseBlocks(css: string): { insideBase: string; outsideBase:
   while ((match = layerPattern.exec(css)) !== null) {
     outsideParts.push(css.slice(cursor, match.index))
     const openBraceIndex = match.index + match[0].length - 1
-    let depth = 1
-    let i = openBraceIndex + 1
-    while (i < css.length && depth > 0) {
-      if (css[i] === '{') depth += 1
-      else if (css[i] === '}') depth -= 1
-      i += 1
-    }
-    insideParts.push(css.slice(openBraceIndex + 1, i - 1))
-    cursor = i
-    layerPattern.lastIndex = i
+    const endIndex = findClosingBraceIndex(css, openBraceIndex)
+    insideParts.push(css.slice(openBraceIndex + 1, endIndex - 1))
+    cursor = endIndex
+    layerPattern.lastIndex = endIndex
   }
   outsideParts.push(css.slice(cursor))
 
@@ -149,6 +162,16 @@ describe('Global stylesheet mobile layout & touch target contract', () => {
 
   it('declares safe-area-inset-top padding on .ft-mobile-top-header', () => {
     expect(indexCss).toMatch(/\.ft-mobile-top-header\s*\{[^}]*padding-top:\s*env\(safe-area-inset-top,\s*0px\);/)
+  })
+
+  it('defines .visually-hidden:where(:not(:focus-within, :active)) and visible focus styling for .skip-link', () => {
+    expect(indexCss).not.toMatch(/^\.visually-hidden\s*\{/m)
+    expect(indexCss).toMatch(
+      /\.visually-hidden:where\(:not\(:focus-within,\s*:active\)\)\s*\{[^}]*clip-path:\s*inset\(50%\)/,
+    )
+    expect(indexCss).toMatch(
+      /\.skip-link:where\(:focus-within,\s*:active\)\s*\{[^}]*position:\s*fixed;/,
+    )
   })
 })
 
@@ -257,5 +280,101 @@ describe('SortableList scoped view transition & drop marker contract', () => {
     expect(indexCss).toMatch(/var\(--drop-y/)
     expect(indexCss).toMatch(/var\(--drop-w/)
     expect(indexCss).toMatch(/@media\s*\(forced-colors:\s*active\)[\s\S]*\.ft-sortable-list\[data-drop\]::after[\s\S]*Highlight/)
+  })
+})
+
+describe('CSS progressive enhancement contract (scrollbar, Top Layer, forced colors)', () => {
+  it('declares ::-webkit-scrollbar thumb/track fallback inside @supports not (scrollbar-color: auto) and never transitions/animates scrollbar-color', () => {
+    const fallbackBlock = extractAtRuleBlock(
+      indexCss,
+      /@supports\s+not\s*\(\s*scrollbar-color:\s*auto\s*\)\s*\{/,
+    )
+    expect(fallbackBlock).not.toBeNull()
+    expect(fallbackBlock!).toMatch(/::-webkit-scrollbar\s*\{[^}]*width:\s*\d+px;[^}]*height:\s*\d+px;/)
+    expect(fallbackBlock!).toMatch(/::-webkit-scrollbar-thumb\s*\{[^}]*background-color:\s*var\(--ft-scrollbar-thumb\);/)
+    expect(fallbackBlock!).toMatch(/::-webkit-scrollbar-track\s*\{[^}]*background-color:\s*var\(--ft-scrollbar-track\);/)
+    expect(fallbackBlock!).toContain('--ft-scrollbar-thumb-light')
+    expect(fallbackBlock!).toContain('--ft-scrollbar-thumb-dark')
+
+    expect(indexCss).not.toMatch(/\b(?:transition|animation)(?:-[a-z-]+)?\s*:[^;]*scrollbar-color/)
+  })
+
+  it('defines Top Layer allow-discrete entry/exit transitions with @starting-style for dialog, ::backdrop, and [popover], and disables them under prefers-reduced-motion: reduce', () => {
+    // Transition shorthand MUST NOT include allow-discrete inline; separate transition-behavior declaration follows it
+    expect(indexCss).not.toMatch(/\btransition\s*:[^;]*allow-discrete/)
+
+    const sharedTopLayerRule = extractAtRuleBlock(
+      indexCss,
+      /(?:^|\n)dialog,\s*dialog::backdrop,\s*\[popover\]\s*\{/,
+    )
+    expect(sharedTopLayerRule).not.toBeNull()
+    expect(sharedTopLayerRule!).toMatch(/transition-duration:\s*0\.2s;/)
+    expect(sharedTopLayerRule!).toMatch(/transition-timing-function:\s*ease-out;/)
+    expect(sharedTopLayerRule!).toMatch(/transition-behavior:\s*allow-discrete;/)
+
+    const dialogRule = extractAtRuleBlock(indexCss, /(?:^|\n)dialog\s*\{/)
+    expect(dialogRule).not.toBeNull()
+    expect(dialogRule!).toMatch(/opacity:\s*0;/)
+    expect(dialogRule!).toMatch(/transition-property:\s*[^;]*\bdisplay\b[^;]*\boverlay\b[^;]*;/)
+
+    const dialogOpenRule = extractAtRuleBlock(indexCss, /(?:^|\n)dialog\[open\]\s*\{/)
+    expect(dialogOpenRule).not.toBeNull()
+    expect(dialogOpenRule!).toMatch(/opacity:\s*1;/)
+    expect(dialogOpenRule!).toMatch(/@starting-style\s*\{\s*opacity:\s*0;\s*\}/)
+
+    const backdropRule = extractAtRuleBlock(indexCss, /(?:^|\n)dialog::backdrop\s*\{/)
+    expect(backdropRule).not.toBeNull()
+    expect(backdropRule!).toMatch(/background-color:\s*rgba\(23,\s*22,\s*21,\s*0\);/)
+    expect(backdropRule!).toMatch(/transition-property:\s*[^;]*\bdisplay\b[^;]*\boverlay\b[^;]*;/)
+
+    const backdropOpenRule = extractAtRuleBlock(indexCss, /(?:^|\n)dialog\[open\]::backdrop\s*\{/)
+    expect(backdropOpenRule).not.toBeNull()
+    expect(backdropOpenRule!).toMatch(/background-color:\s*rgba\(23,\s*22,\s*21,\s*0\.5\);/)
+    expect(backdropOpenRule!).toMatch(/@starting-style\s*\{\s*background-color:\s*rgba\(23,\s*22,\s*21,\s*0\);\s*\}/)
+
+    const popoverSectionIndex = indexCss.indexOf('/* Top-layer popover toast region */')
+    expect(popoverSectionIndex).toBeGreaterThan(-1)
+    const popoverRule = extractAtRuleBlock(
+      indexCss.slice(popoverSectionIndex),
+      /(?:^|\n)\[popover\]\s*\{/,
+    )
+    expect(popoverRule).not.toBeNull()
+    expect(popoverRule!).toMatch(/opacity:\s*0;/)
+    expect(popoverRule!).toMatch(/transition-property:\s*[^;]*\bdisplay\b[^;]*\boverlay\b[^;]*;/)
+
+    const popoverOpenRule = extractAtRuleBlock(
+      indexCss,
+      /(?:^|\n)\[popover\]:is\(:popover-open,\s*\.\\:popover-open\)\s*\{/,
+    )
+    expect(popoverOpenRule).not.toBeNull()
+    expect(popoverOpenRule!).toMatch(/display:\s*flex;/)
+    expect(popoverOpenRule!).toMatch(/opacity:\s*1;/)
+    expect(popoverOpenRule!).toMatch(/@starting-style\s*\{\s*opacity:\s*0;\s*\}/)
+
+    const noPrefBlock = extractAtRuleBlock(
+      indexCss,
+      /@media\s*\(prefers-reduced-motion:\s*no-preference\)\s*\{/,
+    )
+    expect(noPrefBlock).not.toBeNull()
+    expect(noPrefBlock!).toMatch(/transform:\s*scale\(/)
+    expect(noPrefBlock!).toMatch(/transform:\s*translateY\(/)
+
+    expect(indexCss).toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{\s*dialog,\s*dialog::backdrop,\s*\[popover\]\s*\{\s*transition:\s*none;\s*\}\s*\}/,
+    )
+  })
+
+  it('highlights selected .ft-radio-chip:has(:checked) (including data-tone variants) with Highlight border and outline in forced-colors mode', () => {
+    const radioChipIndex = indexCss.indexOf('.ft-radio-chip[data-tone="teal"]:has(:checked)')
+    expect(radioChipIndex).toBeGreaterThan(-1)
+    const forcedColorsBlock = extractAtRuleBlock(
+      indexCss.slice(radioChipIndex),
+      /@media\s*\(forced-colors:\s*active\)\s*\{/,
+    )
+    expect(forcedColorsBlock).not.toBeNull()
+    expect(forcedColorsBlock!).toMatch(/\.ft-radio-chip:has\(:checked\)/)
+    expect(forcedColorsBlock!).toMatch(/\.ft-radio-chip\[data-tone\]:has\(:checked\)/)
+    expect(forcedColorsBlock!).toMatch(/border-color:\s*Highlight;/)
+    expect(forcedColorsBlock!).toMatch(/outline:\s*2px\s+solid\s+Highlight;/)
   })
 })

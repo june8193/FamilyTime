@@ -3609,5 +3609,28 @@ describe('daily_window target_activity_filters', () => {
     expect(items[0]?.summary).toBe('매일 14:30 ~ 21:00 · 대상: 수면(낮잠)')
     expect(items[1]?.summary).toBe('매일 07:00 ~ 14:00 · 대상: 식사(아침·점심)')
   })
+
+  it('compares count_interval filter arrays order-independently without mutating the source arrays', () => {
+    const sourceValues = ['점심', '아침']
+    const targetValues = ['아침', '점심']
+    const draft = {
+      ...createRoutineRuleDraft(null, [mealType]),
+      name: '중복 조건 규칙',
+      ruleType: 'count_interval' as const,
+      sourceIds: [301],
+      sourceFilters: { '301': { meal_type: sourceValues } },
+      targetIds: [301],
+      targetFilters: { '301': { meal_type: targetValues } },
+      targetCount: '2',
+    }
+
+    const result = compileRoutineRuleDraft(draft, [mealType])
+    expect(result).toEqual({
+      ok: false,
+      error: '기준 활동과 대상/리셋 활동 조건이 완전히 동일할 수 없습니다.',
+    })
+    expect(sourceValues).toEqual(['점심', '아침'])
+    expect(targetValues).toEqual(['아침', '점심'])
+  })
 })
 
