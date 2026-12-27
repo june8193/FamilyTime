@@ -357,6 +357,10 @@ describe('useEntryTimeRange', () => {
 
     expect(result.current.start.statusMessage).toBeNull()
     expect(result.current.end.statusMessage).toBeNull()
+    expect(result.current.start.plusDisabled).toBe(true)
+    expect(result.current.start.minusDisabled).toBe(true)
+    expect(result.current.end.plusDisabled).toBe(true)
+    expect(result.current.end.minusDisabled).toBe(true)
 
     // All mutations are no-ops in readOnly mode
     act(() => {
@@ -479,6 +483,10 @@ describe('useEntryTimeRange', () => {
     expect(onEndedAtChange).not.toHaveBeenCalled()
     expect(result.current.start.statusMessage).toBeNull()
     expect(result.current.end.statusMessage).toBeNull()
+    expect(result.current.start.plusDisabled).toBe(true)
+    expect(result.current.start.minusDisabled).toBe(true)
+    expect(result.current.end.plusDisabled).toBe(true)
+    expect(result.current.end.minusDisabled).toBe(true)
   })
 
   it('omits reversal notice and disables end controls when onEndedAtChange is missing, and clears stale linked/end notices across supportsTimer toggles', () => {

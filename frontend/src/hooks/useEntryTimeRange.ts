@@ -43,13 +43,7 @@ export interface EntryTimeRangeState {
 interface StartStatusFeedback {
   message: string
   linkedEndedAt?: string
-  clampMessage?: string | null
-}
-
-function unlinkStartStatusFeedback(
-  feedback: StartStatusFeedback | null,
-): StartStatusFeedback | null {
-  return feedback?.clampMessage ? { message: feedback.clampMessage } : null
+  clampMessage?: string
 }
 
 /**
@@ -92,12 +86,14 @@ export function useEntryTimeRange({
     setEndStatusMessage(null)
   }
 
-  const shouldUnlinkStartFeedback =
+  if (
     startStatusFeedback?.linkedEndedAt !== undefined &&
     ((canEditEndedAtChanged && !canEditEndedAt) ||
       (endedAtChanged && startStatusFeedback.linkedEndedAt !== endedAt))
-  if (shouldUnlinkStartFeedback) {
-    setStartStatusFeedback(unlinkStartStatusFeedback(startStatusFeedback))
+  ) {
+    setStartStatusFeedback(
+      startStatusFeedback.clampMessage ? { message: startStatusFeedback.clampMessage } : null,
+    )
   }
 
   const startStepper = getStartTimeStepperState(startedAt, currentNowMs)
@@ -121,7 +117,8 @@ export function useEntryTimeRange({
         ? {
             message: result.statusMessage,
             linkedEndedAt: result.endedAt,
-            clampMessage: result.endedAt !== undefined ? result.clampMessage : null,
+            clampMessage:
+              result.endedAt !== undefined ? (result.clampMessage ?? undefined) : undefined,
           }
         : null,
     )
@@ -145,8 +142,8 @@ export function useEntryTimeRange({
   return {
     start: {
       value: startedAt,
-      plusDisabled: startStepper.plusDisabled,
-      minusDisabled: startStepper.minusDisabled,
+      plusDisabled: readOnly || startStepper.plusDisabled,
+      minusDisabled: readOnly || startStepper.minusDisabled,
       statusMessage: readOnly ? null : (startStatusFeedback?.message ?? null),
       onInputChange: (nextValue) => {
         if (readOnly) return
@@ -168,8 +165,8 @@ export function useEntryTimeRange({
     },
     end: {
       value: normalizedEndedAt,
-      plusDisabled: !canEditEndedAt || endStepper.plusDisabled,
-      minusDisabled: !canEditEndedAt || endStepper.minusDisabled,
+      plusDisabled: endDisabled || endStepper.plusDisabled,
+      minusDisabled: endDisabled || endStepper.minusDisabled,
       statusMessage: endDisabled ? null : endStatusMessage,
       onInputChange: (nextValue) => {
         if (endDisabled) return
