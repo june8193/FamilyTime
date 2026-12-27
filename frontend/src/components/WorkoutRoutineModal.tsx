@@ -11,6 +11,7 @@ import {
   type WorkoutRoutineType,
 } from '../types/tracker'
 import { isActivityColorKey, type ActivityColorKey } from '../utils/activityColor'
+import { canUseGoalPerSide } from '../utils/workoutToday'
 import { ColorSwatchPicker } from './ColorSwatchPicker'
 import { BottomSheetDialog } from './NativeDialog'
 
@@ -66,17 +67,16 @@ export function WorkoutRoutineModal({
   const defaultActivityId = activeActivityTypes[0] ? String(activeActivityTypes[0].id) : ''
   const defaultMuscleGroupId = muscleGroups[0] ? String(muscleGroups[0].id) : ''
 
-  const activitySupportsSide = (activityTypeId: string): boolean =>
-    Boolean(activeActivityById.get(activityTypeId)?.template_fields?.side)
-
-  const canUseGoalPerSide = (
+  const isItemGoalPerSideEligible = (
     item: Pick<DraftRoutineItem, 'target_type' | 'activity_type_id' | 'goal_type'>,
     targetRoutineType: WorkoutRoutineType,
   ): boolean =>
-    targetRoutineType === 'regular' &&
-    item.target_type === 'activity' &&
-    item.goal_type !== 'none' &&
-    activitySupportsSide(item.activity_type_id)
+    canUseGoalPerSide({
+      routineType: targetRoutineType,
+      targetKind: item.target_type,
+      goalType: item.goal_type,
+      supportsSide: Boolean(activeActivityById.get(item.activity_type_id)?.template_fields?.side),
+    })
 
   const [nextItemKey, setNextItemKey] = useState(
     () => (initialRoutine?.items.length ?? 0) + 1,
@@ -97,7 +97,7 @@ export function WorkoutRoutineModal({
           const activityTypeId =
             item.activity_type_id !== null ? String(item.activity_type_id) : defaultActivityId
           const goalType: WorkoutRoutineGoalType = item.goal_type ?? 'none'
-          const eligible = canUseGoalPerSide(
+          const eligible = isItemGoalPerSideEligible(
             { target_type: targetType, activity_type_id: activityTypeId, goal_type: goalType },
             initialRoutine.routine_type,
           )
@@ -142,7 +142,7 @@ export function WorkoutRoutineModal({
       prev.map((item) => {
         if (item.key !== key) return item
         const next = { ...item, ...patch }
-        if (!canUseGoalPerSide(next, routineType)) {
+        if (!isItemGoalPerSideEligible(next, routineType)) {
           next.goal_per_side = false
         }
         return next
@@ -217,7 +217,7 @@ export function WorkoutRoutineModal({
         muscle_group_id: isMuscleGroup ? targetId : null,
         goal_type: item.goal_type,
         goal_value: goalValue,
-        goal_per_side: canUseGoalPerSide(item, routineType) && item.goal_per_side,
+        goal_per_side: isItemGoalPerSideEligible(item, routineType) && item.goal_per_side,
         note: item.note.trim() || null,
       })
     }
@@ -531,7 +531,7 @@ export function WorkoutRoutineModal({
                       )}
                     </div>
 
-                    {canUseGoalPerSide(item, routineType) && (
+                    {isItemGoalPerSideEligible(item, routineType) && (
                       <div className="space-y-0.5 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2.5 py-2">
                         <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--ft-text-primary)]">
                           <input

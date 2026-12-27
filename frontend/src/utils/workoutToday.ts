@@ -159,6 +159,30 @@ export function canUseGoalPerSide({
   )
 }
 
+/** Returns true when a regular Workout Routine item has a non-`'none'` goal type and a positive value. */
+export function hasPositiveWorkoutGoal(
+  goalType: WorkoutRoutineGoalType | null | undefined,
+  goalValue: number | null | undefined,
+): goalValue is number {
+  return Boolean(
+    goalType &&
+      goalType !== 'none' &&
+      goalValue !== null &&
+      goalValue !== undefined &&
+      goalValue > 0,
+  )
+}
+
+/** Formats a regular Workout Routine item's target label (`각 {goal}{unit}` or `{goal}{unit}`). */
+export function formatGoalTargetLabel(
+  goalType: WorkoutRoutineGoalType,
+  goalValue: number | null,
+  goalPerSide = false,
+): string {
+  const unit = WORKOUT_GOAL_UNIT_LABEL[goalType]
+  return goalPerSide ? `각 ${goalValue}${unit}` : `${goalValue}${unit}`
+}
+
 /** Formats a regular Workout Routine item's goal progress label (`각 {goal}{unit}` or `{current} / {goal}{unit}`). */
 export function formatGoalProgressLabel(
   goalType: WorkoutRoutineGoalType,
@@ -166,8 +190,10 @@ export function formatGoalProgressLabel(
   currentValue: number,
   goalPerSide = false,
 ): string {
-  const unit = WORKOUT_GOAL_UNIT_LABEL[goalType]
-  return goalPerSide ? `각 ${goalValue}${unit}` : `${currentValue} / ${goalValue}${unit}`
+  if (goalPerSide) {
+    return formatGoalTargetLabel(goalType, goalValue, true)
+  }
+  return `${currentValue} / ${formatGoalTargetLabel(goalType, goalValue, false)}`
 }
 
 export interface RegularActivityActionState {
@@ -673,7 +699,7 @@ export function projectWorkoutToday({
       for (const item of orderedItems) {
         const goalType: WorkoutRoutineGoalType = item.goal_type ?? 'none'
         const goalValue = item.goal_value ?? null
-        const hasGoal = goalType !== 'none' && goalValue !== null && goalValue > 0
+        const hasGoal = hasPositiveWorkoutGoal(goalType, goalValue)
 
         if (item.activity_type_id !== null) {
           const activityType = activityById.get(item.activity_type_id) ?? null

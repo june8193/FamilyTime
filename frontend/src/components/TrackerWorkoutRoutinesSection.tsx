@@ -2,7 +2,11 @@ import { useState, useSyncExternalStore } from 'react'
 import type { TrackerLiveStore } from '../stores/trackerLiveStore'
 import type { WorkoutRoutinePayload } from '../transport/trackerTransport'
 import type { ActivityTypeItem, WorkoutRoutine } from '../types/tracker'
-import { WORKOUT_GOAL_UNIT_LABEL } from '../utils/workoutToday'
+import {
+  canUseGoalPerSide,
+  formatGoalTargetLabel,
+  hasPositiveWorkoutGoal,
+} from '../utils/workoutToday'
 import { SortableList } from './SortableList'
 import { WorkoutRoutineModal } from './WorkoutRoutineModal'
 
@@ -75,8 +79,8 @@ export function TrackerWorkoutRoutinesSection({
         if (item.muscle_group_id != null) {
           const groupName =
             muscleGroupNameById.get(item.muscle_group_id) ?? `부위 #${item.muscle_group_id}`
-          if (item.goal_type && item.goal_type !== 'none' && item.goal_value !== null) {
-            return `[부위] ${groupName} ${item.goal_value}${WORKOUT_GOAL_UNIT_LABEL[item.goal_type]}`
+          if (item.goal_type && hasPositiveWorkoutGoal(item.goal_type, item.goal_value)) {
+            return `[부위] ${groupName} ${formatGoalTargetLabel(item.goal_type, item.goal_value)}`
           }
           return `[부위] ${groupName}`
         }
@@ -89,10 +93,16 @@ export function TrackerWorkoutRoutinesSection({
         if (routine.routine_type === 'benchmark') {
           return `${actName}(${item.metric_unit ?? '회'})`
         }
-        if (item.goal_type && item.goal_type !== 'none' && item.goal_value !== null) {
-          const prefix =
-            item.goal_per_side && activityType?.template_fields?.side === true ? '각 ' : ''
-          return `${actName} ${prefix}${item.goal_value}${WORKOUT_GOAL_UNIT_LABEL[item.goal_type]}`
+        if (item.goal_type && hasPositiveWorkoutGoal(item.goal_type, item.goal_value)) {
+          const perSide =
+            Boolean(item.goal_per_side) &&
+            canUseGoalPerSide({
+              routineType: routine.routine_type,
+              targetKind: 'activity',
+              goalType: item.goal_type,
+              supportsSide: Boolean(activityType?.template_fields?.side),
+            })
+          return `${actName} ${formatGoalTargetLabel(item.goal_type, item.goal_value, perSide)}`
         }
         return actName
       })

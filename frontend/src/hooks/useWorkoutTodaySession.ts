@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react'
+import { scrollElementIntoView } from './useHorizontalScrollFade'
 import type { EntryCreatePayload } from '../transport/trackerTransport'
 import type {
   ActivityTypeItem,
   EntryItem,
+  EntryPrefillHints,
   EntrySide,
-  LatestEntryTemplate,
   WorkoutRoutine,
 } from '../types/tracker'
+import { buildDirectEntryPayload, type NightSleepWindow } from '../utils/activityCatalog'
 import {
   buildQuickLogWorkoutEntryPayload,
   isBenchmarkItemCompleted,
@@ -58,11 +60,6 @@ export interface WorkoutTodaySessionActions {
     activityType: ActivityTypeItem,
     details: Record<string, unknown>,
   ) => Promise<boolean>
-  buildTimerCandidateDetails: (
-    activityType: ActivityTypeItem,
-    detailsOverride?: Record<string, unknown>,
-  ) => Record<string, unknown>
-  onFocusActiveTimer: (activityTypeId: number) => void
   onNotify: (message: string, tone: 'status' | 'alert') => void
 }
 
@@ -70,7 +67,8 @@ export interface UseWorkoutTodaySessionOptions {
   trackerId: number
   projection: WorkoutTodayProjection
   canEdit: boolean
-  latestByActivity?: Record<string, LatestEntryTemplate>
+  prefill?: EntryPrefillHints
+  nightSleepWindow?: NightSleepWindow
   activeTimers: readonly EntryItem[]
   pendingTimerActivityTypeIds?: ReadonlySet<number>
   pendingEntryIds?: ReadonlySet<number>
@@ -318,12 +316,14 @@ export function useWorkoutTodaySession({
   trackerId,
   projection,
   canEdit,
-  latestByActivity,
+  prefill,
+  nightSleepWindow,
   activeTimers,
   pendingTimerActivityTypeIds,
   pendingEntryIds,
   actions,
 }: UseWorkoutTodaySessionOptions): WorkoutTodaySession {
+  const latestByActivity = prefill?.latest_by_activity
   const { pendingIds: pendingRoutineIds, runExclusive: runRoutineExclusive } = useInFlightIds()
   const { pendingIds: pendingQuickLogIds, runExclusive: runQuickLogExclusive } = useInFlightIds()
   const { pendingIds: pendingLocalTimerIds, runExclusive: runTimerStartExclusive } =
@@ -499,13 +499,24 @@ export function useWorkoutTodaySession({
     },
     startDirectTimer: (activityType, side) => {
       if (!canEdit || !activityType.supports_timer) return Promise.resolve()
-      if (activeTimers.some((timer) => timer.activity_type_id === activityType.id)) {
-        actions.onFocusActiveTimer(activityType.id)
+      const runningTimer = activeTimers.find((timer) => timer.activity_type_id === activityType.id)
+      if (runningTimer) {
+        const target =
+          document.querySelector<HTMLElement>(`[data-testid="active-timer-${runningTimer.id}"]`) ??
+          document.querySelector<HTMLElement>('[data-testid="active-timers-section"]')
+        scrollElementIntoView(target, { block: 'center' })
         return Promise.resolve()
       }
       return runTimerStartExclusive(activityType.id, async () => {
         const detailsOverride = side ? { side } : undefined
-        const candidateDetails = actions.buildTimerCandidateDetails(activityType, detailsOverride)
+        const candidateDetails = buildDirectEntryPayload(
+          activityType,
+          prefill,
+          new Date(),
+          nightSleepWindow,
+          true,
+          detailsOverride,
+        ).details
         const confirmed = await actions.confirmRestrictedAction(activityType, candidateDetails)
         if (!confirmed) return
         await actions.startDirectTimer(activityType, detailsOverride)

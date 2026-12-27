@@ -551,4 +551,107 @@ describe('Workout routines settings and category branching', () => {
     const editDialog = await screen.findByRole('dialog', { name: '운동 루틴 수정' })
     expect(within(editDialog).getByLabelText('좌/우 각각 목표 1')).toBeChecked()
   })
+
+  it('keeps goal_per_side and positive-goal rules consistent across settings summary, modal, and 오늘의 운동', async () => {
+    const user = userEvent.setup()
+    const sideDisabledActivity: ActivityTypeItem = {
+      id: 206,
+      tracker_id: 20,
+      category: 'workout',
+      code: 'side_disabled',
+      name: '단일 방향 스트레칭',
+      source_type: 'custom',
+      supports_timer: false,
+      is_active: true,
+      copy_previous_entry: false,
+      standalone: false,
+      template_fields: {
+        sets: false,
+        reps: false,
+        duration_seconds: true,
+        side: false,
+        memo: true,
+      },
+      display_order: 3,
+      color: 'teal',
+      field_schema: [],
+    }
+    const seededRoutine: WorkoutRoutine = {
+      id: 77,
+      tracker_id: 20,
+      name: '규칙 일치 루틴',
+      routine_type: 'regular',
+      color: 'teal',
+      memo: null,
+      display_order: 0,
+      activated_date: null,
+      items: [
+        {
+          id: 771,
+          routine_id: 77,
+          activity_type_id: 206,
+          muscle_group_id: null,
+          goal_type: 'seconds',
+          goal_value: 30,
+          goal_per_side: true,
+          metric_unit: null,
+          note: null,
+          display_order: 0,
+        },
+        {
+          id: 772,
+          routine_id: 77,
+          activity_type_id: 201,
+          muscle_group_id: null,
+          goal_type: 'reps',
+          goal_value: 0,
+          goal_per_side: false,
+          metric_unit: null,
+          note: null,
+          display_order: 1,
+        },
+      ],
+      created_by: 1,
+      updated_by: 1,
+      created_at: '2026-12-20T00:00:00Z',
+      updated_at: '2026-12-20T00:00:00Z',
+    }
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...makeWorkoutTracker('Owner'), activity_types: [...WORKOUT_ACTIVITIES, sideDisabledActivity] }],
+      workoutRoutines: [seededRoutine],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        transport={transport}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+      />,
+    )
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+    const settingsView = await screen.findByRole('region', { name: '트래커 설정' })
+    await user.click(within(settingsView).getByRole('tab', { name: '운동 루틴' }))
+
+    const row = (await within(settingsView).findByText('규칙 일치 루틴')).closest('li')!
+    // side=false drops "각 " and non-positive goal_value=0 is omitted just like 오늘의 운동
+    expect(within(row).getByText('단일 방향 스트레칭 30초 · 푸시업')).toBeInTheDocument()
+
+    // Modal hides goal_per_side checkbox for side=false activity
+    await user.click(within(row).getByRole('button', { name: '규칙 일치 루틴 수정' }))
+    const editDialog = await screen.findByRole('dialog', { name: '운동 루틴 수정' })
+    expect(within(editDialog).queryByLabelText('좌/우 각각 목표 1')).not.toBeInTheDocument()
+    await user.click(within(editDialog).getByRole('button', { name: '닫기' }))
+
+    // 오늘의 운동 matches: total 30초 (no 각) and 푸시업 shown without goal
+    await user.click(within(sidebar).getByRole('button', { name: '기록' }))
+    const topBar = await screen.findByTestId('workout-today-top-bar')
+    await user.click(within(topBar).getByRole('button', { name: '+ 규칙 일치 루틴' }))
+    const card = (await screen.findByRole('heading', { name: '규칙 일치 루틴' })).closest('article')!
+    expect(within(card).getByText('0 / 30초')).toBeInTheDocument()
+    expect(within(card).queryByText('각 30초')).not.toBeInTheDocument()
+    expect(within(card).getByText('오늘 0건')).toBeInTheDocument()
+  })
 })

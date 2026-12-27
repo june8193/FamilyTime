@@ -5,7 +5,6 @@ import {
 } from '../controllers/appUpdateController'
 import { createToastController } from '../controllers/toastController'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
-import { scrollElementIntoView } from '../hooks/useHorizontalScrollFade'
 import { useThemePreference } from '../hooks/useThemePreference'
 import { useVisibilityNow } from '../hooks/useVisibilityNow'
 import { createTrackerLiveStore } from '../stores/trackerLiveStore'
@@ -23,7 +22,6 @@ import { copyAsyncTextWithGesture } from '../utils/clipboard'
 import { buildFieldPresetsController } from '../utils/presets'
 import {
   buildDirectEntryDetails,
-  buildDirectEntryPayload,
   resolveNightSleepWindow,
   requiresQuickEntryModal,
 } from '../utils/activityCatalog'
@@ -737,37 +735,14 @@ export function TrackerShell({
                       activeTimers={activeTimers}
                       pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
                       pendingEntryIds={pendingEntryIds}
-                      latestByActivity={prefill.latest_by_activity}
+                      prefill={prefill}
+                      nightSleepWindow={resolveNightSleepWindow(activeTracker)}
                       actions={{
                         activateRoutine: store.activateWorkoutRoutine,
                         deactivateRoutine: store.deactivateWorkoutRoutine,
                         createQuickEntry: store.createEntry,
                         startDirectTimer: store.startDirectTimer,
                         confirmRestrictedAction,
-                        buildTimerCandidateDetails: (activityType, detailsOverride) =>
-                          buildDirectEntryPayload(
-                            activityType,
-                            store.getSnapshot().prefill,
-                            new Date(),
-                            resolveNightSleepWindow(activeTracker),
-                            true,
-                            detailsOverride,
-                          ).details,
-                        onFocusActiveTimer: (activityTypeId) => {
-                          const runningTimer = activeTimers.find(
-                            (t) => t.activity_type_id === activityTypeId,
-                          )
-                          const target =
-                            (runningTimer
-                              ? document.querySelector<HTMLElement>(
-                                  `[data-testid="active-timer-${runningTimer.id}"]`,
-                                )
-                              : null) ??
-                            document.querySelector<HTMLElement>(
-                              '[data-testid="active-timers-section"]',
-                            )
-                          scrollElementIntoView(target, { block: 'center' })
-                        },
                         onNotify: toastController.showToast,
                       }}
                       onSelectActivityType={(activityType) => void handleSelectActivityType(activityType)}

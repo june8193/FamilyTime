@@ -5,19 +5,17 @@ import {
   getRegularItemCompletionSnapshot,
   useWorkoutTodaySession,
   type ItemCompletionSnapshot,
-  type WorkoutActivityResolvedActions,
   type WorkoutRoutineDisclosure,
   type WorkoutTodaySessionActions,
 } from '../hooks/useWorkoutTodaySession'
 import type {
   ActivityTypeItem,
   EntryItem,
-  EntrySide,
-  LatestEntryTemplate,
+  EntryPrefillHints,
   TrackerRole,
   WorkoutRoutine,
 } from '../types/tracker'
-import { isTimerOverdue } from '../utils/activityCatalog'
+import { isTimerOverdue, type NightSleepWindow } from '../utils/activityCatalog'
 import { isActivityColorKey, resolveActivityTypeColor, type ActivityColorKey } from '../utils/activityColor'
 import {
   computeWorkoutSideBadge,
@@ -47,7 +45,8 @@ interface WorkoutTodaySectionProps {
   activeTimers: readonly EntryItem[]
   pendingTimerActivityTypeIds?: ReadonlySet<number>
   pendingEntryIds?: ReadonlySet<number>
-  latestByActivity?: Record<string, LatestEntryTemplate>
+  prefill?: EntryPrefillHints
+  nightSleepWindow?: NightSleepWindow
   actions: WorkoutTodaySessionActions
   onSelectActivityType: (activityType: ActivityTypeItem) => void
   onStopTimer?: (timer: EntryItem) => Promise<void> | void
@@ -241,26 +240,6 @@ function WorkoutRoutineCardShell({
   )
 }
 
-function WorkoutItemCollapseButton({
-  name,
-  onCollapse,
-}: {
-  name: string
-  onCollapse: () => void
-}) {
-  return (
-    <button
-      type="button"
-      aria-expanded="true"
-      aria-label={`${name} 접기`}
-      onClick={onCollapse}
-      className="shrink-0 rounded-md px-1.5 py-0.5 ft-text-xs text-[var(--ft-text-muted)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]"
-    >
-      ▴
-    </button>
-  )
-}
-
 function WorkoutActivityRowLayout({
   leftContent,
   statusContent,
@@ -303,73 +282,6 @@ function WorkoutActivityRowLayout({
 const ROUTINE_ITEM_LI_CLASS =
   'min-w-0 max-w-full rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)]'
 
-function WorkoutCollapsedItemButton({
-  name,
-  achievedText,
-  dotColor,
-  onExpand,
-}: {
-  name: string
-  achievedText: string
-  dotColor?: ActivityColorKey
-  onExpand: () => void
-}) {
-  return (
-    <button
-      type="button"
-      aria-expanded="false"
-      onClick={onExpand}
-      className="flex w-full min-w-0 max-w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left transition hover:bg-[var(--ft-bg-subtle)]"
-    >
-      <WorkoutCollapsedSummaryContent
-        label={name}
-        summaryText={achievedText}
-        dotColor={dotColor}
-        labelClassName="text-xs font-semibold text-[var(--ft-text-primary)]"
-        summaryClassName="ft-text-xs font-bold tabular-nums text-[var(--ft-accent-text)]"
-      />
-    </button>
-  )
-}
-
-function WorkoutRoutineItemRow({
-  activityName,
-  note,
-  rightContent,
-  actionsContent,
-  collapseButton,
-  footerContent,
-  twoTierActions = false,
-}: {
-  activityName: string
-  note: string | null
-  rightContent: ReactNode
-  actionsContent: ReactNode
-  collapseButton?: ReactNode
-  footerContent?: ReactNode
-  twoTierActions?: boolean
-}) {
-  return (
-    <div className="px-3 py-2">
-      <WorkoutActivityRowLayout
-        leftContent={
-          <div className="min-w-0">
-            <span className="text-xs font-semibold text-[var(--ft-text-primary)]">
-              {activityName}
-            </span>
-            {note && <span className="ml-1.5 ft-text-xs text-[var(--ft-text-muted)]">{note}</span>}
-          </div>
-        }
-        statusContent={rightContent}
-        actionsContent={actionsContent}
-        collapseButton={collapseButton}
-        footerContent={footerContent}
-        twoTierActions={twoTierActions}
-      />
-    </div>
-  )
-}
-
 const ROUTINE_ITEM_BOLD_BUTTON_BASE_CLASS =
   'shrink-0 whitespace-nowrap rounded-lg px-2 py-1 ft-text-xs font-bold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60'
 const ROUTINE_ITEM_ACTION_BUTTON_CLASS =
@@ -394,173 +306,6 @@ interface RenderActivityActionsOptions {
 interface RenderedActivityActions {
   node: ReactNode
   twoTier: boolean
-}
-
-function WorkoutInlineTimerControls({
-  runningTimer,
-  nowMs,
-  canEdit,
-  isPending,
-  onStopTimer,
-  onSelectTimer,
-}: {
-  runningTimer: EntryItem
-  nowMs: number
-  canEdit: boolean
-  isPending: boolean
-  onStopTimer?: (timer: EntryItem) => Promise<void> | void
-  onSelectTimer?: (timer: EntryItem) => void
-}) {
-  const overdue = isTimerOverdue(runningTimer, nowMs)
-  return (
-    <>
-      <button
-        type="button"
-        disabled={isPending}
-        aria-busy={isPending || undefined}
-        data-overdue={overdue ? 'true' : undefined}
-        onClick={() => onSelectTimer?.(runningTimer)}
-        className={`${
-          overdue
-            ? ROUTINE_ITEM_TIMER_OVERDUE_BUTTON_CLASS
-            : ROUTINE_ITEM_TIMER_ACTIVE_BUTTON_CLASS
-        } font-mono tabular-nums`}
-      >
-        {formatInlineTimerLabel(runningTimer, nowMs)}
-      </button>
-      {canEdit && (
-        <button
-          type="button"
-          disabled={isPending}
-          aria-busy={isPending || undefined}
-          onClick={() => {
-            if (overdue) {
-              onSelectTimer?.(runningTimer)
-            } else {
-              void onStopTimer?.(runningTimer)
-            }
-          }}
-          className={
-            overdue
-              ? ROUTINE_ITEM_OVERDUE_STOP_BUTTON_CLASS
-              : ROUTINE_ITEM_STOP_BUTTON_CLASS
-          }
-        >
-          종료
-        </button>
-      )}
-    </>
-  )
-}
-
-function WorkoutRegularActivityActions({
-  activityType,
-  canEdit,
-  actionState,
-  runningTimer,
-  nowMs,
-  onQuickLog,
-  onStartDirectTimer,
-  onStopTimer,
-  onSelectTimer,
-  onSelectActivityType,
-  extraActions,
-}: {
-  activityType: ActivityTypeItem | null
-  canEdit: boolean
-  actionState: WorkoutActivityResolvedActions
-  runningTimer: EntryItem | null
-  nowMs: number
-  onQuickLog: (activityType: ActivityTypeItem) => Promise<unknown> | void
-  onStartDirectTimer: (
-    activityType: ActivityTypeItem,
-    side?: EntrySide,
-  ) => Promise<unknown> | void
-  onStopTimer?: (timer: EntryItem) => Promise<void> | void
-  onSelectTimer?: (timer: EntryItem) => void
-  onSelectActivityType: (activityType: ActivityTypeItem) => void
-  extraActions?: ReactNode
-}) {
-  const {
-    quickLogLabel,
-    showTimerControls,
-    hasSideField,
-    recommendedSide,
-    isPendingTimer,
-    isPendingTimerEntry,
-    isPendingQuickLog,
-    isActionPending,
-  } = actionState
-
-  return (
-    <>
-      {quickLogLabel && activityType && (
-        <button
-          type="button"
-          disabled={isActionPending}
-          aria-busy={isPendingQuickLog || undefined}
-          onClick={() => void onQuickLog(activityType)}
-          className={ROUTINE_ITEM_ACCENT_BUTTON_CLASS}
-        >
-          {quickLogLabel}
-        </button>
-      )}
-      {runningTimer ? (
-        <WorkoutInlineTimerControls
-          runningTimer={runningTimer}
-          nowMs={nowMs}
-          canEdit={canEdit}
-          isPending={isPendingTimerEntry}
-          onStopTimer={onStopTimer}
-          onSelectTimer={onSelectTimer}
-        />
-      ) : (
-        showTimerControls &&
-        activityType &&
-        (hasSideField ? (
-          (['좌', '우'] as const).map((side) => {
-            const isRecommended = recommendedSide === side
-            return (
-              <button
-                key={side}
-                type="button"
-                disabled={isActionPending}
-                aria-busy={isPendingTimer || undefined}
-                data-recommended={isRecommended ? 'true' : undefined}
-                onClick={() => void onStartDirectTimer(activityType, side)}
-                className={
-                  isRecommended ? ROUTINE_ITEM_ACCENT_BUTTON_CLASS : ROUTINE_ITEM_ACTION_BUTTON_CLASS
-                }
-              >
-                ▶ {side}
-              </button>
-            )
-          })
-        ) : (
-          <button
-            type="button"
-            disabled={isActionPending}
-            aria-busy={isPendingTimer || undefined}
-            onClick={() => void onStartDirectTimer(activityType)}
-            className={ROUTINE_ITEM_ACCENT_BUTTON_CLASS}
-          >
-            ▶ 시작
-          </button>
-        ))
-      )}
-      <button
-        type="button"
-        disabled={!canEdit || !activityType || isActionPending}
-        onClick={() => {
-          if (activityType) onSelectActivityType(activityType)
-        }}
-        className={ROUTINE_ITEM_ACTION_BUTTON_CLASS}
-      >
-        + 기록
-      </button>
-      {extraActions}
-    </>
-  )
 }
 
 function WorkoutGoalProgressBar({
@@ -821,7 +566,8 @@ export function WorkoutTodaySection({
   activeTimers,
   pendingTimerActivityTypeIds,
   pendingEntryIds,
-  latestByActivity,
+  prefill,
+  nightSleepWindow,
   actions,
   onSelectActivityType,
   onStopTimer,
@@ -843,12 +589,140 @@ export function WorkoutTodaySection({
     trackerId: resolvedTrackerId,
     projection,
     canEdit,
-    latestByActivity,
+    prefill,
+    nightSleepWindow,
     activeTimers,
     pendingTimerActivityTypeIds,
     pendingEntryIds,
     actions,
   })
+
+  const renderActivityActions = (
+    activityType: ActivityTypeItem | null,
+    options: RenderActivityActionsOptions,
+  ): RenderedActivityActions => {
+    const { sideBadge, runningTimer, extraActions } = options
+    const actionState = session.getActivityActionState(activityType, {
+      sideBadge,
+      runningTimer,
+      hasExtraActions: Boolean(extraActions),
+    })
+    const {
+      quickLogLabel,
+      showTimerControls,
+      hasSideField,
+      recommendedSide,
+      isPendingTimer,
+      isPendingTimerEntry,
+      isPendingQuickLog,
+      isActionPending,
+    } = actionState
+    const overdue = runningTimer ? isTimerOverdue(runningTimer, nowMs) : false
+
+    return {
+      twoTier: actionState.hasMultipleActions,
+      node: (
+        <>
+          {quickLogLabel && activityType && (
+            <button
+              type="button"
+              disabled={isActionPending}
+              aria-busy={isPendingQuickLog || undefined}
+              onClick={() => void session.quickLogActivity(activityType)}
+              className={ROUTINE_ITEM_ACCENT_BUTTON_CLASS}
+            >
+              {quickLogLabel}
+            </button>
+          )}
+          {runningTimer ? (
+            <>
+              <button
+                type="button"
+                disabled={isPendingTimerEntry}
+                aria-busy={isPendingTimerEntry || undefined}
+                data-overdue={overdue ? 'true' : undefined}
+                onClick={() => onSelectTimer?.(runningTimer)}
+                className={`${
+                  overdue
+                    ? ROUTINE_ITEM_TIMER_OVERDUE_BUTTON_CLASS
+                    : ROUTINE_ITEM_TIMER_ACTIVE_BUTTON_CLASS
+                } font-mono tabular-nums`}
+              >
+                {formatInlineTimerLabel(runningTimer, nowMs)}
+              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  disabled={isPendingTimerEntry}
+                  aria-busy={isPendingTimerEntry || undefined}
+                  onClick={() => {
+                    if (overdue) {
+                      onSelectTimer?.(runningTimer)
+                    } else {
+                      void onStopTimer?.(runningTimer)
+                    }
+                  }}
+                  className={
+                    overdue
+                      ? ROUTINE_ITEM_OVERDUE_STOP_BUTTON_CLASS
+                      : ROUTINE_ITEM_STOP_BUTTON_CLASS
+                  }
+                >
+                  종료
+                </button>
+              )}
+            </>
+          ) : (
+            showTimerControls &&
+            activityType &&
+            (hasSideField ? (
+              (['좌', '우'] as const).map((side) => {
+                const isRecommended = recommendedSide === side
+                return (
+                  <button
+                    key={side}
+                    type="button"
+                    disabled={isActionPending}
+                    aria-busy={isPendingTimer || undefined}
+                    data-recommended={isRecommended ? 'true' : undefined}
+                    onClick={() => void session.startDirectTimer(activityType, side)}
+                    className={
+                      isRecommended
+                        ? ROUTINE_ITEM_ACCENT_BUTTON_CLASS
+                        : ROUTINE_ITEM_ACTION_BUTTON_CLASS
+                    }
+                  >
+                    ▶ {side}
+                  </button>
+                )
+              })
+            ) : (
+              <button
+                type="button"
+                disabled={isActionPending}
+                aria-busy={isPendingTimer || undefined}
+                onClick={() => void session.startDirectTimer(activityType)}
+                className={ROUTINE_ITEM_ACCENT_BUTTON_CLASS}
+              >
+                ▶ 시작
+              </button>
+            ))
+          )}
+          <button
+            type="button"
+            disabled={!canEdit || !activityType || isActionPending}
+            onClick={() => {
+              if (activityType) onSelectActivityType(activityType)
+            }}
+            className={ROUTINE_ITEM_ACTION_BUTTON_CLASS}
+          >
+            + 기록
+          </button>
+          {extraActions}
+        </>
+      ),
+    }
+  }
 
   const renderCollapsibleRoutineItem = ({
     itemId,
@@ -872,17 +746,33 @@ export function WorkoutTodaySection({
     const isExpanded = session.disclosure.isItemExpanded(itemId, completionSnapshot, hasActiveTimer)
     const collapseButton =
       isCompleted && !hasActiveTimer ? (
-        <WorkoutItemCollapseButton name={name} onCollapse={() => session.disclosure.collapseItem(itemId)} />
+        <button
+          type="button"
+          aria-expanded="true"
+          aria-label={`${name} 접기`}
+          onClick={() => session.disclosure.collapseItem(itemId)}
+          className="shrink-0 rounded-md px-1.5 py-0.5 ft-text-xs text-[var(--ft-text-muted)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]"
+        >
+          ▴
+        </button>
       ) : undefined
     return (
       <li key={itemId} className={ROUTINE_ITEM_LI_CLASS}>
         {isCompleted && !isExpanded ? (
-          <WorkoutCollapsedItemButton
-            name={name}
-            achievedText={achievedText}
-            dotColor={dotColor}
-            onExpand={() => session.disclosure.expandItem(itemId, completionSnapshot)}
-          />
+          <button
+            type="button"
+            aria-expanded="false"
+            onClick={() => session.disclosure.expandItem(itemId, completionSnapshot)}
+            className="flex w-full min-w-0 max-w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left transition hover:bg-[var(--ft-bg-subtle)]"
+          >
+            <WorkoutCollapsedSummaryContent
+              label={name}
+              summaryText={achievedText}
+              dotColor={dotColor}
+              labelClassName="text-xs font-semibold text-[var(--ft-text-primary)]"
+              summaryClassName="ft-text-xs font-bold tabular-nums text-[var(--ft-accent-text)]"
+            />
+          </button>
         ) : (
           renderExpanded(collapseButton)
         )}
@@ -983,35 +873,6 @@ export function WorkoutTodaySection({
               >
                 <ul className="mt-2.5 space-y-1.5">
                   {items.map((itemProgress) => {
-                    const renderActivityActions = (
-                      activityType: ActivityTypeItem | null,
-                      options: RenderActivityActionsOptions,
-                    ): RenderedActivityActions => {
-                      const actionState = session.getActivityActionState(activityType, {
-                        sideBadge: options.sideBadge,
-                        runningTimer: options.runningTimer,
-                        hasExtraActions: Boolean(options.extraActions),
-                      })
-                      return {
-                        twoTier: actionState.hasMultipleActions,
-                        node: (
-                          <WorkoutRegularActivityActions
-                            activityType={activityType}
-                            canEdit={canEdit}
-                            actionState={actionState}
-                            runningTimer={options.runningTimer}
-                            nowMs={nowMs}
-                            onQuickLog={session.quickLogActivity}
-                            onStartDirectTimer={session.startDirectTimer}
-                            onStopTimer={onStopTimer}
-                            onSelectTimer={onSelectTimer}
-                            onSelectActivityType={onSelectActivityType}
-                            extraActions={options.extraActions}
-                          />
-                        ),
-                      }
-                    }
-
                     if (itemProgress.targetKind === 'muscle_group') {
                       return renderCollapsibleRoutineItem({
                         itemId: itemProgress.item.id,
@@ -1094,43 +955,55 @@ export function WorkoutTodaySection({
                       completionSnapshot: getRegularItemCompletionSnapshot(itemProgress),
                       hasActiveTimer: hasWorkoutItemActiveTimer(itemProgress),
                       renderExpanded: (collapseButton) => (
-                        <WorkoutRoutineItemRow
-                          activityName={activityName}
-                          note={item.note}
-                          twoTierActions={twoTierActions}
-                          collapseButton={collapseButton}
-                          rightContent={
-                            <>
-                              <WorkoutSideBadge badge={sideBadge} />
-                              <WorkoutElapsedBadge badge={runningTimer ? null : elapsedBadge} />
-                              {hasGoal ? (
-                                <span
-                                  className={`ft-text-xs font-bold tabular-nums ${
-                                    achieved
-                                      ? 'text-[var(--ft-accent-text)]'
-                                      : 'text-[var(--ft-text-secondary)]'
-                                  }`}
-                                >
-                                  {goalProgressLabel}
+                        <div className="px-3 py-2">
+                          <WorkoutActivityRowLayout
+                            leftContent={
+                              <div className="min-w-0">
+                                <span className="text-xs font-semibold text-[var(--ft-text-primary)]">
+                                  {activityName}
                                 </span>
-                              ) : (
-                                <span className="ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
-                                  오늘 {todayEntryCount}건
-                                </span>
-                              )}
-                            </>
-                          }
-                          actionsContent={actionsContent}
-                          footerContent={
-                            hasGoal ? (
-                              <WorkoutGoalProgressBar
-                                currentValue={currentValue}
-                                goalValue={goalValue}
-                                progressRatio={progressRatio}
-                              />
-                            ) : undefined
-                          }
-                        />
+                                {item.note && (
+                                  <span className="ml-1.5 ft-text-xs text-[var(--ft-text-muted)]">
+                                    {item.note}
+                                  </span>
+                                )}
+                              </div>
+                            }
+                            statusContent={
+                              <>
+                                <WorkoutSideBadge badge={sideBadge} />
+                                <WorkoutElapsedBadge badge={runningTimer ? null : elapsedBadge} />
+                                {hasGoal ? (
+                                  <span
+                                    className={`ft-text-xs font-bold tabular-nums ${
+                                      achieved
+                                        ? 'text-[var(--ft-accent-text)]'
+                                        : 'text-[var(--ft-text-secondary)]'
+                                    }`}
+                                  >
+                                    {goalProgressLabel}
+                                  </span>
+                                ) : (
+                                  <span className="ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
+                                    오늘 {todayEntryCount}건
+                                  </span>
+                                )}
+                              </>
+                            }
+                            actionsContent={actionsContent}
+                            collapseButton={collapseButton}
+                            footerContent={
+                              hasGoal ? (
+                                <WorkoutGoalProgressBar
+                                  currentValue={currentValue}
+                                  goalValue={goalValue}
+                                  progressRatio={progressRatio}
+                                />
+                              ) : undefined
+                            }
+                            twoTierActions={twoTierActions}
+                          />
+                        </div>
                       ),
                     })
                   })}
@@ -1181,49 +1054,62 @@ export function WorkoutTodaySection({
                       completionSnapshot: getBenchmarkItemCompletionSnapshot(benchItem),
                       hasActiveTimer: hasWorkoutItemActiveTimer(benchItem),
                       renderExpanded: (collapseButton) => (
-                        <WorkoutRoutineItemRow
-                          activityName={activityName}
-                          note={item.note}
-                          collapseButton={collapseButton}
-                          rightContent={
-                            <>
-                              <WorkoutElapsedBadge badge={elapsedBadge} />
-                              <span className="rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 ft-text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums">
-                                {bestValue !== null ? `PR ${bestValue}${unit}` : 'PR 없음'}
-                              </span>
-                              <span
-                                className={`rounded-full px-2 py-0.5 ft-text-xs font-bold tabular-nums ${
-                                  todayMeasureLabel !== null
-                                    ? 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-                                    : 'text-[var(--ft-text-muted)]'
-                                }`}
+                        <div className="px-3 py-2">
+                          <WorkoutActivityRowLayout
+                            leftContent={
+                              <div className="min-w-0">
+                                <span className="text-xs font-semibold text-[var(--ft-text-primary)]">
+                                  {activityName}
+                                </span>
+                                {item.note && (
+                                  <span className="ml-1.5 ft-text-xs text-[var(--ft-text-muted)]">
+                                    {item.note}
+                                  </span>
+                                )}
+                              </div>
+                            }
+                            statusContent={
+                              <>
+                                <WorkoutElapsedBadge badge={elapsedBadge} />
+                                <span className="rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 ft-text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums">
+                                  {bestValue !== null ? `PR ${bestValue}${unit}` : 'PR 없음'}
+                                </span>
+                                <span
+                                  className={`rounded-full px-2 py-0.5 ft-text-xs font-bold tabular-nums ${
+                                    todayMeasureLabel !== null
+                                      ? 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+                                      : 'text-[var(--ft-text-muted)]'
+                                  }`}
+                                >
+                                  {todayMeasureLabel ?? '오늘 미측정'}
+                                </span>
+                              </>
+                            }
+                            actionsContent={
+                              <button
+                                type="button"
+                                disabled={!canEdit || !activityType}
+                                onClick={() => {
+                                  if (activityType) {
+                                    onSelectBenchmarkItem({
+                                      activityType,
+                                      context: {
+                                        unit,
+                                        previousPr: bestValue,
+                                        todayValue,
+                                      },
+                                    })
+                                  }
+                                }}
+                                className={ROUTINE_ITEM_ACTION_BUTTON_CLASS}
                               >
-                                {todayMeasureLabel ?? '오늘 미측정'}
-                              </span>
-                            </>
-                          }
-                          actionsContent={
-                            <button
-                              type="button"
-                              disabled={!canEdit || !activityType}
-                              onClick={() => {
-                                if (activityType) {
-                                  onSelectBenchmarkItem({
-                                    activityType,
-                                    context: {
-                                      unit,
-                                      previousPr: bestValue,
-                                      todayValue,
-                                    },
-                                  })
-                                }
-                              }}
-                              className={ROUTINE_ITEM_ACTION_BUTTON_CLASS}
-                            >
-                              + 측정
-                            </button>
-                          }
-                        />
+                                + 측정
+                              </button>
+                            }
+                            collapseButton={collapseButton}
+                            twoTierActions={false}
+                          />
+                        </div>
                       ),
                     })
                 })}
