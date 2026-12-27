@@ -78,10 +78,10 @@ function makeSeed(presets: EntryFieldPresetItem[]) {
   return { trackers, presets }
 }
 
-function stubMemberDirectoryFetch() {
+function stubMemberDirectoryFetch(trackerId = 100) {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = String(input)
-    if (url === '/api/trackers/100/members' || url === '/api/members/directory') {
+    if (url === `/api/trackers/${trackerId}/members` || url === '/api/members/directory') {
       return new Response(JSON.stringify([]), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -483,17 +483,23 @@ function makeWorkoutSeed(options?: {
   return { trackers, muscleGroups, presets }
 }
 
-function stubEmptyMembersFetch(trackerId: number) {
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-    const url = String(input)
-    if (url === `/api/trackers/${trackerId}/members` || url === '/api/members/directory') {
-      return new Response(JSON.stringify([]), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    }
-    throw new Error(`Unexpected fetch in transport test: ${url}`)
-  })
+async function openPresetsTab(
+  transport: ReturnType<typeof createInMemoryTrackerTransport>,
+) {
+  const user = userEvent.setup()
+  render(
+    <TrackerShell
+      member={MEMBER}
+      isAdminRoute={false}
+      onLogout={vi.fn(async () => {})}
+      transport={transport}
+    />,
+  )
+  const sidebar = await screen.findByTestId('desktop-sidebar')
+  await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
+  const settingsView = await screen.findByTestId('tracker-settings-view')
+  await user.click(within(settingsView).getByRole('tab', { name: '입력 프리셋' }))
+  return { user, settingsView }
 }
 
 describe('TrackerSettingsView workout presets muscle group filter', () => {
@@ -502,23 +508,10 @@ describe('TrackerSettingsView workout presets muscle group filter', () => {
   })
 
   it('shows muscle group filter chips without search input and counts only active activity types', async () => {
-    stubEmptyMembersFetch(200)
-    const transport = createInMemoryTrackerTransport(makeWorkoutSeed())
-
-    const user = userEvent.setup()
-    render(
-      <TrackerShell
-        member={MEMBER}
-        isAdminRoute={false}
-        onLogout={vi.fn(async () => {})}
-        transport={transport}
-      />,
+    stubMemberDirectoryFetch(200)
+    const { settingsView } = await openPresetsTab(
+      createInMemoryTrackerTransport(makeWorkoutSeed()),
     )
-
-    const sidebar = await screen.findByTestId('desktop-sidebar')
-    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
-    const settingsView = await screen.findByTestId('tracker-settings-view')
-    await user.click(within(settingsView).getByRole('tab', { name: '입력 프리셋' }))
 
     const filterBar = await within(settingsView).findByRole('group', { name: '운동 부위 필터' })
     expect(within(filterBar).getByRole('button', { name: '전체 3' })).toHaveAttribute(
@@ -542,23 +535,10 @@ describe('TrackerSettingsView workout presets muscle group filter', () => {
   })
 
   it('filters preset groups by muscle group and unassigned chips, and supports add/reorder/delete while filtered', async () => {
-    stubEmptyMembersFetch(200)
-    const transport = createInMemoryTrackerTransport(makeWorkoutSeed())
-
-    const user = userEvent.setup()
-    render(
-      <TrackerShell
-        member={MEMBER}
-        isAdminRoute={false}
-        onLogout={vi.fn(async () => {})}
-        transport={transport}
-      />,
+    stubMemberDirectoryFetch(200)
+    const { user, settingsView } = await openPresetsTab(
+      createInMemoryTrackerTransport(makeWorkoutSeed()),
     )
-
-    const sidebar = await screen.findByTestId('desktop-sidebar')
-    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
-    const settingsView = await screen.findByTestId('tracker-settings-view')
-    await user.click(within(settingsView).getByRole('tab', { name: '입력 프리셋' }))
 
     const filterBar = await within(settingsView).findByRole('group', { name: '운동 부위 필터' })
 
@@ -613,7 +593,7 @@ describe('TrackerSettingsView workout presets muscle group filter', () => {
   })
 
   it('resets filter to all when selected muscle group is deleted or unassigned count drops to 0, and hides bar when muscle groups are empty', async () => {
-    stubEmptyMembersFetch(200)
+    stubMemberDirectoryFetch(200)
     const transport = createInMemoryTrackerTransport(makeWorkoutSeed())
     const store = createTrackerLiveStore(transport, createToastController())
     await store.selectTracker(200)
@@ -692,23 +672,10 @@ describe('TrackerSettingsView workout presets muscle group filter', () => {
   })
 
   it('hides muscle group filter bar on workout tracker when there are no muscle groups', async () => {
-    stubEmptyMembersFetch(200)
-    const transport = createInMemoryTrackerTransport(makeWorkoutSeed({ muscleGroups: [] }))
-
-    const user = userEvent.setup()
-    render(
-      <TrackerShell
-        member={MEMBER}
-        isAdminRoute={false}
-        onLogout={vi.fn(async () => {})}
-        transport={transport}
-      />,
+    stubMemberDirectoryFetch(200)
+    const { settingsView } = await openPresetsTab(
+      createInMemoryTrackerTransport(makeWorkoutSeed({ muscleGroups: [] })),
     )
-
-    const sidebar = await screen.findByTestId('desktop-sidebar')
-    await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
-    const settingsView = await screen.findByTestId('tracker-settings-view')
-    await user.click(within(settingsView).getByRole('tab', { name: '입력 프리셋' }))
 
     expect(await within(settingsView).findByTestId('preset-group-201')).toBeInTheDocument()
     expect(
@@ -719,7 +686,7 @@ describe('TrackerSettingsView workout presets muscle group filter', () => {
   it.each<TrackerCategory>(['babycare', 'diet', 'general'])(
     'does not show muscle group filter bar on non-workout category (%s) presets tab',
     async (category) => {
-      stubEmptyMembersFetch(300)
+      stubMemberDirectoryFetch(300)
       const transport = createInMemoryTrackerTransport({
         trackers: [
           {
@@ -748,20 +715,7 @@ describe('TrackerSettingsView workout presets muscle group filter', () => {
         ],
       })
 
-      const user = userEvent.setup()
-      render(
-        <TrackerShell
-          member={MEMBER}
-          isAdminRoute={false}
-          onLogout={vi.fn(async () => {})}
-          transport={transport}
-        />,
-      )
-
-      const sidebar = await screen.findByTestId('desktop-sidebar')
-      await user.click(await within(sidebar).findByRole('button', { name: '트래커 설정' }))
-      const settingsView = await screen.findByTestId('tracker-settings-view')
-      await user.click(within(settingsView).getByRole('tab', { name: '입력 프리셋' }))
+      const { settingsView } = await openPresetsTab(transport)
 
       expect(await within(settingsView).findByTestId('preset-group-301')).toBeInTheDocument()
       expect(
