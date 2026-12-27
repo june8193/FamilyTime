@@ -95,8 +95,7 @@ export function ToastRegion({
 }: ToastRegionProps) {
   const regionRef = useRef<HTMLDivElement | null>(null)
   const priorFocusRef = useRef<HTMLElement | null>(null)
-  const pendingFocusRestoreRef = useRef(false)
-  const preferredNextButtonRef = useRef<HTMLButtonElement | null>(null)
+  const pendingFocusRestoreRef = useRef<{ preferred: HTMLButtonElement | null } | null>(null)
   const hasAnyToast = Boolean(statusToast || alertToast || undoToast)
   const hasAnyToastRef = useRef(hasAnyToast)
 
@@ -141,11 +140,11 @@ export function ToastRegion({
   }, [])
 
   useEffect(() => {
-    if (!pendingFocusRestoreRef.current) return
-    pendingFocusRestoreRef.current = false
+    const pendingRestore = pendingFocusRestoreRef.current
+    if (!pendingRestore) return
+    pendingFocusRestoreRef.current = null
 
-    const preferred = preferredNextButtonRef.current
-    preferredNextButtonRef.current = null
+    const preferred = pendingRestore.preferred
     if (preferred && preferred.isConnected && !preferred.disabled) {
       preferred.focus()
       return
@@ -179,11 +178,11 @@ export function ToastRegion({
   ) => {
     const region = regionRef.current
     if (region && region.contains(document.activeElement)) {
-      pendingFocusRestoreRef.current = true
-      preferredNextButtonRef.current = findNextToastButton(region, event.currentTarget)
+      pendingFocusRestoreRef.current = {
+        preferred: findNextToastButton(region, event.currentTarget),
+      }
     } else {
-      pendingFocusRestoreRef.current = false
-      preferredNextButtonRef.current = null
+      pendingFocusRestoreRef.current = null
     }
     onDismiss()
   }

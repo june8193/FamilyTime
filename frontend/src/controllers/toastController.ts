@@ -61,7 +61,7 @@ export function createToastController(options?: {
     undo: null,
   }
 
-  const dedupeMessage = (current: string | null, message: string) =>
+  const appendNbspIfRepeated = (current: string | null, message: string) =>
     current === message ? `${message}\u00A0` : message
 
   const notify = () => {
@@ -105,12 +105,12 @@ export function createToastController(options?: {
     const flushed: ToastKey[] = []
 
     if (pending.statusToast !== null) {
-      patch.statusToast = dedupeMessage(snapshot.statusToast, pending.statusToast)
+      patch.statusToast = appendNbspIfRepeated(snapshot.statusToast, pending.statusToast)
       pending.statusToast = null
       flushed.push('status')
     }
     if (pending.alertToast !== null) {
-      patch.alertToast = dedupeMessage(snapshot.alertToast, pending.alertToast)
+      patch.alertToast = appendNbspIfRepeated(snapshot.alertToast, pending.alertToast)
       pending.alertToast = null
       flushed.push('alert')
     }
@@ -160,7 +160,7 @@ export function createToastController(options?: {
         pending[field] = message
         return
       }
-      updateSnapshot({ [field]: dedupeMessage(snapshot[field], message) })
+      updateSnapshot({ [field]: appendNbspIfRepeated(snapshot[field], message) })
       scheduleDismiss(key)
     },
 

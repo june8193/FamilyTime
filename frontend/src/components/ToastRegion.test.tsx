@@ -3,6 +3,33 @@ import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ToastRegion, type UndoToastItem } from './ToastRegion'
 
+async function withMissingPopoverSupport(run: () => Promise<void>) {
+  vi.resetModules()
+
+  const prototypeRecord = HTMLElement.prototype as unknown as Record<string, unknown>
+  const originalDescriptors = {
+    popover: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'popover'),
+    showPopover: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'showPopover'),
+    hidePopover: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'hidePopover'),
+  }
+
+  delete prototypeRecord.popover
+  delete prototypeRecord.showPopover
+  delete prototypeRecord.hidePopover
+
+  try {
+    await run()
+  } finally {
+    vi.doUnmock('@oddbird/popover-polyfill')
+    vi.resetModules()
+    for (const [key, descriptor] of Object.entries(originalDescriptors)) {
+      if (descriptor) {
+        Object.defineProperty(HTMLElement.prototype, key, descriptor)
+      }
+    }
+  }
+}
+
 describe('ToastRegion', () => {
   afterEach(() => {
     vi.useRealTimers()
@@ -159,52 +186,36 @@ describe('ToastRegion', () => {
   })
 
   it('retries showPopover() once @oddbird/popover-polyfill finishes loading when a toast is active', async () => {
-    vi.resetModules()
+    await withMissingPopoverSupport(async () => {
+      let resolvePolyfill!: () => void
+      const polyfillLoaded = new Promise<void>((resolve) => {
+        resolvePolyfill = resolve
+      })
+      const showPopoverMock = vi.fn(function showPopover(this: HTMLElement) {
+        this.classList.add(':popover-open')
+      })
 
-    const originalPopover = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'popover')
-    const originalShowPopover = Object.getOwnPropertyDescriptor(
-      HTMLElement.prototype,
-      'showPopover',
-    )
-    const originalHidePopover = Object.getOwnPropertyDescriptor(
-      HTMLElement.prototype,
-      'hidePopover',
-    )
+      vi.doMock('@oddbird/popover-polyfill', () =>
+        polyfillLoaded.then(() => {
+          Object.defineProperty(HTMLElement.prototype, 'popover', {
+            configurable: true,
+            get(this: HTMLElement) {
+              return this.getAttribute('popover')
+            },
+            set(this: HTMLElement, value: string | null) {
+              if (value === null) this.removeAttribute('popover')
+              else this.setAttribute('popover', value)
+            },
+          })
+          Object.defineProperty(HTMLElement.prototype, 'showPopover', {
+            configurable: true,
+            writable: true,
+            value: showPopoverMock,
+          })
+          return {}
+        }),
+      )
 
-    let resolvePolyfill!: () => void
-    const polyfillLoaded = new Promise<void>((resolve) => {
-      resolvePolyfill = resolve
-    })
-    const showPopoverMock = vi.fn(function showPopover(this: HTMLElement) {
-      this.classList.add(':popover-open')
-    })
-
-    vi.doMock('@oddbird/popover-polyfill', () =>
-      polyfillLoaded.then(() => {
-        Object.defineProperty(HTMLElement.prototype, 'popover', {
-          configurable: true,
-          get(this: HTMLElement) {
-            return this.getAttribute('popover')
-          },
-          set(this: HTMLElement, value: string | null) {
-            if (value === null) this.removeAttribute('popover')
-            else this.setAttribute('popover', value)
-          },
-        })
-        Object.defineProperty(HTMLElement.prototype, 'showPopover', {
-          configurable: true,
-          writable: true,
-          value: showPopoverMock,
-        })
-        return {}
-      }),
-    )
-
-    delete (HTMLElement.prototype as unknown as Record<string, unknown>).popover
-    delete (HTMLElement.prototype as unknown as Record<string, unknown>).showPopover
-    delete (HTMLElement.prototype as unknown as Record<string, unknown>).hidePopover
-
-    try {
       const { ToastRegion: FreshToastRegion } = await import('./ToastRegion')
 
       render(
@@ -230,19 +241,7 @@ describe('ToastRegion', () => {
       })
 
       expect(showPopoverMock).toHaveBeenCalledTimes(1)
-    } finally {
-      vi.doUnmock('@oddbird/popover-polyfill')
-      vi.resetModules()
-      if (originalPopover) {
-        Object.defineProperty(HTMLElement.prototype, 'popover', originalPopover)
-      }
-      if (originalShowPopover) {
-        Object.defineProperty(HTMLElement.prototype, 'showPopover', originalShowPopover)
-      }
-      if (originalHidePopover) {
-        Object.defineProperty(HTMLElement.prototype, 'hidePopover', originalHidePopover)
-      }
-    }
+    })
   })
 
   it('restores focus to the next remaining toast button and then to the prior element on manual dismiss', () => {
@@ -419,45 +418,29 @@ describe('ToastRegion', () => {
   })
 
   it('does not call showPopover() when @oddbird/popover-polyfill fails to load and allows retry on remount', async () => {
-    vi.resetModules()
-
-    const originalPopover = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'popover')
-    const originalShowPopover = Object.getOwnPropertyDescriptor(
-      HTMLElement.prototype,
-      'showPopover',
-    )
-    const originalHidePopover = Object.getOwnPropertyDescriptor(
-      HTMLElement.prototype,
-      'hidePopover',
-    )
-
-    const showPopoverSpy = vi.fn()
-    let rejectFirstLoad!: (err: Error) => void
-    const firstAttempt = new Promise<void>((_, reject) => {
-      rejectFirstLoad = reject
-    })
-    let attempt = 0
-
-    vi.doMock('@oddbird/popover-polyfill', () => {
-      attempt += 1
-      if (attempt === 1) {
-        return firstAttempt
-      }
-      return Promise.resolve().then(() => {
-        Object.defineProperty(HTMLElement.prototype, 'showPopover', {
-          configurable: true,
-          writable: true,
-          value: showPopoverSpy,
-        })
-        return {}
+    await withMissingPopoverSupport(async () => {
+      const showPopoverSpy = vi.fn()
+      let rejectFirstLoad!: (err: Error) => void
+      const firstAttempt = new Promise<void>((_, reject) => {
+        rejectFirstLoad = reject
       })
-    })
+      let attempt = 0
 
-    delete (HTMLElement.prototype as unknown as Record<string, unknown>).popover
-    delete (HTMLElement.prototype as unknown as Record<string, unknown>).showPopover
-    delete (HTMLElement.prototype as unknown as Record<string, unknown>).hidePopover
+      vi.doMock('@oddbird/popover-polyfill', () => {
+        attempt += 1
+        if (attempt === 1) {
+          return firstAttempt
+        }
+        return Promise.resolve().then(() => {
+          Object.defineProperty(HTMLElement.prototype, 'showPopover', {
+            configurable: true,
+            writable: true,
+            value: showPopoverSpy,
+          })
+          return {}
+        })
+      })
 
-    try {
       const { ToastRegion: FreshToastRegion } = await import('./ToastRegion')
 
       const { unmount } = render(
@@ -488,7 +471,7 @@ describe('ToastRegion', () => {
       expect(showPopoverSpy).not.toHaveBeenCalled()
       unmount()
 
-      // Wait one tick and remount -> should retry dynamic import once more (attempt === 2)
+      // Remount should retry dynamic import once more (attempt === 2)
       await act(async () => {
         render(
           <FreshToastRegion
@@ -507,18 +490,6 @@ describe('ToastRegion', () => {
         await Promise.resolve()
       })
       expect(attempt).toBe(2)
-    } finally {
-      vi.doUnmock('@oddbird/popover-polyfill')
-      vi.resetModules()
-      if (originalPopover) {
-        Object.defineProperty(HTMLElement.prototype, 'popover', originalPopover)
-      }
-      if (originalShowPopover) {
-        Object.defineProperty(HTMLElement.prototype, 'showPopover', originalShowPopover)
-      }
-      if (originalHidePopover) {
-        Object.defineProperty(HTMLElement.prototype, 'hidePopover', originalHidePopover)
-      }
-    }
+    })
   })
 })
