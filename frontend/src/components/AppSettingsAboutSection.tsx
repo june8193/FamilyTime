@@ -204,7 +204,13 @@ export function AppSettingsAboutSection({
         </div>
       )}
 
-      <div className="flex items-center justify-center gap-4 border-t border-[var(--ft-border)] pt-3 text-xs text-[var(--ft-text-muted)]">
+      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 border-t border-[var(--ft-border)] pt-3 text-xs text-[var(--ft-text-muted)]">
+        <a href="/guide" className="transition hover:text-[var(--ft-text-primary)]">
+          사용법 안내
+        </a>
+        <span aria-hidden="true" className="text-[var(--ft-border-strong)]">
+          ·
+        </span>
         <a href="/privacy" className="transition hover:text-[var(--ft-text-primary)]">
           개인정보처리방침
         </a>

@@ -430,8 +430,10 @@ describe('AppSettingsView', () => {
     expect(latestToggle).toHaveAttribute('aria-expanded', 'false')
     expect(within(view).queryByText('앱 설정 통합 뷰 추가')).not.toBeInTheDocument()
 
+    const guideLink = within(view).getByRole('link', { name: '사용법 안내' })
     const privacyLink = within(view).getByRole('link', { name: '개인정보처리방침' })
     const termsLink = within(view).getByRole('link', { name: '서비스 약관' })
+    expect(guideLink).toHaveAttribute('href', '/guide')
     expect(privacyLink).toHaveAttribute('href', '/privacy')
     expect(termsLink).toHaveAttribute('href', '/terms')
   })
