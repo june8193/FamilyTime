@@ -12,17 +12,15 @@ import {
 interface StartTimeFieldProps {
   label: string
   control: EntryTimeControlState
-  readOnly?: boolean
 }
 
 export function StartTimeField({
   label,
   control,
-  readOnly = false,
 }: StartTimeFieldProps) {
   const inputId = useId()
   const statusId = useId()
-  const { statusMessage } = control
+  const { readOnly, statusMessage } = control
 
   return (
     <div className="min-w-0">
@@ -50,7 +48,7 @@ export function StartTimeField({
         required
         disabled={readOnly}
         value={control.value}
-        aria-describedby={!readOnly && statusMessage ? statusId : undefined}
+        aria-describedby={statusMessage ? statusId : undefined}
         onChange={(e) => control.onInputChange(e.target.value)}
         className={ENTRY_DATETIME_INPUT_CLASS}
       />
@@ -73,7 +71,7 @@ export function StartTimeField({
           ))}
         </div>
       )}
-      {!readOnly && statusMessage && (
+      {statusMessage && (
         <p id={statusId} role="status" className={`mt-1.5 ${ENTRY_WARN_STATUS_CLASS}`}>
           {statusMessage}
         </p>

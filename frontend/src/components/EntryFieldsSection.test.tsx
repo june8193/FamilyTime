@@ -733,30 +733,38 @@ describe('Timer end time now button and duration stepper', () => {
     }
   })
 
+  const buildSleepSection = (overrides: {
+    startedAt: string
+    endedAt: string
+    supportsTimer?: boolean
+    readOnly?: boolean
+    onChange?: () => void
+    onStartedAtChange?: () => void
+  }) => (
+    <EntryFieldsSection
+      activityType={{ code: 'sleep', field_schema: null }}
+      supportsTimer={overrides.supportsTimer ?? true}
+      readOnly={overrides.readOnly}
+      draft={{ ...makeDraft(), startedAt: overrides.startedAt, endedAt: overrides.endedAt }}
+      onChange={overrides.onChange ?? vi.fn()}
+      onStartedAtChange={overrides.onStartedAtChange ?? vi.fn()}
+    />
+  )
+
   it('retains combined reversal+clamp status for the linked pair, hides status when readOnly, and unlinks reversal when supportsTimer turns off', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-18T15:30:45'))
 
     const onChange = vi.fn()
     const onStartedAtChange = vi.fn()
-    const renderSleepSection = (overrides: {
-      startedAt: string
-      endedAt: string
-      supportsTimer?: boolean
-      readOnly?: boolean
-    }) => (
-      <EntryFieldsSection
-        activityType={{ code: 'sleep', field_schema: null }}
-        supportsTimer={overrides.supportsTimer ?? true}
-        readOnly={overrides.readOnly}
-        draft={{ ...makeDraft(), startedAt: overrides.startedAt, endedAt: overrides.endedAt }}
-        onChange={onChange}
-        onStartedAtChange={onStartedAtChange}
-      />
-    )
 
     const { rerender } = render(
-      renderSleepSection({ startedAt: '2026-12-18T15:25', endedAt: '2026-12-18T15:27' }),
+      buildSleepSection({
+        startedAt: '2026-12-18T15:25',
+        endedAt: '2026-12-18T15:27',
+        onChange,
+        onStartedAtChange,
+      }),
     )
 
     const startInput = screen.getByLabelText('시작 시각')
@@ -772,21 +780,36 @@ describe('Timer end time now button and duration stepper', () => {
     expect(startStatus).toHaveTextContent('종료 시각')
     expect(startInput).toHaveAttribute('aria-describedby', startStatus.id)
 
-    rerender(renderSleepSection({ startedAt: '2026-12-18T15:30', endedAt: '2026-12-18T15:30' }))
+    rerender(
+      buildSleepSection({
+        startedAt: '2026-12-18T15:30',
+        endedAt: '2026-12-18T15:30',
+        onChange,
+        onStartedAtChange,
+      }),
+    )
     expect(screen.getByRole('status')).toHaveTextContent('현재 시각')
     expect(screen.getByRole('status')).toHaveTextContent('종료 시각')
 
     rerender(
-      renderSleepSection({ startedAt: '2026-12-18T15:30', endedAt: '2026-12-18T15:30', readOnly: true }),
+      buildSleepSection({
+        startedAt: '2026-12-18T15:30',
+        endedAt: '2026-12-18T15:30',
+        readOnly: true,
+        onChange,
+        onStartedAtChange,
+      }),
     )
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(startInput).not.toHaveAttribute('aria-describedby')
 
     rerender(
-      renderSleepSection({
+      buildSleepSection({
         startedAt: '2026-12-18T15:30',
         endedAt: '2026-12-18T15:30',
         supportsTimer: false,
+        onChange,
+        onStartedAtChange,
       }),
     )
     expect(screen.getByRole('status')).toHaveTextContent('현재 시각')
@@ -798,24 +821,12 @@ describe('Timer end time now button and duration stepper', () => {
     vi.setSystemTime(new Date('2026-12-18T15:30:45'))
 
     const { rerender } = render(
-      <EntryFieldsSection
-        activityType={{ code: 'sleep', field_schema: null }}
-        supportsTimer
-        draft={{ ...makeDraft(), startedAt: '2026-12-18T15:25', endedAt: '2026-12-18T15:27' }}
-        onChange={vi.fn()}
-        onStartedAtChange={vi.fn()}
-      />,
+      buildSleepSection({ startedAt: '2026-12-18T15:25', endedAt: '2026-12-18T15:27' }),
     )
 
     fireEvent.click(within(screen.getByRole('group', { name: '시작 시각 상대 증감' })).getByRole('button', { name: '+10분' }))
     rerender(
-      <EntryFieldsSection
-        activityType={{ code: 'sleep', field_schema: null }}
-        supportsTimer
-        draft={{ ...makeDraft(), startedAt: '2026-12-18T15:30', endedAt: '2026-12-18T15:35' }}
-        onChange={vi.fn()}
-        onStartedAtChange={vi.fn()}
-      />,
+      buildSleepSection({ startedAt: '2026-12-18T15:30', endedAt: '2026-12-18T15:35' }),
     )
 
     expect(screen.getByRole('status')).toHaveTextContent('현재 시각')
@@ -826,15 +837,7 @@ describe('Timer end time now button and duration stepper', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-18T15:30:45'))
 
-    render(
-      <EntryFieldsSection
-        activityType={{ code: 'sleep', field_schema: null }}
-        supportsTimer
-        draft={{ ...makeDraft(), startedAt: '2026-12-18T17:00', endedAt: '' }}
-        onChange={vi.fn()}
-        onStartedAtChange={vi.fn()}
-      />,
-    )
+    render(buildSleepSection({ startedAt: '2026-12-18T17:00', endedAt: '' }))
 
     const endInput = screen.getByLabelText('종료 시각 (선택)')
     expect(endInput).not.toHaveAttribute('aria-describedby')

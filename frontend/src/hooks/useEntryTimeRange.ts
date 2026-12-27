@@ -23,6 +23,7 @@ export interface UseEntryTimeRangeOptions {
 
 export interface EntryTimeControlState {
   value: string
+  readOnly: boolean
   plusDisabled: boolean
   minusDisabled: boolean
   statusMessage: string | null
@@ -142,6 +143,7 @@ export function useEntryTimeRange({
   return {
     start: {
       value: startedAt,
+      readOnly,
       plusDisabled: readOnly || startStepper.plusDisabled,
       minusDisabled: readOnly || startStepper.minusDisabled,
       statusMessage: readOnly ? null : (startStatusFeedback?.message ?? null),
@@ -165,6 +167,7 @@ export function useEntryTimeRange({
     },
     end: {
       value: normalizedEndedAt,
+      readOnly,
       plusDisabled: endDisabled || endStepper.plusDisabled,
       minusDisabled: endDisabled || endStepper.minusDisabled,
       statusMessage: endDisabled ? null : endStatusMessage,

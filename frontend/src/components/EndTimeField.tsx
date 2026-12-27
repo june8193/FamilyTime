@@ -12,17 +12,15 @@ import {
 interface EndTimeFieldProps {
   control: EntryEndTimeControlState
   allowClearEndedAt?: boolean
-  readOnly?: boolean
 }
 
 export function EndTimeField({
   control,
   allowClearEndedAt = true,
-  readOnly = false,
 }: EndTimeFieldProps) {
   const inputId = useId()
   const statusId = useId()
-  const { statusMessage } = control
+  const { readOnly, statusMessage } = control
 
   return (
     <div className="min-w-0">
@@ -61,7 +59,7 @@ export function EndTimeField({
         type="datetime-local"
         disabled={readOnly}
         value={control.value}
-        aria-describedby={!readOnly && statusMessage ? statusId : undefined}
+        aria-describedby={statusMessage ? statusId : undefined}
         onChange={(e) => control.onInputChange(e.target.value)}
         className={ENTRY_DATETIME_INPUT_CLASS}
       />
@@ -89,7 +87,7 @@ export function EndTimeField({
           </div>
         </div>
       )}
-      {!readOnly && statusMessage && (
+      {statusMessage && (
         <p id={statusId} role="status" className={`mt-1.5 ${ENTRY_WARN_STATUS_CLASS}`}>
           {statusMessage}
         </p>

@@ -376,13 +376,11 @@ export function EntryFieldsSection({
         <StartTimeField
           label="시작 시각"
           control={timeRange.start}
-          readOnly={readOnly}
         />
         {supportsTimer && (
           <EndTimeField
             control={timeRange.end}
             allowClearEndedAt={allowClearEndedAt}
-            readOnly={readOnly}
           />
         )}
       </div>
