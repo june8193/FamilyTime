@@ -538,6 +538,7 @@ function CoreFieldOptionsEditor({
   disabled,
   store,
 }: CoreFieldOptionsEditorProps) {
+  const draftInputId = useId()
   const [adding, setAdding] = useState(false)
   const [draftOption, setDraftOption] = useState('')
   const [saving, setSaving] = useState(false)
@@ -662,7 +663,11 @@ function CoreFieldOptionsEditor({
 
       {canManage && adding && (
         <div className="flex flex-wrap items-center gap-1.5">
+          <label htmlFor={draftInputId} className="sr-only">
+            새 {itemLabel} 이름
+          </label>
           <input
+            id={draftInputId}
             type="text"
             value={draftOption}
             disabled={isDisabled}
@@ -674,6 +679,7 @@ function CoreFieldOptionsEditor({
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
+                if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
                 void handleAdd()
               } else if (e.key === 'Escape') {
                 e.preventDefault()

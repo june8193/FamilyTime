@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useId, useState, type KeyboardEvent } from 'react'
 import type { EntryFieldPresetItem } from '../types/tracker'
 import { applyPresetValue, isPresetTokenActive, type PresetApplyMode } from '../utils/presets'
 
@@ -23,6 +23,7 @@ export function FieldPresetChips({
   onAddPreset,
   onDeletePreset,
 }: FieldPresetChipsProps) {
+  const draftInputId = useId()
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
   const [draftValue, setDraftValue] = useState('')
@@ -64,6 +65,7 @@ export function FieldPresetChips({
   const handleDraftKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault()
+      if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
       void submitDraft(draftValue)
     } else if (e.key === 'Escape') {
       e.preventDefault()
@@ -157,7 +159,11 @@ export function FieldPresetChips({
 
       {adding && (
         <div className="flex items-center gap-1.5">
+          <label htmlFor={draftInputId} className="sr-only">
+            새 프리셋 입력
+          </label>
           <input
+            id={draftInputId}
             type="text"
             value={draftValue}
             onChange={(e) => setDraftValue(e.target.value)}
@@ -188,7 +194,11 @@ export function FieldPresetChips({
         </div>
       )}
 
-      {error && <p className="ft-text-xs font-medium text-[var(--ft-danger-text)]">{error}</p>}
+      {error && (
+        <p role="alert" className="ft-text-xs font-medium text-[var(--ft-danger-text)]">
+          {error}
+        </p>
+      )}
     </div>
   )
 }

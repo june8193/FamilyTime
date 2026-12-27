@@ -105,6 +105,7 @@ export function MultiSelectChipField({
   const handleDraftKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault()
+      if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
       void handleAddOption()
     } else if (e.key === 'Escape') {
       e.preventDefault()
@@ -224,7 +225,9 @@ export function MultiSelectChipField({
       )}
 
       {error && (
-        <p className="mt-1.5 text-xs font-medium text-[var(--ft-danger-text)]">{error}</p>
+        <p role="alert" className="mt-1.5 text-xs font-medium text-[var(--ft-danger-text)]">
+          {error}
+        </p>
       )}
     </fieldset>
   )

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ActivityManagementSection } from './components/ActivityManagementSection'
@@ -609,5 +609,78 @@ describe('활동 관리 tab — unified Option A accordion & built-in overrides'
     expect(within(alcoholDetails).queryByRole('button', { name: '+ 주종 추가' })).not.toBeInTheDocument()
     expect(within(alcoholDetails).queryByRole('button', { name: '하이볼 삭제' })).not.toBeInTheDocument()
     expect(within(alcoholDetails).queryByRole('button', { name: '기본 주종 복원' })).not.toBeInTheDocument()
+  })
+
+  it('labels the core field option input, guards Enter during IME composition, submits on normal Enter, and announces errors with role="alert"', async () => {
+    const alcohol: ActivityTypeItem = {
+      id: 303,
+      tracker_id: null,
+      category: 'diet',
+      code: 'alcohol',
+      name: '음주',
+      source_type: 'built-in',
+      supports_timer: false,
+      is_active: true,
+      copy_previous_entry: false,
+      display_order: 3,
+      color: 'violet',
+      subtype_colors: {},
+      field_schema: null,
+    }
+    const transport = createInMemoryTrackerTransport({
+      trackers: [
+        {
+          id: 200,
+          category: 'diet',
+          name: '장준 식단',
+          birth_date: null,
+          my_role: 'Editor',
+          created_at: '2026-12-17T00:00:00Z',
+          updated_at: '2026-12-17T00:00:00Z',
+          activity_types: [alcohol],
+        },
+      ],
+      entries: [],
+    })
+    const updateSpy = vi.spyOn(transport, 'updateActivityType')
+    const store = createTrackerLiveStore(transport, createToastController())
+    await store.selectTracker(200)
+
+    const user = userEvent.setup()
+    render(<ActivityManagementSection store={store} onError={vi.fn()} />)
+
+    const alcoholSummary = screen.getByText('음주').closest('summary')!
+    await user.click(alcoholSummary)
+    const alcoholDetails = alcoholSummary.closest('details')!
+
+    await user.click(within(alcoholDetails).getByRole('button', { name: '+ 주종 추가' }))
+    const addInput = within(alcoholDetails).getByLabelText('새 주종 이름')
+    fireEvent.change(addInput, { target: { value: '막걸리' } })
+
+    // Standard IME composition (isComposing: true) — must also prevent enclosing form submit
+    const composingAllowed = fireEvent.keyDown(addInput, { key: 'Enter', isComposing: true })
+    expect(composingAllowed).toBe(false)
+    expect(updateSpy).not.toHaveBeenCalled()
+
+    // Safari WebKit bug 165004 fallback (keyCode: 229, isComposing: false) — must also prevent enclosing form submit
+    const safari229Allowed = fireEvent.keyDown(addInput, { key: 'Enter', isComposing: false, keyCode: 229 })
+    expect(safari229Allowed).toBe(false)
+    expect(updateSpy).not.toHaveBeenCalled()
+
+    // Normal Enter submits option without submitting enclosing form
+    const normalAllowed = fireEvent.keyDown(addInput, { key: 'Enter', isComposing: false, keyCode: 13 })
+    expect(normalAllowed).toBe(false)
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(200, 303, {
+        core_field_options: {
+          drink_type: ['맥주', '소주', '와인', '위스키', '기타', '막걸리'],
+        },
+      })
+    })
+
+    // Validation error is exposed via role="alert"
+    await user.click(within(alcoholDetails).getByRole('button', { name: '+ 주종 추가' }))
+    await user.click(within(alcoholDetails).getByRole('button', { name: '추가' }))
+    expect(within(alcoholDetails).getByRole('alert')).toHaveTextContent('주종 이름을 입력해 주세요.')
   })
 })

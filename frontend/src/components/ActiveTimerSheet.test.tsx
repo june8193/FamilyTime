@@ -183,7 +183,7 @@ describe('ActiveTimerSheet draft codec integration', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: '보정 후 종료' }))
-    expect(await screen.findByText('이미 종료된 타이머입니다.')).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('이미 종료된 타이머입니다.')
     expect(onClose).not.toHaveBeenCalled()
   })
 

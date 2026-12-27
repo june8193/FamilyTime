@@ -127,7 +127,10 @@ export function ActiveTimerSheet({
           />
 
           {error && (
-            <p className="rounded-xl border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs font-medium text-[var(--ft-danger-text)]">
+            <p
+              role="alert"
+              className="rounded-xl border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs font-medium text-[var(--ft-danger-text)]"
+            >
               {error}
             </p>
           )}
