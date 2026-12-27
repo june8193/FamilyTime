@@ -19,10 +19,11 @@ export const SETTINGS_SECTION_CARD_CLASS =
 /**
  * Returns borderless Underline styles for settings sub-tab buttons, pairing
  * color and Forced-Colors-safe bottom border cues on the selected state while
- * keeping a 44x44px coarse-pointer hit area via `.ft-touch-target` (`::before`).
+ * sizing the button box directly to at least 44x44px so the horizontal
+ * `overflow-x-auto` scroller never clips the touch target.
  */
 export function getSubtabUnderlineClass(isSelected: boolean): string {
-  return `ft-touch-target relative flex-none shrink-0 whitespace-nowrap bg-transparent px-1 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ft-accent)] ${
+  return `relative inline-flex min-h-11 min-w-11 flex-none shrink-0 items-center justify-center whitespace-nowrap bg-transparent px-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ft-accent)] ${
     isSelected
       ? "text-[var(--ft-accent-text)] after:absolute after:inset-x-0 after:bottom-0 after:border-b-2 after:border-[var(--ft-accent)] after:content-['']"
       : 'text-[var(--ft-text-secondary)] hover:text-[var(--ft-text-primary)]'

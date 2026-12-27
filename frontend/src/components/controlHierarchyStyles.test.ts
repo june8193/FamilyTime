@@ -103,15 +103,19 @@ describe('5-tier control hierarchy shared styles', () => {
 })
 
 describe('Underline subtab styles', () => {
-  it('replaces 5-cue pill styling with borderless underline tabs and .ft-touch-target', () => {
+  it('replaces 5-cue pill styling with borderless underline tabs and unclipped 44x44 hit box', () => {
     const selected = tokens(getSubtabUnderlineClass(true))
     const idle = tokens(getSubtabUnderlineClass(false))
 
     for (const classes of [selected, idle]) {
-      expect(classes).toContain('ft-touch-target')
+      expect(classes).toContain('min-h-11')
+      expect(classes).toContain('min-w-11')
+      expect(classes).toContain('items-center')
+      expect(classes).toContain('justify-center')
       expect(classes).toContain('flex-none')
       expect(classes).toContain('shrink-0')
       expect(classes).toContain('whitespace-nowrap')
+      expect(classes).not.toContain('ft-touch-target')
       expect(classes).not.toContain('rounded-full')
       expect(classes).not.toContain('border')
       expect(classes).not.toContain('shadow-xs')

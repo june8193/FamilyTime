@@ -611,8 +611,8 @@ describe('AppSettingsView', () => {
     expect(tabs).toHaveLength(4)
 
     for (const tab of tabs) {
-      expect(tab).toHaveClass('flex-none', 'shrink-0', 'whitespace-nowrap', 'ft-touch-target')
-      expect(tab).not.toHaveClass('flex-1', 'rounded-full', 'border', 'shadow-xs')
+      expect(tab).toHaveClass('flex-none', 'shrink-0', 'whitespace-nowrap', 'min-h-11', 'min-w-11')
+      expect(tab).not.toHaveClass('flex-1', 'rounded-full', 'border', 'shadow-xs', 'ft-touch-target')
     }
 
     const selectedTab = within(tablist).getByRole('tab', { name: /시스템 로그/ })
