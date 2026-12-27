@@ -1,8 +1,21 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AI_COPY_PERIODS, type CopyPeriodKey } from './guideContent'
+import { handleTabListKeyDown } from './tabListKeyboard'
+import { useResettableTimeout } from './useResettableTimeout'
 
-export type FeatureKey = 'baby' | 'diet' | 'workout' | 'timer' | 'aicopy'
+type FeatureKey = 'baby' | 'diet' | 'workout' | 'timer' | 'aicopy'
 type AiModeKey = 'copy' | 'mcp'
+
+const FEATURE_TABS: readonly { key: FeatureKey; label: string }[] = [
+  { key: 'baby', label: '👶 육아' },
+  { key: 'diet', label: '🍽 식단/수면' },
+  { key: 'workout', label: '💪 운동' },
+  { key: 'timer', label: '⏱ 실시간 타이머' },
+  { key: 'aicopy', label: '🤖 AI 연동' },
+]
+
+const FEATURE_KEYS: readonly FeatureKey[] = FEATURE_TABS.map((tab) => tab.key)
+const AI_MODE_KEYS: readonly AiModeKey[] = ['copy', 'mcp']
 
 const INITIAL_DEMO_SECONDS = 42 * 60 + 18
 
@@ -13,29 +26,13 @@ function formatClock(totalSeconds: number): string {
   return `${hours}:${minutes}:${seconds}`
 }
 
-const FEATURE_TABS: readonly { key: FeatureKey; label: string }[] = [
-  { key: 'baby', label: '👶 육아' },
-  { key: 'diet', label: '🍽 식단/수면' },
-  { key: 'workout', label: '💪 운동' },
-  { key: 'timer', label: '⏱ 실시간 타이머' },
-  { key: 'aicopy', label: '🤖 AI 연동' },
-]
-
 interface FeatureShowcaseProps {
   onShowToast: (message: string) => void
 }
 
-export function FeatureShowcase({ onShowToast }: FeatureShowcaseProps) {
-  const [activeFeature, setActiveFeature] = useState<FeatureKey>('baby')
+function LiveTimerDemoCard({ onShowToast }: { onShowToast: (message: string) => void }) {
   const [timerSeconds, setTimerSeconds] = useState(INITIAL_DEMO_SECONDS)
   const [timerRunning, setTimerRunning] = useState(true)
-  const [aiMode, setAiMode] = useState<AiModeKey>('copy')
-  const [copyPeriod, setCopyPeriod] = useState<CopyPeriodKey>('today')
-  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'fallback'>('idle')
-  const copyResetTimerRef = useRef<number | null>(null)
-
-  const selectedCopySample =
-    AI_COPY_PERIODS.find((period) => period.key === copyPeriod)?.sample ?? AI_COPY_PERIODS[0].sample
 
   useEffect(() => {
     if (!timerRunning) return
@@ -45,13 +42,64 @@ export function FeatureShowcase({ onShowToast }: FeatureShowcaseProps) {
     return () => window.clearInterval(timerId)
   }, [timerRunning])
 
-  useEffect(() => {
-    return () => {
-      if (copyResetTimerRef.current !== null) {
-        window.clearTimeout(copyResetTimerRef.current)
-      }
-    }
-  }, [])
+  return (
+    <div className="ft-card ft-card-elevated ft-card-bordered ft-stack-sm">
+      <div className="ft-timer-panel ft-timer-surface ft-stack-sm">
+        <div className="ft-row-between">
+          <span className="ft-timer-status">
+            <span
+              className={
+                timerRunning ? 'ft-dot ft-dot-lg ft-live-dot' : 'ft-dot ft-dot-lg ft-dot-paused'
+              }
+              aria-hidden="true"
+            />
+            <span>{timerRunning ? '낮잠 타이머 진행 중' : '낮잠 타이머 일시정지 (예시)'}</span>
+          </span>
+          <span className="ft-text-xs ft-opacity-85">13:40 시작 · 엄마</span>
+        </div>
+        <div className="ft-timer-clock-row">
+          <span className="ft-timer-clock ft-tabular">{formatClock(timerSeconds)}</span>
+          <span className="ft-text-xs ft-opacity-85">실시간 예시</span>
+        </div>
+        <div className="ft-timer-actions">
+          <button
+            type="button"
+            onClick={() => setTimerRunning((prev) => !prev)}
+            className="ft-btn ft-btn-sm ft-btn-timer-surface"
+          >
+            {timerRunning ? '잠시 멈춰보기' : '다시 흘려보기'}
+          </button>
+          <button
+            type="button"
+            onClick={() => onShowToast('실제 앱에선 시간을 확인하고 보정한 뒤 안전하게 저장돼요!')}
+            className="ft-btn ft-btn-sm ft-btn-timer"
+          >
+            종료하기
+          </button>
+        </div>
+      </div>
+      <p className="ft-text-xs ft-text-secondary ft-leading-relaxed">
+        💤 아기를 재우다 깜빡 잠들어도 괜찮아요. 일어나서 종료할 때 실제 깬 시간으로 살짝만 고치면
+        돼요.
+      </p>
+    </div>
+  )
+}
+
+function AiIntegrationCard({ onShowToast }: { onShowToast: (message: string) => void }) {
+  const [aiMode, setAiMode] = useState<AiModeKey>('copy')
+  const [copyPeriod, setCopyPeriod] = useState<CopyPeriodKey>('today')
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'fallback'>('idle')
+  const copyResetTimer = useResettableTimeout()
+
+  const selectedCopySample =
+    AI_COPY_PERIODS.find((period) => period.key === copyPeriod)?.sample ?? AI_COPY_PERIODS[0].sample
+
+  const handleSelectPeriod = (periodKey: CopyPeriodKey) => {
+    setCopyPeriod(periodKey)
+    copyResetTimer.clear()
+    setCopyStatus('idle')
+  }
 
   const handleCopySample = async () => {
     let copied = false
@@ -71,12 +119,8 @@ export function FeatureShowcase({ onShowToast }: FeatureShowcaseProps) {
         : '브라우저에서 복사가 제한되어 있어요. 위 예시 문구를 직접 선택해 복사해 주세요.',
     )
 
-    if (copyResetTimerRef.current !== null) {
-      window.clearTimeout(copyResetTimerRef.current)
-    }
-    copyResetTimerRef.current = window.setTimeout(() => {
+    copyResetTimer.schedule(() => {
       setCopyStatus('idle')
-      copyResetTimerRef.current = null
     }, 2200)
   }
 
@@ -88,6 +132,122 @@ export function FeatureShowcase({ onShowToast }: FeatureShowcaseProps) {
         : '복사해보기'
 
   return (
+    <div className="ft-card ft-card-elevated ft-card-bordered ft-stack-sm">
+      <div
+        role="tablist"
+        aria-label="AI 연동 방식"
+        className="ft-segmented ft-segmented-grid-2"
+        onKeyDown={(event) => handleTabListKeyDown(event, AI_MODE_KEYS, aiMode, setAiMode)}
+      >
+        <button
+          id="ai-mode-copy"
+          type="button"
+          role="tab"
+          aria-selected={aiMode === 'copy'}
+          aria-controls="ai-panel-copy"
+          tabIndex={aiMode === 'copy' ? 0 : -1}
+          onClick={() => setAiMode('copy')}
+          className="ft-segmented-tab"
+        >
+          📋 클립보드 복사
+        </button>
+        <button
+          id="ai-mode-mcp"
+          type="button"
+          role="tab"
+          aria-selected={aiMode === 'mcp'}
+          aria-controls="ai-panel-mcp"
+          tabIndex={aiMode === 'mcp' ? 0 : -1}
+          onClick={() => setAiMode('mcp')}
+          className="ft-segmented-tab"
+        >
+          🔌 MCP 직접 연동
+        </button>
+      </div>
+
+      <div
+        id="ai-panel-copy"
+        role="tabpanel"
+        aria-labelledby="ai-mode-copy"
+        hidden={aiMode !== 'copy'}
+        className="ft-stack-sm"
+      >
+        <div className="ft-row-between">
+          <div className="ft-period-row" role="group" aria-label="요약 기간 선택">
+            {AI_COPY_PERIODS.map((period) => (
+              <button
+                key={period.key}
+                type="button"
+                aria-pressed={copyPeriod === period.key}
+                onClick={() => handleSelectPeriod(period.key)}
+                className={
+                  copyPeriod === period.key
+                    ? 'ft-period-btn ft-accent-soft'
+                    : 'ft-period-btn ft-subtle'
+                }
+              >
+                {period.label}
+              </button>
+            ))}
+          </div>
+          <span className="ft-pill ft-subtle ft-text-secondary">더미 예시</span>
+        </div>
+        <pre className="ft-copy-pre ft-mono">{selectedCopySample}</pre>
+        <button
+          type="button"
+          onClick={() => void handleCopySample()}
+          className="ft-btn ft-btn-accent ft-btn-block"
+        >
+          {copyButtonLabel}
+        </button>
+      </div>
+
+      <div
+        id="ai-panel-mcp"
+        role="tabpanel"
+        aria-labelledby="ai-mode-mcp"
+        hidden={aiMode !== 'mcp'}
+        className="ft-stack-sm"
+      >
+        <div className="ft-row-between ft-text-xs">
+          <span className="ft-mcp-status">
+            <span className="ft-dot ft-live-dot" aria-hidden="true" />
+            Claude · Antigravity 연동 예시
+          </span>
+          <span className="ft-pill ft-subtle ft-text-secondary">OAuth · API 키</span>
+        </div>
+        <div className="ft-chat-stack">
+          <div className="ft-chat-row ft-chat-row-user">
+            <div className="ft-chat-bubble ft-chat-bubble-user ft-accent-soft">
+              이번 주 우리 아이 낮잠 패턴 어땠어?
+            </div>
+          </div>
+          <div className="ft-chat-row ft-chat-row-ai">
+            <div className="ft-chat-bubble ft-chat-bubble-ai ft-subtle ft-stack-xs">
+              <p>
+                최근 7일 평균 낮잠은 <strong>2시간 15분</strong>이에요. 오후 낮잠이 어제보다 20분
+                늦어져서 오늘은 14:30쯤 재우면 좋아요.
+              </p>
+              <div className="ft-mcp-guide-badge ft-timer-surface">
+                <span className="ft-font-semibold">✨ 임시 일과 가이드 등록됨</span>
+                <span className="ft-opacity-85">14:30 낮잠</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p className="ft-text-xs ft-text-muted ft-pt-1">
+          설정 → <strong className="ft-text-secondary">MCP / 연동 관리</strong>에서 안전하게
+          연결하고 언제든 바로 해제할 수 있어요.
+        </p>
+      </div>
+    </div>
+  )
+}
+
+export function FeatureShowcase({ onShowToast }: FeatureShowcaseProps) {
+  const [activeFeature, setActiveFeature] = useState<FeatureKey>('baby')
+
+  return (
     <section id="features" className="ft-section ft-stack-md">
       <div className="ft-section-head">
         <p className="ft-eyebrow">핵심 사용법</p>
@@ -96,7 +256,14 @@ export function FeatureShowcase({ onShowToast }: FeatureShowcaseProps) {
       </div>
 
       <div className="ft-tab-scroller">
-        <div role="tablist" aria-label="핵심 기능 탭" className="ft-segmented ft-segmented-features">
+        <div
+          role="tablist"
+          aria-label="핵심 기능 탭"
+          className="ft-segmented ft-segmented-features"
+          onKeyDown={(event) =>
+            handleTabListKeyDown(event, FEATURE_KEYS, activeFeature, setActiveFeature)
+          }
+        >
           {FEATURE_TABS.map((tab) => (
             <button
               key={tab.key}
@@ -105,6 +272,7 @@ export function FeatureShowcase({ onShowToast }: FeatureShowcaseProps) {
               role="tab"
               aria-selected={activeFeature === tab.key}
               aria-controls={`feat-panel-${tab.key}`}
+              tabIndex={activeFeature === tab.key ? 0 : -1}
               onClick={() => setActiveFeature(tab.key)}
               className="ft-segmented-tab"
             >
@@ -201,11 +369,11 @@ export function FeatureShowcase({ onShowToast }: FeatureShowcaseProps) {
           </div>
           <div className="ft-timeline">
             <div className="ft-timeline-row">
-              <span className="ft-timeline-title">분유 120ml</span>
+              <span className="ft-timeline-title ft-truncate">분유 120ml</span>
               <span className="ft-timeline-meta">14:10 · 엄마</span>
             </div>
             <div className="ft-timeline-row">
-              <span className="ft-timeline-title">기저귀 (소변)</span>
+              <span className="ft-timeline-title ft-truncate">기저귀 (소변)</span>
               <span className="ft-timeline-meta">13:25 · 아빠</span>
             </div>
           </div>
@@ -273,14 +441,14 @@ export function FeatureShowcase({ onShowToast }: FeatureShowcaseProps) {
           <div className="ft-timeline">
             <div className="ft-timeline-row">
               <div className="ft-min-0">
-                <p className="ft-timeline-title">점심 · 현미밥, 된장국, 두부</p>
+                <p className="ft-timeline-title ft-truncate">점심 · 현미밥, 된장국, 두부</p>
                 <p className="ft-timeline-meta">적당히 배부름 · 야채 먼저 먹음</p>
               </div>
               <span className="ft-timeline-tag ft-tabular">12:30</span>
             </div>
             <div className="ft-timeline-row">
               <div className="ft-min-0">
-                <p className="ft-timeline-title">기상 · 개운함</p>
+                <p className="ft-timeline-title ft-truncate">기상 · 개운함</p>
                 <p className="ft-timeline-meta">23:50 ~ 07:10</p>
               </div>
               <span className="ft-timeline-tag ft-tabular">07:10</span>
@@ -338,15 +506,17 @@ export function FeatureShowcase({ onShowToast }: FeatureShowcaseProps) {
           </div>
           <div className="ft-list-box ft-timeline">
             <div className="ft-timeline-row">
-              <span className="ft-timeline-title">✓ 푸쉬업</span>
+              <span className="ft-timeline-title ft-truncate">✓ 푸쉬업</span>
               <span className="ft-timeline-meta ft-tabular">12회 × 3세트</span>
             </div>
             <div className="ft-timeline-row">
-              <span className="ft-timeline-title">✓ 덤벨 로우</span>
+              <span className="ft-timeline-title ft-truncate">✓ 덤벨 로우</span>
               <span className="ft-timeline-meta ft-tabular">10회 × 3세트</span>
             </div>
             <div className="ft-timeline-row">
-              <span className="ft-timeline-title ft-text-secondary">○ 어깨·허리 스트레칭</span>
+              <span className="ft-timeline-title ft-truncate ft-text-secondary">
+                ○ 어깨·허리 스트레칭
+              </span>
               <span className="ft-accent-label ft-tabular">10분 예정</span>
             </div>
           </div>
@@ -396,44 +566,7 @@ export function FeatureShowcase({ onShowToast }: FeatureShowcaseProps) {
           </ul>
         </div>
 
-        <div className="ft-card ft-card-elevated ft-card-bordered ft-stack-sm">
-          <div className="ft-timer-panel ft-timer-surface ft-stack-sm">
-            <div className="ft-row-between">
-              <span className="ft-timer-status">
-                <span
-                  className={timerRunning ? 'ft-dot ft-dot-lg ft-live-dot' : 'ft-dot ft-dot-lg ft-dot-paused'}
-                  aria-hidden="true"
-                />
-                <span>{timerRunning ? '낮잠 타이머 진행 중' : '낮잠 타이머 일시정지 (예시)'}</span>
-              </span>
-              <span className="ft-text-xs ft-opacity-85">13:40 시작 · 엄마</span>
-            </div>
-            <div className="ft-timer-clock-row">
-              <span className="ft-timer-clock ft-tabular">{formatClock(timerSeconds)}</span>
-              <span className="ft-text-xs ft-opacity-85">실시간 예시</span>
-            </div>
-            <div className="ft-timer-actions">
-              <button
-                type="button"
-                onClick={() => setTimerRunning((prev) => !prev)}
-                className="ft-btn ft-btn-timer-surface"
-              >
-                {timerRunning ? '잠시 멈춰보기' : '다시 흘려보기'}
-              </button>
-              <button
-                type="button"
-                onClick={() => onShowToast('실제 앱에선 시간을 확인하고 보정한 뒤 안전하게 저장돼요!')}
-                className="ft-btn ft-btn-timer ft-btn-timer-solid"
-              >
-                종료하기
-              </button>
-            </div>
-          </div>
-          <p className="ft-text-xs ft-text-secondary ft-leading-relaxed">
-            💤 아기를 재우다 깜빡 잠들어도 괜찮아요. 일어나서 종료할 때 실제 깬 시간으로 살짝만 고치면
-            돼요.
-          </p>
-        </div>
+        <LiveTimerDemoCard onShowToast={onShowToast} />
       </div>
 
       <div
@@ -480,108 +613,7 @@ export function FeatureShowcase({ onShowToast }: FeatureShowcaseProps) {
           </ul>
         </div>
 
-        <div className="ft-card ft-card-elevated ft-card-bordered ft-stack-sm">
-          <div role="tablist" aria-label="AI 연동 방식" className="ft-segmented ft-segmented-grid-2">
-            <button
-              id="ai-mode-copy"
-              type="button"
-              role="tab"
-              aria-selected={aiMode === 'copy'}
-              aria-controls="ai-panel-copy"
-              onClick={() => setAiMode('copy')}
-              className="ft-segmented-tab"
-            >
-              📋 클립보드 복사
-            </button>
-            <button
-              id="ai-mode-mcp"
-              type="button"
-              role="tab"
-              aria-selected={aiMode === 'mcp'}
-              aria-controls="ai-panel-mcp"
-              onClick={() => setAiMode('mcp')}
-              className="ft-segmented-tab"
-            >
-              🔌 MCP 직접 연동
-            </button>
-          </div>
-
-          <div
-            id="ai-panel-copy"
-            role="tabpanel"
-            aria-labelledby="ai-mode-copy"
-            hidden={aiMode !== 'copy'}
-            className="ft-stack-sm"
-          >
-            <div className="ft-row-between">
-              <div className="ft-period-row" role="group" aria-label="요약 기간 선택">
-                {AI_COPY_PERIODS.map((period) => (
-                  <button
-                    key={period.key}
-                    type="button"
-                    aria-pressed={copyPeriod === period.key}
-                    onClick={() => setCopyPeriod(period.key)}
-                    className={
-                      copyPeriod === period.key
-                        ? 'ft-period-btn ft-accent-soft'
-                        : 'ft-period-btn ft-subtle'
-                    }
-                  >
-                    {period.label}
-                  </button>
-                ))}
-              </div>
-              <span className="ft-pill ft-subtle ft-text-secondary">더미 예시</span>
-            </div>
-            <pre className="ft-copy-pre">{selectedCopySample}</pre>
-            <button
-              type="button"
-              onClick={() => void handleCopySample()}
-              className="ft-btn ft-btn-accent ft-btn-block"
-            >
-              {copyButtonLabel}
-            </button>
-          </div>
-
-          <div
-            id="ai-panel-mcp"
-            role="tabpanel"
-            aria-labelledby="ai-mode-mcp"
-            hidden={aiMode !== 'mcp'}
-            className="ft-stack-sm"
-          >
-            <div className="ft-row-between ft-text-xs">
-              <span className="ft-mcp-status">
-                <span className="ft-dot ft-live-dot" aria-hidden="true" />
-                Claude · Antigravity 연동 예시
-              </span>
-              <span className="ft-pill ft-subtle ft-text-secondary">OAuth · API 키</span>
-            </div>
-            <div className="ft-chat-stack">
-              <div className="ft-chat-row ft-chat-row-user">
-                <div className="ft-chat-bubble ft-chat-bubble-user ft-accent-soft">
-                  이번 주 우리 아이 낮잠 패턴 어땠어?
-                </div>
-              </div>
-              <div className="ft-chat-row ft-chat-row-ai">
-                <div className="ft-chat-bubble ft-chat-bubble-ai ft-subtle ft-stack-xs">
-                  <p>
-                    최근 7일 평균 낮잠은 <strong>2시간 15분</strong>이에요. 오후 낮잠이 어제보다 20분
-                    늦어져서 오늘은 14:30쯤 재우면 좋아요.
-                  </p>
-                  <div className="ft-mcp-guide-badge ft-timer-surface">
-                    <span className="ft-font-semibold">✨ 임시 일과 가이드 등록됨</span>
-                    <span className="ft-opacity-85">14:30 낮잠</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <p className="ft-text-xs ft-text-muted ft-pt-1">
-              설정 → <strong className="ft-text-secondary">MCP / 연동 관리</strong>에서 안전하게
-              연결하고 언제든 바로 해제할 수 있어요.
-            </p>
-          </div>
-        </div>
+        <AiIntegrationCard onShowToast={onShowToast} />
       </div>
 
       <p className="ft-footnote">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { appMetadata } from 'virtual:app-metadata'
 import { FeatureShowcase } from './FeatureShowcase'
 import {
@@ -7,33 +7,27 @@ import {
   IosInstallIllustration,
 } from './GuideIllustrations'
 import { FAQ_ITEMS, SMALL_FEATURES, START_STEPS } from './guideContent'
+import { handleTabListKeyDown } from './tabListKeyboard'
+import { useResettableTimeout } from './useResettableTimeout'
 
 type OsKey = 'ios' | 'android'
+const OS_KEYS: readonly OsKey[] = ['ios', 'android']
 
 export function GuidePage() {
   const [osTab, setOsTab] = useState<OsKey>('ios')
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [showBackToTop, setShowBackToTop] = useState(false)
-  const toastTimerRef = useRef<number | null>(null)
+  const toastTimer = useResettableTimeout()
 
-  const showToast = useCallback((message: string) => {
-    setToastMessage(message)
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current)
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToastMessage(null)
-      toastTimerRef.current = null
-    }, 2600)
-  }, [])
-
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current)
-      }
-    }
-  }, [])
+  const showToast = useCallback(
+    (message: string) => {
+      setToastMessage(message)
+      toastTimer.schedule(() => {
+        setToastMessage(null)
+      }, 2600)
+    },
+    [toastTimer],
+  )
 
   useEffect(() => {
     const updateVisibility = () => {
@@ -55,13 +49,8 @@ export function GuidePage() {
 
   return (
     <div id="ft-guide-root" className="ft-guide-root">
-      <div
-        role="status"
-        aria-live="polite"
-        hidden={toastMessage === null}
-        className="ft-toast"
-      >
-        {toastMessage ?? ''}
+      <div role="status" aria-live="polite" className="ft-toast-region">
+        {toastMessage && <div className="ft-toast">{toastMessage}</div>}
       </div>
 
       <button
@@ -177,7 +166,7 @@ export function GuidePage() {
                       🍼
                     </span>
                     <div className="ft-min-0">
-                      <p className="ft-timeline-title">분유 120ml</p>
+                      <p className="ft-timeline-title ft-truncate">분유 120ml</p>
                       <p className="ft-timeline-meta">오후 2:10 · 엄마</p>
                     </div>
                   </div>
@@ -190,7 +179,7 @@ export function GuidePage() {
                       😴
                     </span>
                     <div className="ft-min-0">
-                      <p className="ft-timeline-title">낮잠 1시간 20분</p>
+                      <p className="ft-timeline-title ft-truncate">낮잠 1시간 20분</p>
                       <p className="ft-timeline-meta">오후 12:30 · 아빠</p>
                     </div>
                   </div>
@@ -203,7 +192,7 @@ export function GuidePage() {
                       🌳
                     </span>
                     <div className="ft-min-0">
-                      <p className="ft-timeline-title">동네 산책 30분</p>
+                      <p className="ft-timeline-title ft-truncate">동네 산책 30분</p>
                       <p className="ft-timeline-meta">오전 10:40 · 아빠</p>
                     </div>
                   </div>
@@ -240,13 +229,19 @@ export function GuidePage() {
           <div className="ft-card ft-card-lg ft-card-soft ft-card-bordered ft-stack-md">
             <div className="ft-os-header">
               <h3 className="ft-card-title">홈 화면에 앱처럼 꺼내두기</h3>
-              <div role="tablist" aria-label="휴대폰 종류 선택" className="ft-segmented">
+              <div
+                role="tablist"
+                aria-label="휴대폰 종류 선택"
+                className="ft-segmented"
+                onKeyDown={(event) => handleTabListKeyDown(event, OS_KEYS, osTab, setOsTab)}
+              >
                 <button
                   id="os-tab-ios"
                   type="button"
                   role="tab"
                   aria-selected={osTab === 'ios'}
                   aria-controls="os-panel-ios"
+                  tabIndex={osTab === 'ios' ? 0 : -1}
                   onClick={() => setOsTab('ios')}
                   className="ft-segmented-tab"
                 >
@@ -258,6 +253,7 @@ export function GuidePage() {
                   role="tab"
                   aria-selected={osTab === 'android'}
                   aria-controls="os-panel-android"
+                  tabIndex={osTab === 'android' ? 0 : -1}
                   onClick={() => setOsTab('android')}
                   className="ft-segmented-tab"
                 >

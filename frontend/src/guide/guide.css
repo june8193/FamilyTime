@@ -22,6 +22,8 @@
   --ft-shadow-card: 0 8px 24px -12px rgba(31, 30, 28, 0.14);
   --ft-shadow-soft: 0 2px 10px -4px rgba(31, 30, 28, 0.08);
   --ft-nav-bg-fallback: rgba(250, 248, 245, 0.94);
+  --ft-top-btn-bottom: 20px;
+  --ft-top-btn-height: 44px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -277,33 +279,32 @@ pre {
   color: var(--ft-text-secondary);
 }
 
-.ft-stack-lg {
+.ft-stack-lg,
+.ft-stack-md,
+.ft-stack-sm,
+.ft-stack-xs,
+.ft-stack-2xs {
   display: flex;
   flex-direction: column;
+}
+
+.ft-stack-lg {
   gap: 24px;
 }
 
 .ft-stack-md {
-  display: flex;
-  flex-direction: column;
   gap: 16px;
 }
 
 .ft-stack-sm {
-  display: flex;
-  flex-direction: column;
   gap: 12px;
 }
 
 .ft-stack-xs {
-  display: flex;
-  flex-direction: column;
   gap: 8px;
 }
 
 .ft-stack-2xs {
-  display: flex;
-  flex-direction: column;
   gap: 6px;
 }
 
@@ -522,10 +523,6 @@ pre {
   font-size: 0.75rem;
 }
 
-.ft-text-sm {
-  font-size: 0.875rem;
-}
-
 .ft-text-muted {
   color: var(--ft-text-muted);
 }
@@ -652,9 +649,6 @@ pre {
 .ft-timeline-title {
   font-weight: 600;
   color: var(--ft-text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .ft-timeline-meta {
@@ -1069,15 +1063,8 @@ pre {
 }
 
 .ft-btn-timer-surface {
-  min-height: 36px;
-  font-size: 0.75rem;
   background-color: var(--ft-bg-surface);
   color: var(--ft-timer-text);
-}
-
-.ft-btn-timer-solid {
-  min-height: 36px;
-  font-size: 0.75rem;
 }
 
 .ft-opacity-85 {
@@ -1119,7 +1106,6 @@ pre {
   border-radius: 12px;
   background-color: var(--ft-bg-subtle);
   color: var(--ft-text-primary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.75rem;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -1246,13 +1232,19 @@ pre {
 }
 
 /* Toast (positioned above floating TOP button so they never overlap) */
-.ft-toast {
+.ft-toast-region {
   position: fixed;
-  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(
+    var(--ft-top-btn-bottom) + var(--ft-top-btn-height) + 12px + env(safe-area-inset-bottom, 0px)
+  );
   left: 50%;
   transform: translateX(-50%);
   z-index: 50;
   max-width: min(90vw, 420px);
+  pointer-events: none;
+}
+
+.ft-toast {
   padding: 10px 16px;
   border-radius: 12px;
   background-color: var(--ft-text-primary);
@@ -1267,9 +1259,9 @@ pre {
 .ft-back-to-top {
   position: fixed;
   right: calc(20px + env(safe-area-inset-right, 0px));
-  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--ft-top-btn-bottom) + env(safe-area-inset-bottom, 0px));
   z-index: 40;
-  height: 44px;
+  height: var(--ft-top-btn-height);
   padding: 0 14px;
   border-radius: 999px;
   border: 1px solid var(--ft-border);

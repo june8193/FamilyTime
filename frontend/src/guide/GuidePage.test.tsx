@@ -64,6 +64,14 @@ describe('GuidePage', () => {
     expect(androidTab).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByText(/점 세 개\(⋮\) 메뉴/)).toBeVisible()
     expect(screen.queryByText(/공유 버튼 \(네모 위 화살표\)/)).not.toBeVisible()
+
+    // Keyboard arrow navigation cycles tabs with roving tabIndex
+    androidTab.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(iosTab).toHaveAttribute('aria-selected', 'true')
+    expect(iosTab).toHaveFocus()
+    expect(iosTab).toHaveAttribute('tabIndex', '0')
+    expect(androidTab).toHaveAttribute('tabIndex', '-1')
   })
 
   it('switches between all 5 core feature tabs', async () => {
@@ -159,9 +167,13 @@ describe('GuidePage', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/예시 일과 요약이 복사됐어요/)
     expect(screen.getByRole('button', { name: /복사됐어요/ })).toBeVisible()
 
+    // Switching period immediately resets stale copied button label
+    await user.click(screen.getByRole('button', { name: '3일' }))
+    expect(screen.getByRole('button', { name: '복사해보기' })).toBeVisible()
+
     // Fallback when clipboard rejects
     writeText.mockRejectedValueOnce(new Error('denied'))
-    await user.click(screen.getByRole('button', { name: /복사됐어요/ }))
+    await user.click(screen.getByRole('button', { name: '복사해보기' }))
     expect(screen.getByRole('status')).toHaveTextContent(/직접 선택해 복사|길게 눌러 복사/)
 
     // Switch to MCP tab
@@ -169,7 +181,7 @@ describe('GuidePage', () => {
     expect(mcpTab).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByText('이번 주 우리 아이 낮잠 패턴 어땠어?')).toBeVisible()
     expect(screen.getByText(/임시 일과 가이드 등록됨/)).toBeVisible()
-    expect(screen.queryByText(/우리 아이 최근 7일 요약/)).not.toBeVisible()
+    expect(screen.queryByText(/우리 아이 최근 3일 요약/)).not.toBeVisible()
   })
 
   it('renders 7 accessible FAQ accordion items with the first open by default and toggles expand/collapse', async () => {
@@ -223,14 +235,16 @@ describe('GuidePage', () => {
     expect(scrollToMock).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
   })
 
-  it('positions the center toast above the floating TOP button so they never overlap', () => {
-    const toastBlock = guideCss.match(/\.ft-toast\s*\{[^}]*\}/)?.[0] ?? ''
-    const topBtnBlock = guideCss.match(/\.ft-back-to-top\s*\{[^}]*\}/)?.[0] ?? ''
-
-    const toastBottom = Number(toastBlock.match(/bottom:\s*calc\((\d+)px/)?.[1])
-    const topBottom = Number(topBtnBlock.match(/bottom:\s*calc\((\d+)px/)?.[1])
-    const topHeight = Number(topBtnBlock.match(/height:\s*(\d+)px/)?.[1])
-
-    expect(toastBottom).toBeGreaterThan(topBottom + topHeight)
+  it('derives toast vertical offset from the floating TOP button CSS tokens so they never overlap', () => {
+    const normalizedCss = guideCss.replace(/\s+/g, ' ')
+    expect(normalizedCss).toContain('--ft-top-btn-bottom: 20px;')
+    expect(normalizedCss).toContain('--ft-top-btn-height: 44px;')
+    expect(normalizedCss).toContain(
+      'var(--ft-top-btn-bottom) + var(--ft-top-btn-height) + 12px + env(safe-area-inset-bottom, 0px)',
+    )
+    expect(normalizedCss).toContain(
+      'bottom: calc(var(--ft-top-btn-bottom) + env(safe-area-inset-bottom, 0px));',
+    )
+    expect(normalizedCss).toContain('height: var(--ft-top-btn-height);')
   })
 })
