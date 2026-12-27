@@ -1534,4 +1534,85 @@ describe('TrackerLiveStore', () => {
       toast.dispose()
     }
   })
+
+  it('sorts loaded entries descending without mutating the source page items array', async () => {
+    const seed = makeSeed()
+    const transport = createInMemoryTrackerTransport(seed)
+    const unsortedItems: EntryItem[] = [
+      {
+        id: 11,
+        tracker_id: 100,
+        activity_type_id: FORMULA_TYPE.id,
+        activity_type_code: FORMULA_TYPE.code,
+        activity_type_name: FORMULA_TYPE.name,
+        started_at: '2026-12-20T08:00:00Z',
+        ended_at: '2026-12-20T08:15:00Z',
+        memo: null,
+        details: { amount_ml: 120 },
+        created_by: 1,
+        created_by_name: '엄마',
+        updated_by: null,
+        updated_by_name: null,
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: '2026-12-20T08:00:00Z',
+        updated_at: '2026-12-20T08:15:00Z',
+      },
+      {
+        id: 12,
+        tracker_id: 100,
+        activity_type_id: FORMULA_TYPE.id,
+        activity_type_code: FORMULA_TYPE.code,
+        activity_type_name: FORMULA_TYPE.name,
+        started_at: '2026-12-20T10:00:00Z',
+        ended_at: '2026-12-20T10:15:00Z',
+        memo: null,
+        details: { amount_ml: 140 },
+        created_by: 1,
+        created_by_name: '엄마',
+        updated_by: null,
+        updated_by_name: null,
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: '2026-12-20T10:00:00Z',
+        updated_at: '2026-12-20T10:15:00Z',
+      },
+      {
+        id: 13,
+        tracker_id: 100,
+        activity_type_id: FORMULA_TYPE.id,
+        activity_type_code: FORMULA_TYPE.code,
+        activity_type_name: FORMULA_TYPE.name,
+        started_at: '2026-12-20T10:00:00Z',
+        ended_at: '2026-12-20T10:20:00Z',
+        memo: null,
+        details: { amount_ml: 150 },
+        created_by: 1,
+        created_by_name: '엄마',
+        updated_by: null,
+        updated_by_name: null,
+        deleted_at: null,
+        deleted_by: null,
+        deleted_by_name: null,
+        created_at: '2026-12-20T10:00:00Z',
+        updated_at: '2026-12-20T10:20:00Z',
+      },
+    ]
+    const originalOrder = unsortedItems.map((e) => e.id)
+    vi.spyOn(transport, 'listEntries').mockResolvedValue({
+      items: unsortedItems,
+      has_more: false,
+      next_cursor: null,
+    })
+
+    const toast = createToastController()
+    const store = createTrackerLiveStore(transport, toast)
+    await store.loadTrackers()
+
+    expect(store.getSnapshot().entries.map((e) => e.id)).toEqual([13, 12, 11])
+    expect(unsortedItems.map((e) => e.id)).toEqual(originalOrder)
+    toast.dispose()
+  })
 })

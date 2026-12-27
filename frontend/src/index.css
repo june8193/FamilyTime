@@ -193,6 +193,41 @@
   }
 }
 
+/* Legacy WebKit/Safari scrollbar fallback (do not transition/animate scrollbar-color) */
+@supports not (scrollbar-color: auto) {
+  :root {
+    --ft-scrollbar-thumb: var(--ft-scrollbar-thumb-light);
+    --ft-scrollbar-track: var(--ft-bg-subtle-light);
+  }
+
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+    --ft-scrollbar-thumb: var(--ft-scrollbar-thumb-dark);
+    --ft-scrollbar-track: var(--ft-bg-canvas-dark);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {
+      --ft-scrollbar-thumb: var(--ft-scrollbar-thumb-dark);
+      --ft-scrollbar-track: var(--ft-bg-canvas-dark);
+    }
+  }
+
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--ft-scrollbar-thumb);
+    border-radius: 9999px;
+    border: 3px solid var(--ft-scrollbar-track);
+  }
+
+  ::-webkit-scrollbar-track {
+    background-color: var(--ft-scrollbar-track);
+  }
+}
+
 html {
   scroll-padding-top: calc(4.25rem + env(safe-area-inset-top, 0px));
   scroll-padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
@@ -313,7 +348,24 @@ textarea {
   }
 }
 
-/* Native <dialog> modal scroll containment & backdrop */
+/* Native <dialog> modal scroll containment, backdrop & Top Layer entry/exit transitions */
+/* Use explicit transition longhands so Vite/LightningCSS cannot reorder transition-behavior before a transition shorthand */
+dialog {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.2s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog[open] {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
 dialog:modal {
   overscroll-behavior: contain;
 }
@@ -321,7 +373,19 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
+  background-color: rgba(23, 22, 21, 0);
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.2s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog[open]::backdrop {
   background-color: rgba(23, 22, 21, 0.5);
+
+  @starting-style {
+    background-color: rgba(23, 22, 21, 0);
+  }
 }
 
 dialog[open].ft-modal-dialog {
@@ -351,8 +415,55 @@ dialog[open].ft-modal-dialog.ft-bottom-sheet {
 }
 
 /* Top-layer popover toast region */
+[popover] {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.2s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
 [popover]:is(:popover-open, .\:popover-open) {
   display: flex;
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog {
+    transform: scale(0.96);
+  }
+
+  dialog[open] {
+    transform: scale(1);
+
+    @starting-style {
+      transform: scale(0.96);
+    }
+  }
+
+  [popover] {
+    transform: translateY(0.5rem);
+  }
+
+  [popover]:is(:popover-open, .\:popover-open) {
+    transform: translateY(0);
+
+    @starting-style {
+      transform: translateY(0.5rem);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog,
+  dialog::backdrop,
+  [popover] {
+    transition: none;
+  }
 }
 
 @supports not selector(:popover-open) {
@@ -444,6 +555,20 @@ dialog[open].ft-modal-dialog.ft-bottom-sheet {
   border-color: var(--ft-timer-btn);
   background-color: var(--ft-timer-bg);
   color: var(--ft-timer-text);
+}
+
+@media (forced-colors: active) {
+  .ft-radio-chip:has(:checked),
+  .ft-radio-chip[data-tone]:has(:checked) {
+    border-color: Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .ft-radio-chip:has(:checked):has(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
 }
 
 .ft-textarea-autosize {

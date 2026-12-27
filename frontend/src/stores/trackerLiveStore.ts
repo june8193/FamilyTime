@@ -330,7 +330,7 @@ function compareEntryDesc(a: EntryItem, b: EntryItem): number {
 }
 
 function sortEntriesDesc(items: EntryItem[]): EntryItem[] {
-  return [...items].sort(compareEntryDesc)
+  return items.toSorted(compareEntryDesc)
 }
 
 function mergeLatestPageWithLoadedEntries(
