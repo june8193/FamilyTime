@@ -45,9 +45,9 @@ _Avoid_: Announcement, Memo, Sticky Note
 _Avoid_: Alert, Reminder, Notification, 알림, 리마인더
 
 **Muscle Group (운동 부위)**:
-운동 카테고리(`Category`)의 트래커(`Tracker`)에서 각 활동 유형(`Activity Type`)을 단일 소속으로 묶는 분류(예: 가슴, 등, 하체, 어깨, 팔, 코어, 유산소)로, 부위별 목표 합산과 종목 대체 기록의 기준.
+운동 카테고리(`Category`)의 트래커(`Tracker`)에서 각 활동 유형(`Activity Type`)을 단일 소속으로 묶는 분류(예: 가슴, 등, 하체, 어깨, 팔, 코어, 유산소)로, 부위별 목표 합산과 대체 활동 유형 기록의 기준.
 _Avoid_: Body Part, Split, Target Area, 근육군
 
 **Workout Routine (운동 루틴)**:
-운동 카테고리(`Category`)의 트래커(`Tracker`)에서 당일 활성화해 실행하는 활동 묶음으로, 일일 목표를 누적 달성하는 일반 운동 루틴(개별 활동 및 운동 부위(`Muscle Group`) 목표 포함)과 최고 기록(PR)을 측정하는 기록 측정 루틴으로 나뉨.
+운동 카테고리(`Category`)의 트래커(`Tracker`)에서 당일 활성화해 실행하는 활동 유형(`Activity Type`) 묶음으로, 개별 활동 유형이나 운동 부위(`Muscle Group`)의 일일 목표를 누적 달성하는 일반 운동 루틴과 최고 기록(PR)을 측정하는 기록 측정 루틴으로 나뉨.
 _Avoid_: Workout Plan, Program, Template, 운동 계획, 프로그램
