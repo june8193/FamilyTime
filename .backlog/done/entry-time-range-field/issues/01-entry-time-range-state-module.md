@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** claimed
+**Status:** resolved
 
 - [x] 상대 증감, "지금" 설정, 현재 시각 클램핑, 역전 보정(`endedAt >= startedAt`)이 단일 모듈을 통해 일관되게 처리된다.
 - [x] 시작 시각 보정으로 종료 시각이 함께 조정된 뒤 종료 시각이 외부에서 바뀌면 연계 안내 문구가 폴백/해제 규칙에 맞게 전환된다.

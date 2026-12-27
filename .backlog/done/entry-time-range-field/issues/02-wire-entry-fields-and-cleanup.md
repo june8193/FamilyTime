@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-entry-time-range-state-module
 
-**Status:** claimed
+**Status:** resolved
 
 - [x] `Entry` 필드 계층이 단일 시각 쌍 보정 모듈을 통해 시작·종료 시각과 연계 안내 상태를 관리하며 중복 중계 배선이 제거된다.
 - [x] 기존 버튼 라벨, `aria-label`, `aria-describedby`, `readOnly` 격리 및 시각적 레이아웃이 변경 없이 유지된다.
