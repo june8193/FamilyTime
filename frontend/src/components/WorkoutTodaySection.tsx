@@ -7,8 +7,8 @@ import {
   type ItemCompletionSnapshot,
   type WorkoutActivityResolvedActions,
   type WorkoutRoutineDisclosure,
+  type WorkoutTodaySessionActions,
 } from '../hooks/useWorkoutTodaySession'
-import type { EntryCreatePayload } from '../transport/trackerTransport'
 import type {
   ActivityTypeItem,
   EntryItem,
@@ -44,28 +44,12 @@ interface WorkoutTodaySectionProps {
   trackerId?: number
   projection: WorkoutTodayProjection
   myRole: TrackerRole
-  activeTimers?: readonly EntryItem[]
+  activeTimers: readonly EntryItem[]
   pendingTimerActivityTypeIds?: ReadonlySet<number>
   pendingEntryIds?: ReadonlySet<number>
   latestByActivity?: Record<string, LatestEntryTemplate>
-  onActivateRoutine: (routineId: number, todayKey: string) => Promise<unknown> | void
-  onDeactivateRoutine: (routineId: number) => Promise<unknown> | void
+  actions: WorkoutTodaySessionActions
   onSelectActivityType: (activityType: ActivityTypeItem) => void
-  onCreateQuickEntry: (payload: EntryCreatePayload) => Promise<string | null>
-  onStartDirectTimer?: (
-    activityType: ActivityTypeItem,
-    detailsOverride?: Record<string, unknown>,
-  ) => Promise<unknown> | void
-  onConfirmRestrictedAction?: (
-    activityType: ActivityTypeItem,
-    details: Record<string, unknown>,
-  ) => Promise<boolean>
-  onBuildTimerCandidateDetails?: (
-    activityType: ActivityTypeItem,
-    detailsOverride?: Record<string, unknown>,
-  ) => Record<string, unknown>
-  onFocusActiveTimer?: (activityTypeId: number) => void
-  onNotify?: (message: string, tone: 'status' | 'alert') => void
   onStopTimer?: (timer: EntryItem) => Promise<void> | void
   onSelectTimer?: (timer: EntryItem) => void
   onSelectBenchmarkItem: (selection: WorkoutBenchmarkSelection) => void
@@ -838,15 +822,8 @@ export function WorkoutTodaySection({
   pendingTimerActivityTypeIds,
   pendingEntryIds,
   latestByActivity,
-  onActivateRoutine,
-  onDeactivateRoutine,
+  actions,
   onSelectActivityType,
-  onCreateQuickEntry,
-  onStartDirectTimer,
-  onConfirmRestrictedAction,
-  onBuildTimerCandidateDetails,
-  onFocusActiveTimer,
-  onNotify,
   onStopTimer,
   onSelectTimer,
   onSelectBenchmarkItem,
@@ -870,16 +847,7 @@ export function WorkoutTodaySection({
     activeTimers,
     pendingTimerActivityTypeIds,
     pendingEntryIds,
-    actions: {
-      activateRoutine: onActivateRoutine,
-      deactivateRoutine: onDeactivateRoutine,
-      createQuickEntry: onCreateQuickEntry,
-      startDirectTimer: onStartDirectTimer ?? (() => undefined),
-      confirmRestrictedAction: onConfirmRestrictedAction,
-      buildTimerCandidateDetails: onBuildTimerCandidateDetails,
-      onFocusActiveTimer,
-      onNotify,
-    },
+    actions,
   })
 
   const renderCollapsibleRoutineItem = ({

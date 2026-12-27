@@ -738,36 +738,39 @@ export function TrackerShell({
                       pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
                       pendingEntryIds={pendingEntryIds}
                       latestByActivity={prefill.latest_by_activity}
-                      onActivateRoutine={store.activateWorkoutRoutine}
-                      onDeactivateRoutine={store.deactivateWorkoutRoutine}
-                      onSelectActivityType={(activityType) => void handleSelectActivityType(activityType)}
-                      onCreateQuickEntry={store.createEntry}
-                      onStartDirectTimer={store.startDirectTimer}
-                      onConfirmRestrictedAction={confirmRestrictedAction}
-                      onBuildTimerCandidateDetails={(activityType, detailsOverride) =>
-                        buildDirectEntryPayload(
-                          activityType,
-                          store.getSnapshot().prefill,
-                          new Date(),
-                          resolveNightSleepWindow(activeTracker),
-                          true,
-                          detailsOverride,
-                        ).details
-                      }
-                      onFocusActiveTimer={(activityTypeId) => {
-                        const runningTimer = activeTimers.find(
-                          (t) => t.activity_type_id === activityTypeId,
-                        )
-                        const target =
-                          (runningTimer
-                            ? document.querySelector<HTMLElement>(
-                                `[data-testid="active-timer-${runningTimer.id}"]`,
-                              )
-                            : null) ??
-                          document.querySelector<HTMLElement>('[data-testid="active-timers-section"]')
-                        scrollElementIntoView(target, { block: 'center' })
+                      actions={{
+                        activateRoutine: store.activateWorkoutRoutine,
+                        deactivateRoutine: store.deactivateWorkoutRoutine,
+                        createQuickEntry: store.createEntry,
+                        startDirectTimer: store.startDirectTimer,
+                        confirmRestrictedAction,
+                        buildTimerCandidateDetails: (activityType, detailsOverride) =>
+                          buildDirectEntryPayload(
+                            activityType,
+                            store.getSnapshot().prefill,
+                            new Date(),
+                            resolveNightSleepWindow(activeTracker),
+                            true,
+                            detailsOverride,
+                          ).details,
+                        onFocusActiveTimer: (activityTypeId) => {
+                          const runningTimer = activeTimers.find(
+                            (t) => t.activity_type_id === activityTypeId,
+                          )
+                          const target =
+                            (runningTimer
+                              ? document.querySelector<HTMLElement>(
+                                  `[data-testid="active-timer-${runningTimer.id}"]`,
+                                )
+                              : null) ??
+                            document.querySelector<HTMLElement>(
+                              '[data-testid="active-timers-section"]',
+                            )
+                          scrollElementIntoView(target, { block: 'center' })
+                        },
+                        onNotify: toastController.showToast,
                       }}
-                      onNotify={toastController.showToast}
+                      onSelectActivityType={(activityType) => void handleSelectActivityType(activityType)}
                       onStopTimer={store.stopTimer}
                       onSelectTimer={handleSelectActiveTimer}
                       onSelectBenchmarkItem={(selection) => {

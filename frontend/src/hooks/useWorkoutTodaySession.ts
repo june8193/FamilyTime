@@ -71,7 +71,7 @@ export interface UseWorkoutTodaySessionOptions {
   projection: WorkoutTodayProjection
   canEdit: boolean
   latestByActivity?: Record<string, LatestEntryTemplate>
-  activeTimers?: readonly EntryItem[]
+  activeTimers: readonly EntryItem[]
   pendingTimerActivityTypeIds?: ReadonlySet<number>
   pendingEntryIds?: ReadonlySet<number>
   actions: WorkoutTodaySessionActions
@@ -371,16 +371,20 @@ export function useWorkoutTodaySession({
   const activeExpandedItems = prunedExpandedItems ?? expandedItems
 
   const updatePendingForItem = (itemId: number, updater: (prevIds: number[]) => number[]) => {
-    const key = String(itemId)
-    const nextIds = updater(pendingMap[key] ?? [])
-    const nextMap = { ...pendingMap }
-    if (nextIds.length === 0) {
-      delete nextMap[key]
-    } else {
-      nextMap[key] = nextIds
-    }
-    writeMuscleGroupPendingMap(pendingStorageKey, nextMap)
-    setPendingState({ key: pendingStorageKey, map: nextMap })
+    setPendingState((prev) => {
+      const baseMap =
+        prev.key === pendingStorageKey ? prev.map : readMuscleGroupPendingMap(pendingStorageKey)
+      const key = String(itemId)
+      const nextIds = updater(baseMap[key] ?? [])
+      const nextMap = { ...baseMap }
+      if (nextIds.length === 0) {
+        delete nextMap[key]
+      } else {
+        nextMap[key] = nextIds
+      }
+      writeMuscleGroupPendingMap(pendingStorageKey, nextMap)
+      return { key: pendingStorageKey, map: nextMap }
+    })
   }
 
   const toggleRoutineExpand = (routineId: number) => {
@@ -430,20 +434,8 @@ export function useWorkoutTodaySession({
     return actions.confirmRestrictedAction(activityType, details)
   }
 
-  const hasRunningTimerForActivity = (activityTypeId: number): boolean => {
-    if (activeTimers) {
-      return activeTimers.some((timer) => timer.activity_type_id === activityTypeId)
-    }
-    return projection.activeRegularRoutines.some((card) =>
-      card.items.some((item) =>
-        item.targetKind === 'muscle_group'
-          ? item.recordedActivities.some(
-              (rec) => rec.activityType.id === activityTypeId && rec.runningTimer !== null,
-            )
-          : item.activityType?.id === activityTypeId && item.runningTimer !== null,
-      ),
-    )
-  }
+  const hasRunningTimerForActivity = (activityTypeId: number): boolean =>
+    activeTimers.some((timer) => timer.activity_type_id === activityTypeId)
 
   return {
     isRoutinePending: (routineId) => pendingRoutineIds.has(routineId),
