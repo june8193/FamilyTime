@@ -17,12 +17,42 @@ import {
 } from './layoutStyles'
 import { MuscleGroupFilterBar } from './MuscleGroupFilterBar'
 
+interface WorkoutActivityLabelProps {
+  activity: ActivityTypeItem | undefined
+  muscleGroup: WorkoutMuscleGroup | null
+  nameClassName?: string
+}
+
+export function WorkoutActivityLabel({
+  activity,
+  muscleGroup,
+  nameClassName = 'truncate',
+}: WorkoutActivityLabelProps) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      {activity && (
+        <span
+          aria-hidden="true"
+          data-activity-color={resolveActivityTypeColor(activity)}
+          className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-[var(--ft-at-border)] bg-[var(--ft-at-bar)]"
+        />
+      )}
+      <span className={nameClassName}>{activity?.name ?? '알 수 없는 활동'}</span>
+      {muscleGroup && (
+        <span className={`${STATUS_BADGE_BASE_CLASS} ${MUTED_BADGE_TONE_CLASS}`}>
+          {muscleGroup.name}
+        </span>
+      )}
+    </span>
+  )
+}
+
 interface WorkoutActivityPickerProps {
   title: string
   activityTypes: readonly ActivityTypeItem[]
   muscleGroups: readonly WorkoutMuscleGroup[]
   initialGroupFilter?: MuscleGroupFilterValue
-  markedActivityIds?: ReadonlySet<number>
+  addedActivityIds?: ReadonlySet<number>
   selectedActivityId?: number | null
   surface?: 'subtle' | 'surface'
   onSelect: (activityId: number) => void
@@ -34,7 +64,7 @@ export function WorkoutActivityPicker({
   activityTypes,
   muscleGroups,
   initialGroupFilter = 'all',
-  markedActivityIds,
+  addedActivityIds,
   selectedActivityId = null,
   surface = 'subtle',
   onSelect,
@@ -132,12 +162,11 @@ export function WorkoutActivityPicker({
       ) : (
         <ul className="grid max-h-56 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
           {filteredActivities.map((activity) => {
-            const colorKey = resolveActivityTypeColor(activity)
             const assignedGroup =
               activity.muscle_group_id != null
                 ? muscleGroupById.get(activity.muscle_group_id) ?? null
                 : null
-            const isMarked = Boolean(markedActivityIds?.has(activity.id))
+            const isAdded = Boolean(addedActivityIds?.has(activity.id))
             const isSelected = selectedActivityId === activity.id
 
             return (
@@ -152,24 +181,15 @@ export function WorkoutActivityPicker({
                       : itemBtnIdleClass
                   }`}
                 >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <span
-                      aria-hidden="true"
-                      data-activity-color={colorKey}
-                      className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-[var(--ft-at-border)] bg-[var(--ft-at-bar)]"
-                    />
-                    <span className="truncate">{activity.name}</span>
-                    {assignedGroup && (
-                      <span className={`${STATUS_BADGE_BASE_CLASS} ${MUTED_BADGE_TONE_CLASS}`}>
-                        {assignedGroup.name}
-                      </span>
-                    )}
-                  </span>
+                  <WorkoutActivityLabel
+                    activity={activity}
+                    muscleGroup={assignedGroup}
+                  />
                   {isSelected ? (
                     <span className={`${STATUS_BADGE_BASE_CLASS} ${STATUS_BADGE_TONE_CLASSES.accent}`}>
                       현재
                     </span>
-                  ) : isMarked ? (
+                  ) : isAdded ? (
                     <span className="shrink-0 font-bold text-[var(--ft-accent-text)]">
                       <span aria-hidden="true">✓</span>
                       <span className="sr-only"> (추가됨)</span>

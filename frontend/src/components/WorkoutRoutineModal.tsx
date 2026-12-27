@@ -11,11 +11,7 @@ import {
   type WorkoutRoutineGoalType,
   type WorkoutRoutineType,
 } from '../types/tracker'
-import {
-  isActivityColorKey,
-  resolveActivityTypeColor,
-  type ActivityColorKey,
-} from '../utils/activityColor'
+import { isActivityColorKey, type ActivityColorKey } from '../utils/activityColor'
 import type { MuscleGroupFilterValue } from '../utils/muscleGroupFilter'
 import { canUseGoalPerSide } from '../utils/workoutToday'
 import { BottomSheetActionHeader } from './BottomSheetActionHeader'
@@ -25,13 +21,12 @@ import {
   GHOST_ACCENT_BTN_CLASS,
   GHOST_DANGER_BTN_CLASS,
   GHOST_ICON_BTN_CLASS,
-  MUTED_BADGE_TONE_CLASS,
   STATUS_BADGE_BASE_CLASS,
   STATUS_BADGE_TONE_CLASSES,
   TONAL_BTN_CLASS,
 } from './layoutStyles'
 import { BottomSheetDialog } from './NativeDialog'
-import { WorkoutActivityPicker } from './WorkoutActivityPicker'
+import { WorkoutActivityLabel, WorkoutActivityPicker } from './WorkoutActivityPicker'
 
 const GOAL_TYPE_OPTIONS: readonly { value: WorkoutRoutineGoalType; label: string }[] = [
   { value: 'none', label: '없음' },
@@ -100,9 +95,7 @@ export function WorkoutRoutineModal({
       supportsSide: Boolean(activeActivityById.get(item.activity_type_id)?.template_fields?.side),
     })
 
-  const [nextItemKey, setNextItemKey] = useState(
-    () => (initialRoutine?.items.length ?? 0) + 1,
-  )
+  const nextItemKeyRef = useRef((initialRoutine?.items.length ?? 0) + 1)
   const [name, setName] = useState(() => initialRoutine?.name ?? '')
   const [routineType, setRoutineType] = useState<WorkoutRoutineType>(
     () => initialRoutine?.routine_type ?? 'regular',
@@ -175,23 +168,40 @@ export function WorkoutRoutineModal({
     setReplacingItemKey(key)
   }
 
-  const handleAddItem = (targetType: DraftTargetType, activityTypeId?: number) => {
+  const handleAddMuscleGroupItem = () => {
+    const key = nextItemKeyRef.current++
     setItems((prev) => [
       ...prev,
       {
-        key: nextItemKey,
-        target_type: targetType,
-        activity_type_id:
-          activityTypeId !== undefined ? String(activityTypeId) : defaultActivityId,
+        key,
+        target_type: 'muscle_group',
+        activity_type_id: '',
         muscle_group_id: defaultMuscleGroupId,
-        goal_type: targetType === 'muscle_group' ? 'sets' : 'none',
+        goal_type: 'sets',
         goal_value: '',
         goal_per_side: false,
         metric_unit: '회',
         note: '',
       },
     ])
-    setNextItemKey((k) => k + 1)
+  }
+
+  const handleAddActivityItem = (activityTypeId: number) => {
+    const key = nextItemKeyRef.current++
+    setItems((prev) => [
+      ...prev,
+      {
+        key,
+        target_type: 'activity',
+        activity_type_id: String(activityTypeId),
+        muscle_group_id: defaultMuscleGroupId,
+        goal_type: 'none',
+        goal_value: '',
+        goal_per_side: false,
+        metric_unit: '회',
+        note: '',
+      },
+    ])
   }
 
   const handleUpdateItem = (key: number, patch: Partial<DraftRoutineItem>) => {
@@ -404,7 +414,7 @@ export function WorkoutRoutineModal({
                 {routineType === 'regular' && (
                   <button
                     type="button"
-                    onClick={() => handleAddItem('muscle_group')}
+                    onClick={handleAddMuscleGroupItem}
                     disabled={muscleGroups.length === 0}
                     className={TONAL_BTN_CLASS}
                   >
@@ -429,8 +439,8 @@ export function WorkoutRoutineModal({
                 title="활동 추가"
                 activityTypes={activeActivityTypes}
                 muscleGroups={muscleGroups}
-                markedActivityIds={includedActivityIds}
-                onSelect={(activityId) => handleAddItem('activity', activityId)}
+                addedActivityIds={includedActivityIds}
+                onSelect={handleAddActivityItem}
                 onClose={() => setAddPickerOpen(false)}
               />
             )}
@@ -444,15 +454,16 @@ export function WorkoutRoutineModal({
             ) : (
               <ul className="space-y-2">
                 {items.map((item, idx) => {
-                  const isMg = routineType === 'regular' && item.target_type === 'muscle_group'
-                  const selectedActivity = isMg
+                  const isMuscleGroup =
+                    routineType === 'regular' && item.target_type === 'muscle_group'
+                  const selectedActivity = isMuscleGroup
                     ? undefined
                     : allActivityById.get(item.activity_type_id)
                   const assignedGroup =
                     selectedActivity?.muscle_group_id != null
                       ? muscleGroupById.get(selectedActivity.muscle_group_id) ?? null
                       : null
-                  const isReplacing = !isMg && replacingItemKey === item.key
+                  const isReplacing = !isMuscleGroup && replacingItemKey === item.key
 
                   return (
                     <li
@@ -467,12 +478,12 @@ export function WorkoutRoutineModal({
                           {routineType === 'regular' && (
                             <span
                               className={`${STATUS_BADGE_BASE_CLASS} ${
-                                isMg
+                                isMuscleGroup
                                   ? STATUS_BADGE_TONE_CLASSES.accent
                                   : STATUS_BADGE_TONE_CLASSES.neutral
                               }`}
                             >
-                              {isMg ? '부위 목표' : '개별 활동'}
+                              {isMuscleGroup ? '부위 목표' : '개별 활동'}
                             </span>
                           )}
                         </div>
@@ -506,28 +517,14 @@ export function WorkoutRoutineModal({
                         </div>
                       </div>
 
-                      {!isMg && (
+                      {!isMuscleGroup && (
                         <>
                           <div className="flex min-w-0 items-center justify-between gap-2 rounded-lg bg-[var(--ft-bg-surface)] px-2.5 py-1.5">
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              {selectedActivity && (
-                                <span
-                                  aria-hidden="true"
-                                  data-activity-color={resolveActivityTypeColor(selectedActivity)}
-                                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-[var(--ft-at-border)] bg-[var(--ft-at-bar)]"
-                                />
-                              )}
-                              <span className="truncate text-xs font-semibold text-[var(--ft-text-primary)]">
-                                {selectedActivity?.name ?? '알 수 없는 활동'}
-                              </span>
-                              {assignedGroup && (
-                                <span
-                                  className={`${STATUS_BADGE_BASE_CLASS} ${MUTED_BADGE_TONE_CLASS}`}
-                                >
-                                  {assignedGroup.name}
-                                </span>
-                              )}
-                            </div>
+                            <WorkoutActivityLabel
+                              activity={selectedActivity}
+                              muscleGroup={assignedGroup}
+                              nameClassName="truncate text-xs font-semibold text-[var(--ft-text-primary)]"
+                            />
                             <button
                               type="button"
                               aria-label={`활동 ${idx + 1} 변경`}
@@ -561,8 +558,10 @@ export function WorkoutRoutineModal({
                         </>
                       )}
 
-                      <div className={`grid gap-2 ${isMg ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
-                        {isMg && (
+                      <div
+                        className={`grid gap-2 ${isMuscleGroup ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}
+                      >
+                        {isMuscleGroup && (
                           <label className="block">
                             <span className="sr-only">부위 {idx + 1}</span>
                             <select

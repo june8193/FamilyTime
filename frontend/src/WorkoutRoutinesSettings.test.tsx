@@ -498,15 +498,19 @@ describe('Workout routines settings and category branching', () => {
     await user.click(within(dialog).getByRole('button', { name: '+ 활동 추가' }))
     const addPicker = within(dialog).getByRole('group', { name: '활동 추가' })
 
+    const swapFirstActivity = async (namePattern: RegExp) => {
+      await user.click(within(dialog).getByRole('button', { name: '활동 1 변경' }))
+      const swapPicker = within(dialog).getByRole('group', { name: '활동 1 변경' })
+      await user.click(within(swapPicker).getByRole('button', { name: /전체/ }))
+      await user.click(within(swapPicker).getByRole('button', { name: namePattern }))
+    }
+
     // Add non-side activity (푸시업) -> checkbox hidden
     await user.click(within(addPicker).getByRole('button', { name: /푸시업/ }))
     expect(within(dialog).queryByLabelText('좌/우 각각 목표 1')).not.toBeInTheDocument()
 
     // Swap to side-enabled activity with goal_type 'none' -> checkbox still hidden
-    await user.click(within(dialog).getByRole('button', { name: '활동 1 변경' }))
-    const swapPicker1 = within(dialog).getByRole('group', { name: '활동 1 변경' })
-    await user.click(within(swapPicker1).getByRole('button', { name: /전체/ }))
-    await user.click(within(swapPicker1).getByRole('button', { name: /발목 밀기/ }))
+    await swapFirstActivity(/발목 밀기/)
     expect(within(dialog).queryByLabelText('좌/우 각각 목표 1')).not.toBeInTheDocument()
 
     // Select goal_type 'seconds' -> checkbox + guidance text appear
@@ -518,15 +522,9 @@ describe('Workout routines settings and category branching', () => {
     // Check -> swap to non-side activity -> hidden -> swap back -> reset to unchecked
     await user.click(perSideCheckbox)
     expect(perSideCheckbox).toBeChecked()
-    await user.click(within(dialog).getByRole('button', { name: '활동 1 변경' }))
-    const swapToNonSide = within(dialog).getByRole('group', { name: '활동 1 변경' })
-    await user.click(within(swapToNonSide).getByRole('button', { name: /전체/ }))
-    await user.click(within(swapToNonSide).getByRole('button', { name: /푸시업/ }))
+    await swapFirstActivity(/푸시업/)
     expect(within(dialog).queryByLabelText('좌/우 각각 목표 1')).not.toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: '활동 1 변경' }))
-    const swapBackSide = within(dialog).getByRole('group', { name: '활동 1 변경' })
-    await user.click(within(swapBackSide).getByRole('button', { name: /전체/ }))
-    await user.click(within(swapBackSide).getByRole('button', { name: /발목 밀기/ }))
+    await swapFirstActivity(/발목 밀기/)
     expect(within(dialog).getByLabelText('좌/우 각각 목표 1')).not.toBeChecked()
 
     // Check -> switch goal_type to 'none' -> hidden -> switch back -> reset to unchecked

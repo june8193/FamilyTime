@@ -264,10 +264,24 @@ describe('WorkoutRoutineModal sticky header', () => {
     expect(within(dialog).getByText('배치 항목 (2)')).toBeInTheDocument()
     expect(within(picker).getByRole('button', { name: /풀업/ })).toHaveTextContent('✓')
 
+    // Adding the same activity again produces an independent row key
+    await user.click(within(picker).getByRole('button', { name: /푸시업/ }))
+    expect(within(dialog).getByText('배치 항목 (3)')).toBeInTheDocument()
+
     // Closing via toggle button hides picker
     await user.click(addActivityBtn)
     expect(addActivityBtn).toHaveAttribute('aria-expanded', 'false')
     expect(within(dialog).queryByRole('group', { name: '활동 추가' })).not.toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: '활동 1 변경' }))
+    expect(within(dialog).getByRole('button', { name: '활동 1 변경' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+    expect(within(dialog).getByRole('button', { name: '활동 3 변경' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
   })
 
   it('renders activity rows as name/group badges with 변경 button, opens mutually exclusive swap picker pre-filtered to current group, and resets goal_per_side when ineligible', async () => {
