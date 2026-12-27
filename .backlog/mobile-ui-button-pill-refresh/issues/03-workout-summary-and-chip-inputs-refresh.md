@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-touch-target-and-control-hierarchy-tokens
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `Workout Routine` 오늘 섹션의 중첩 테두리가 무테 `bg-subtle` 카드 + 내부 `divide-y`로 정돈되고, 보조 액션(`루틴 관리`/`오늘 해제`)은 Ghost 텍스트, 주요 액션(`▶ 시작`/`+ 기록`)은 컴팩트 Tonal 버튼으로 분리된다.
 - [ ] 오늘 요약 카드와 식단 요약 바에서 배경 톤과 테두리의 중복 사용이 제거된다.

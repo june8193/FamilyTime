@@ -60,6 +60,7 @@ describe('RoutineGuideSection', () => {
     ]
 
     const onOpenSettings = vi.fn()
+    const onQuickAddTemporaryGuide = vi.fn()
     const user = userEvent.setup()
 
     render(
@@ -67,6 +68,7 @@ describe('RoutineGuideSection', () => {
         triggeredCards={triggeredCards}
         upcomingRules={upcomingRules}
         canEdit
+        onQuickAddTemporaryGuide={onQuickAddTemporaryGuide}
         onOpenSettings={onOpenSettings}
       />,
     )
@@ -74,8 +76,20 @@ describe('RoutineGuideSection', () => {
     const section = screen.getByTestId('routine-guide-section')
     expect(within(section).getByTestId('routine-guide-card-10')).toHaveTextContent('낮잠 깨시 초과')
 
+    const headerLabel = within(section).getByText('일과 가이드')
+    expect(headerLabel).not.toHaveClass('uppercase', 'tracking-wider')
+
+    const quickAddBtn = within(section).getByRole('button', { name: '+ 임시 가이드' })
+    expect(quickAddBtn).toHaveClass('ft-touch-target', 'rounded-lg')
+    expect(quickAddBtn).not.toHaveClass('border')
+
+    const settingsBtn = within(section).getByRole('button', { name: '규칙 설정' })
+    expect(settingsBtn).toHaveClass('ft-touch-target', 'rounded-lg')
+    expect(settingsBtn).not.toHaveClass('border')
+
     const toggle = within(section).getByRole('button', { name: /다음 규칙/i })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle.parentElement).not.toHaveClass('border', 'shadow-2xs')
     expect(within(section).getByText('20:00 예정')).toBeInTheDocument()
 
     await user.click(toggle)
@@ -83,7 +97,10 @@ describe('RoutineGuideSection', () => {
     expect(within(section).getByText('매일 20:00 ~ 07:00 · 30분 남음')).toBeInTheDocument()
     expect(within(section).getByText('잠잘 시간이에요')).toBeInTheDocument()
 
-    await user.click(within(section).getByRole('button', { name: '규칙 설정' }))
+    await user.click(quickAddBtn)
+    expect(onQuickAddTemporaryGuide).toHaveBeenCalledTimes(1)
+
+    await user.click(settingsBtn)
     expect(onOpenSettings).toHaveBeenCalledTimes(1)
   })
 
@@ -124,6 +141,8 @@ describe('RoutineGuideSection', () => {
     )
 
     const activateChip = screen.getByRole('button', { name: '+ 푸시업 GTG' })
+    expect(activateChip).toHaveClass('ft-touch-target', 'h-[30px]', 'rounded-lg')
+    expect(activateChip).not.toHaveClass('rounded-full', 'border')
     await user.click(activateChip)
     expect(onActivateDailyGoal).toHaveBeenCalledWith(30)
 

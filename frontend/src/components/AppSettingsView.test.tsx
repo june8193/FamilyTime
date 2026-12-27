@@ -599,7 +599,7 @@ describe('AppSettingsView', () => {
     expect(within(view).getByText('최신 빌드 있음')).toBeInTheDocument()
   })
 
-  it('renders sub-tabs as natural-width Pill chips without flex-1 and combines border + underline cues on selection', () => {
+  it('renders sub-tabs as natural-width Underline tabs without pill borders or flex-1', () => {
     renderAppSettings({
       member: ADMIN_MEMBER,
       initialSubTab: 'logs',
@@ -611,13 +611,13 @@ describe('AppSettingsView', () => {
     expect(tabs).toHaveLength(4)
 
     for (const tab of tabs) {
-      expect(tab).toHaveClass('flex-none', 'shrink-0', 'whitespace-nowrap', 'rounded-full')
-      expect(tab).not.toHaveClass('flex-1')
+      expect(tab).toHaveClass('flex-none', 'shrink-0', 'whitespace-nowrap', 'min-h-11', 'min-w-11')
+      expect(tab).not.toHaveClass('flex-1', 'rounded-full', 'border', 'shadow-xs', 'ft-touch-target')
     }
 
     const selectedTab = within(tablist).getByRole('tab', { name: /시스템 로그/ })
     expect(selectedTab).toHaveAttribute('aria-selected', 'true')
-    expect(selectedTab).toHaveClass('border-[var(--ft-border-strong)]', 'after:border-b-2')
+    expect(selectedTab).toHaveClass('text-[var(--ft-accent-text)]', 'after:border-b-2', 'after:border-[var(--ft-accent)]')
   })
 
   it('renders edge-to-edge divider sections below lg while keeping card frame and heading on lg+', async () => {

@@ -359,7 +359,7 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
     }
   })
 
-  it('renders sub-tabs as natural-width Pill chips without flex-1 and combines border + underline cues on selection', () => {
+  it('renders sub-tabs as natural-width Underline tabs without pill borders or flex-1', () => {
     stubMemberFetch('Owner')
     render(
       <TrackerSettingsView
@@ -383,13 +383,13 @@ describe('TrackerSettingsView role-based inline sub-tabs', () => {
     expect(tabs).toHaveLength(5)
 
     for (const tab of tabs) {
-      expect(tab).toHaveClass('flex-none', 'shrink-0', 'whitespace-nowrap', 'rounded-full')
-      expect(tab).not.toHaveClass('flex-1')
+      expect(tab).toHaveClass('flex-none', 'shrink-0', 'whitespace-nowrap', 'min-h-11', 'min-w-11')
+      expect(tab).not.toHaveClass('flex-1', 'rounded-full', 'border', 'shadow-xs', 'ft-touch-target')
     }
 
     const selectedTab = within(tablist).getByRole('tab', { name: '기본 · 권한' })
     expect(selectedTab).toHaveAttribute('aria-selected', 'true')
-    expect(selectedTab).toHaveClass('border-[var(--ft-border-strong)]', 'after:border-b-2')
+    expect(selectedTab).toHaveClass('text-[var(--ft-accent-text)]', 'after:border-b-2', 'after:border-[var(--ft-accent)]')
   })
 
   it('stacks the built-in activity color header vertically on mobile without flex-wrap + flex-1 collision', async () => {

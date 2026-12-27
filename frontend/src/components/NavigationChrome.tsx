@@ -12,6 +12,12 @@ import { PrimaryNavIcon, type PrimaryView } from './PrimaryNavIcon'
 import { TrackerCategoryBadge } from './TrackerCategoryBadge'
 import { UnreadErrorBadge } from './UnreadErrorBadge'
 import { UpdateNotificationDot } from './UpdateNotificationDot'
+import {
+  CONTROL_FOCUS_RING_CLASS,
+  GHOST_BTN_CLASS,
+  STATUS_BADGE_BASE_CLASS,
+  STATUS_BADGE_TONE_CLASSES,
+} from './layoutStyles'
 
 export interface PrimaryNavItem {
   view: PrimaryView
@@ -201,7 +207,10 @@ export function NavigationShell({
   }
 
   const renderMobileTrackerTrigger = (size: 'compact' | 'default') => {
-    const sizeClass = size === 'compact' ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-sm'
+    const sizeClass =
+      size === 'compact'
+        ? 'px-1.5 py-1 text-xs font-semibold'
+        : 'px-1 py-1 text-base font-bold'
     return (
       <button
         type="button"
@@ -209,11 +218,14 @@ export function NavigationShell({
         onClick={openMobileTrackerSheet}
         aria-controls={mobileTrackerSheetId}
         aria-expanded={mobileTrackerSheetOpen}
-        className={`inline-flex min-w-0 items-center gap-1 rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] ${sizeClass}`}
+        className={`ft-touch-target inline-flex min-w-0 items-center gap-1.5 rounded-lg text-left text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-subtle)] ${CONTROL_FOCUS_RING_CLASS} ${sizeClass}`}
       >
         <span className="truncate">
           {activeTracker ? activeTracker.name : '트래커 선택'}
         </span>
+        {activeTracker && size === 'default' && (
+          <TrackerCategoryBadge category={activeTracker.category} />
+        )}
         <ChevronDownIcon />
       </button>
     )
@@ -251,7 +263,7 @@ export function NavigationShell({
           {effectiveView === 'log' && activeTracker && (
             <div className="flex shrink-0 items-center gap-1.5">
               {activeTracker.my_role === 'Viewer' ? (
-                <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--ft-bg-muted)] px-2.5 py-1 ft-text-2xs font-semibold text-[var(--ft-text-secondary)]">
+                <span className={`${STATUS_BADGE_BASE_CLASS} ${STATUS_BADGE_TONE_CLASSES.neutral}`}>
                   읽기 전용
                 </span>
               ) : (
@@ -260,7 +272,7 @@ export function NavigationShell({
                   <button
                     type="button"
                     onClick={onOpenNotices}
-                    className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-text-secondary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]"
+                    className={GHOST_BTN_CLASS}
                   >
                     + 공지
                   </button>

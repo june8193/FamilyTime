@@ -1,6 +1,14 @@
 import { useId, useState, type KeyboardEvent } from 'react'
 import type { EntryFieldPresetItem } from '../types/tracker'
 import { applyPresetValue, isPresetTokenActive, type PresetApplyMode } from '../utils/presets'
+import {
+  CONTROL_DISABLED_CLASS,
+  CONTROL_FOCUS_RING_CLASS,
+  EDITABLE_CHIP_DELETE_BTN_CLASS,
+  EDITABLE_CHIP_WRAPPER_CLASS,
+  GHOST_BTN_CLASS,
+  getChoiceChipClass,
+} from './layoutStyles'
 
 interface FieldPresetChipsProps {
   fieldKey: string
@@ -84,7 +92,7 @@ export function FieldPresetChips({
             return (
               <span
                 key={preset.id}
-                className="inline-flex items-center gap-1 rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-muted)] px-2.5 py-0.5 text-xs font-medium text-[var(--ft-text-secondary)]"
+                className={EDITABLE_CHIP_WRAPPER_CLASS}
               >
                 <span>{preset.value}</span>
                 {onDeletePreset && (
@@ -93,7 +101,7 @@ export function FieldPresetChips({
                     disabled={busy}
                     aria-label={`${preset.value} 프리셋 삭제`}
                     onClick={() => void onDeletePreset(preset.id)}
-                    className="ml-0.5 rounded-full px-1 ft-text-xs font-bold text-[var(--ft-danger-text)] hover:bg-[var(--ft-danger-bg)] disabled:opacity-50"
+                    className={EDITABLE_CHIP_DELETE_BTN_CLASS}
                   >
                     ×
                   </button>
@@ -107,11 +115,7 @@ export function FieldPresetChips({
               type="button"
               aria-pressed={active}
               onClick={() => onApply(applyPresetValue(currentValue, preset.value, mode))}
-              className={`rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${
-                active
-                  ? 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-                  : 'border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
-              }`}
+              className={getChoiceChipClass(active)}
             >
               {preset.value}
             </button>
@@ -123,9 +127,9 @@ export function FieldPresetChips({
             type="button"
             disabled={busy}
             onClick={() => void submitDraft(trimmedCurrent)}
-            className="max-w-full truncate rounded-full border border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ft-timer-text)] hover:opacity-90 disabled:opacity-50"
+            className={`ft-touch-target inline-flex h-[30px] max-w-full items-center rounded-lg bg-[var(--ft-timer-bg)] px-2.5 text-xs font-semibold text-[var(--ft-timer-text)] transition hover:opacity-90 ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`}
           >
-            + &quot;{trimmedCurrent}&quot; 저장
+            <span className="min-w-0 truncate">+ &quot;{trimmedCurrent}&quot; 저장</span>
           </button>
         )}
 
@@ -136,7 +140,7 @@ export function FieldPresetChips({
               setAdding(true)
               setError(null)
             }}
-            className="shrink-0 whitespace-nowrap rounded-full border border-dashed border-[var(--ft-border-strong)] px-2.5 py-0.5 text-xs font-medium text-[var(--ft-text-muted)] hover:border-[var(--ft-text-secondary)] hover:text-[var(--ft-text-primary)]"
+            className={GHOST_BTN_CLASS}
           >
             + 추가
           </button>
@@ -150,7 +154,7 @@ export function FieldPresetChips({
               setAdding(false)
               setError(null)
             }}
-            className="ml-auto shrink-0 whitespace-nowrap ft-text-xs font-semibold text-[var(--ft-text-muted)] hover:text-[var(--ft-text-primary)]"
+            className={`ml-auto ${GHOST_BTN_CLASS}`}
           >
             {isEditing ? '완료' : '편집'}
           </button>
@@ -176,7 +180,7 @@ export function FieldPresetChips({
             type="button"
             disabled={busy}
             onClick={() => void submitDraft(draftValue)}
-            className="rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
+            className={`ft-touch-target inline-flex h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-2.5 text-xs font-semibold text-[var(--ft-accent-fg)] transition hover:opacity-90 ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`}
           >
             확인
           </button>
@@ -187,7 +191,7 @@ export function FieldPresetChips({
               setDraftValue('')
               setError(null)
             }}
-            className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+            className={GHOST_BTN_CLASS}
           >
             취소
           </button>

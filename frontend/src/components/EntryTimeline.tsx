@@ -9,7 +9,14 @@ import {
 import { getLocalDateKey } from '../utils/localDateKey'
 import { resolveEntryColor } from '../utils/activityColor'
 import { ActivityIcon } from './ActivityIcon'
-import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
+import {
+  CONTROL_DISABLED_CLASS,
+  CONTROL_FOCUS_RING_CLASS,
+  EDGE_CARD_SECTION_CLASS,
+  STATUS_BADGE_BASE_CLASS,
+  STATUS_BADGE_TONE_CLASSES,
+  TONAL_BTN_CLASS,
+} from './layoutStyles'
 
 interface EntryTimelineProps {
   entries: EntryItem[]
@@ -25,25 +32,19 @@ interface EntryTimelineProps {
   copyingRoutine?: boolean
 }
 
-const MEMBER_BADGE_BASE_CLASS =
-  'truncate rounded-full border border-[var(--ft-border)] py-0.5 ft-text-xs font-semibold text-[var(--ft-text-secondary)]'
+const SPLIT_COPY_BTN_BASE_CLASS =
+  `ft-touch-target inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-muted)] ${CONTROL_FOCUS_RING_CLASS}`
 
-function MemberBadge({
+function MemberMeta({
   roleLabel,
   name,
-  className,
 }: {
   roleLabel: '작성자' | '수정자'
   name: string
-  className: string
 }) {
   const label = `${roleLabel}: ${name}`
   return (
-    <span
-      aria-label={label}
-      title={label}
-      className={`${MEMBER_BADGE_BASE_CLASS} ${className}`}
-    >
+    <span aria-label={label} title={label} className="min-w-0 truncate">
       {name}
     </span>
   )
@@ -127,29 +128,29 @@ export function EntryTimeline({
       className={`${EDGE_CARD_SECTION_CLASS} py-3.5 lg:p-4`}
     >
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="shrink-0 whitespace-nowrap text-xs font-bold uppercase tracking-wider text-[var(--ft-text-muted)]">
+        <h2 className="shrink-0 whitespace-nowrap text-xs font-bold text-[var(--ft-text-muted)]">
           타임라인
         </h2>
         {onQuickCopy24h && onOpenCopyModal && (
           <div
             role="group"
             aria-label="일과 복사"
-            className="inline-flex shrink-0 items-stretch overflow-hidden rounded-lg border border-[var(--ft-border)] bg-[var(--ft-accent-soft)]"
+            className="inline-flex shrink-0 items-stretch rounded-xl bg-[var(--ft-bg-subtle)]"
           >
             <button
               type="button"
               disabled={copyingRoutine}
               aria-busy={copyingRoutine}
               onClick={onQuickCopy24h}
-              className="inline-flex min-h-7 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-accent-text)] transition hover:opacity-90 disabled:opacity-50"
+              className={`${SPLIT_COPY_BTN_BASE_CLASS} rounded-l-xl px-3 ${CONTROL_DISABLED_CLASS}`}
             >
               일과 복사
             </button>
-            <span aria-hidden="true" className="w-px self-stretch bg-[var(--ft-border)]" />
+            <span aria-hidden="true" className="my-2 w-px self-stretch bg-[var(--ft-border)]" />
             <button
               type="button"
               onClick={onOpenCopyModal}
-              className="inline-flex min-h-7 shrink-0 items-center gap-1 whitespace-nowrap px-2 py-1 ft-text-xs font-semibold text-[var(--ft-accent-text)] transition hover:opacity-90"
+              className={`${SPLIT_COPY_BTN_BASE_CLASS} rounded-r-xl px-2.5`}
             >
               <span>기간</span>
               <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" className="h-3 w-3 shrink-0">
@@ -200,9 +201,9 @@ export function EntryTimeline({
                         disabled={isPending}
                         aria-busy={isPending || undefined}
                         onClick={() => onSelectEntry(entry)}
-                        className="flex w-full items-center justify-between gap-3 px-1.5 py-3 text-left transition hover:bg-[var(--ft-bg-subtle)]/70 focus-visible:outline-2 focus-visible:outline-[var(--ft-accent)] disabled:cursor-default disabled:opacity-75"
+                        className="flex w-full items-center gap-3 px-1.5 py-3 text-left transition hover:bg-[var(--ft-bg-subtle)]/70 focus-visible:outline-2 focus-visible:outline-[var(--ft-accent)] disabled:cursor-default disabled:opacity-75"
                       >
-                        <div className="flex min-w-0 items-center gap-3 self-stretch">
+                        <div className="flex min-w-0 flex-1 items-center gap-3 self-stretch">
                           <span
                             aria-hidden="true"
                             data-testid="entry-color-bar"
@@ -214,16 +215,42 @@ export function EntryTimeline({
                           >
                             <ActivityIcon code={entry.activity_type_code} className="h-4 w-4" />
                           </span>
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                               <span className="text-sm font-bold text-[var(--ft-text-primary)]">
                                 {entry.activity_type_name}
                               </span>
                               <span className="text-xs font-medium text-[var(--ft-text-muted)] tabular-nums">{timeText}</span>
+                              {entry.created_by_name && (
+                                <span className="inline-flex min-w-0 max-w-full items-center gap-1 text-xs font-medium text-[var(--ft-text-muted)]">
+                                  <span aria-hidden="true">·</span>
+                                  {hasDistinctEditor(entry) && entry.updated_by_name ? (
+                                    <span
+                                      data-testid="entry-member-badges"
+                                      className="inline-flex min-w-0 items-center gap-1"
+                                    >
+                                      <MemberMeta
+                                        roleLabel="작성자"
+                                        name={entry.created_by_name}
+                                      />
+                                      <span aria-hidden="true">/</span>
+                                      <MemberMeta
+                                        roleLabel="수정자"
+                                        name={entry.updated_by_name}
+                                      />
+                                    </span>
+                                  ) : (
+                                    <MemberMeta
+                                      roleLabel="작성자"
+                                      name={entry.created_by_name}
+                                    />
+                                  )}
+                                </span>
+                              )}
                               {isOngoingTimer && (
                                 <span
                                   data-testid="entry-in-progress-badge"
-                                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] px-2 py-0.5 ft-text-xs font-bold text-[var(--ft-timer-text)]"
+                                  className={`${STATUS_BADGE_BASE_CLASS} ${STATUS_BADGE_TONE_CLASSES.timer}`}
                                 >
                                   <span
                                     aria-hidden="true"
@@ -250,31 +277,6 @@ export function EntryTimeline({
                             )}
                           </div>
                         </div>
-
-                        {entry.created_by_name &&
-                          (hasDistinctEditor(entry) && entry.updated_by_name ? (
-                            <div
-                              data-testid="entry-member-badges"
-                              className="flex max-w-[45%] shrink-0 items-center gap-1"
-                            >
-                              <MemberBadge
-                                roleLabel="작성자"
-                                name={entry.created_by_name}
-                                className="min-w-0 bg-[var(--ft-bg-surface)] px-2"
-                              />
-                              <MemberBadge
-                                roleLabel="수정자"
-                                name={entry.updated_by_name}
-                                className="min-w-0 bg-[var(--ft-bg-subtle)] px-2"
-                              />
-                            </div>
-                          ) : (
-                            <MemberBadge
-                              roleLabel="작성자"
-                              name={entry.created_by_name}
-                              className="max-w-[40%] shrink-0 bg-[var(--ft-bg-surface)] px-2.5"
-                            />
-                          ))}
                       </button>
                     </li>
                   )
@@ -302,7 +304,7 @@ export function EntryTimeline({
                     <button
                       type="button"
                       onClick={onLoadMore}
-                      className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-text-primary)] hover:opacity-90"
+                      className={TONAL_BTN_CLASS}
                     >
                       다시 시도
                     </button>

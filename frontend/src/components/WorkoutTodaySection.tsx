@@ -31,7 +31,16 @@ import {
   type WorkoutTodayProjection,
 } from '../utils/workoutToday'
 import { ActivityIcon } from './ActivityIcon'
-import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
+import {
+  CONTROL_DISABLED_CLASS,
+  CONTROL_FOCUS_RING_CLASS,
+  EDGE_CARD_SECTION_CLASS,
+  GHOST_BTN_CLASS,
+  MUTED_BADGE_TONE_CLASS,
+  STATUS_BADGE_BASE_CLASS,
+  STATUS_BADGE_TONE_CLASSES,
+  getChoiceChipClass,
+} from './layoutStyles'
 
 export interface WorkoutBenchmarkSelection {
   activityType: ActivityTypeItem
@@ -59,10 +68,8 @@ function WorkoutElapsedBadge({ badge }: { badge: WorkoutElapsedBadgeState | null
   if (!badge) return null
   return (
     <span
-      className={`rounded-full px-2 py-0.5 ft-text-2xs font-semibold tabular-nums ${
-        badge.isRunning
-          ? 'border border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] text-[var(--ft-timer-text)]'
-          : 'bg-[var(--ft-bg-muted)] text-[var(--ft-text-secondary)]'
+      className={`${STATUS_BADGE_BASE_CLASS} tabular-nums ${
+        badge.isRunning ? STATUS_BADGE_TONE_CLASSES.timer : MUTED_BADGE_TONE_CLASS
       }`}
     >
       {badge.label}
@@ -70,11 +77,9 @@ function WorkoutElapsedBadge({ badge }: { badge: WorkoutElapsedBadgeState | null
   )
 }
 
-const SIDE_BADGE_BASE_CLASS =
-  'whitespace-nowrap rounded-full px-2 py-0.5 ft-text-2xs font-semibold tabular-nums'
-const SIDE_BADGE_COMPLETE_CLASS =
-  'border border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-const SIDE_BADGE_PENDING_CLASS = 'bg-[var(--ft-bg-muted)] text-[var(--ft-text-secondary)]'
+const SIDE_BADGE_BASE_CLASS = `${STATUS_BADGE_BASE_CLASS} tabular-nums`
+const SIDE_BADGE_COMPLETE_CLASS = STATUS_BADGE_TONE_CLASSES.accent
+const SIDE_BADGE_PENDING_CLASS = MUTED_BADGE_TONE_CLASS
 
 function WorkoutSideBadge({ badge }: { badge: WorkoutSideBadgeState | null }) {
   if (!badge) return null
@@ -175,9 +180,7 @@ function WorkoutRoutineCardShell({
     <article
       data-testid={`workout-routine-card-${routine.id}`}
       data-activity-color={colorKey}
-      className={`rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] ${
-        isCollapsed ? '' : 'p-3'
-      }`}
+      className={`rounded-xl bg-[var(--ft-bg-subtle)] ${isCollapsed ? '' : 'p-3'}`}
     >
       <div className={isCollapsed ? '' : 'flex flex-wrap items-start justify-between gap-2'}>
         <div className="min-w-0 flex-1">
@@ -192,8 +195,8 @@ function WorkoutRoutineCardShell({
                   onClick={disclosure.onToggle}
                   className={
                     isCollapsed
-                      ? 'flex w-full min-w-0 items-center justify-between gap-2 rounded-xl p-3 text-left transition hover:bg-[var(--ft-bg-muted)]'
-                      : 'inline-flex items-center gap-1 rounded-md text-left transition hover:text-[var(--ft-accent-text)]'
+                      ? `flex w-full min-w-0 items-center justify-between gap-2 rounded-xl p-3 text-left transition hover:bg-[var(--ft-bg-muted)] ${CONTROL_FOCUS_RING_CLASS}`
+                      : `ft-touch-target inline-flex items-center gap-1 rounded-md text-left transition hover:text-[var(--ft-accent-text)] ${CONTROL_FOCUS_RING_CLASS}`
                   }
                 >
                   {isCollapsed ? (
@@ -201,7 +204,7 @@ function WorkoutRoutineCardShell({
                       label={routine.name}
                       summaryText={disclosure.summaryLabel}
                       labelClassName="text-xs font-bold text-[var(--ft-text-primary)]"
-                      summaryClassName="whitespace-nowrap rounded-full bg-[var(--ft-accent-soft)] px-2 py-0.5 ft-text-2xs font-bold text-[var(--ft-accent-text)] tabular-nums"
+                      summaryClassName={`${STATUS_BADGE_BASE_CLASS} ${STATUS_BADGE_TONE_CLASSES.accent} tabular-nums`}
                     />
                   ) : (
                     <>
@@ -229,7 +232,7 @@ function WorkoutRoutineCardShell({
             disabled={isPending}
             aria-busy={isPending || undefined}
             onClick={onDeactivate}
-            className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-60"
+            className={GHOST_BTN_CLASS}
           >
             오늘 해제
           </button>
@@ -297,7 +300,7 @@ function WorkoutRoutineItemRow({
   twoTierActions?: boolean
 }) {
   return (
-    <div className="px-3 py-2">
+    <div className="py-2.5">
       <WorkoutActivityRowLayout
         leftContent={
           <div className="min-w-0">
@@ -317,19 +320,18 @@ function WorkoutRoutineItemRow({
   )
 }
 
-const ROUTINE_ITEM_LI_CLASS =
-  'min-w-0 max-w-full rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)]'
+const ROUTINE_ITEM_LI_CLASS = 'min-w-0 max-w-full'
 
 const ROUTINE_ITEM_BOLD_BUTTON_BASE_CLASS =
-  'shrink-0 whitespace-nowrap rounded-lg px-2 py-1 ft-text-xs font-bold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60'
+  `ft-touch-target inline-flex h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg px-2.5 ft-text-xs font-bold transition hover:opacity-90 ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
 const ROUTINE_ITEM_ACTION_BUTTON_CLASS =
-  'shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2 py-1 ft-text-xs font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)] disabled:cursor-not-allowed disabled:opacity-60'
+  `ft-touch-target inline-flex h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-[var(--ft-bg-surface)] px-2.5 ft-text-xs font-semibold text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-muted)] ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
 const ROUTINE_ITEM_ACCENT_BUTTON_CLASS =
-  `${ROUTINE_ITEM_BOLD_BUTTON_BASE_CLASS} border border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]`
+  `${ROUTINE_ITEM_BOLD_BUTTON_BASE_CLASS} bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]`
 const ROUTINE_ITEM_TIMER_ACTIVE_BUTTON_CLASS =
-  `${ROUTINE_ITEM_BOLD_BUTTON_BASE_CLASS} border border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] text-[var(--ft-timer-text)]`
+  `${ROUTINE_ITEM_BOLD_BUTTON_BASE_CLASS} bg-[var(--ft-timer-bg)] text-[var(--ft-timer-text)]`
 const ROUTINE_ITEM_TIMER_OVERDUE_BUTTON_CLASS =
-  `${ROUTINE_ITEM_BOLD_BUTTON_BASE_CLASS} border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] text-[var(--ft-warn-text)]`
+  `${ROUTINE_ITEM_BOLD_BUTTON_BASE_CLASS} bg-[var(--ft-warn-bg)] text-[var(--ft-warn-text)]`
 const ROUTINE_ITEM_STOP_BUTTON_CLASS =
   `${ROUTINE_ITEM_BOLD_BUTTON_BASE_CLASS} bg-[var(--ft-at-fg)] text-[var(--ft-at-bg)]`
 const ROUTINE_ITEM_OVERDUE_STOP_BUTTON_CLASS =
@@ -452,7 +454,7 @@ function WorkoutMuscleGroupItemRow({
   ]
 
   return (
-    <div className="px-3 py-2">
+    <div className="py-2.5">
       <WorkoutActivityRowLayout
         leftContent={
           <div className="flex min-w-0 items-center gap-1.5">
@@ -512,7 +514,7 @@ function WorkoutMuscleGroupItemRow({
         <div
           role="region"
           aria-label={`${muscleGroupName} 활동 선택`}
-          className="mt-2 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] p-2"
+          className="mt-2 rounded-lg bg-[var(--ft-bg-surface)] p-2"
         >
           {pickerCandidates.length > 0 ? (
             <div className="flex flex-wrap gap-1.5">
@@ -521,7 +523,7 @@ function WorkoutMuscleGroupItemRow({
                   key={at.id}
                   type="button"
                   onClick={() => onAddPendingActivity(at.id)}
-                  className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)]"
+                  className={getChoiceChipClass(false)}
                 >
                   {at.name}
                 </button>
@@ -536,7 +538,7 @@ function WorkoutMuscleGroupItemRow({
       )}
 
       {visibleRows.length > 0 && (
-        <ul className="mt-2 space-y-1.5 border-t border-[var(--ft-border)] pt-2">
+        <ul className="mt-2 divide-y divide-[var(--ft-border)] border-t border-[var(--ft-border)] pt-1">
           {visibleRows.map((row) => {
             const hasExtraActions = row.isPending && canEdit
             const { node: actionsContent, twoTier: twoTierActions } = renderActivityActions(
@@ -549,7 +551,7 @@ function WorkoutMuscleGroupItemRow({
                     type="button"
                     aria-label={`${row.activityType.name} 제거`}
                     onClick={() => onRemovePendingActivity(row.activityType.id)}
-                    className="shrink-0 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-1 ft-text-xs font-bold leading-none text-[var(--ft-text-muted)] transition hover:border-[var(--ft-border-strong)] hover:text-[var(--ft-text-primary)]"
+                    className={`ft-touch-target inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ft-text-xs font-bold leading-none text-[var(--ft-text-muted)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] ${CONTROL_FOCUS_RING_CLASS}`}
                   >
                     ×
                   </button>
@@ -560,7 +562,7 @@ function WorkoutMuscleGroupItemRow({
             return (
               <li
                 key={row.activityType.id}
-                className="min-w-0 max-w-full rounded-md bg-[var(--ft-bg-subtle)] px-2.5 py-1.5"
+                className="min-w-0 max-w-full py-2"
               >
                 <WorkoutActivityRowLayout
                   leftContent={
@@ -788,7 +790,7 @@ export function WorkoutTodaySection({
           aria-expanded="true"
           aria-label={`${name} 접기`}
           onClick={() => session.disclosure.collapseItem(itemId)}
-          className="shrink-0 rounded-md px-1.5 py-0.5 ft-text-xs text-[var(--ft-text-muted)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]"
+          className={`ft-touch-target inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ft-text-xs text-[var(--ft-text-muted)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] ${CONTROL_FOCUS_RING_CLASS}`}
         >
           ▴
         </button>
@@ -800,7 +802,7 @@ export function WorkoutTodaySection({
             type="button"
             aria-expanded="false"
             onClick={() => session.disclosure.expandItem(itemId, completionSnapshot)}
-            className="flex w-full min-w-0 max-w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left transition hover:bg-[var(--ft-bg-subtle)]"
+            className={`flex w-full min-w-0 max-w-full items-center justify-between gap-2 rounded-lg py-2.5 text-left transition hover:bg-[var(--ft-bg-muted)] ${CONTROL_FOCUS_RING_CLASS}`}
           >
             <WorkoutCollapsedSummaryContent
               label={name}
@@ -829,14 +831,14 @@ export function WorkoutTodaySection({
       className={`${EDGE_CARD_SECTION_CLASS} space-y-3 py-3.5 lg:p-4`}
     >
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--ft-text-muted)]">
+        <h2 className="text-xs font-bold text-[var(--ft-text-secondary)]">
           오늘의 운동
         </h2>
         {canEdit && (
           <button
             type="button"
             onClick={onOpenSettings}
-            className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]"
+            className={GHOST_BTN_CLASS}
           >
             루틴 관리
           </button>
@@ -857,7 +859,7 @@ export function WorkoutTodaySection({
                 disabled={isPending}
                 aria-busy={isPending || undefined}
                 onClick={() => void session.activateRoutine(routine.id)}
-                className="rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 ft-text-xs font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)] disabled:cursor-not-allowed disabled:opacity-60"
+                className={getChoiceChipClass(false)}
               >
                 + {routine.name}
               </button>
@@ -875,7 +877,7 @@ export function WorkoutTodaySection({
                 disabled={!canEdit || isPendingTimer}
                 aria-busy={isPendingTimer || undefined}
                 onClick={() => onSelectActivityType(at)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 ft-text-xs font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-at-bar)] hover:bg-[var(--ft-at-bg)] disabled:cursor-not-allowed disabled:opacity-60"
+                className={`ft-touch-target inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--ft-bg-subtle)] px-3 text-xs font-semibold text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-at-bg)] ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`}
               >
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--ft-at-bg)] text-[var(--ft-at-fg)]">
                   <ActivityIcon code={at.code} className="h-3.5 w-3.5" />
@@ -901,14 +903,14 @@ export function WorkoutTodaySection({
                 onDeactivate={() => void session.deactivateRoutine(routine.id)}
                 badge={
                   allGoalsAchieved ? (
-                    <span className="rounded-full bg-[var(--ft-accent-soft)] px-2 py-0.5 ft-text-2xs font-bold text-[var(--ft-accent-text)]">
+                    <span className={`${STATUS_BADGE_BASE_CLASS} ${STATUS_BADGE_TONE_CLASSES.accent}`}>
                       목표 달성
                     </span>
                   ) : undefined
                 }
                 elapsedBadge={<WorkoutElapsedBadge badge={lastSetElapsedBadge} />}
               >
-                <ul className="mt-2.5 space-y-1.5">
+                <ul className="mt-2.5 divide-y divide-[var(--ft-border)]">
                   {items.map((itemProgress) => {
                     if (itemProgress.targetKind === 'muscle_group') {
                       return renderCollapsibleRoutineItem({
@@ -1052,13 +1054,13 @@ export function WorkoutTodaySection({
                 disclosure={session.disclosure.buildRoutineDisclosure(card, '측정 완료')}
                 onDeactivate={() => void session.deactivateRoutine(routine.id)}
                 badge={
-                  <span className="rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-0.5 ft-text-2xs font-semibold text-[var(--ft-text-secondary)]">
+                  <span className={`${STATUS_BADGE_BASE_CLASS} bg-[var(--ft-bg-surface)] text-[var(--ft-text-secondary)]`}>
                     기록 측정
                   </span>
                 }
                 elapsedBadge={<WorkoutElapsedBadge badge={lastSetElapsedBadge} />}
               >
-                <ul className="mt-2.5 space-y-1.5">
+                <ul className="mt-2.5 divide-y divide-[var(--ft-border)]">
                   {items.map((benchItem) => {
                     const {
                       item,
@@ -1086,13 +1088,13 @@ export function WorkoutTodaySection({
                           rightContent={
                             <>
                               <WorkoutElapsedBadge badge={elapsedBadge} />
-                              <span className="rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 ft-text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums">
+                              <span className={`${STATUS_BADGE_BASE_CLASS} ${MUTED_BADGE_TONE_CLASS} tabular-nums`}>
                                 {bestValue !== null ? `PR ${bestValue}${unit}` : 'PR 없음'}
                               </span>
                               <span
-                                className={`rounded-full px-2 py-0.5 ft-text-xs font-bold tabular-nums ${
+                                className={`${STATUS_BADGE_BASE_CLASS} tabular-nums ${
                                   todayMeasureLabel !== null
-                                    ? 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+                                    ? STATUS_BADGE_TONE_CLASSES.accent
                                     : 'text-[var(--ft-text-muted)]'
                                 }`}
                               >
@@ -1133,7 +1135,7 @@ export function WorkoutTodaySection({
       )}
 
       {!hasTopBarItems && !hasActiveCards && (
-        <div className="rounded-xl border border-dashed border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-4 py-5 text-center">
+        <div className="rounded-xl bg-[var(--ft-bg-subtle)] px-4 py-5 text-center">
           <p className="text-xs font-semibold text-[var(--ft-text-primary)]">
             오늘 등록된 운동 루틴이나 바로 기록 활동이 없습니다.
           </p>

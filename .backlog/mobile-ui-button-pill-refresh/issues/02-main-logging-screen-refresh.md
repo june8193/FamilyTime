@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-touch-target-and-control-hierarchy-tokens
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 모바일 헤더가 `Tracker` 이름과 무테 `rounded-md` `Category` 배지(`육아`/`운동`/`식단·수면`/`일반`, 아이콘 포함)를 함께 표시하며 우측 `+ 공지`는 Ghost 텍스트 버튼으로 경량화된다.
 - [ ] `QuickActionBar`가 `48×48` 소프트 컬러 아이콘 타일과 우상단 모서리 2글자 텍스트 배지(`권장`/`완료`/`초과`/`제한`, 무테 `rounded-md`, WCAG 대비 충족)를 사용해 모든 아이콘과 라벨이 일직선으로 정렬된다.

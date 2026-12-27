@@ -1,6 +1,12 @@
 import { useEffect, useId, useState } from 'react'
 import type { NoticeLevel, TrackerNoticeItem } from '../types/tracker'
-import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
+import {
+  EDGE_CARD_SECTION_CLASS,
+  GHOST_BTN_CLASS,
+  MUTED_BADGE_TONE_CLASS,
+  STATUS_BADGE_BASE_CLASS,
+  STATUS_BADGE_TONE_CLASSES,
+} from './layoutStyles'
 
 interface TrackerNoticeSectionProps {
   trackerId: number | null
@@ -114,13 +120,12 @@ export function NoticeLevelBadge({
   surface?: 'surface' | 'subtle'
 }) {
   const isWarn = level === 'warn'
-  const normalBg = surface === 'subtle' ? 'bg-[var(--ft-bg-subtle)]' : 'bg-[var(--ft-bg-surface)]'
+  const normalTone =
+    surface === 'subtle' ? MUTED_BADGE_TONE_CLASS : STATUS_BADGE_TONE_CLASSES.neutral
   return (
     <span
-      className={`mt-0.5 shrink-0 rounded-full border px-2 py-0.5 ft-text-xs font-bold ${
-        isWarn
-          ? 'border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] text-[var(--ft-warn-text)]'
-          : `border-[var(--ft-border-strong)] ${normalBg} text-[var(--ft-text-secondary)]`
+      className={`mt-0.5 ${STATUS_BADGE_BASE_CLASS} ${
+        isWarn ? STATUS_BADGE_TONE_CLASSES.warn : normalTone
       }`}
     >
       {isWarn ? '주의' : '안내'}
@@ -196,7 +201,7 @@ export function TrackerNoticeSection({
           <button
             type="button"
             onClick={onManageNotices}
-            className="shrink-0 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-text-secondary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]"
+            className={GHOST_BTN_CLASS}
           >
             관리
           </button>
@@ -204,20 +209,19 @@ export function TrackerNoticeSection({
       </div>
 
       {!isCollapsed && (
-        <ul id={listId} className="mt-2.5 space-y-2">
+        <ul
+          id={listId}
+          className="mt-2.5 divide-y divide-[var(--ft-border)] overflow-hidden rounded-xl bg-[var(--ft-bg-subtle)]"
+        >
           {notices.map((notice) => {
             const isWarn = notice.level === 'warn'
             return (
               <li
                 key={notice.id}
                 data-testid={`notice-item-${notice.id}`}
-                className={`flex items-start gap-2 rounded-xl border px-3 py-2 ${
-                  isWarn
-                    ? 'border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)]'
-                    : 'border-[var(--ft-border)] bg-[var(--ft-bg-subtle)]'
-                }`}
+                className="flex items-start gap-2.5 px-3 py-2.5"
               >
-                <NoticeLevelBadge level={notice.level} />
+                <NoticeLevelBadge level={notice.level} surface="subtle" />
                 <p
                   className={`min-w-0 flex-1 whitespace-pre-line break-words text-sm leading-relaxed ${
                     isWarn ? 'font-medium text-[var(--ft-warn-text)]' : 'text-[var(--ft-text-primary)]'

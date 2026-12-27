@@ -360,6 +360,9 @@ describe('Diet home summary bar and babycare cleanup', () => {
 
     // Initial summary values: 0 meal/snack, 0분 sleep, 1 alcohol day this week, no calories, no water tile
     expect(within(summaryBar).getByText('오늘 식사·간식')).toBeInTheDocument()
+    const dietTile = within(summaryBar).getByText('오늘 식사·간식').closest('div.rounded-xl')
+    expect(dietTile).toHaveClass('bg-[var(--ft-bg-subtle)]')
+    expect(dietTile).not.toHaveClass('border')
     expect(within(summaryBar).getByText('0건')).toBeInTheDocument()
     expect(within(summaryBar).getByText('오늘 수면')).toBeInTheDocument()
     expect(within(summaryBar).getByText('0분')).toBeInTheDocument()

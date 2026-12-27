@@ -5839,4 +5839,128 @@ describe('Workout home unified today section', () => {
     expect(createCalls).toBe(1)
     expect(startCalls).toBe(1)
   })
+
+  it('uses borderless bg-subtle routine cards with divide-y items, ghost secondary actions, compact tonal primary actions, and rounded-md badges', async () => {
+    const todayKey = new Date().toLocaleDateString('sv-SE')
+    const plank = makeWorkoutActivityType({
+      id: 901,
+      code: 'plank_ui',
+      name: '플랭크 UI',
+      supports_timer: true,
+      template_fields: { sets: false, reps: false, memo: true },
+    })
+    const pullup = makeWorkoutActivityType({
+      id: 902,
+      code: 'pullup_ui',
+      name: '턱걸이 UI',
+      supports_timer: false,
+      template_fields: { sets: false, reps: true, memo: true },
+    })
+    const standby = makeWorkoutRoutine({
+      id: 910,
+      name: '대기 루틴',
+      activated_date: null,
+      items: [
+        {
+          id: 9101,
+          routine_id: 910,
+          activity_type_id: 902,
+          goal_type: 'reps',
+          goal_value: 20,
+          metric_unit: null,
+          note: null,
+          display_order: 1,
+        },
+      ],
+    })
+    const activeRegular = makeWorkoutRoutine({
+      id: 911,
+      name: '오늘 루틴',
+      activated_date: todayKey,
+      items: [
+        {
+          id: 9111,
+          routine_id: 911,
+          activity_type_id: 901,
+          goal_type: 'minutes',
+          goal_value: 5,
+          metric_unit: null,
+          note: null,
+          display_order: 1,
+        },
+      ],
+    })
+    const activeBenchmark = makeWorkoutRoutine({
+      id: 912,
+      name: '측정 루틴',
+      routine_type: 'benchmark',
+      activated_date: todayKey,
+      items: [
+        {
+          id: 9121,
+          routine_id: 912,
+          activity_type_id: 902,
+          goal_type: 'count',
+          goal_value: null,
+          metric_unit: '회',
+          note: null,
+          display_order: 1,
+        },
+      ],
+    })
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...WORKOUT_TRACKER, activity_types: [plank, pullup] }],
+      workoutRoutines: [standby, activeRegular, activeBenchmark],
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const section = await screen.findByTestId('workout-today-section')
+    const heading = within(section).getByRole('heading', { name: '오늘의 운동' })
+    expect(heading).not.toHaveClass('uppercase', 'tracking-wider')
+
+    const manageBtn = within(section).getByRole('button', { name: '루틴 관리' })
+    expect(manageBtn).toHaveClass('ft-touch-target', 'rounded-lg')
+    expect(manageBtn).not.toHaveClass('border', 'bg-[var(--ft-bg-subtle)]')
+
+    const standbyChip = within(section).getByRole('button', { name: '+ 대기 루틴' })
+    expect(standbyChip).toHaveClass('ft-touch-target', 'h-[30px]', 'rounded-lg')
+    expect(standbyChip).not.toHaveClass('rounded-full', 'border')
+
+    const regularCard = within(section).getByTestId('workout-routine-card-911')
+    expect(regularCard).toHaveClass('rounded-xl', 'bg-[var(--ft-bg-subtle)]')
+    expect(regularCard).not.toHaveClass('border')
+
+    const deactivateBtn = within(regularCard).getByRole('button', { name: '오늘 해제' })
+    expect(deactivateBtn).toHaveClass('ft-touch-target', 'rounded-lg')
+    expect(deactivateBtn).not.toHaveClass('border', 'bg-[var(--ft-bg-surface)]')
+
+    const regularList = regularCard.querySelector('ul') as HTMLElement
+    expect(regularList).toHaveClass('divide-y', 'divide-[var(--ft-border)]')
+    const plankRow = getRoutineItemRow(regularCard, '플랭크 UI')
+    expect(plankRow).not.toHaveClass('border', 'bg-[var(--ft-bg-surface)]')
+
+    const startBtn = within(plankRow).getByRole('button', { name: '▶ 시작' })
+    const logBtn = within(plankRow).getByRole('button', { name: '+ 기록' })
+    expect(startBtn).toHaveClass('ft-touch-target', 'rounded-lg', 'bg-[var(--ft-accent-soft)]')
+    expect(startBtn).not.toHaveClass('border')
+    expect(logBtn).toHaveClass('ft-touch-target', 'rounded-lg')
+    expect(logBtn).not.toHaveClass('border')
+
+    const benchmarkCard = within(section).getByTestId('workout-routine-card-912')
+    const benchBadge = within(benchmarkCard).getByText('기록 측정')
+    expect(benchBadge).toHaveClass('rounded-md')
+    expect(benchBadge).not.toHaveClass('rounded-full', 'border')
+    const prBadge = within(benchmarkCard).getByText('PR 없음')
+    expect(prBadge).toHaveClass('rounded-md')
+    expect(prBadge).not.toHaveClass('rounded-full', 'border')
+  })
 })
