@@ -85,7 +85,6 @@ describe('QuickActionBar scroll fade fallback', () => {
       <QuickActionBar
         activityTypes={SAMPLE_TYPES}
         myRole="Editor"
-        largeTextMode={false}
         onOpenReorder={vi.fn()}
         onSelectActivityType={vi.fn()}
       />,
@@ -148,7 +147,6 @@ describe('QuickActionBar scroll fade fallback', () => {
       <QuickActionBar
         activityTypes={SAMPLE_TYPES}
         myRole="Editor"
-        largeTextMode={false}
         onOpenReorder={vi.fn()}
         onSelectActivityType={vi.fn()}
       />,
@@ -177,7 +175,6 @@ describe('QuickActionBar scroll fade fallback', () => {
       <QuickActionBar
         activityTypes={SAMPLE_TYPES}
         myRole="Editor"
-        largeTextMode={false}
         onOpenReorder={vi.fn()}
         onSelectActivityType={vi.fn()}
       />,
@@ -226,7 +223,6 @@ describe('QuickActionBar activity colors', () => {
       <QuickActionBar
         activityTypes={types}
         myRole="Editor"
-        largeTextMode={false}
         onOpenReorder={vi.fn()}
         onSelectActivityType={vi.fn()}
       />,
@@ -260,7 +256,6 @@ describe('QuickActionBar activity colors', () => {
       <QuickActionBar
         activityTypes={customized}
         myRole="Editor"
-        largeTextMode={false}
         onOpenReorder={vi.fn()}
         onSelectActivityType={vi.fn()}
       />,
@@ -282,7 +277,6 @@ describe('QuickActionBar activity colors', () => {
       <QuickActionBar
         activityTypes={SAMPLE_TYPES}
         myRole="Editor"
-        largeTextMode={false}
         pendingTimerActivityTypeIds={new Set([1])}
         onOpenReorder={vi.fn()}
         onSelectActivityType={onSelect}

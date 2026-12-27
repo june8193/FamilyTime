@@ -77,8 +77,6 @@ interface TrackerShellProps {
   updateController?: AppUpdateController
 }
 
-const LARGE_TEXT_STORAGE_KEY = 'familytime:large-text'
-
 function getLastTrackerStorageKey(memberId: number): string {
   return `familytime:last-tracker:${memberId}`
 }
@@ -214,13 +212,6 @@ export function TrackerShell({
     }
     return readSavedQuickOrder(selectedTrackerId)
   }, [selectedTrackerId, quickOrderOverride])
-  const [largeTextMode, setLargeTextMode] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(LARGE_TEXT_STORAGE_KEY) === 'true'
-    } catch {
-      return false
-    }
-  })
   const { preference: themePreference, osScheme, setPreference: setThemePreference } =
     useThemePreference()
   const nowMs = useVisibilityNow(60_000)
@@ -314,18 +305,6 @@ export function TrackerShell({
       }),
     [entries, orderedActivityTypes, nowMs],
   )
-
-  const toggleLargeText = () => {
-    setLargeTextMode((prev) => {
-      const next = !prev
-      try {
-        localStorage.setItem(LARGE_TEXT_STORAGE_KEY, String(next))
-      } catch {
-        // ignore storage errors
-      }
-      return next
-    })
-  }
 
   const handleSaveQuickOrder = (codes: string[]) => {
     if (selectedTrackerId !== null) {
@@ -615,7 +594,6 @@ export function TrackerShell({
         effectiveView={effectiveView}
         trackerNavItems={trackerNavItems}
         mobileNavItems={mobileNavItems}
-        largeTextMode={largeTextMode}
         onSelectTracker={handleSelectTracker}
         onSelectView={handleSelectView}
         onOpenCreateTracker={() => setCreateModalOpen(true)}
@@ -650,8 +628,6 @@ export function TrackerShell({
               themePreference={themePreference}
               osScheme={osScheme}
               onChangeTheme={setThemePreference}
-              largeTextMode={largeTextMode}
-              onToggleLargeText={toggleLargeText}
               onLogout={onLogout}
               unacknowledgedErrorCount={unacknowledgedErrorCount}
               onLogsAcknowledged={() => setUnacknowledgedErrorCount(0)}
@@ -714,9 +690,7 @@ export function TrackerShell({
                       <button
                         type="button"
                         onClick={() => setNoticeModalOpen(true)}
-                        className={`hidden shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 font-semibold text-[var(--ft-text-secondary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] lg:inline-flex ${
-                          largeTextMode ? 'text-sm' : 'text-xs'
-                        }`}
+                        className="hidden shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-text-secondary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] lg:inline-flex"
                       >
                         + 공지
                       </button>
@@ -731,7 +705,6 @@ export function TrackerShell({
                   <TrackerNoticeSection
                     trackerId={selectedTrackerId}
                     notices={notices}
-                    largeTextMode={largeTextMode}
                     onManageNotices={
                       canAccessTrackerSettings ? () => setNoticeModalOpen(true) : undefined
                     }
@@ -753,10 +726,7 @@ export function TrackerShell({
                   )}
 
                   {isDietTracker && (
-                    <DietTodaySummaryBar
-                      summary={dietTodaySummary}
-                      largeTextMode={largeTextMode}
-                    />
+                    <DietTodaySummaryBar summary={dietTodaySummary} />
                   )}
 
                   {showRoutineRules && (
@@ -767,7 +737,6 @@ export function TrackerShell({
                       waitingWindowRules={routineGuideProjection.waitingWindowRules}
                       standbyDailyGoals={routineGuideProjection.standbyDailyGoals}
                       deactivatableRuleIds={activeDailyGoalRuleIds}
-                      largeTextMode={largeTextMode}
                       canEdit={canAccessTrackerSettings}
                       onOpenSettings={handleOpenRoutineSettings}
                       onQuickAddTemporaryGuide={() => setQuickTempGuideOpen(true)}
@@ -786,7 +755,6 @@ export function TrackerShell({
                     timers={activeTimers}
                     activityTypes={resolvedActivityTypes}
                     myRole={activeTracker.my_role}
-                    largeTextMode={largeTextMode}
                     pendingEntryIds={pendingEntryIds}
                     onStopTimer={store.stopTimer}
                     onSelectTimer={handleSelectActiveTimer}
@@ -797,7 +765,6 @@ export function TrackerShell({
                       trackerId={activeTracker.id}
                       projection={workoutTodayProjection}
                       myRole={activeTracker.my_role}
-                      largeTextMode={largeTextMode}
                       pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
                       pendingEntryIds={pendingEntryIds}
                       latestByActivity={prefill.latest_by_activity}
@@ -820,7 +787,6 @@ export function TrackerShell({
                     <QuickActionBar
                       activityTypes={orderedActivityTypes}
                       myRole={activeTracker.my_role}
-                      largeTextMode={largeTextMode}
                       pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
                       ruleStatusByActivityTypeId={
                         showRoutineRules ? routineGuideProjection.quickActionStatusMap : undefined
@@ -833,7 +799,6 @@ export function TrackerShell({
                   <EntryTimeline
                     entries={entries}
                     activityTypes={resolvedActivityTypes}
-                    largeTextMode={largeTextMode}
                     pendingEntryIds={pendingEntryIds}
                     hasMore={entriesHasMore}
                     loadingMore={loadingMoreEntries}
@@ -863,7 +828,7 @@ export function TrackerShell({
                   <button
                     type="button"
                     onClick={() => setCreateModalOpen(true)}
-                    className="mt-4 rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+                    className="mt-4 rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90"
                   >
                     새 트래커 만들기
                   </button>

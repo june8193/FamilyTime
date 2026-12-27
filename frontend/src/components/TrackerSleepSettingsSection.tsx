@@ -132,7 +132,7 @@ export function TrackerSleepSettingsSection({
         <button
           type="submit"
           disabled={saving}
-          className="shrink-0 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
+          className="shrink-0 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-bold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
         >
           저장
         </button>

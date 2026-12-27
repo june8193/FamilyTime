@@ -538,6 +538,7 @@ function CoreFieldOptionsEditor({
   disabled,
   store,
 }: CoreFieldOptionsEditorProps) {
+  const draftInputId = useId()
   const [adding, setAdding] = useState(false)
   const [draftOption, setDraftOption] = useState('')
   const [saving, setSaving] = useState(false)
@@ -619,7 +620,7 @@ function CoreFieldOptionsEditor({
                     aria-label={`${opt} 삭제`}
                     disabled={isDisabled}
                     onClick={() => void handleDelete(opt)}
-                    className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full text-[11px] font-bold text-[var(--ft-text-muted)] hover:bg-[var(--ft-danger-bg)] hover:text-[var(--ft-danger-text)] disabled:opacity-50"
+                    className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full ft-text-xs font-bold text-[var(--ft-text-muted)] hover:bg-[var(--ft-danger-bg)] hover:text-[var(--ft-danger-text)] disabled:opacity-50"
                   >
                     ×
                   </button>
@@ -662,7 +663,11 @@ function CoreFieldOptionsEditor({
 
       {canManage && adding && (
         <div className="flex flex-wrap items-center gap-1.5">
+          <label htmlFor={draftInputId} className="sr-only">
+            새 {itemLabel} 이름
+          </label>
           <input
+            id={draftInputId}
             type="text"
             value={draftOption}
             disabled={isDisabled}
@@ -674,6 +679,7 @@ function CoreFieldOptionsEditor({
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
+                if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
                 void handleAdd()
               } else if (e.key === 'Escape') {
                 e.preventDefault()
@@ -688,7 +694,7 @@ function CoreFieldOptionsEditor({
             type="button"
             disabled={isDisabled}
             onClick={() => void handleAdd()}
-            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
           >
             추가
           </button>
@@ -779,16 +785,16 @@ function ActivityAccordionItem({
           className="inline-block h-3 w-3 shrink-0 rounded-full border border-[var(--ft-at-border)] bg-[var(--ft-at-bar)]"
         />
         <span className="min-w-0 truncate">{activityType.name}</span>
-        <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ft-text-muted)]">
+        <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 ft-text-2xs font-medium text-[var(--ft-text-muted)]">
           {isBuiltIn ? '기본' : '커스텀'}
         </span>
         {assignedMuscleGroup && (
-          <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ft-text-secondary)]">
+          <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 ft-text-2xs font-medium text-[var(--ft-text-secondary)]">
             {assignedMuscleGroup.name}
           </span>
         )}
         {!currentlyActive && (
-          <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ft-warn-text)]">
+          <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-1.5 py-0.5 ft-text-2xs font-semibold text-[var(--ft-warn-text)]">
             숨김
           </span>
         )}
@@ -995,7 +1001,7 @@ function ActivityAccordionForm({
                   <span className="min-w-0 truncate font-medium text-[var(--ft-text-primary)]">
                     {core.label}
                   </span>
-                  <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ft-text-muted)]">
+                  <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2 py-0.5 ft-text-2xs font-semibold text-[var(--ft-text-muted)]">
                     {core.allowOptionOverride ? '기본 필드 · 옵션 편집' : '기본 필드 · 보호됨'}
                   </span>
                 </div>
@@ -1038,7 +1044,7 @@ function ActivityAccordionForm({
         <button
           type="submit"
           disabled={isBusy}
-          className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+          className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
         >
           {saving ? '저장 중…' : '저장'}
         </button>
@@ -1180,7 +1186,7 @@ export function ActivityManagementSection({
             type="button"
             aria-expanded={createOpen}
             onClick={() => setCreateOpen((prev) => !prev)}
-            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 ft-text-xs font-semibold text-white hover:opacity-90"
+            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90"
           >
             + 새 활동 추가
           </button>
@@ -1276,7 +1282,7 @@ export function ActivityManagementSection({
             <button
               type="submit"
               disabled={creating}
-              className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
             >
               {creating ? '저장 중…' : '활동 추가'}
             </button>

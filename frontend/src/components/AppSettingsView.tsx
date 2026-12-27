@@ -55,8 +55,6 @@ export interface AppSettingsViewProps {
   themePreference: ThemePreference
   osScheme: OsScheme
   onChangeTheme: (next: ThemePreference) => void
-  largeTextMode: boolean
-  onToggleLargeText: () => void
   onLogout: () => Promise<void>
   metadata?: AppMetadata
   unacknowledgedErrorCount?: number
@@ -72,8 +70,6 @@ export function AppSettingsView({
   themePreference,
   osScheme,
   onChangeTheme,
-  largeTextMode,
-  onToggleLargeText,
   onLogout,
   metadata = appMetadata,
   unacknowledgedErrorCount = 0,
@@ -173,13 +169,10 @@ export function AppSettingsView({
       >
         {activeSubTab === 'general' && (
           <AppSettingsGeneralSection
-            idPrefix={titleId}
             member={member}
             themePreference={themePreference}
             osScheme={osScheme}
             onChangeTheme={onChangeTheme}
-            largeTextMode={largeTextMode}
-            onToggleLargeText={onToggleLargeText}
             onLogout={onLogout}
           />
         )}

@@ -115,7 +115,7 @@ export function TrackerWorkoutRoutinesSection({
               setEditingRoutine(null)
               setModalOpen(true)
             }}
-            className="shrink-0 self-start whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+            className="shrink-0 self-start whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90"
           >
             루틴 추가
           </button>

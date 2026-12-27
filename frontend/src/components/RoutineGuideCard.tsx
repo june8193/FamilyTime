@@ -4,7 +4,6 @@ import { ROUTINE_INLINE_ACTION_BTN_CLASS } from './layoutStyles'
 
 interface RoutineGuideCardProps {
   card: RoutineGuideCardModel
-  largeTextMode?: boolean
   testId?: string
   onDeactivate?: () => void
   deactivatePending?: boolean
@@ -15,7 +14,6 @@ interface RoutineGuideCardProps {
 /** Shared guide card view used by both the live RoutineGuideSection and modal preview. */
 export function RoutineGuideCard({
   card,
-  largeTextMode = false,
   testId,
   onDeactivate,
   deactivatePending = false,
@@ -33,29 +31,17 @@ export function RoutineGuideCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span
-            className={`shrink-0 rounded-full px-2 py-0.5 font-bold ${
-              largeTextMode ? 'text-xs' : 'text-[11px]'
-            } ${meta.badgeClass}`}
-          >
+          <span className={`shrink-0 rounded-full px-2 py-0.5 ft-text-xs font-bold ${meta.badgeClass}`}>
             {meta.label}
           </span>
-          <span
-            className={`truncate font-bold ${
-              largeTextMode ? 'text-base' : 'text-sm'
-            } ${meta.cardTextClass}`}
-          >
+          <span className={`truncate text-sm font-bold ${meta.cardTextClass}`}>
             {card.name}
           </span>
         </div>
         {(card.timing || onDeactivate || onDismiss) && (
           <div className="flex shrink-0 items-center gap-2">
             {card.timing && (
-              <span
-                className={`font-semibold tabular-nums ${
-                  largeTextMode ? 'text-xs' : 'text-[11px]'
-                } ${meta.cardTextClass}`}
-              >
+              <span className={`ft-text-xs font-semibold tabular-nums ${meta.cardTextClass}`}>
                 {card.timing}
               </span>
             )}
@@ -64,9 +50,7 @@ export function RoutineGuideCard({
                 type="button"
                 disabled={deactivatePending}
                 onClick={onDeactivate}
-                className={`${ROUTINE_INLINE_ACTION_BTN_CLASS} ${
-                  largeTextMode ? 'text-xs' : 'text-[11px]'
-                }`}
+                className={`${ROUTINE_INLINE_ACTION_BTN_CLASS} ft-text-xs`}
               >
                 오늘 해제
               </button>
@@ -76,9 +60,7 @@ export function RoutineGuideCard({
                 type="button"
                 disabled={dismissPending}
                 onClick={onDismiss}
-                className={`${ROUTINE_INLINE_ACTION_BTN_CLASS} ${
-                  largeTextMode ? 'text-xs' : 'text-[11px]'
-                }`}
+                className={`${ROUTINE_INLINE_ACTION_BTN_CLASS} ft-text-xs`}
               >
                 1회 해제
               </button>
@@ -88,19 +70,15 @@ export function RoutineGuideCard({
       </div>
       {card.referenceSubtitle && (
         <p
-          className={`mt-1 tabular-nums ${
+          className={`mt-1 ft-text-xs tabular-nums ${
             card.referenceMuted ? 'text-[var(--ft-text-muted)]' : 'text-[var(--ft-text-secondary)]'
-          } ${largeTextMode ? 'text-xs' : 'text-[11px]'}`}
+          }`}
         >
           {card.referenceSubtitle}
         </p>
       )}
       {card.message && (
-        <p
-          className={`mt-1 ${
-            largeTextMode ? 'text-sm' : 'text-xs'
-          } text-[var(--ft-text-primary)]`}
-        >
+        <p className="mt-1 text-xs text-[var(--ft-text-primary)]">
           {card.message}
         </p>
       )}

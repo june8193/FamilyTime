@@ -187,7 +187,7 @@ export function TrackerPresetsSection({
                         <button
                           type="submit"
                           disabled={isBusy}
-                          className="shrink-0 whitespace-nowrap rounded-md bg-[var(--ft-accent)] px-2.5 py-1 ft-text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                          className="shrink-0 whitespace-nowrap rounded-md bg-[var(--ft-accent)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
                         >
                           추가
                         </button>

@@ -210,7 +210,7 @@ export function AdminOAuthClientsSection() {
         <button
           type="submit"
           disabled={submitting}
-          className="rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+          className="rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-medium text-[var(--ft-accent-fg)] transition hover:opacity-90 disabled:opacity-50"
         >
           클라이언트 발급
         </button>
@@ -260,7 +260,7 @@ export function AdminOAuthClientsSection() {
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5"
               >
                 <div className="min-w-0 flex-1">
-                  <span className="block text-[11px] text-[var(--ft-text-muted)]">{cred.label}</span>
+                  <span className="block ft-text-xs text-[var(--ft-text-muted)]">{cred.label}</span>
                   <code className="block break-all font-mono text-xs text-[var(--ft-text-primary)]">
                     {cred.value}
                   </code>
@@ -268,7 +268,7 @@ export function AdminOAuthClientsSection() {
                 <button
                   type="button"
                   onClick={() => void handleCopy(cred.value)}
-                  className="shrink-0 rounded-md border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2 py-1 text-[11px] font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+                  className="shrink-0 rounded-md border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2 py-1 ft-text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
                 >
                   {cred.copyLabel}
                 </button>
@@ -277,7 +277,7 @@ export function AdminOAuthClientsSection() {
           </div>
 
           {copyFeedback && (
-            <p aria-live="polite" className="mt-2 text-[11px] font-medium text-[var(--ft-text-secondary)]">
+            <p aria-live="polite" className="mt-2 ft-text-xs font-medium text-[var(--ft-text-secondary)]">
               {copyFeedback}
             </p>
           )}
@@ -313,7 +313,7 @@ export function AdminOAuthClientsSection() {
                   <p className="mt-1 font-mono text-xs text-[var(--ft-text-secondary)]">
                     {client.client_id}
                   </p>
-                  <p className="mt-1 break-all font-mono text-[11px] text-[var(--ft-text-muted)]">
+                  <p className="mt-1 break-all font-mono ft-text-xs text-[var(--ft-text-muted)]">
                     {client.redirect_uris.join(', ')}
                   </p>
                   <p className="mt-1 text-xs text-[var(--ft-text-muted)] tabular-nums">

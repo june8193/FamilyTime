@@ -219,7 +219,7 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
           />
           <button
             type="submit"
-            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90"
+            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-accent-fg)] transition hover:opacity-90"
           >
             검색
           </button>

@@ -8,13 +8,9 @@ import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
 
 interface DietTodaySummaryTilesProps {
   counts: DietTodaySummaryCounts
-  largeTextMode?: boolean
 }
 
-export function DietTodaySummaryTiles({
-  counts,
-  largeTextMode = false,
-}: DietTodaySummaryTilesProps) {
+export function DietTodaySummaryTiles({ counts }: DietTodaySummaryTilesProps) {
   const tiles = buildDietTodaySummaryTiles(counts)
 
   return (
@@ -25,11 +21,7 @@ export function DietTodaySummaryTiles({
           className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5"
         >
           <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">{tile.label}</p>
-          <p
-            className={`mt-1 font-bold text-[var(--ft-text-primary)] tabular-nums ${
-              largeTextMode ? 'text-sm' : 'text-xs'
-            }`}
-          >
+          <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
             {tile.value}
           </p>
         </div>
@@ -40,10 +32,9 @@ export function DietTodaySummaryTiles({
 
 interface DietTodaySummaryBarProps {
   summary: DietTodaySummary
-  largeTextMode: boolean
 }
 
-export function DietTodaySummaryBar({ summary, largeTextMode }: DietTodaySummaryBarProps) {
+export function DietTodaySummaryBar({ summary }: DietTodaySummaryBarProps) {
   return (
     <section
       data-testid="diet-today-summary-bar"
@@ -52,11 +43,7 @@ export function DietTodaySummaryBar({ summary, largeTextMode }: DietTodaySummary
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <h2
-            className={`shrink-0 font-bold text-[var(--ft-text-secondary)] ${
-              largeTextMode ? 'text-sm' : 'text-xs'
-            }`}
-          >
+          <h2 className="shrink-0 text-xs font-bold text-[var(--ft-text-secondary)]">
             {DIET_TODAY_SUMMARY_TITLE}
           </h2>
           <span className="truncate ft-text-xs font-medium text-[var(--ft-text-muted)] tabular-nums">
@@ -74,7 +61,7 @@ export function DietTodaySummaryBar({ summary, largeTextMode }: DietTodaySummary
       </div>
 
       <div className="mt-2.5">
-        <DietTodaySummaryTiles counts={summary} largeTextMode={largeTextMode} />
+        <DietTodaySummaryTiles counts={summary} />
       </div>
     </section>
   )

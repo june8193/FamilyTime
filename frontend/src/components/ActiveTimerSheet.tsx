@@ -127,7 +127,10 @@ export function ActiveTimerSheet({
           />
 
           {error && (
-            <p className="rounded-xl border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs font-medium text-[var(--ft-danger-text)]">
+            <p
+              role="alert"
+              className="rounded-xl border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs font-medium text-[var(--ft-danger-text)]"
+            >
               {error}
             </p>
           )}
@@ -154,7 +157,7 @@ export function ActiveTimerSheet({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="shrink-0 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
+                  className="shrink-0 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-bold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
                 >
                   보정 후 종료
                 </button>

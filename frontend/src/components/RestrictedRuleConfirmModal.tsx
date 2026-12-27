@@ -26,7 +26,7 @@ export function RestrictedRuleConfirmModal({
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <span
-              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${restrictedMeta.badgeClass}`}
+              className={`shrink-0 rounded-full px-2 py-0.5 ft-text-xs font-bold ${restrictedMeta.badgeClass}`}
             >
               {restrictedMeta.label}
             </span>
@@ -59,7 +59,7 @@ export function RestrictedRuleConfirmModal({
                 )}
               </div>
               {rule.referenceSubtitle && (
-                <p className="mt-1 text-[11px] tabular-nums text-[var(--ft-text-secondary)]">
+                <p className="mt-1 ft-text-xs tabular-nums text-[var(--ft-text-secondary)]">
                   {rule.referenceSubtitle}
                 </p>
               )}
@@ -81,7 +81,7 @@ export function RestrictedRuleConfirmModal({
           <button
             type="button"
             onClick={onConfirm}
-            className="shrink-0 whitespace-nowrap rounded-xl bg-[var(--ft-danger-text)] px-4 py-2 text-xs font-bold text-white hover:opacity-90"
+            className="shrink-0 whitespace-nowrap rounded-xl bg-[var(--ft-danger-text)] px-4 py-2 text-xs font-bold text-[var(--ft-danger-fg)] hover:opacity-90"
           >
             그래도 기록하기
           </button>

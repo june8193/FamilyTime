@@ -220,7 +220,7 @@ export function StatsDashboard({
               onClick={btn.onSelect}
               className={`shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold tabular-nums transition ${
                 btn.active
-                  ? 'bg-[var(--ft-accent)] text-white'
+                  ? 'bg-[var(--ft-accent)] text-[var(--ft-accent-fg)]'
                   : 'bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
               }`}
             >

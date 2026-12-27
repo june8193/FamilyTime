@@ -197,7 +197,7 @@ describe('EntryDetailModal non-timer entries (supportsTimer=false)', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: '저장' }))
-    expect(await screen.findByText('종료 시각은 시작 시각 이후여야 합니다.')).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('종료 시각은 시작 시각 이후여야 합니다.')
     expect(onClose).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: '삭제' }))

@@ -134,7 +134,6 @@ interface NavigationShellProps {
   effectiveView: PrimaryView
   trackerNavItems: ReadonlyArray<PrimaryNavItem>
   mobileNavItems: ReadonlyArray<PrimaryNavItem>
-  largeTextMode: boolean
   onSelectTracker: (trackerId: number) => void
   onSelectView: (view: PrimaryView) => void
   onOpenCreateTracker: () => void
@@ -177,7 +176,6 @@ export function NavigationShell({
   effectiveView,
   trackerNavItems,
   mobileNavItems,
-  largeTextMode,
   onSelectTracker,
   onSelectView,
   onOpenCreateTracker,
@@ -262,9 +260,7 @@ export function NavigationShell({
                   <button
                     type="button"
                     onClick={onOpenNotices}
-                    className={`shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 font-semibold text-[var(--ft-text-secondary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] ${
-                      largeTextMode ? 'text-sm' : 'text-xs'
-                    }`}
+                    className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-text-secondary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]"
                   >
                     + 공지
                   </button>
@@ -417,9 +413,9 @@ export function NavigationShell({
 
         <main
           data-testid="main-column"
-          className={`min-w-0 max-w-3xl space-y-4 ${largeTextMode ? 'text-base' : ''}`}
+          className="min-w-0 max-w-3xl space-y-4"
         >
-          <div data-testid="tracker-content" data-large-text={largeTextMode ? 'true' : 'false'}>
+          <div data-testid="tracker-content">
             {children}
           </div>
         </main>

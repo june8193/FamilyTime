@@ -205,7 +205,7 @@ export function AiCopyModal({
             type="button"
             disabled={loading || !result?.markdown}
             onClick={() => void handleCopy()}
-            className="shrink-0 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
+            className="shrink-0 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-bold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
           >
             클립보드 복사
           </button>

@@ -6,63 +6,25 @@ import { SETTINGS_DIVIDER_STACK_CLASS, SETTINGS_SECTION_CARD_CLASS } from './sub
 import { ThemeToggle } from './ThemeToggle'
 
 interface AppSettingsGeneralSectionProps {
-  idPrefix: string
   member: MemberProfile
   themePreference: ThemePreference
   osScheme: OsScheme
   onChangeTheme: (next: ThemePreference) => void
-  largeTextMode: boolean
-  onToggleLargeText: () => void
   onLogout: () => Promise<void>
 }
 
 export function AppSettingsGeneralSection({
-  idPrefix,
   member,
   themePreference,
   osScheme,
   onChangeTheme,
-  largeTextMode,
-  onToggleLargeText,
   onLogout,
 }: AppSettingsGeneralSectionProps) {
-  const largeTextLabelId = `${idPrefix}-large-text-label`
-
   return (
     <div className={SETTINGS_DIVIDER_STACK_CLASS}>
       <div className={SETTINGS_SECTION_CARD_CLASS}>
         <h3 className="text-sm font-semibold text-[var(--ft-text-primary)]">화면 표시</h3>
         <ThemeToggle preference={themePreference} osScheme={osScheme} onChange={onChangeTheme} />
-
-        <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--ft-border)] pt-4">
-          <div>
-            <p id={largeTextLabelId} className="text-sm font-medium text-[var(--ft-text-primary)]">
-              큰 글씨 모드
-            </p>
-            <p className="text-xs text-[var(--ft-text-muted)]">
-              기록 화면과 본문 텍스트를 더 크게 표시합니다.
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={largeTextMode}
-            aria-labelledby={largeTextLabelId}
-            onClick={onToggleLargeText}
-            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors ${
-              largeTextMode
-                ? 'border-[var(--ft-accent)] bg-[var(--ft-accent)]'
-                : 'border-[var(--ft-border-strong)] bg-[var(--ft-bg-muted)]'
-            }`}
-          >
-            <span
-              aria-hidden="true"
-              className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
-                largeTextMode ? 'translate-x-6' : 'translate-x-1'
-              }`}
-            />
-          </button>
-        </div>
       </div>
 
       <div className={SETTINGS_SECTION_CARD_CLASS}>

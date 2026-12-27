@@ -105,6 +105,7 @@ export function MultiSelectChipField({
   const handleDraftKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault()
+      if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
       void handleAddOption()
     } else if (e.key === 'Escape') {
       e.preventDefault()
@@ -204,7 +205,7 @@ export function MultiSelectChipField({
             type="button"
             disabled={busy}
             onClick={() => void handleAddOption()}
-            className="shrink-0 rounded-xl bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
+            className="shrink-0 rounded-xl bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-bold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
           >
             추가
           </button>
@@ -224,7 +225,9 @@ export function MultiSelectChipField({
       )}
 
       {error && (
-        <p className="mt-1.5 text-xs font-medium text-[var(--ft-danger-text)]">{error}</p>
+        <p role="alert" className="mt-1.5 text-xs font-medium text-[var(--ft-danger-text)]">
+          {error}
+        </p>
       )}
     </fieldset>
   )

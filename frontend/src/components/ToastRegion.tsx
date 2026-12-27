@@ -132,7 +132,7 @@ export function ToastRegion({
             <button
               type="button"
               onClick={onUndoDelete}
-              className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 text-xs font-bold text-white hover:opacity-90"
+              className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 text-xs font-bold text-[var(--ft-accent-fg)] hover:opacity-90"
             >
               실행 취소
             </button>

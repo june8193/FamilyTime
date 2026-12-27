@@ -59,7 +59,7 @@ export function AdminApiKeysSection() {
                     {apiKey.member_email}
                   </span>
                   {!apiKey.member_is_active && (
-                    <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--ft-danger-text)]">
+                    <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2 py-0.5 ft-text-xs font-medium text-[var(--ft-danger-text)]">
                       비활성 계정
                     </span>
                   )}

@@ -171,7 +171,10 @@ export function QuickEntryModal({
         )}
 
         {error && (
-          <p className="rounded-xl border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs font-medium text-[var(--ft-danger-text)]">
+          <p
+            role="alert"
+            className="rounded-xl border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs font-medium text-[var(--ft-danger-text)]"
+          >
             {error}
           </p>
         )}
@@ -197,7 +200,7 @@ export function QuickEntryModal({
           <button
             type="submit"
             disabled={submitting}
-            className="shrink-0 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-5 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
+            className="shrink-0 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-5 py-2 text-xs font-bold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
           >
             기록 저장
           </button>

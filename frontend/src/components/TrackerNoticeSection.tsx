@@ -5,7 +5,6 @@ import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
 interface TrackerNoticeSectionProps {
   trackerId: number | null
   notices: readonly TrackerNoticeItem[]
-  largeTextMode?: boolean
   onManageNotices?: () => void
 }
 
@@ -109,20 +108,16 @@ function getFirstNoticeSummary(notices: readonly TrackerNoticeItem[]): string {
 
 export function NoticeLevelBadge({
   level,
-  largeTextMode = false,
   surface = 'surface',
 }: {
   level: NoticeLevel
-  largeTextMode?: boolean
   surface?: 'surface' | 'subtle'
 }) {
   const isWarn = level === 'warn'
   const normalBg = surface === 'subtle' ? 'bg-[var(--ft-bg-subtle)]' : 'bg-[var(--ft-bg-surface)]'
   return (
     <span
-      className={`mt-0.5 shrink-0 rounded-full border px-2 py-0.5 font-bold ${
-        largeTextMode ? 'text-xs' : 'text-[11px]'
-      } ${
+      className={`mt-0.5 shrink-0 rounded-full border px-2 py-0.5 ft-text-xs font-bold ${
         isWarn
           ? 'border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] text-[var(--ft-warn-text)]'
           : `border-[var(--ft-border-strong)] ${normalBg} text-[var(--ft-text-secondary)]`
@@ -136,7 +131,6 @@ export function NoticeLevelBadge({
 export function TrackerNoticeSection({
   trackerId,
   notices,
-  largeTextMode = false,
   onManageNotices,
 }: TrackerNoticeSectionProps) {
   const listId = useId()
@@ -188,19 +182,11 @@ export function TrackerNoticeSection({
           >
             ▾
           </span>
-          <span
-            className={`shrink-0 font-bold text-[var(--ft-text-secondary)] ${
-              largeTextMode ? 'text-sm' : 'text-xs'
-            }`}
-          >
+          <span className="shrink-0 text-xs font-bold text-[var(--ft-text-secondary)]">
             공지 ({notices.length})
           </span>
           {isCollapsed && (
-            <span
-              className={`flex min-w-0 flex-1 items-center gap-1.5 text-[var(--ft-text-muted)] ${
-                largeTextMode ? 'text-sm' : 'text-xs'
-              }`}
-            >
+            <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-[var(--ft-text-muted)]">
               <span className="truncate">{firstSummary}</span>
               {extraCount > 0 && <span className="shrink-0">외 {extraCount}건</span>}
             </span>
@@ -210,9 +196,7 @@ export function TrackerNoticeSection({
           <button
             type="button"
             onClick={onManageNotices}
-            className={`shrink-0 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 font-semibold text-[var(--ft-text-secondary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] ${
-              largeTextMode ? 'text-sm' : 'text-xs'
-            }`}
+            className="shrink-0 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-text-secondary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]"
           >
             관리
           </button>
@@ -233,11 +217,11 @@ export function TrackerNoticeSection({
                     : 'border-[var(--ft-border)] bg-[var(--ft-bg-subtle)]'
                 }`}
               >
-                <NoticeLevelBadge level={notice.level} largeTextMode={largeTextMode} />
+                <NoticeLevelBadge level={notice.level} />
                 <p
-                  className={`min-w-0 flex-1 whitespace-pre-line break-words leading-relaxed ${
-                    largeTextMode ? 'text-base' : 'text-sm'
-                  } ${isWarn ? 'font-medium text-[var(--ft-warn-text)]' : 'text-[var(--ft-text-primary)]'}`}
+                  className={`min-w-0 flex-1 whitespace-pre-line break-words text-sm leading-relaxed ${
+                    isWarn ? 'font-medium text-[var(--ft-warn-text)]' : 'text-[var(--ft-text-primary)]'
+                  }`}
                 >
                   {notice.content}
                 </p>

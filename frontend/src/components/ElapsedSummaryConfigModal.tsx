@@ -116,7 +116,7 @@ export function ElapsedSummaryConfigModal({
               type="button"
               onClick={() => void submitKeys(draftKeys)}
               disabled={isSaving}
-              className="rounded-xl bg-[var(--ft-accent)] px-4 py-1.5 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
+              className="rounded-xl bg-[var(--ft-accent)] px-4 py-1.5 text-xs font-bold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
             >
               저장
             </button>
