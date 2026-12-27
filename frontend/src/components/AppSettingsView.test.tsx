@@ -649,8 +649,9 @@ describe('AppSettingsView', () => {
     expect(view).not.toHaveClass('rounded-2xl', 'border', 'shadow-sm')
     expect(view).toHaveClass('lg:rounded-2xl', 'lg:border', 'lg:p-6', 'lg:shadow-sm')
 
-    const heading = within(view).getByRole('heading', { name: '앱 설정' })
-    expect(heading.parentElement).toHaveClass('hidden', 'lg:block')
+    const heading = within(view).getByRole('heading', { level: 1, name: '앱 설정' })
+    expect(heading.parentElement).toHaveClass('max-lg:sr-only', 'border-b', 'pb-3')
+    expect(heading.parentElement).not.toHaveClass('hidden')
 
     const displaySection = within(view).getByRole('heading', { name: '화면 표시' }).parentElement!
     expect(displaySection).not.toHaveClass('rounded-xl', 'border')

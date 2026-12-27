@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { setAutofocusAttribute } from '../utils/autofocus'
 import { NativeDialog } from './NativeDialog'
 
 interface RevokeOAuthConnectionDialogProps {
@@ -31,9 +32,9 @@ export function RevokeOAuthConnectionDialog({
       className="w-full max-w-sm"
     >
       <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-5 text-[var(--ft-text-primary)] shadow-xl">
-        <h3 id={titleId} className="text-sm font-semibold text-[var(--ft-text-primary)]">
+        <h1 id={titleId} className="text-sm font-semibold text-[var(--ft-text-primary)]">
           OAuth 연결을 해제할까요?
-        </h3>
+        </h1>
         <p className="mt-2 text-xs text-[var(--ft-text-secondary)]">
           {ownerLabel ? `${ownerLabel}의 ` : ''}
           <strong className="font-semibold text-[var(--ft-text-primary)]">{clientName}</strong>{' '}
@@ -42,6 +43,7 @@ export function RevokeOAuthConnectionDialog({
         <div className="mt-4 flex justify-end gap-2">
           <button
             type="button"
+            ref={setAutofocusAttribute}
             disabled={submitting}
             onClick={onClose}
             className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"

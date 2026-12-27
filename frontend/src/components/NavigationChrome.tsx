@@ -233,6 +233,9 @@ export function NavigationShell({
 
   return (
     <>
+      <a href="#main-content" className="visually-hidden skip-link">
+        본문으로 건너뛰기
+      </a>
       <header
         data-testid="mobile-header"
         className="ft-mobile-top-header sticky top-0 z-30 border-b border-[var(--ft-border)] bg-[var(--ft-bg-surface)]/95 backdrop-blur lg:hidden"
@@ -292,9 +295,9 @@ export function NavigationShell({
       >
         <div data-testid="mobile-tracker-sheet">
           <div className="flex items-center justify-between border-b border-[var(--ft-border)] pb-3">
-            <h2 id={mobileTrackerSheetTitleId} className="text-base font-bold text-[var(--ft-text-primary)]">
+            <h1 id={mobileTrackerSheetTitleId} className="text-base font-bold text-[var(--ft-text-primary)]">
               트래커 선택
-            </h2>
+            </h1>
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -424,6 +427,8 @@ export function NavigationShell({
         </aside>
 
         <main
+          id="main-content"
+          tabIndex={-1}
           data-testid="main-column"
           className="min-w-0 max-w-3xl space-y-4"
         >

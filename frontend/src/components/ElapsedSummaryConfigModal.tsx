@@ -67,9 +67,9 @@ export function ElapsedSummaryConfigModal({
       className="w-full max-w-sm"
     >
       <div className="w-full rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-5 text-[var(--ft-text-primary)] shadow-2xl">
-        <h3 id={titleId} className="text-sm font-bold text-[var(--ft-text-primary)]">
+        <h1 id={titleId} className="text-sm font-bold text-[var(--ft-text-primary)]">
           경과 요약 항목 설정
-        </h3>
+        </h1>
         <p className="mt-1 text-xs text-[var(--ft-text-muted)]">
           상단 스트립에 표시할 활동 항목을 선택하세요. (모두 해제하면 배너가 숨겨집니다)
         </p>

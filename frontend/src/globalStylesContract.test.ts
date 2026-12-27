@@ -150,6 +150,16 @@ describe('Global stylesheet mobile layout & touch target contract', () => {
   it('declares safe-area-inset-top padding on .ft-mobile-top-header', () => {
     expect(indexCss).toMatch(/\.ft-mobile-top-header\s*\{[^}]*padding-top:\s*env\(safe-area-inset-top,\s*0px\);/)
   })
+
+  it('defines .visually-hidden:where(:not(:focus-within, :active)) and visible focus styling for .skip-link', () => {
+    expect(indexCss).not.toMatch(/^\.visually-hidden\s*\{/m)
+    expect(indexCss).toMatch(
+      /\.visually-hidden:where\(:not\(:focus-within,\s*:active\)\)\s*\{[^}]*clip-path:\s*inset\(50%\)/,
+    )
+    expect(indexCss).toMatch(
+      /\.skip-link:where\(:focus-within,\s*:active\)\s*\{[^}]*position:\s*fixed;/,
+    )
+  })
 })
 
 describe('WCAG 1.4.3 / 1.4.11 contrast token contract', () => {

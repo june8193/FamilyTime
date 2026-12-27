@@ -258,9 +258,9 @@ export function TrackerSettingsView({
       className={SETTINGS_VIEW_SHELL_CLASS}
     >
       <div className={SETTINGS_VIEW_HEADING_WRAPPER_CLASS}>
-        <h2 id={titleId} className="text-lg font-semibold text-[var(--ft-text-primary)]">
+        <h1 id={titleId} className="text-lg font-semibold text-[var(--ft-text-primary)]">
           트래커 설정
-        </h2>
+        </h1>
       </div>
 
       <div className={SUBTAB_LIST_WRAPPER_CLASS}>

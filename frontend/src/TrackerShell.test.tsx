@@ -877,6 +877,9 @@ describe('Dynamic document.title synchronization', () => {
 
     expect(document.title).toBe('FamilyTime')
     expect(await screen.findByText('새 트래커를 만들어 기록을 시작하세요.')).toBeInTheDocument()
+    const emptyStateHeadings = screen.getAllByRole('heading', { level: 1 })
+    expect(emptyStateHeadings).toHaveLength(1)
+    expect(emptyStateHeadings[0]).toHaveTextContent('FamilyTime 트래커')
     expect(document.title).toBe('FamilyTime')
 
     unmount()

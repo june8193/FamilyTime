@@ -4,6 +4,7 @@ import type { EntryItem } from '../types/tracker'
 import type { ActivityTypeDescriptor, NightSleepWindow } from '../utils/activityCatalog'
 import { formatLocalDateTime } from '../utils/babycare'
 import type { FieldPresetsController } from '../utils/presets'
+import { setAutofocusAttribute } from '../utils/autofocus'
 import { EntryEditorSheet } from './EntryEditorSheet'
 import { NativeDialog } from './NativeDialog'
 
@@ -137,18 +138,16 @@ export function EntryDetailModal({
           className="w-full max-w-xs"
         >
           <div className="w-full rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-5 text-[var(--ft-text-primary)] shadow-2xl">
-            <h3 id={confirmTitleId} className="text-sm font-bold text-[var(--ft-text-primary)]">
+            <h1 id={confirmTitleId} className="text-sm font-bold text-[var(--ft-text-primary)]">
               기록을 삭제할까요?
-            </h3>
+            </h1>
             <p className="mt-1.5 text-xs text-[var(--ft-text-secondary)]">
               삭제 후 5초 동안 실행 취소로 복구할 수 있습니다.
             </p>
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
-                ref={(el) => {
-                  el?.setAttribute('autofocus', '')
-                }}
+                ref={setAutofocusAttribute}
                 onClick={() => setConfirmDeleteOpen(false)}
                 className="rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-3.5 py-2 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
               >

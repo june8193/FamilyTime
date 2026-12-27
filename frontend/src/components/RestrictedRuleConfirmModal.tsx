@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { setAutofocusAttribute } from '../utils/autofocus'
 import { ROUTINE_BADGE_META } from '../utils/routineBadgeMeta'
 import type { RestrictedRuleWarningItem } from '../utils/routineRules'
 import { NativeDialog } from './NativeDialog'
@@ -30,9 +31,9 @@ export function RestrictedRuleConfirmModal({
             >
               {restrictedMeta.label}
             </span>
-            <h2 id={titleId} className="text-base font-bold text-[var(--ft-text-primary)]">
+            <h1 id={titleId} className="text-base font-bold text-[var(--ft-text-primary)]">
               {activityName} 제한 규칙 확인
-            </h2>
+            </h1>
           </div>
         </div>
 
@@ -73,6 +74,7 @@ export function RestrictedRuleConfirmModal({
         <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
+            ref={setAutofocusAttribute}
             onClick={onCancel}
             className="shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-4 py-2 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
           >

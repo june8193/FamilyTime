@@ -8,7 +8,7 @@ export const SETTINGS_VIEW_SHELL_CLASS =
   'bg-[var(--ft-bg-surface)] text-[var(--ft-text-primary)] lg:rounded-2xl lg:border lg:border-[var(--ft-border)] lg:p-6 lg:shadow-sm'
 
 export const SETTINGS_VIEW_HEADING_WRAPPER_CLASS =
-  'hidden border-b border-[var(--ft-border)] pb-3 lg:block'
+  'max-lg:sr-only border-b border-[var(--ft-border)] pb-3'
 
 export const SETTINGS_DIVIDER_STACK_CLASS =
   'divide-y divide-[var(--ft-border)] lg:divide-y-0 lg:space-y-5'

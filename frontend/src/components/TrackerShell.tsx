@@ -608,6 +608,7 @@ export function TrackerShell({
                 data-testid="summary-view-sections"
                 className={EDGE_DIVIDER_STACK_CLASS}
               >
+                <h1 className="sr-only">{activeTracker.name} 요약·통계</h1>
                 <TodaySummaryCard
                   trackerId={activeTracker.id}
                   refreshTrigger={statsRefreshKey}

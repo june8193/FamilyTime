@@ -107,9 +107,9 @@ export function CreateTrackerModal({
     >
       <div className="w-full rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-4 text-[var(--ft-text-primary)] shadow-xl sm:p-6">
         <div className="flex items-center justify-between gap-2 border-b border-[var(--ft-border)] pb-3">
-          <h2 id={titleId} className="min-w-0 truncate text-lg font-semibold text-[var(--ft-text-primary)]">
+          <h1 id={titleId} className="min-w-0 truncate text-lg font-semibold text-[var(--ft-text-primary)]">
             새 트래커 만들기
-          </h2>
+          </h1>
           <button
             type="button"
             onClick={onClose}
