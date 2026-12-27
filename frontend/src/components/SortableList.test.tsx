@@ -109,11 +109,12 @@ describe('SortableList', () => {
     expect(screen.getByRole('status')).toHaveTextContent('분유 항목을 2번째로 이동했습니다.')
   })
 
-  it('reorders items via pointer drag on handle with live displacement, ignores non-handle pointerdown, and skips no-op drops', () => {
+  it('shows a drop marker without shifting siblings during pointer drag, commits once on pointerup, and hides marker on no-op slots', () => {
     const onReorder = vi.fn()
     render(<Harness onReorder={onReorder} />)
 
     mockListItemRects()
+    const list = screen.getByRole('list')
 
     // Non-handle pointerdown on item body does NOT start drag
     fireEvent.pointerDown(screen.getByText('기저귀'), { pointerId: 1, button: 0, clientY: 116 })
@@ -128,25 +129,57 @@ describe('SortableList', () => {
 
     fireEvent.pointerDown(diaperHandle, { pointerId: 2, button: 0, clientY: 116 })
     expect(setPointerCapture).toHaveBeenCalledWith(2)
+    expect(list).not.toHaveAttribute('data-drop')
 
-    // Move past item 1 (midpoint=68) and item 0 (midpoint=20) -> live displacement updates DOM order immediately
-    fireEvent.pointerMove(document, { pointerId: 2, clientY: 10 })
+    // Move between item 0 and item 1 (clientY=50): sibling order stays unchanged, marker sits in the gap (y=44px, h=8px)
+    fireEvent.pointerMove(document, { pointerId: 2, clientY: 50 })
     expect(screen.getAllByRole('listitem').map((el) => el.textContent)).toEqual([
-      '기저귀',
       '수면',
       '분유',
+      '기저귀',
     ])
-    // onReorder is only called on drop, not during move
+    expect(list).toHaveAttribute('data-drop', 'true')
+    expect(list.style.getPropertyValue('--drop-x')).toBe('0px')
+    expect(list.style.getPropertyValue('--drop-y')).toBe('44px')
+    expect(list.style.getPropertyValue('--drop-w')).toBe('300px')
+    expect(list.style.getPropertyValue('--drop-h')).toBe('8px')
     expect(onReorder).not.toHaveBeenCalled()
 
-    // Drop commits the reorder
+    // Hover back over own slot (clientY=110): marker hides for no-op drop
+    fireEvent.pointerMove(document, { pointerId: 2, clientY: 110 })
+    expect(list).not.toHaveAttribute('data-drop')
+    expect(list.style.getPropertyValue('--drop-y')).toBe('')
+
+    // Move past item 1 (midpoint=68) and item 0 (midpoint=20): marker moves to top without reordering DOM yet
+    fireEvent.pointerMove(document, { pointerId: 2, clientY: 10 })
+    expect(screen.getAllByRole('listitem').map((el) => el.textContent)).toEqual([
+      '수면',
+      '분유',
+      '기저귀',
+    ])
+    expect(list).toHaveAttribute('data-drop', 'true')
+    expect(list.style.getPropertyValue('--drop-y')).toBe('0px')
+    expect(onReorder).not.toHaveBeenCalled()
+
+    // Drop commits the reorder ONCE and clears the marker
     fireEvent.pointerUp(document, { pointerId: 2, clientY: 10 })
+    expect(list).not.toHaveAttribute('data-drop')
+    expect(list.style.getPropertyValue('--drop-y')).toBe('')
     expect(onReorder).toHaveBeenCalledTimes(1)
     expect(onReorder).toHaveBeenLastCalledWith(
       [INITIAL_ITEMS[2], INITIAL_ITEMS[0], INITIAL_ITEMS[1]],
       INITIAL_ITEMS[2],
       0,
     )
+    expect(screen.getAllByRole('listitem').map((el) => el.textContent)).toEqual([
+      '기저귀',
+      '수면',
+      '분유',
+    ])
+    expect(screen.getByRole('status')).toHaveTextContent('기저귀 항목을 1번째로 이동했습니다.')
+
+    // Subsequent lostpointercapture emitted by the browser on release does NOT emit cancel message
+    fireEvent.lostPointerCapture(diaperHandle, { pointerId: 2 })
     expect(screen.getByRole('status')).toHaveTextContent('기저귀 항목을 1번째로 이동했습니다.')
 
     // No-op drop (grab and release at same position) does NOT call onReorder
@@ -157,23 +190,25 @@ describe('SortableList', () => {
     expect(onReorder).toHaveBeenCalledTimes(1)
   })
 
-  it('cancels drag and restores original order on pointercancel, Escape key, and window blur', () => {
+  it('cancels drag cleanly and clears drop marker on pointercancel, lostpointercapture, Escape key, and window blur', () => {
     const onReorder = vi.fn()
     render(<Harness onReorder={onReorder} />)
 
     mockListItemRects()
-
+    const list = screen.getByRole('list')
     const diaperHandle = screen.getByRole('button', { name: /기저귀.*순서 변경/ })
 
-    // 1. pointercancel restores original order
+    // 1. pointercancel cancels drag without reordering
     fireEvent.pointerDown(diaperHandle, { pointerId: 10, button: 0, clientY: 116 })
     fireEvent.pointerMove(document, { pointerId: 10, clientY: 10 })
+    expect(list).toHaveAttribute('data-drop', 'true')
     expect(screen.getAllByRole('listitem').map((el) => el.textContent)).toEqual([
-      '기저귀',
       '수면',
       '분유',
+      '기저귀',
     ])
     fireEvent.pointerCancel(document, { pointerId: 10 })
+    expect(list).not.toHaveAttribute('data-drop')
     expect(screen.getAllByRole('listitem').map((el) => el.textContent)).toEqual([
       '수면',
       '분유',
@@ -182,15 +217,17 @@ describe('SortableList', () => {
     expect(onReorder).not.toHaveBeenCalled()
     expect(screen.getByRole('status')).toHaveTextContent('기저귀 순서 변경이 취소되었습니다.')
 
-    // 2. Escape key restores original order and stops propagation
+    // 2. Escape key cancels drag and stops propagation
     mockListItemRects()
     fireEvent.pointerDown(diaperHandle, { pointerId: 11, button: 0, clientY: 116 })
     fireEvent.pointerMove(document, { pointerId: 11, clientY: 10 })
+    expect(list).toHaveAttribute('data-drop', 'true')
     const docEscapeListener = vi.fn()
     document.addEventListener('keydown', docEscapeListener)
     fireEvent.keyDown(window, { key: 'Escape' })
     document.removeEventListener('keydown', docEscapeListener)
     expect(docEscapeListener).not.toHaveBeenCalled()
+    expect(list).not.toHaveAttribute('data-drop')
     expect(screen.getAllByRole('listitem').map((el) => el.textContent)).toEqual([
       '수면',
       '분유',
@@ -199,17 +236,36 @@ describe('SortableList', () => {
     expect(onReorder).not.toHaveBeenCalled()
     expect(screen.getByRole('status')).toHaveTextContent('기저귀 순서 변경이 취소되었습니다.')
 
-    // 3. window blur restores original order
+    // 3. window blur cancels drag
     mockListItemRects()
     fireEvent.pointerDown(diaperHandle, { pointerId: 12, button: 0, clientY: 116 })
     fireEvent.pointerMove(document, { pointerId: 12, clientY: 10 })
+    expect(list).toHaveAttribute('data-drop', 'true')
     fireEvent.blur(window)
+    expect(list).not.toHaveAttribute('data-drop')
     expect(screen.getAllByRole('listitem').map((el) => el.textContent)).toEqual([
       '수면',
       '분유',
       '기저귀',
     ])
     expect(onReorder).not.toHaveBeenCalled()
+
+    // 4. lostpointercapture with matching pointerId cancels drag (ignores unrelated pointerId)
+    mockListItemRects()
+    fireEvent.pointerDown(diaperHandle, { pointerId: 13, button: 0, clientY: 116 })
+    fireEvent.pointerMove(document, { pointerId: 13, clientY: 10 })
+    expect(list).toHaveAttribute('data-drop', 'true')
+    fireEvent.lostPointerCapture(diaperHandle, { pointerId: 99 })
+    expect(list).toHaveAttribute('data-drop', 'true')
+    fireEvent.lostPointerCapture(diaperHandle, { pointerId: 13 })
+    expect(list).not.toHaveAttribute('data-drop')
+    expect(screen.getAllByRole('listitem').map((el) => el.textContent)).toEqual([
+      '수면',
+      '분유',
+      '기저귀',
+    ])
+    expect(onReorder).not.toHaveBeenCalled()
+    expect(screen.getByRole('status')).toHaveTextContent('기저귀 순서 변경이 취소되었습니다.')
   })
 
   it('disables pointer drag and keyboard reordering when disabled is true', async () => {
@@ -268,6 +324,56 @@ describe('SortableList', () => {
     } finally {
       rafSpy.mockRestore()
       cancelSpy.mockRestore()
+    }
+  })
+
+  it('scrolls the moved item into view and debounces handle focus restoration by 500ms with timer cleanup on re-input and unmount', () => {
+    vi.useFakeTimers()
+    try {
+      const { unmount } = render(<Harness />)
+      const formulaItem = screen.getByTestId('item-2')
+      const scrollIntoView = vi.fn()
+      formulaItem.scrollIntoView = scrollIntoView
+
+      const formulaHandle = screen.getByRole('button', { name: /분유.*순서 변경/ })
+      formulaHandle.focus()
+      const focusSpy = vi.spyOn(formulaHandle, 'focus')
+      const getPreventScrollCalls = () =>
+        focusSpy.mock.calls.filter(
+          (args) => (args[0] as FocusOptions | undefined)?.preventScroll === true,
+        )
+
+      // First ArrowUp moves '분유' to index 0
+      fireEvent.keyDown(formulaHandle, { key: 'ArrowUp' })
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'nearest', inline: 'nearest' })
+      expect(screen.getByRole('status')).toHaveTextContent('분유 항목을 1번째로 이동했습니다.')
+      expect(getPreventScrollCalls()).toHaveLength(0)
+
+      // Rapid second ArrowDown after 300ms resets the debounce timer (no focus restore yet)
+      vi.advanceTimersByTime(300)
+      expect(getPreventScrollCalls()).toHaveLength(0)
+      fireEvent.keyDown(formulaHandle, { key: 'ArrowDown' })
+      expect(scrollIntoView).toHaveBeenCalledTimes(2)
+      expect(screen.getByRole('status')).toHaveTextContent('분유 항목을 2번째로 이동했습니다.')
+
+      // 499ms after second move: still waiting
+      vi.advanceTimersByTime(499)
+      expect(getPreventScrollCalls()).toHaveLength(0)
+
+      // 500ms after second move: restores focus once with preventScroll: true
+      vi.advanceTimersByTime(1)
+      expect(getPreventScrollCalls()).toHaveLength(1)
+      expect(focusSpy).toHaveBeenLastCalledWith({ preventScroll: true })
+
+      // Unmount before 500ms clears the pending timer
+      focusSpy.mockClear()
+      fireEvent.keyDown(formulaHandle, { key: 'ArrowUp' })
+      unmount()
+      vi.advanceTimersByTime(600)
+      expect(getPreventScrollCalls()).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
     }
   })
 })

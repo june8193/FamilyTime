@@ -10,16 +10,22 @@ export interface UseSortableListOptions<T> {
   disabled?: boolean
 }
 
+export interface DropMarker {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 interface ActiveDrag<T> {
   pointerId: number
   draggedKey: SortableKey
   initialItems: T[]
   initialIndex: number
-  currentItems: T[]
-  currentIndex: number
-  grabOffsetY: number
+  targetIndex: number
+  initialClientY: number
+  initialScrollTop: number
   lastClientY: number
-  translateY: number
 }
 
 function findScrollContainer(startEl: HTMLElement | null): HTMLElement | null {
@@ -29,6 +35,29 @@ function findScrollContainer(startEl: HTMLElement | null): HTMLElement | null {
       return current
     }
     current = current.parentElement
+  }
+  return null
+}
+
+function computeDropMarker(
+  prevRect: DOMRect | null,
+  nextRect: DOMRect | null,
+): DropMarker | null {
+  if (prevRect && nextRect) {
+    const x = Math.min(prevRect.left, nextRect.left)
+    const width = Math.max(prevRect.right, nextRect.right) - x
+    return {
+      x,
+      y: (prevRect.bottom + nextRect.top) / 2,
+      width,
+      height: Math.max(0, nextRect.top - prevRect.bottom),
+    }
+  }
+  if (nextRect) {
+    return { x: nextRect.left, y: nextRect.top, width: nextRect.width, height: 0 }
+  }
+  if (prevRect) {
+    return { x: prevRect.left, y: prevRect.bottom, width: prevRect.width, height: 0 }
   }
   return null
 }
@@ -48,8 +77,12 @@ function computeAutoScrollDelta(clientY: number, containerRect: DOMRect): number
   return 0
 }
 
+interface ScopedViewTransition {
+  ready?: Promise<unknown>
+}
+
 type ViewTransitionElement = HTMLUListElement & {
-  startViewTransition?: (callback: () => void) => void
+  startViewTransition?: (callback: () => void) => ScopedViewTransition | void
 }
 
 function runWithViewTransition(listEl: HTMLUListElement | null, callback: () => void) {
@@ -58,21 +91,26 @@ function runWithViewTransition(listEl: HTMLUListElement | null, callback: () => 
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  if (prefersReducedMotion) {
+  const supportsScopedTransition =
+    typeof Element !== 'undefined' && 'startViewTransition' in Element.prototype
+
+  if (prefersReducedMotion || !supportsScopedTransition) {
     callback()
     return
   }
 
   const scopedList = listEl as ViewTransitionElement | null
-  const doc = document as Document & { startViewTransition?: (cb: () => void) => void }
   if (scopedList && typeof scopedList.startViewTransition === 'function') {
-    scopedList.startViewTransition(callback)
-  } else if (typeof doc.startViewTransition === 'function') {
-    doc.startViewTransition(callback)
+    const transition = scopedList.startViewTransition(callback)
+    if (transition?.ready && typeof transition.ready.catch === 'function') {
+      transition.ready.catch(() => {})
+    }
   } else {
     callback()
   }
 }
+
+const FOCUS_RESTORE_DELAY_MS = 500
 
 export function useSortableList<T>({
   items,
@@ -82,14 +120,15 @@ export function useSortableList<T>({
   disabled = false,
 }: UseSortableListOptions<T>) {
   const [statusMessage, setStatusMessage] = useState('')
-  const [previewItems, setPreviewItems] = useState<T[] | null>(null)
   const [draggingKey, setDraggingKey] = useState<SortableKey | null>(null)
   const [dragTranslateY, setDragTranslateY] = useState(0)
+  const [dropMarker, setDropMarker] = useState<DropMarker | null>(null)
 
   const listRef = useRef<HTMLUListElement | null>(null)
   const handleRefs = useRef<Map<SortableKey, HTMLButtonElement>>(new Map())
   const itemRefs = useRef<Map<SortableKey, HTMLLIElement>>(new Map())
   const pendingFocusKeyRef = useRef<SortableKey | null>(null)
+  const focusTimerRef = useRef<number | null>(null)
   const activeDragRef = useRef<ActiveDrag<T> | null>(null)
   const autoScrollRafRef = useRef<number | null>(null)
 
@@ -97,40 +136,35 @@ export function useSortableList<T>({
   const getItemKeyRef = useRef(getItemKey)
   const getItemLabelRef = useRef(getItemLabel)
 
+  const clearPendingFocusTimer = useCallback(() => {
+    if (focusTimerRef.current !== null) {
+      window.clearTimeout(focusTimerRef.current)
+      focusTimerRef.current = null
+    }
+  }, [])
+
   useEffect(() => {
     onReorderRef.current = onReorder
     getItemKeyRef.current = getItemKey
     getItemLabelRef.current = getItemLabel
   }, [onReorder, getItemKey, getItemLabel])
 
-  const orderedItems = previewItems ?? items
+  useEffect(() => clearPendingFocusTimer, [clearPendingFocusTimer])
 
   useLayoutEffect(() => {
     const key = pendingFocusKeyRef.current
     if (key === null) return
     pendingFocusKeyRef.current = null
-    const handle = handleRefs.current.get(key)
-    handle?.focus({ preventScroll: true })
-  }, [items])
-
-  const syncDragTranslateY = useCallback((drag: ActiveDrag<T>, clientY: number, minDelta = 0) => {
-    const el = itemRefs.current.get(drag.draggedKey)
-    if (!el) return
-    const rect = el.getBoundingClientRect()
-    const layoutTop = rect.top - drag.translateY
-    const nextTranslateY = clientY - drag.grabOffsetY - layoutTop
-    if (Math.abs(nextTranslateY - drag.translateY) > minDelta) {
-      drag.translateY = nextTranslateY
-      setDragTranslateY(nextTranslateY)
+    const itemEl = itemRefs.current.get(key)
+    if (itemEl && typeof itemEl.scrollIntoView === 'function') {
+      itemEl.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
-  }, [])
-
-  // Recompute translateY after previewItems reorders so the dragged item stays under the pointer
-  useLayoutEffect(() => {
-    const drag = activeDragRef.current
-    if (!drag) return
-    syncDragTranslateY(drag, drag.lastClientY, 0.5)
-  }, [previewItems, syncDragTranslateY])
+    clearPendingFocusTimer()
+    focusTimerRef.current = window.setTimeout(() => {
+      focusTimerRef.current = null
+      handleRefs.current.get(key)?.focus({ preventScroll: true })
+    }, FOCUS_RESTORE_DELAY_MS)
+  }, [clearPendingFocusTimer, items])
 
   const registerHandle = useCallback(
     (key: SortableKey) => (el: HTMLButtonElement | null) => {
@@ -164,6 +198,8 @@ export function useSortableList<T>({
   const releaseDrag = useCallback(
     (drag: ActiveDrag<T>) => {
       stopAutoScroll()
+      // Clear activeDragRef before releasing capture so synchronous lostpointercapture is ignored
+      activeDragRef.current = null
       const handle = handleRefs.current.get(drag.draggedKey)
       if (handle) {
         try {
@@ -174,10 +210,9 @@ export function useSortableList<T>({
           // Ignore if pointer capture was already released
         }
       }
-      activeDragRef.current = null
       setDraggingKey(null)
-      setPreviewItems(null)
       setDragTranslateY(0)
+      setDropMarker(null)
     },
     [stopAutoScroll],
   )
@@ -198,32 +233,38 @@ export function useSortableList<T>({
     if (!drag) return
     drag.lastClientY = clientY
 
+    const scrollContainer = findScrollContainer(listRef.current)
+    const scrollDelta = (scrollContainer?.scrollTop ?? 0) - drag.initialScrollTop
+    setDragTranslateY(clientY - drag.initialClientY + scrollDelta)
+
     const keyFn = getItemKeyRef.current
-    let targetIndex = 0
-    for (const item of drag.currentItems) {
-      const k = keyFn(item)
-      if (k === drag.draggedKey) continue
+    const siblingRects: DOMRect[] = []
+    for (let i = 0; i < drag.initialItems.length; i += 1) {
+      if (i === drag.initialIndex) continue
+      const k = keyFn(drag.initialItems[i])
       const el = itemRefs.current.get(k)
-      if (!el) continue
-      const rect = el.getBoundingClientRect()
+      if (el) {
+        siblingRects.push(el.getBoundingClientRect())
+      }
+    }
+
+    let targetIndex = 0
+    for (const rect of siblingRects) {
       const midpoint = rect.top + rect.height / 2
       if (midpoint < clientY) {
         targetIndex += 1
       }
     }
 
-    if (targetIndex !== drag.currentIndex) {
-      const movedItem = drag.currentItems[drag.currentIndex]
-      const nextItems = drag.currentItems
-        .toSpliced(drag.currentIndex, 1)
-        .toSpliced(targetIndex, 0, movedItem)
-      drag.currentItems = nextItems
-      drag.currentIndex = targetIndex
-      setPreviewItems(nextItems)
+    drag.targetIndex = targetIndex
+    if (targetIndex === drag.initialIndex) {
+      setDropMarker(null)
     } else {
-      syncDragTranslateY(drag, clientY, -1)
+      const prevRect = targetIndex > 0 ? (siblingRects[targetIndex - 1] ?? null) : null
+      const nextRect = targetIndex < siblingRects.length ? (siblingRects[targetIndex] ?? null) : null
+      setDropMarker(computeDropMarker(prevRect, nextRect))
     }
-  }, [syncDragTranslateY])
+  }, [])
 
   const scheduleAutoScroll = useCallback(() => {
     if (autoScrollRafRef.current !== null) return
@@ -272,21 +313,28 @@ export function useSortableList<T>({
     const handlePointerUp = (event: PointerEvent) => {
       const drag = activeDragRef.current
       if (!drag || event.pointerId !== drag.pointerId) return
-      const finalItems = drag.currentItems
-      const finalIndex = drag.currentIndex
-      const initialIndex = drag.initialIndex
-      const movedItem = finalItems[finalIndex]
+      const { initialItems, initialIndex, targetIndex } = drag
+      const movedItem = initialItems[initialIndex]
       releaseDrag(drag)
 
-      if (finalIndex !== initialIndex && movedItem !== undefined) {
-        setStatusMessage(`${getItemLabelRef.current(movedItem)} 항목을 ${finalIndex + 1}번째로 이동했습니다.`)
-        onReorderRef.current(finalItems, movedItem, finalIndex)
+      if (targetIndex !== initialIndex && movedItem !== undefined) {
+        const finalItems = initialItems.toSpliced(initialIndex, 1).toSpliced(targetIndex, 0, movedItem)
+        setStatusMessage(`${getItemLabelRef.current(movedItem)} 항목을 ${targetIndex + 1}번째로 이동했습니다.`)
+        onReorderRef.current(finalItems, movedItem, targetIndex)
       }
     }
 
     const handlePointerCancel = (event: PointerEvent) => {
       const drag = activeDragRef.current
       if (!drag || event.pointerId !== drag.pointerId) return
+      cancelDrag(drag)
+    }
+
+    const handleLostPointerCapture = (event: Event) => {
+      const drag = activeDragRef.current
+      if (!drag) return
+      const pointerId = (event as PointerEvent).pointerId
+      if (pointerId !== drag.pointerId) return
       cancelDrag(drag)
     }
 
@@ -308,6 +356,7 @@ export function useSortableList<T>({
     document.addEventListener('pointermove', handlePointerMove)
     document.addEventListener('pointerup', handlePointerUp)
     document.addEventListener('pointercancel', handlePointerCancel)
+    document.addEventListener('lostpointercapture', handleLostPointerCapture)
     window.addEventListener('keydown', handleWindowKeyDown, { capture: true })
     window.addEventListener('blur', handleWindowBlur)
     return () => {
@@ -315,6 +364,7 @@ export function useSortableList<T>({
       document.removeEventListener('pointermove', handlePointerMove)
       document.removeEventListener('pointerup', handlePointerUp)
       document.removeEventListener('pointercancel', handlePointerCancel)
+      document.removeEventListener('lostpointercapture', handleLostPointerCapture)
       window.removeEventListener('keydown', handleWindowKeyDown, { capture: true })
       window.removeEventListener('blur', handleWindowBlur)
     }
@@ -329,8 +379,6 @@ export function useSortableList<T>({
       const movedItem = items[index]
       if (movedItem === undefined) return
       const draggedKey = getItemKey(movedItem)
-      const itemEl = itemRefs.current.get(draggedKey)
-      const itemTop = itemEl ? itemEl.getBoundingClientRect().top : event.clientY
 
       try {
         event.currentTarget.setPointerCapture?.(event.pointerId)
@@ -338,23 +386,23 @@ export function useSortableList<T>({
         // Ignore in environments without active pointer capture
       }
 
-      const snapshot = [...items]
+      const scrollContainer = findScrollContainer(listRef.current)
+      clearPendingFocusTimer()
       activeDragRef.current = {
         pointerId: event.pointerId,
         draggedKey,
-        initialItems: snapshot,
+        initialItems: [...items],
         initialIndex: index,
-        currentItems: snapshot,
-        currentIndex: index,
-        grabOffsetY: event.clientY - itemTop,
+        targetIndex: index,
+        initialClientY: event.clientY,
+        initialScrollTop: scrollContainer?.scrollTop ?? 0,
         lastClientY: event.clientY,
-        translateY: 0,
       }
       setDraggingKey(draggedKey)
-      setPreviewItems(snapshot)
       setDragTranslateY(0)
+      setDropMarker(null)
     },
-    [disabled, getItemKey, items],
+    [clearPendingFocusTimer, disabled, getItemKey, items],
   )
 
   const handleKeyDown = useCallback(
@@ -368,6 +416,7 @@ export function useSortableList<T>({
       if (targetIndex < 0 || targetIndex >= items.length) return
 
       event.preventDefault()
+      clearPendingFocusTimer()
       const movedItem = items[index]
       const nextItems = items.toSpliced(index, 1).toSpliced(targetIndex, 0, movedItem)
       const movedKey = getItemKey(movedItem)
@@ -378,15 +427,16 @@ export function useSortableList<T>({
         onReorder(nextItems, movedItem, targetIndex)
       })
     },
-    [disabled, getItemKey, getItemLabel, items, onReorder],
+    [clearPendingFocusTimer, disabled, getItemKey, getItemLabel, items, onReorder],
   )
 
   return {
     listRef,
-    orderedItems,
+    orderedItems: items,
     statusMessage,
     draggingKey,
     dragTranslateY,
+    dropMarker,
     registerHandle,
     registerItem,
     handlePointerDown,
