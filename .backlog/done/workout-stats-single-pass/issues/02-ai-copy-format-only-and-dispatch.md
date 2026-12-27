@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-workout-stats-single-pass-metrics
 
-**Status:** claimed
+**Status:** resolved
 
 - [x] 운동 AI 복사 생성이 일별 `Entry`를 재순회하여 시간·근육 부위·벤치마크를 재계산하지 않고, 01에서 확장된 단일 패스 집계 결과만 사용한다.
 - [x] `Category`별 AI 복사 디스패치(`babycare`/`workout`/`diet`/`general`)가 혼재된 `if` 분기 없이 단일 디스패치 표로 동작한다.
