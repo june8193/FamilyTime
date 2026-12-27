@@ -1113,13 +1113,16 @@ export function ActivityManagementSection({
   const searchInputId = `${idPrefix}-search`
 
   const builtInTypes = allActivityTypes.filter((t) => t.source_type === 'built-in')
+  const validGroupIds = new Set(muscleGroups.map((g) => g.id))
   const effectiveMuscleGroupFilter = isWorkout
     ? normalizeMuscleGroupFilter(muscleGroupFilter, muscleGroups, allActivityTypes)
     : 'all'
   if (isWorkout && effectiveMuscleGroupFilter !== muscleGroupFilter) {
     setMuscleGroupFilter(effectiveMuscleGroupFilter)
   }
-  const validGroupIds = new Set(muscleGroups.map((g) => g.id))
+  if (isWorkout && newMuscleGroupId !== null && !validGroupIds.has(newMuscleGroupId)) {
+    setNewMuscleGroupId(null)
+  }
   const visibleActivityTypes = isWorkout
     ? allActivityTypes.filter(
         (t) =>

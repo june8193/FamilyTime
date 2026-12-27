@@ -159,6 +159,7 @@ describe('Workout muscle groups settings UI (TrackerShell integration)', () => {
     // Default collapsed state: borderless summary bar with count, names, and 부위 편집 toggle
     const toggleBtn = within(mgSection).getByRole('button', { name: '부위 편집' })
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'false')
+    expect(toggleBtn).not.toHaveAttribute('aria-controls')
     expect(toggleBtn.parentElement).toHaveClass('bg-[var(--ft-bg-subtle)]')
     expect(toggleBtn.parentElement).not.toHaveClass('border')
     expect(within(mgSection).getByText('7개')).toBeInTheDocument()
@@ -169,6 +170,7 @@ describe('Workout muscle groups settings UI (TrackerShell integration)', () => {
     // Expand to manage muscle groups
     await user.click(toggleBtn)
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'true')
+    expect(toggleBtn).toHaveAttribute('aria-controls')
     const mgList = within(mgSection).getByRole('list', { name: '운동 부위 목록' })
     expect(within(mgList).getByText('가슴')).toBeInTheDocument()
     expect(within(mgList).getByText('유산소')).toBeInTheDocument()
@@ -539,6 +541,85 @@ describe('Workout muscle groups settings UI (TrackerShell integration)', () => {
         'true',
       )
     })
+
+    // Deleting a muscle group while create form has it pre-selected resets select to '' (미지정)
+    await user.click(within(filterBar).getByRole('button', { name: /등\s*1/ }))
+    await user.click(within(actSection).getByRole('button', { name: '+ 새 활동 추가' }))
+    const staleCreateForm = within(actSection).getByLabelText('활동 유형 이름').closest('form')!
+    expect(within(staleCreateForm).getByLabelText('운동 부위')).toHaveValue(String(back.id))
+
+    const mgSection = screen.getByRole('region', { name: '운동 부위 관리' })
+    await user.click(within(mgSection).getByRole('button', { name: '부위 편집' }))
+    const backRow = within(mgSection).getByText('등').closest('li')!
+    await user.click(within(backRow).getByRole('button', { name: '삭제' }))
+
+    await waitFor(() => {
+      expect(within(staleCreateForm).getByLabelText('운동 부위')).toHaveValue('')
+    })
+    await user.type(within(staleCreateForm).getByLabelText('활동 유형 이름'), '런지')
+    await user.click(within(staleCreateForm).getByRole('button', { name: '활동 추가' }))
+    await waitFor(async () => {
+      const list = await transport.listActivityTypes(1)
+      expect(list.find((a) => a.name === '런지')?.muscle_group_id).toBeNull()
+    })
+  })
+
+  it('normalizes unassigned filter to all when the last muscle group is deleted', async () => {
+    const user = userEvent.setup()
+    const transport = createInMemoryTrackerTransport({
+      trackers: [makeWorkoutTracker()],
+    })
+    const initial = await transport.listMuscleGroups(1)
+    // Leave only 1 muscle group so we can delete the last remaining one via UI
+    for (const g of initial.slice(1)) {
+      await transport.deleteMuscleGroup(1, g.id)
+    }
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        transport={transport}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+      />,
+    )
+
+    await screen.findByText('내 운동')
+    await user.click(
+      within(screen.getByTestId('desktop-sidebar')).getByRole('button', { name: '트래커 설정' }),
+    )
+    await user.click(screen.getByRole('tab', { name: '활동 관리' }))
+
+    const actSection = await screen.findByRole('region', { name: '활동 유형 관리' })
+    const filterBar = within(actSection).getByRole('group', { name: '운동 부위 필터' })
+    await user.click(within(filterBar).getByRole('button', { name: /미지정\s*1/ }))
+
+    // Delete the only remaining muscle group -> filter bar hides
+    const mgSection = screen.getByRole('region', { name: '운동 부위 관리' })
+    await user.click(within(mgSection).getByRole('button', { name: '부위 편집' }))
+    const mgList = within(mgSection).getByRole('list', { name: '운동 부위 목록' })
+    const onlyRow = within(mgList).getByText(initial[0].name).closest('li')!
+    await user.click(within(onlyRow).getByRole('button', { name: '삭제' }))
+    await waitFor(() => {
+      expect(within(actSection).queryByRole('group', { name: '운동 부위 필터' })).not.toBeInTheDocument()
+    })
+
+    // Add a new muscle group -> chip bar reappears with '전체' selected (NOT '미지정')
+    await user.click(within(mgSection).getByRole('button', { name: '+ 부위 추가' }))
+    await user.type(within(mgSection).getByLabelText('부위 이름'), '코어')
+    await user.click(within(mgSection).getByRole('button', { name: '부위 저장' }))
+
+    const restoredFilterBar = await within(actSection).findByRole('group', {
+      name: '운동 부위 필터',
+    })
+    expect(within(restoredFilterBar).getByRole('button', { name: /전체\s*1/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(within(restoredFilterBar).getByRole('button', { name: /미지정\s*1/ })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
   })
 
   it('does not render muscle group filter or search input for diet and general trackers', async () => {

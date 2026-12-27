@@ -1,8 +1,7 @@
 import type { WorkoutMuscleGroup } from '../types/tracker'
 import { isActivityColorKey } from '../utils/activityColor'
 import {
-  computeMuscleGroupFilterCounts,
-  normalizeMuscleGroupFilter,
+  resolveMuscleGroupFilter,
   type MuscleGroupFilterableItem,
   type MuscleGroupFilterValue,
 } from '../utils/muscleGroupFilter'
@@ -13,8 +12,6 @@ interface MuscleGroupFilterBarProps {
   items: readonly MuscleGroupFilterableItem[]
   value: MuscleGroupFilterValue
   onChange: (next: MuscleGroupFilterValue) => void
-  ariaLabel?: string
-  className?: string
 }
 
 export function MuscleGroupFilterBar({
@@ -22,32 +19,29 @@ export function MuscleGroupFilterBar({
   items,
   value,
   onChange,
-  ariaLabel = '운동 부위 필터',
-  className = '',
 }: MuscleGroupFilterBarProps) {
   if (muscleGroups.length === 0) return null
 
-  const counts = computeMuscleGroupFilterCounts(muscleGroups, items)
-  const effectiveValue = normalizeMuscleGroupFilter(value, muscleGroups, items)
+  const { counts, effectiveFilter } = resolveMuscleGroupFilter(value, muscleGroups, items)
 
   return (
     <div
       role="group"
-      aria-label={ariaLabel}
-      className={`flex flex-wrap items-center gap-1.5 ${className}`.trim()}
+      aria-label="운동 부위 필터"
+      className="flex flex-wrap items-center gap-1.5"
     >
       <button
         type="button"
-        aria-pressed={effectiveValue === 'all'}
+        aria-pressed={effectiveFilter === 'all'}
         onClick={() => onChange('all')}
-        className={getChoiceChipClass(effectiveValue === 'all')}
+        className={getChoiceChipClass(effectiveFilter === 'all')}
       >
         <span>전체</span>{' '}
         <span className="tabular-nums opacity-75">{counts.total}</span>
       </button>
 
       {muscleGroups.map((group) => {
-        const isSelected = effectiveValue === group.id
+        const isSelected = effectiveFilter === group.id
         const colorKey = isActivityColorKey(group.color) ? group.color : 'slate'
         const count = counts.byGroupId.get(group.id) ?? 0
         return (
@@ -72,9 +66,9 @@ export function MuscleGroupFilterBar({
       {counts.unassigned > 0 && (
         <button
           type="button"
-          aria-pressed={effectiveValue === 'unassigned'}
+          aria-pressed={effectiveFilter === 'unassigned'}
           onClick={() => onChange('unassigned')}
-          className={getChoiceChipClass(effectiveValue === 'unassigned')}
+          className={getChoiceChipClass(effectiveFilter === 'unassigned')}
         >
           <span>미지정</span>{' '}
           <span className="tabular-nums opacity-75">{counts.unassigned}</span>

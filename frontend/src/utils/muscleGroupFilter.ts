@@ -10,6 +10,13 @@ export interface MuscleGroupFilterCounts {
   unassigned: number
 }
 
+function isAssignedToKnownGroup(
+  groupId: number | null | undefined,
+  knownGroups: Pick<ReadonlySet<number>, 'has'>,
+): groupId is number {
+  return groupId !== null && groupId !== undefined && knownGroups.has(groupId)
+}
+
 export function computeMuscleGroupFilterCounts(
   muscleGroups: readonly WorkoutMuscleGroup[],
   items: readonly MuscleGroupFilterableItem[],
@@ -22,7 +29,7 @@ export function computeMuscleGroupFilterCounts(
   let unassigned = 0
   for (const item of items) {
     const groupId = item.muscle_group_id
-    if (groupId !== null && groupId !== undefined && byGroupId.has(groupId)) {
+    if (isAssignedToKnownGroup(groupId, byGroupId)) {
       byGroupId.set(groupId, (byGroupId.get(groupId) ?? 0) + 1)
     } else {
       unassigned += 1
@@ -40,13 +47,24 @@ export function normalizeMuscleGroupFilter(
   filter: MuscleGroupFilterValue,
   muscleGroups: readonly WorkoutMuscleGroup[],
   items: readonly MuscleGroupFilterableItem[],
+  counts?: MuscleGroupFilterCounts,
 ): MuscleGroupFilterValue {
-  if (filter === 'all') return 'all'
-  const counts = computeMuscleGroupFilterCounts(muscleGroups, items)
+  if (muscleGroups.length === 0 || filter === 'all') return 'all'
+  const resolvedCounts = counts ?? computeMuscleGroupFilterCounts(muscleGroups, items)
   if (filter === 'unassigned') {
-    return counts.unassigned > 0 ? 'unassigned' : 'all'
+    return resolvedCounts.unassigned > 0 ? 'unassigned' : 'all'
   }
-  return counts.byGroupId.has(filter) ? filter : 'all'
+  return resolvedCounts.byGroupId.has(filter) ? filter : 'all'
+}
+
+export function resolveMuscleGroupFilter(
+  filter: MuscleGroupFilterValue,
+  muscleGroups: readonly WorkoutMuscleGroup[],
+  items: readonly MuscleGroupFilterableItem[],
+): { counts: MuscleGroupFilterCounts; effectiveFilter: MuscleGroupFilterValue } {
+  const counts = computeMuscleGroupFilterCounts(muscleGroups, items)
+  const effectiveFilter = normalizeMuscleGroupFilter(filter, muscleGroups, items, counts)
+  return { counts, effectiveFilter }
 }
 
 export function matchesMuscleGroupFilter(
@@ -55,10 +73,9 @@ export function matchesMuscleGroupFilter(
   validGroupIds: ReadonlySet<number>,
 ): boolean {
   if (filter === 'all') return true
-  const groupId = item.muscle_group_id
-  const isAssigned = groupId !== null && groupId !== undefined && validGroupIds.has(groupId)
+  const isAssigned = isAssignedToKnownGroup(item.muscle_group_id, validGroupIds)
   if (filter === 'unassigned') return !isAssigned
-  return isAssigned && groupId === filter
+  return isAssigned && item.muscle_group_id === filter
 }
 
 export function matchesActivityNameSearch(

@@ -12,6 +12,9 @@ import {
 } from './layoutStyles'
 import { SortableList } from './SortableList'
 
+const MUSCLE_GROUP_SECTION_DESCRIPTION =
+  '운동 부위를 추가·수정·순서 변경하고 아래 활동 유형에 부위를 지정할 수 있습니다. 부위를 삭제하면 연결된 활동은 미지정으로 전환됩니다.'
+
 interface TrackerMuscleGroupsSectionProps {
   store: TrackerLiveStore
   canEdit: boolean
@@ -212,7 +215,7 @@ export function TrackerMuscleGroupsSection({
             <button
               type="button"
               aria-expanded={expanded}
-              aria-controls={panelId}
+              aria-controls={expanded ? panelId : undefined}
               onClick={() => {
                 if (expanded) {
                   cancelEdit()
@@ -230,7 +233,7 @@ export function TrackerMuscleGroupsSection({
             <div id={panelId} className="space-y-3">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                 <p className="min-w-0 ft-text-xs text-[var(--ft-text-muted)] sm:flex-1">
-                  운동 부위를 추가·수정·순서 변경하고 아래 활동 유형에 부위를 지정할 수 있습니다. 부위를 삭제하면 연결된 활동은 미지정으로 전환됩니다.
+                  {MUSCLE_GROUP_SECTION_DESCRIPTION}
                 </p>
                 {addButtonNode}
               </div>
@@ -347,7 +350,7 @@ export function TrackerMuscleGroupsSection({
                 운동 부위 관리
               </h3>
               <p className="mt-0.5 ft-text-xs text-[var(--ft-text-muted)]">
-                운동 부위를 추가·수정·순서 변경하고 아래 활동 유형에 부위를 지정할 수 있습니다. 부위를 삭제하면 연결된 활동은 미지정으로 전환됩니다.
+                {MUSCLE_GROUP_SECTION_DESCRIPTION}
               </p>
             </div>
             {addButtonNode}
