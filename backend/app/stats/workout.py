@@ -87,15 +87,6 @@ def resolve_workout_duration(
     return WorkoutDurationReading(seconds=0.0, is_manual_seconds=False)
 
 
-def extract_workout_duration_seconds(
-    details: dict[str, Any],
-    start_local: datetime,
-    end_local: datetime,
-) -> float:
-    """Return workout duration seconds: duration_seconds > timer elapsed > duration_minutes * 60."""
-    return resolve_workout_duration(details, start_local, end_local).seconds
-
-
 @dataclass(frozen=True)
 class BenchmarkReading:
     """Typed benchmark measurement extracted from a built-in or routine benchmark entry."""
@@ -595,17 +586,6 @@ def summarize_workout_window_metrics(
         muscle_group_names=muscle_group_names,
         benchmark_count=window_acc.benchmark_count,
     )
-
-
-def summarize_workout_window(
-    agg: WindowAggregationResult,
-    benchmarks: list[WorkoutBenchmarkItem] | None = None,
-    muscle_groups: Sequence[WorkoutMuscleGroup] = (),
-) -> WorkoutStatsPayload:
-    """Build WorkoutStatsPayload from an existing WindowAggregationResult."""
-    return summarize_workout_window_metrics(
-        agg, benchmarks=benchmarks, muscle_groups=muscle_groups
-    ).payload
 
 
 def compute_workout_stats(

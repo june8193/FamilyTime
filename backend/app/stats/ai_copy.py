@@ -3,7 +3,11 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from typing import Any
 
-from app.activity_types import ResolvedActivityType, extract_extra_details
+from app.activity_types import (
+    WORKOUT_SUMMARY_EXCLUDED_DETAIL_KEYS,
+    ResolvedActivityType,
+    extract_extra_details,
+)
 from app.models import ActivityType, Entry, WorkoutMuscleGroup, ensure_utc
 from app.stats.aggregator import (
     NIGHT_SLEEP_VALUES,
@@ -27,10 +31,9 @@ from app.stats.schemas import AiCopyPreset
 from app.stats.workout import (
     extract_positive_seconds,
     extract_sets_and_reps,
-    extract_workout_duration_seconds,
     is_benchmark_entry,
     parse_benchmark_reading,
-    summarize_workout_window,
+    summarize_workout_window_metrics,
     to_non_negative_float,
     to_non_negative_int,
 )
@@ -392,12 +395,12 @@ def _format_workout_body(
             meta.append(f"{reps}회")
 
     for key, value in details.items():
-        if key in ("sets", "reps", "is_benchmark", "metric_value", "unit", "duration_seconds"):
-            continue
         if key == "side":
             side_label = _format_workout_side(value)
             if side_label is not None:
                 meta.append(side_label)
+            continue
+        if key in WORKOUT_SUMMARY_EXCLUDED_DETAIL_KEYS:
             continue
         if value is not None and value != "":
             meta.append(str(value))
@@ -672,13 +675,55 @@ def _append_chronological_entry_bullets(
         lines.extend(["", empty_message])
 
 
-def _build_general_ai_copy_markdown(
-    tracker_name: str,
-    agg: WindowAggregationResult,
-    window: AiCopyWindow,
-    active_section: ActiveTimerCopySection = _EMPTY_ACTIVE_SECTION,
+@dataclass(frozen=True)
+class _AiCopyBuildContext:
+    """Uniform input bundle passed to every Category AI copy builder."""
+
+    tracker_name: str
+    birth_date: date | None
+    agg: WindowAggregationResult
+    window: AiCopyWindow
+    active_section: ActiveTimerCopySection = _EMPTY_ACTIVE_SECTION
+    alcohol_summary: DietAlcoholSummary | None = None
+    muscle_groups: Sequence[WorkoutMuscleGroup] = ()
+
+
+def _build_daily_ai_copy_markdown(
+    ctx: _AiCopyBuildContext,
+    summary_lines_builder: Callable[[WindowAggregationResult], list[str]],
 ) -> str:
-    payload = summarize_general_window(agg)
+    age_suffix = format_subject_age_suffix(ctx.birth_date, ctx.window.end_local.date())
+    summary_lines = summary_lines_builder(ctx.agg)
+    summary_lines.extend(ctx.active_section.summary_lines)
+
+    lines = [
+        f"# {ctx.tracker_name} 일과{age_suffix}",
+        f"기간: {ctx.window.start_label} ~ {ctx.window.end_label}",
+        "",
+        "## 요약",
+        *summary_lines,
+    ]
+    _append_chronological_entry_bullets(
+        lines,
+        ctx.agg,
+        _NON_SLEEP_FORMATTERS,
+        "- 기록된 일과가 없습니다.",
+        active_bullets_by_day=ctx.active_section.bullets_by_day,
+        include_sleep_segments=True,
+    )
+    return "\n".join(lines)
+
+
+def _build_babycare_ai_copy_markdown(ctx: _AiCopyBuildContext) -> str:
+    return _build_daily_ai_copy_markdown(ctx, _build_babycare_summary_lines)
+
+
+def _build_generic_daily_ai_copy_markdown(ctx: _AiCopyBuildContext) -> str:
+    return _build_daily_ai_copy_markdown(ctx, _build_generic_summary_lines)
+
+
+def _build_general_ai_copy_markdown(ctx: _AiCopyBuildContext) -> str:
+    payload = summarize_general_window(ctx.agg)
     kpi = payload.kpi
     header_parts = [f"총 기록: {kpi.total_entries}건", f"활동 일수: {kpi.active_days}일"]
     if kpi.total_duration_minutes > 0:
@@ -692,50 +737,32 @@ def _build_general_ai_copy_markdown(
             )
         else:
             summary_lines.append(f"- {item.name}: {item.count}회")
-    summary_lines.extend(active_section.summary_lines)
+    summary_lines.extend(ctx.active_section.summary_lines)
 
     lines = [
-        f"# {tracker_name} 기록",
-        f"기간: {window.start_label} ~ {window.end_label}",
+        f"# {ctx.tracker_name} 기록",
+        f"기간: {ctx.window.start_label} ~ {ctx.window.end_label}",
         "",
         "## 요약",
         *summary_lines,
     ]
     _append_chronological_entry_bullets(
         lines,
-        agg,
+        ctx.agg,
         {},
         "- 기록된 내용이 없습니다.",
-        active_bullets_by_day=active_section.bullets_by_day,
+        active_bullets_by_day=ctx.active_section.bullets_by_day,
     )
     return "\n".join(lines)
 
 
-def _build_workout_ai_copy_markdown(
-    tracker_name: str,
-    agg: WindowAggregationResult,
-    window: AiCopyWindow,
-    active_section: ActiveTimerCopySection = _EMPTY_ACTIVE_SECTION,
-    muscle_groups: Sequence[WorkoutMuscleGroup] = (),
-) -> str:
-    payload = summarize_workout_window(agg, muscle_groups=muscle_groups)
+def _build_workout_ai_copy_markdown(ctx: _AiCopyBuildContext) -> str:
+    metrics = summarize_workout_window_metrics(
+        ctx.agg, muscle_groups=ctx.muscle_groups
+    )
+    payload = metrics.payload
     kpi = payload.kpi
-    mg_names = {g.id: g.name for g in muscle_groups}
-    act_mg_name: dict[int, str] = {}
-    act_duration_seconds: dict[int, float] = {}
-    act_has_manual_seconds: set[int] = set()
-    for day in agg.daily:
-        for entry in day.entries:
-            if entry.muscle_group_id is not None and entry.muscle_group_id in mg_names:
-                act_mg_name[entry.activity_type_id] = mg_names[entry.muscle_group_id]
-            act_duration_seconds[entry.activity_type_id] = (
-                act_duration_seconds.get(entry.activity_type_id, 0.0)
-                + extract_workout_duration_seconds(
-                    entry.details, entry.start_local, entry.end_local
-                )
-            )
-            if extract_positive_seconds(entry.details.get("duration_seconds")) is not None:
-                act_has_manual_seconds.add(entry.activity_type_id)
+    mg_names = metrics.muscle_group_names
 
     summary_lines = [
         f"- 운동 일수: {kpi.active_days}일 (주 {kpi.weekly_frequency}회)",
@@ -751,57 +778,53 @@ def _build_workout_ai_copy_markdown(
         summary_lines.append(f"- 부위별 세트: {', '.join(mg_parts)}")
 
     for item in payload.by_activity_type:
+        act_metrics = metrics.activity_metrics.get(item.activity_type_id)
         parts = [f"{item.count}회"]
         if item.total_sets > 0:
             parts.append(f"{item.total_sets}세트")
         if item.total_volume_kg > 0:
             parts.append(f"총 {_format_number_clean(item.total_volume_kg)}kg")
-        total_secs = act_duration_seconds.get(item.activity_type_id, 0.0)
-        if item.activity_type_id in act_has_manual_seconds and total_secs > 0:
-            parts.append(format_duration_seconds_ko(round(total_secs)))
+        if (
+            act_metrics is not None
+            and act_metrics.has_manual_duration_seconds
+            and act_metrics.total_duration_seconds > 0
+        ):
+            parts.append(format_duration_seconds_ko(round(act_metrics.total_duration_seconds)))
         elif item.total_duration_minutes > 0:
             parts.append(format_duration_ko(item.total_duration_minutes))
-        mg_tag = f" [{act_mg_name[item.activity_type_id]}]" if item.activity_type_id in act_mg_name else ""
+        mg_tag = (
+            f" [{act_metrics.muscle_group_name}]"
+            if act_metrics is not None and act_metrics.muscle_group_name
+            else ""
+        )
         summary_lines.append(f"- {item.name}{mg_tag}: {' · '.join(parts)}")
-    benchmark_count = sum(
-        1
-        for day in agg.daily
-        for entry in day.entries
-        if is_benchmark_entry(entry.code, entry.details)
-    )
-    if benchmark_count > 0:
-        summary_lines.append(f"- 기록 측정: {benchmark_count}건")
-    summary_lines.extend(active_section.summary_lines)
+    if metrics.benchmark_count > 0:
+        summary_lines.append(f"- 기록 측정: {metrics.benchmark_count}건")
+    summary_lines.extend(ctx.active_section.summary_lines)
 
     lines = [
-        f"# {tracker_name} 운동 일지",
-        f"기간: {window.start_label} ~ {window.end_label}",
+        f"# {ctx.tracker_name} 운동 일지",
+        f"기간: {ctx.window.start_label} ~ {ctx.window.end_label}",
         "",
         "## 요약",
         *summary_lines,
     ]
     _append_chronological_entry_bullets(
         lines,
-        agg,
+        ctx.agg,
         {"benchmark": lambda e: _format_benchmark_bullet(e, mg_names)},
         "- 기록된 운동이 없습니다.",
         default_formatter=lambda e: _format_custom_workout_bullet(e, mg_names),
-        active_bullets_by_day=active_section.bullets_by_day,
+        active_bullets_by_day=ctx.active_section.bullets_by_day,
     )
     return "\n".join(lines)
 
 
-def _build_diet_ai_copy_markdown(
-    tracker_name: str,
-    agg: WindowAggregationResult,
-    window: AiCopyWindow,
-    alcohol_summary: DietAlcoholSummary | None = None,
-    active_section: ActiveTimerCopySection = _EMPTY_ACTIVE_SECTION,
-) -> str:
-    resolved_alcohol = alcohol_summary or summarize_alcohol_anchor(
-        [], window.end_local.date(), window.end_local.tzinfo or UTC
+def _build_diet_ai_copy_markdown(ctx: _AiCopyBuildContext) -> str:
+    resolved_alcohol = ctx.alcohol_summary or summarize_alcohol_anchor(
+        [], ctx.window.end_local.date(), ctx.window.end_local.tzinfo or UTC
     )
-    payload = summarize_diet_window(agg, resolved_alcohol)
+    payload = summarize_diet_window(ctx.agg, resolved_alcohol)
     kpi = payload.kpi
 
     summary_lines = [
@@ -823,39 +846,30 @@ def _build_diet_ai_copy_markdown(
             kpi.total_nap_sleep_minutes,
         )
     )
-    summary_lines.extend(active_section.summary_lines)
+    summary_lines.extend(ctx.active_section.summary_lines)
 
     lines = [
-        f"# {tracker_name} 식단/수면 일지",
-        f"기간: {window.start_label} ~ {window.end_label}",
+        f"# {ctx.tracker_name} 식단/수면 일지",
+        f"기간: {ctx.window.start_label} ~ {ctx.window.end_label}",
         "",
         "## 요약",
         *summary_lines,
     ]
     _append_chronological_entry_bullets(
         lines,
-        agg,
+        ctx.agg,
         _DIET_BULLET_FORMATTERS,
         "- 기록된 식단·수면 내역이 없습니다.",
-        active_bullets_by_day=active_section.bullets_by_day,
+        active_bullets_by_day=ctx.active_section.bullets_by_day,
         include_sleep_segments=True,
     )
     return "\n".join(lines)
 
 
-_CATEGORY_AI_COPY_BUILDERS: dict[
-    str,
-    Callable[
-        [
-            str,
-            WindowAggregationResult,
-            AiCopyWindow,
-            ActiveTimerCopySection,
-        ],
-        str,
-    ],
-] = {
+_CATEGORY_AI_COPY_BUILDERS: dict[str, Callable[[_AiCopyBuildContext], str]] = {
+    "babycare": _build_babycare_ai_copy_markdown,
     "workout": _build_workout_ai_copy_markdown,
+    "diet": _build_diet_ai_copy_markdown,
     "general": _build_general_ai_copy_markdown,
 }
 
@@ -897,48 +911,16 @@ def build_ai_copy_markdown(
         bullets_by_day=active_bullets_by_day,
     )
 
-    if category == "workout":
-        return _build_workout_ai_copy_markdown(
-            tracker_name,
-            agg,
-            window,
-            active_section,
-            muscle_groups=muscle_groups,
-        )
-
-    if category == "diet":
-        return _build_diet_ai_copy_markdown(
-            tracker_name,
-            agg,
-            window,
-            alcohol_summary,
-            active_section,
-        )
-    category_builder = _CATEGORY_AI_COPY_BUILDERS.get(category)
-    if category_builder is not None:
-        return category_builder(tracker_name, agg, window, active_section)
-    age_suffix = format_subject_age_suffix(birth_date, window.end_local.date())
-    summary_lines = (
-        _build_babycare_summary_lines(agg)
-        if category == "babycare"
-        else _build_generic_summary_lines(agg)
+    ctx = _AiCopyBuildContext(
+        tracker_name=tracker_name,
+        birth_date=birth_date,
+        agg=agg,
+        window=window,
+        active_section=active_section,
+        alcohol_summary=alcohol_summary,
+        muscle_groups=muscle_groups,
     )
-    summary_lines.extend(active_section.summary_lines)
-
-    lines = [
-        f"# {tracker_name} 일과{age_suffix}",
-        f"기간: {window.start_label} ~ {window.end_label}",
-        "",
-        "## 요약",
-        *summary_lines,
-    ]
-
-    _append_chronological_entry_bullets(
-        lines,
-        agg,
-        _NON_SLEEP_FORMATTERS,
-        "- 기록된 일과가 없습니다.",
-        active_bullets_by_day=active_section.bullets_by_day,
-        include_sleep_segments=True,
+    category_builder = _CATEGORY_AI_COPY_BUILDERS.get(
+        category, _build_generic_daily_ai_copy_markdown
     )
-    return "\n".join(lines)
+    return category_builder(ctx)

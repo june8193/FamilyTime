@@ -7,9 +7,7 @@ from app.models import ActivityType, Entry, WorkoutMuscleGroup
 from app.stats.aggregator import aggregate_date_range_metrics, resolve_tz, utc_window_for_local_dates
 from app.stats.service import _fetch_workout_muscle_groups, fetch_completed_entries
 from app.stats.workout import (
-    extract_workout_duration_seconds,
     resolve_workout_duration,
-    summarize_workout_window,
     summarize_workout_window_metrics,
 )
 from tests.test_stats_api import _login_as, _make_member
@@ -1502,9 +1500,6 @@ def test_resolve_workout_duration_enforces_priority_and_manual_flag() -> None:
     )
     assert reading.seconds == 45.0
     assert reading.is_manual_seconds is True
-    assert extract_workout_duration_seconds(
-        {"duration_seconds": 45, "duration_minutes": 10}, t0, t5
-    ) == 45.0
 
     # 2. non-positive / bool / non-finite duration_seconds falls through to timer elapsed
     for bad_seconds in (0, -10, True, "30", float("nan"), float("inf")):
@@ -1615,9 +1610,7 @@ def test_summarize_workout_window_metrics_single_pass_metadata_and_parity() -> N
 
     agg = aggregate_date_range_metrics(rows, date(2026, 12, 14), date(2026, 12, 20), kst)
     metrics = summarize_workout_window_metrics(agg, muscle_groups=muscle_groups)
-    legacy_payload = summarize_workout_window(agg, muscle_groups=muscle_groups)
 
-    assert metrics.payload == legacy_payload
     assert metrics.muscle_group_names == {10: "가슴", 20: "등"}
     assert metrics.benchmark_count == 2
 
@@ -1769,3 +1762,143 @@ def test_workout_window_metrics_matches_stats_and_ai_copy_endpoints(
     assert "- 종아리 늘리기: 1회 · 30초" in ai_md
     assert metrics.activity_metrics[activity_map["custom_bench"]].muscle_group_name == "가슴"
     assert "- 벤치프레스 [가슴]: 1회 · 1세트 · 총 600kg · 30분" in ai_md
+
+
+def test_ai_copy_dispatch_table_covers_all_categories_and_fallback() -> None:
+    from app.stats import ai_copy
+
+    assert set(ai_copy._CATEGORY_AI_COPY_BUILDERS.keys()) == {
+        "babycare",
+        "workout",
+        "diet",
+        "general",
+    }
+
+    kst = timezone(timedelta(hours=9))
+    window = ai_copy.AiCopyWindow(
+        start_local=datetime(2026, 12, 20, 0, 0, tzinfo=kst),
+        end_local=datetime(2026, 12, 20, 23, 59, tzinfo=kst),
+        start_label="2026-12-20 00:00",
+        end_label="2026-12-20 23:59",
+    )
+
+    babycare_md = ai_copy.build_ai_copy_markdown(
+        "현이", date(2026, 6, 20), [], window, category="babycare"
+    )
+    assert babycare_md.startswith("# 현이 일과 (생후 ")
+    assert "- 총 분유량: 0ml (0회)" in babycare_md
+    assert "- 기록된 일과가 없습니다." in babycare_md
+
+    workout_md = ai_copy.build_ai_copy_markdown(
+        "운동", None, [], window, category="workout"
+    )
+    assert workout_md.startswith("# 운동 운동 일지\n")
+    assert "- 운동 일수: 0일 (주 0.0회)" in workout_md
+    assert "- 기록된 운동이 없습니다." in workout_md
+
+    diet_md = ai_copy.build_ai_copy_markdown(
+        "식단", None, [], window, category="diet"
+    )
+    assert diet_md.startswith("# 식단 식단/수면 일지\n")
+    assert "- 식사·간식: 총 0건" in diet_md
+    assert "- 기록된 식단·수면 내역이 없습니다." in diet_md
+
+    general_md = ai_copy.build_ai_copy_markdown(
+        "일상", None, [], window, category="general"
+    )
+    assert general_md.startswith("# 일상 기록\n")
+    assert "- 총 기록: 0건 · 활동 일수: 0일" in general_md
+    assert "- 기록된 내용이 없습니다." in general_md
+
+    fallback_md = ai_copy.build_ai_copy_markdown(
+        "기타", None, [], window, category="exercise"
+    )
+    assert fallback_md.startswith("# 기타 일과\n")
+    assert "- 총 기록: 0건" in fallback_md
+    assert "- 기록된 일과가 없습니다." in fallback_md
+
+
+def test_workout_summary_excluded_detail_keys_single_source_and_frontend_parity() -> None:
+    import re
+    from pathlib import Path
+
+    from app.activity_types import (
+        WORKOUT_BENCHMARK_DETAIL_KEYS,
+        WORKOUT_SUMMARY_EXCLUDED_DETAIL_KEYS,
+        WORKOUT_TEMPLATE_DETAIL_KEYS,
+    )
+    from app.stats import ai_copy
+
+    assert WORKOUT_SUMMARY_EXCLUDED_DETAIL_KEYS == frozenset(
+        (*WORKOUT_TEMPLATE_DETAIL_KEYS, *WORKOUT_BENCHMARK_DETAIL_KEYS)
+    )
+    assert set(WORKOUT_SUMMARY_EXCLUDED_DETAIL_KEYS) == {
+        "sets",
+        "reps",
+        "duration_seconds",
+        "side",
+        "is_benchmark",
+        "metric_value",
+        "unit",
+    }
+
+    kst = timezone(timedelta(hours=9))
+    window = ai_copy.AiCopyWindow(
+        start_local=datetime(2026, 12, 20, 0, 0, tzinfo=kst),
+        end_local=datetime(2026, 12, 20, 23, 59, tzinfo=kst),
+        start_label="2026-12-20 00:00",
+        end_label="2026-12-20 23:59",
+    )
+    act = ActivityType(
+        id=99, tracker_id=1, category="workout", code="custom_hold", name="버티기",
+        source_type="custom",
+    )
+    entry = Entry(
+        id=99,
+        tracker_id=1,
+        activity_type_id=99,
+        started_at=datetime(2026, 12, 20, 9, 0, tzinfo=kst),
+        ended_at=datetime(2026, 12, 20, 9, 2, tzinfo=kst),
+        details={
+            "note": "메모값",
+            "side": "좌",
+            "duration_seconds": 45,
+            "reps": 3,
+            "metric_value": 999,
+            "unit": "회",
+            "is_benchmark": False,
+        },
+    )
+    md = ai_copy.build_ai_copy_markdown(
+        "운동", None, [(entry, act)], window, category="workout"
+    )
+    assert "- 09:00 ~ 09:02 버티기 (45초, 3회, 메모값, 좌측)" in md
+    assert "999" not in md
+    assert "False" not in md
+
+    frontend_path = (
+        Path(__file__).resolve().parents[2]
+        / "frontend"
+        / "src"
+        / "components"
+        / "WorkoutStatsSection.tsx"
+    )
+    source = frontend_path.read_text(encoding="utf-8")
+    match = re.search(
+        r"const KNOWN_SUMMARY_DETAIL_KEYS = new Set\(\[(.*?)\]\)",
+        source,
+        re.DOTALL,
+    )
+    assert match is not None
+    frontend_keys = set(re.findall(r"'([^']+)'", match.group(1)))
+    assert WORKOUT_SUMMARY_EXCLUDED_DETAIL_KEYS <= frontend_keys
+
+
+def test_workout_ai_copy_uses_single_pass_metrics_without_legacy_wrappers() -> None:
+    from app.stats import ai_copy, workout
+
+    assert not hasattr(workout, "extract_workout_duration_seconds")
+    assert not hasattr(workout, "summarize_workout_window")
+    assert hasattr(ai_copy, "summarize_workout_window_metrics")
+    assert not hasattr(ai_copy, "extract_workout_duration_seconds")
+    assert not hasattr(ai_copy, "summarize_workout_window")
