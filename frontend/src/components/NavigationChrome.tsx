@@ -169,6 +169,25 @@ function ChevronDownIcon() {
   )
 }
 
+function HelpCircleIcon({ className = 'h-4 w-4 shrink-0' }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9.25a2.5 2.5 0 0 1 4.86.83c0 1.67-2.36 2.17-2.36 3.67" />
+      <path d="M12 17h.01" />
+    </svg>
+  )
+}
+
 /**
  * Responsive navigation chrome: desktop left sidebar + mobile top header
  * (Tracker switcher bottom sheet) + mobile bottom tab bar.
@@ -261,6 +280,13 @@ export function NavigationShell({
                 </span>
               )}
             </div>
+          )}
+
+          {effectiveView === 'app-settings' && (
+            <a href="/guide" className={GHOST_BTN_CLASS}>
+              <HelpCircleIcon />
+              <span>사용법</span>
+            </a>
           )}
 
           {effectiveView === 'log' && activeTracker && (
@@ -420,6 +446,13 @@ export function NavigationShell({
                   v{appMetadata.version}
                 </span>
               </button>
+              <a
+                href="/guide"
+                className={`mt-1 flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-muted)] ${CONTROL_FOCUS_RING_CLASS}`}
+              >
+                <HelpCircleIcon />
+                <span>사용법 안내</span>
+              </a>
             </div>
 
             <LogoutButton onLogout={() => void onLogout()} />

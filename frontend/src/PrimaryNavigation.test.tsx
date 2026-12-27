@@ -38,6 +38,7 @@ const BABY_ACTIVITY_TYPES = [
 interface MockFetchOptions {
   isSystemAdmin?: boolean
   includeFitnessTracker?: boolean
+  primaryTrackerRole?: 'Owner' | 'Editor' | 'Viewer'
   timers?: unknown[]
   entries?: unknown[]
   statsRequests?: string[]
@@ -48,6 +49,7 @@ function mockNavigationFetch(options: MockFetchOptions = {}) {
   const {
     isSystemAdmin = true,
     includeFitnessTracker = false,
+    primaryTrackerRole = 'Owner',
     timers = [],
     entries = [],
     statsRequests,
@@ -60,7 +62,7 @@ function mockNavigationFetch(options: MockFetchOptions = {}) {
       category: 'babycare',
       name: '장현 육아',
       birth_date: '2026-08-19',
-      my_role: 'Owner',
+      my_role: primaryTrackerRole,
     },
     ...(includeFitnessTracker
       ? [
@@ -95,7 +97,7 @@ function mockNavigationFetch(options: MockFetchOptions = {}) {
         category: 'babycare',
         name: '장현 육아',
         birth_date: '2026-08-19',
-        my_role: 'Owner',
+        my_role: primaryTrackerRole,
         activity_types: BABY_ACTIVITY_TYPES,
       })
     }
@@ -540,4 +542,90 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
       expect(h1s[0]).toHaveTextContent('앱 설정')
     })
   })
+
+  it('renders 사용법 안내 link (/guide) directly under 앱 설정 in desktop sidebar with help icon and consistent focus ring', async () => {
+    mockNavigationFetch({ isSystemAdmin: false })
+
+    render(<App />)
+
+    const sidebar = await screen.findByTestId('desktop-sidebar')
+    const appSettingsBtn = within(sidebar).getByRole('button', { name: /앱 설정/ })
+    const guideLink = within(sidebar).getByRole('link', { name: '사용법 안내' })
+
+    expect(guideLink).toHaveAttribute('href', '/guide')
+    expect(appSettingsBtn.nextElementSibling).toBe(guideLink)
+    expect(guideLink.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    expect(guideLink).toHaveClass(
+      'rounded-xl',
+      'text-xs',
+      'font-semibold',
+      'focus-visible:outline-2',
+      'focus-visible:outline-offset-2',
+      'focus-visible:outline-[var(--ft-accent)]',
+    )
+  })
+
+  it('renders 사용법 link (/guide) in mobile header only on 앱 설정 view and hides it on log, summary, and settings views', async () => {
+    mockNavigationFetch({ isSystemAdmin: false })
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const mobileHeader = await screen.findByTestId('mobile-header')
+    const bottomNav = screen.getByTestId('mobile-bottom-nav')
+
+    // 기록 view: hidden, + 공지 preserved
+    await within(mobileHeader).findByText('장현 육아')
+    expect(within(mobileHeader).queryByRole('link', { name: '사용법' })).not.toBeInTheDocument()
+    expect(within(mobileHeader).getByRole('button', { name: '+ 공지' })).toBeInTheDocument()
+
+    // 요약·통계 view: hidden
+    await user.click(within(bottomNav).getByRole('button', { name: '요약·통계' }))
+    expect(within(mobileHeader).queryByRole('link', { name: '사용법' })).not.toBeInTheDocument()
+
+    // 트래커 설정 view: hidden
+    await user.click(within(bottomNav).getByRole('button', { name: '트래커 설정' }))
+    expect(within(mobileHeader).getByText('트래커 설정')).toBeInTheDocument()
+    expect(within(mobileHeader).queryByRole('link', { name: '사용법' })).not.toBeInTheDocument()
+
+    // 앱 설정 view: visible on the right with help icon and ghost button styling
+    await user.click(within(bottomNav).getByRole('button', { name: '앱 설정' }))
+    const heading = within(mobileHeader).getByText('앱 설정')
+    const mobileGuideLink = within(mobileHeader).getByRole('link', { name: '사용법' })
+    expect(mobileGuideLink).toHaveAttribute('href', '/guide')
+    expect(mobileGuideLink.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    expect(mobileGuideLink).toHaveClass('ft-touch-target', 'rounded-lg', 'text-xs', 'font-semibold')
+    expect(
+      heading.compareDocumentPosition(mobileGuideLink) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it.each(['Owner', 'Editor', 'Viewer'] as const)(
+    'exposes /guide entry points in desktop sidebar and mobile 앱 설정 header for %s Tracker Role',
+    async (role) => {
+      mockNavigationFetch({ isSystemAdmin: false, primaryTrackerRole: role })
+
+      const user = userEvent.setup()
+      render(<App />)
+
+      const sidebar = await screen.findByTestId('desktop-sidebar')
+      expect(within(sidebar).getByRole('link', { name: '사용법 안내' })).toHaveAttribute(
+        'href',
+        '/guide',
+      )
+
+      const mobileHeader = screen.getByTestId('mobile-header')
+      expect(within(mobileHeader).queryByRole('link', { name: '사용법' })).not.toBeInTheDocument()
+      if (role === 'Viewer') {
+        expect(await within(mobileHeader).findByText('읽기 전용')).toBeInTheDocument()
+      }
+
+      const bottomNav = screen.getByTestId('mobile-bottom-nav')
+      await user.click(within(bottomNav).getByRole('button', { name: '앱 설정' }))
+      expect(within(mobileHeader).getByRole('link', { name: '사용법' })).toHaveAttribute(
+        'href',
+        '/guide',
+      )
+    },
+  )
 })
