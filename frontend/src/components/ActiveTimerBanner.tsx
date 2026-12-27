@@ -61,10 +61,10 @@ export function ActiveTimerBanner({
             data-overdue={overdue ? 'true' : 'false'}
             data-pending={isPending ? 'true' : undefined}
             data-activity-color={overdue ? undefined : colorKey}
-            className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 shadow-sm transition ${
+            className={`flex items-center justify-between gap-3 rounded-2xl px-4 py-3 transition ${
               overdue
-                ? 'border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] text-[var(--ft-warn-text)]'
-                : 'border-[var(--ft-at-border)] bg-[var(--ft-at-bg)] text-[var(--ft-at-fg)]'
+                ? 'bg-[var(--ft-warn-bg)] text-[var(--ft-warn-text)]'
+                : 'bg-[var(--ft-at-bg)] text-[var(--ft-at-fg)]'
             } ${isPending ? 'opacity-80' : ''}`}
           >
             <button
@@ -74,7 +74,7 @@ export function ActiveTimerBanner({
               onClick={() => onSelectTimer(timer)}
               className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:cursor-default"
             >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--ft-bg-surface)] shadow-xs">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--ft-bg-surface)]/80">
                 <ActivityIcon code={timer.activity_type_code} className="h-5 w-5" />
               </span>
               <div className="min-w-0">
@@ -83,18 +83,18 @@ export function ActiveTimerBanner({
                     {timer.activity_type_name}
                   </span>
                   {summary && (
-                    <span className="rounded-full bg-[var(--ft-bg-surface)]/80 px-2 py-0.5 ft-text-xs font-semibold text-[var(--ft-text-primary)]">
+                    <span className="rounded-md bg-[var(--ft-bg-surface)]/75 px-1.5 py-0.5 ft-text-xs font-semibold text-[var(--ft-text-primary)]">
                       {summary}
                     </span>
                   )}
-                  <span className="font-mono text-xs font-bold tabular-nums">{elapsed}</span>
+                  <span className="text-sm font-extrabold tabular-nums">{elapsed}</span>
                   {isPending && (
                     <span className="shrink-0 whitespace-nowrap ft-text-xs font-semibold opacity-75">
                       동기화 중...
                     </span>
                   )}
                   {overdue && (
-                    <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-bg-surface)]/70 px-2 py-0.5 ft-text-xs font-bold text-[var(--ft-warn-text)]">
+                    <span className="shrink-0 whitespace-nowrap rounded-md bg-[var(--ft-bg-surface)]/75 px-1.5 py-0.5 ft-text-xs font-bold text-[var(--ft-warn-text)]">
                       종료를 잊으셨나요?
                     </span>
                   )}
@@ -117,7 +117,7 @@ export function ActiveTimerBanner({
                     void onStopTimer(timer)
                   }
                 }}
-                className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-xl px-4 text-xs font-bold transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ft-accent)] disabled:cursor-not-allowed disabled:opacity-50 ${
                   overdue
                     ? 'bg-[var(--ft-accent)] text-[var(--ft-accent-fg)]'
                     : 'bg-[var(--ft-at-fg)] text-[var(--ft-at-bg)]'

@@ -8,10 +8,15 @@ import type {
   WaitingWindowRoutineRuleItem,
 } from '../utils/routineRules'
 import { RoutineGuideCard } from './RoutineGuideCard'
-import { EDGE_STRIP_SECTION_CLASS, ROUTINE_INLINE_ACTION_BTN_CLASS } from './layoutStyles'
+import {
+  EDGE_STRIP_SECTION_CLASS,
+  GHOST_BTN_CLASS,
+  ROUTINE_INLINE_ACTION_BTN_CLASS,
+  getChoiceChipClass,
+} from './layoutStyles'
 
 const FOOTER_CHIP_BASE_CLASS =
-  'shrink-0 rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 font-semibold text-[var(--ft-text-secondary)]'
+  'shrink-0 rounded-md bg-[var(--ft-bg-muted)] px-1.5 py-0.5 font-semibold text-[var(--ft-text-secondary)]'
 
 interface RoutineFooterSubsectionProps {
   title: string
@@ -61,7 +66,7 @@ function RoutineFooterRow({
       >
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <span
-            className={`shrink-0 rounded-full px-1.5 py-0.5 ft-text-2xs font-bold ${intentMeta.badgeClass}`}
+            className={`shrink-0 rounded-md px-1.5 py-0.5 ft-text-2xs font-bold ${intentMeta.badgeClass}`}
           >
             {intentMeta.label}
           </span>
@@ -168,15 +173,15 @@ export function RoutineGuideSection({
     >
       {showHeader && (
         <div className="flex items-center justify-between gap-2 px-0 lg:px-1">
-          <span className="ft-text-xs font-bold uppercase tracking-wider text-[var(--ft-text-muted)]">
+          <span className="text-xs font-bold text-[var(--ft-text-muted)]">
             일과 가이드
           </span>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1">
             {onQuickAddTemporaryGuide && (
               <button
                 type="button"
                 onClick={onQuickAddTemporaryGuide}
-                className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-accent-text)] transition hover:opacity-90"
+                className={`${GHOST_BTN_CLASS} text-[var(--ft-accent-text)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)]`}
               >
                 + 임시 가이드
               </button>
@@ -185,7 +190,7 @@ export function RoutineGuideSection({
               <button
                 type="button"
                 onClick={onOpenSettings}
-                className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]"
+                className={GHOST_BTN_CLASS}
               >
                 규칙 설정
               </button>
@@ -233,7 +238,7 @@ export function RoutineGuideSection({
                 disabled={isPending}
                 aria-busy={isPending || undefined}
                 onClick={() => void runRuleAction(rule.id, onActivateDailyGoal)}
-                className="rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1 ft-text-xs font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)] disabled:cursor-not-allowed disabled:opacity-60"
+                className={getChoiceChipClass(false)}
               >
                 + {rule.name}
               </button>
@@ -242,7 +247,7 @@ export function RoutineGuideSection({
         </div>
       )}
       {hasFooterItems && (
-        <div className="rounded-2xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-4 py-2.5 shadow-2xs">
+        <div className="rounded-xl bg-[var(--ft-bg-subtle)] px-3.5 py-2">
           <button
             type="button"
             aria-expanded={upcomingExpanded}
@@ -257,7 +262,7 @@ export function RoutineGuideSection({
                     다음 규칙
                   </span>
                   <span
-                    className={`shrink-0 rounded-full px-1.5 py-0.5 ft-text-2xs font-bold ${soonestIntentMeta.badgeClass}`}
+                    className={`shrink-0 rounded-md px-1.5 py-0.5 ft-text-2xs font-bold ${soonestIntentMeta.badgeClass}`}
                   >
                     {soonestIntentMeta.label}
                   </span>

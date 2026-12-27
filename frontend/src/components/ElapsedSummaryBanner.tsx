@@ -8,7 +8,7 @@ import {
   shouldShowElapsedSummaryBanner,
 } from '../utils/elapsedSummary'
 import { ElapsedSummaryConfigModal } from './ElapsedSummaryConfigModal'
-import { EDGE_STRIP_SECTION_CLASS } from './layoutStyles'
+import { EDGE_STRIP_SECTION_CLASS, GHOST_BTN_CLASS } from './layoutStyles'
 
 interface ElapsedSummaryBannerProps {
   trackerId: number | null
@@ -65,26 +65,28 @@ export function ElapsedSummaryBanner({
     <section
       data-testid="elapsed-summary-banner"
       aria-label="경과 요약"
-      className={`flex flex-wrap items-center gap-2 ${EDGE_STRIP_SECTION_CLASS}`}
+      className={`flex items-center justify-between gap-2 ${EDGE_STRIP_SECTION_CLASS}`}
     >
-      {cards.map((card) => (
-        <div
-          key={card.key}
-          data-testid="elapsed-pill"
-          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs shadow-2xs"
-        >
-          <span className="whitespace-nowrap font-medium text-[var(--ft-text-secondary)]">
-            {card.label}
-          </span>
-          <span
-            className={`whitespace-nowrap font-bold tabular-nums ${
-              card.isRunning ? 'text-[var(--ft-timer-text)]' : 'text-[var(--ft-text-primary)]'
-            }`}
+      <div className="flex min-w-0 flex-1 items-stretch divide-x divide-[var(--ft-border)] overflow-x-auto">
+        {cards.map((card) => (
+          <div
+            key={card.key}
+            data-testid="elapsed-pill"
+            className="flex min-w-0 flex-1 flex-col items-start justify-center gap-0.5 px-3 py-1 first:pl-0 last:pr-0"
           >
-            {card.value}
-          </span>
-        </div>
-      ))}
+            <span className="whitespace-nowrap ft-text-xs font-medium text-[var(--ft-text-muted)]">
+              {card.label}
+            </span>
+            <span
+              className={`whitespace-nowrap text-sm font-bold tabular-nums ${
+                card.isRunning ? 'text-[var(--ft-timer-text)]' : 'text-[var(--ft-text-primary)]'
+              }`}
+            >
+              {card.value}
+            </span>
+          </div>
+        ))}
+      </div>
 
       {trackerId !== null && canEdit && (
         <button
@@ -92,7 +94,7 @@ export function ElapsedSummaryBanner({
           onClick={() => setConfigOpen(true)}
           aria-label="경과 요약 항목 설정"
           title="경과 요약 항목 설정"
-          className="inline-flex items-center justify-center rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-2 text-[var(--ft-text-secondary)] transition hover:border-[var(--ft-border-strong)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]"
+          className={`${GHOST_BTN_CLASS} w-8 px-0`}
         >
           <svg
             viewBox="0 0 24 24"

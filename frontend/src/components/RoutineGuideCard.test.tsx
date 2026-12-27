@@ -23,6 +23,11 @@ describe('RoutineGuideCard', () => {
     expect(cardEl).toHaveTextContent('3시간 10분 경과')
     expect(cardEl).toHaveTextContent('기준: 분유 (09:00)')
     expect(cardEl).toHaveTextContent('수유할 시간이에요')
+    expect(cardEl).toHaveClass('border-l-[3px]')
+    expect(cardEl).not.toHaveClass('border', 'shadow-2xs')
+    const badge = screen.getByText('권장')
+    expect(badge).toHaveClass('rounded-md')
+    expect(badge).not.toHaveClass('rounded-full', 'border')
     expect(screen.getByText('기준: 분유 (09:00)')).toHaveClass('text-[var(--ft-text-secondary)]')
   })
 

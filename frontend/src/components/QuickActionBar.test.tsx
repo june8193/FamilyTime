@@ -230,11 +230,22 @@ describe('QuickActionBar activity colors', () => {
 
     const sleepBtn = screen.getByRole('button', { name: '수면' })
     expect(sleepBtn).toHaveAttribute('data-activity-color', 'indigo')
-    expect(sleepBtn).toHaveClass('hover:border-[var(--ft-at-bar)]', 'hover:bg-[var(--ft-at-bg)]')
+    expect(sleepBtn).not.toHaveClass('border')
     expect(sleepBtn.querySelector('[data-testid="quick-action-icon-badge"]')).toHaveClass(
+      'h-12',
+      'w-12',
+      'rounded-2xl',
       'bg-[var(--ft-at-bg)]',
       'text-[var(--ft-at-fg)]',
     )
+
+    expect(screen.getByRole('heading', { name: '기록' })).not.toHaveClass(
+      'uppercase',
+      'tracking-wider',
+    )
+    const reorderBtn = screen.getByRole('button', { name: '순서 변경' })
+    expect(reorderBtn).toHaveClass('ft-touch-target', 'rounded-lg')
+    expect(reorderBtn).not.toHaveClass('border')
 
     expect(screen.getByRole('button', { name: '분유' })).toHaveAttribute('data-activity-color', 'amber')
     expect(screen.getByRole('button', { name: '기저귀' })).toHaveAttribute('data-activity-color', 'teal')
@@ -294,5 +305,57 @@ describe('QuickActionBar activity colors', () => {
     fireEvent.click(formulaBtn)
     fireEvent.click(diaperBtn)
     expect(onSelect).toHaveBeenCalledTimes(2)
+  })
+
+  it('renders borderless top-right 2-character status badges over aligned 48x48 icon tiles with WCAG token contrast', () => {
+    const types: ActivityTypeItem[] = [
+      ...SAMPLE_TYPES,
+      {
+        id: 4,
+        tracker_id: 1,
+        category: 'babycare',
+        code: 'bath',
+        name: '목욕',
+        source_type: 'built-in',
+        supports_timer: false,
+        display_order: 4,
+        field_schema: null,
+      },
+    ]
+
+    render(
+      <QuickActionBar
+        activityTypes={types}
+        myRole="Editor"
+        ruleStatusByActivityTypeId={{
+          1: 'active',
+          2: 'completed',
+          3: 'overdue',
+          4: 'restricted',
+        }}
+        onOpenReorder={vi.fn()}
+        onSelectActivityType={vi.fn()}
+      />,
+    )
+
+    const cases = [
+      { name: '수면', label: '권장', expectedClasses: ['bg-[var(--ft-accent)]', 'text-[var(--ft-accent-fg)]'] },
+      { name: '분유', label: '완료', expectedClasses: ['bg-[var(--ft-timer-btn)]', 'text-[var(--ft-timer-btn-fg)]'] },
+      { name: '기저귀', label: '초과', expectedClasses: ['bg-[var(--ft-warn-text)]', 'text-[var(--ft-accent-fg)]'] },
+      { name: '목욕', label: '제한', expectedClasses: ['bg-[var(--ft-danger-text)]', 'text-[var(--ft-danger-fg)]'] },
+    ] as const
+
+    for (const { name, label, expectedClasses } of cases) {
+      const btn = screen.getByRole('button', { name: new RegExp(name) })
+      expect(btn).not.toHaveClass('border', 'ft-touch-target')
+      const tile = btn.querySelector('[data-testid="quick-action-icon-badge"]')
+      expect(tile).toHaveClass('h-12', 'w-12', 'rounded-2xl')
+
+      const badge = btn.querySelector('[data-testid="quick-action-status-badge"]')
+      expect(badge).toHaveTextContent(label)
+      expect(badge).toHaveClass('absolute', '-right-1.5', '-top-1.5', 'rounded-md', ...expectedClasses)
+      expect(badge).not.toHaveClass('rounded-full', 'border')
+      expect(badge?.parentElement).toContainElement(tile as HTMLElement)
+    }
   })
 })

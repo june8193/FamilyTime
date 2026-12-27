@@ -3,7 +3,7 @@ import type { ActivityTypeItem, QuickActionRuleBadgeStatus, TrackerRole } from '
 import { resolveActivityTypeColor } from '../utils/activityColor'
 import { ROUTINE_BADGE_META } from '../utils/routineBadgeMeta'
 import { ActivityIcon } from './ActivityIcon'
-import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
+import { EDGE_CARD_SECTION_CLASS, GHOST_BTN_CLASS } from './layoutStyles'
 
 interface QuickActionBarProps {
   activityTypes: ActivityTypeItem[]
@@ -26,8 +26,8 @@ export function QuickActionBar({
 
   return (
     <section className={`${EDGE_CARD_SECTION_CLASS} py-3.5 lg:p-4`}>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--ft-text-muted)]">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xs font-bold text-[var(--ft-text-muted)]">
           기록
         </h2>
         <div className="flex items-center gap-1.5">
@@ -35,7 +35,7 @@ export function QuickActionBar({
             <button
               type="button"
               onClick={onOpenReorder}
-              className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+              className={GHOST_BTN_CLASS}
             >
               순서 변경
             </button>
@@ -46,7 +46,7 @@ export function QuickActionBar({
       <div
         ref={scrollerRef}
         data-testid="quick-action-bar"
-        className="ft-quick-scroller flex flex-nowrap gap-2 overflow-x-auto px-1 pb-1 pt-0.5"
+        className="ft-quick-scroller flex flex-nowrap gap-1.5 overflow-x-auto px-1 pb-1 pt-2"
       >
         {activityTypes.map((at) => {
           const ruleStatus = ruleStatusByActivityTypeId[at.id]
@@ -61,24 +61,23 @@ export function QuickActionBar({
               disabled={myRole === 'Viewer' || isPendingTimer}
               aria-busy={isPendingTimer || undefined}
               onClick={() => onSelectActivityType(at)}
-              className={`relative flex min-w-[70px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border px-3.5 py-2.5 text-xs font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-at-bar)] hover:bg-[var(--ft-at-bg)] disabled:cursor-not-allowed disabled:opacity-60 ${
-                badge
-                  ? badge.buttonClass
-                  : 'border-[var(--ft-border)] bg-[var(--ft-bg-subtle)]'
-              }`}
+              className="group relative flex min-w-[60px] shrink-0 flex-col items-center gap-1.5 rounded-xl px-1.5 py-1 text-xs font-medium text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ft-accent)] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {badge && (
+              <span className="relative shrink-0">
                 <span
-                  className={`rounded-full px-1.5 py-0.5 ft-text-2xs font-bold leading-none ${badge.badgeClass}`}
+                  data-testid="quick-action-icon-badge"
+                  className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--ft-at-bg)] text-[var(--ft-at-fg)] transition group-hover:ring-1 group-hover:ring-[var(--ft-at-bar)]"
                 >
-                  {badge.label}
+                  <ActivityIcon code={at.code} className="h-5 w-5" />
                 </span>
-              )}
-              <span
-                data-testid="quick-action-icon-badge"
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--ft-at-bg)] text-[var(--ft-at-fg)]"
-              >
-                <ActivityIcon code={at.code} className="h-4 w-4" />
+                {badge && (
+                  <span
+                    data-testid="quick-action-status-badge"
+                    className={`pointer-events-none absolute -right-1.5 -top-1.5 inline-flex h-[18px] items-center justify-center rounded-md px-1 ft-text-2xs font-bold leading-none ${badge.badgeClass}`}
+                  >
+                    {badge.label}
+                  </span>
+                )}
               </span>
               <span className="whitespace-nowrap">{at.name}</span>
             </button>

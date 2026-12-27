@@ -1,6 +1,6 @@
 import { ROUTINE_BADGE_META } from '../utils/routineBadgeMeta'
 import type { RoutineGuideCardModel } from '../utils/routineRules'
-import { ROUTINE_INLINE_ACTION_BTN_CLASS } from './layoutStyles'
+import { ROUTINE_INLINE_ACTION_BTN_CLASS, STATUS_BADGE_BASE_CLASS } from './layoutStyles'
 
 interface RoutineGuideCardProps {
   card: RoutineGuideCardModel
@@ -27,11 +27,11 @@ export function RoutineGuideCard({
   return (
     <div
       data-testid={resolvedTestId}
-      className={`rounded-2xl border px-4 py-3 shadow-2xs ${meta.cardContainerClass}`}
+      className={`rounded-xl px-3.5 py-2.5 ${meta.cardContainerClass}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className={`shrink-0 rounded-full px-2 py-0.5 ft-text-xs font-bold ${meta.badgeClass}`}>
+          <span className={`${STATUS_BADGE_BASE_CLASS} ${meta.badgeClass}`}>
             {meta.label}
           </span>
           <span className={`truncate text-sm font-bold ${meta.cardTextClass}`}>

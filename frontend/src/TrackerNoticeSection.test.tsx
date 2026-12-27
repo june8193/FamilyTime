@@ -115,8 +115,20 @@ describe('Tracker Notice Section (Option A)', () => {
     ).toBeTruthy()
 
     // Badges & multiline plain text (no HTML parsing)
-    expect(within(noticeSection).getByText('주의')).toBeInTheDocument()
-    expect(within(noticeSection).getByText('안내')).toBeInTheDocument()
+    const warnBadge = within(noticeSection).getByText('주의')
+    const infoBadge = within(noticeSection).getByText('안내')
+    expect(warnBadge).toHaveClass('rounded-md')
+    expect(warnBadge).not.toHaveClass('rounded-full', 'border')
+    expect(infoBadge).toHaveClass('rounded-md')
+    expect(infoBadge).not.toHaveClass('rounded-full', 'border')
+    const noticeList = noticeSection.querySelector('ul')
+    expect(noticeList).toHaveClass('rounded-xl', 'divide-y')
+    expect(noticeList).not.toHaveClass('border')
+    const warnItem = within(noticeSection).getByTestId('notice-item-1')
+    expect(warnItem).not.toHaveClass('border')
+    const manageBtn = within(noticeSection).getByRole('button', { name: '관리' })
+    expect(manageBtn).toHaveClass('ft-touch-target', 'rounded-lg')
+    expect(manageBtn).not.toHaveClass('border')
     expect(
       within(noticeSection).getByText(/식사 2시간 전 간식 금지\s+물만 소량 허용 <b>주의<\/b>/),
     ).toBeInTheDocument()

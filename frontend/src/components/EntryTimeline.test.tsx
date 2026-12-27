@@ -177,7 +177,7 @@ describe('EntryTimeline activity colors', () => {
     expect(screen.getByTestId('entry-row-107')).toHaveAttribute('data-activity-color', 'rose')
   })
 
-  it('truncates long created_by_name author badges without wrapping vertically', () => {
+  it('renders inline created_by_name metadata without pill border and truncates long names', () => {
     render(
       <EntryTimeline
         entries={[
@@ -191,12 +191,24 @@ describe('EntryTimeline activity colors', () => {
         ]}
         activityTypes={[]}
         onSelectEntry={vi.fn()}
+        onQuickCopy24h={vi.fn()}
+        onOpenCopyModal={vi.fn()}
       />,
     )
 
+    expect(screen.getByRole('heading', { name: '타임라인' })).not.toHaveClass(
+      'uppercase',
+      'tracking-wider',
+    )
+    const copyGroup = screen.getByRole('group', { name: '일과 복사' })
+    expect(copyGroup).not.toHaveClass('border', 'overflow-hidden')
+    const copyBtn = within(copyGroup).getByRole('button', { name: '일과 복사' })
+    expect(copyBtn).toHaveClass('ft-touch-target')
+
     const row = screen.getByTestId('entry-row-201')
-    const authorBadge = within(row).getByText('아주긴가족구성원닉네임테스트')
-    expect(authorBadge).toHaveClass('shrink-0', 'truncate', 'max-w-[40%]')
+    const authorMeta = within(row).getByLabelText('작성자: 아주긴가족구성원닉네임테스트')
+    expect(authorMeta).toHaveClass('truncate')
+    expect(authorMeta).not.toHaveClass('rounded-full', 'border')
   })
 })
 
@@ -378,9 +390,11 @@ describe('EntryTimeline author and editor badges', () => {
     const authorBadge = within(row).getByLabelText('작성자: 아주긴작성자닉네임테스트')
     const editorBadge = within(row).getByLabelText('수정자: 아주긴수정자닉네임테스트')
 
-    expect(badgeGroup).toHaveClass('flex', 'shrink-0', 'items-center', 'max-w-[45%]')
+    expect(badgeGroup).toHaveClass('inline-flex', 'min-w-0', 'items-center')
     expect(authorBadge).toHaveClass('min-w-0', 'truncate')
     expect(editorBadge).toHaveClass('min-w-0', 'truncate')
+    expect(authorBadge).not.toHaveClass('rounded-full', 'border')
+    expect(editorBadge).not.toHaveClass('rounded-full', 'border')
   })
 })
 
@@ -543,9 +557,10 @@ describe('EntryTimeline duration display', () => {
     expect(within(screen.getByTestId('entry-row-206')).getByText('09:00 ~ 09:00 (25초)')).toBeInTheDocument()
     expect(within(screen.getByTestId('entry-row-207')).getByText('09:00 ~ 09:00 (40초)')).toBeInTheDocument()
     expect(within(screen.getByTestId('entry-row-208')).getByText('09:00 ~ 진행 중')).toBeInTheDocument()
-    expect(within(screen.getByTestId('entry-row-208')).getByTestId('entry-in-progress-badge')).toHaveTextContent(
-      '진행 중',
-    )
+    const ongoingBadge = within(screen.getByTestId('entry-row-208')).getByTestId('entry-in-progress-badge')
+    expect(ongoingBadge).toHaveTextContent('진행 중')
+    expect(ongoingBadge).toHaveClass('rounded-md')
+    expect(ongoingBadge).not.toHaveClass('rounded-full', 'border')
     expect(within(screen.getByTestId('entry-row-209')).getByText('09:00')).toBeInTheDocument()
     expect(within(screen.getByTestId('entry-row-209')).queryByTestId('entry-in-progress-badge')).not.toBeInTheDocument()
     expect(within(screen.getByTestId('entry-row-210')).getByText('09:10 ~ 09:11 (1분)')).toBeInTheDocument()

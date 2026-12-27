@@ -96,10 +96,10 @@ describe('ActiveTimerBanner activity colors', () => {
     expect(napBanner).toHaveAttribute('data-overdue', 'false')
     expect(napBanner).toHaveAttribute('data-activity-color', 'sky')
     expect(napBanner).toHaveClass(
-      'border-[var(--ft-at-border)]',
       'bg-[var(--ft-at-bg)]',
       'text-[var(--ft-at-fg)]',
     )
+    expect(napBanner).not.toHaveClass('border', 'shadow-sm')
     expect(within(napBanner).getByRole('button', { name: '종료' })).toHaveClass(
       'bg-[var(--ft-at-fg)]',
       'text-[var(--ft-at-bg)]',
@@ -154,10 +154,10 @@ describe('ActiveTimerBanner activity colors', () => {
     expect(overdueBanner).toHaveAttribute('data-overdue', 'true')
     expect(overdueBanner).not.toHaveAttribute('data-activity-color')
     expect(overdueBanner).toHaveClass(
-      'border-[var(--ft-warn-border)]',
       'bg-[var(--ft-warn-bg)]',
       'text-[var(--ft-warn-text)]',
     )
+    expect(overdueBanner).not.toHaveClass('border', 'shadow-sm')
     expect(within(overdueBanner).getByRole('button', { name: '종료' })).toHaveClass(
       'bg-[var(--ft-accent)]',
       'text-[var(--ft-accent-fg)]',
@@ -187,7 +187,9 @@ describe('ActiveTimerBanner activity colors', () => {
     )
 
     const banner = screen.getByTestId('active-timer-30')
-    expect(within(banner).getByText('종료를 잊으셨나요?')).toHaveClass('shrink-0', 'whitespace-nowrap')
+    const overdueBadge = within(banner).getByText('종료를 잊으셨나요?')
+    expect(overdueBadge).toHaveClass('shrink-0', 'whitespace-nowrap', 'rounded-md')
+    expect(overdueBadge).not.toHaveClass('rounded-full', 'border')
     expect(within(banner).getByRole('button', { name: '종료' })).toHaveClass('shrink-0', 'whitespace-nowrap')
   })
 

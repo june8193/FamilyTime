@@ -373,7 +373,7 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     expect(within(appSettingsView).queryByRole('tab', { name: '가족 계정' })).not.toBeInTheDocument()
   })
 
-  it('renders pill-shaped tracker and notice triggers with translucent blur header, omits member trigger, and uses compact bottom nav padding', async () => {
+  it('renders borderless tracker trigger with category badge, ghost notice action, translucent blur header, omits member trigger, and uses compact bottom nav padding', async () => {
     mockNavigationFetch({ isSystemAdmin: true, includeFitnessTracker: true })
 
     render(<App />)
@@ -382,11 +382,19 @@ describe('Single-focus 4-view separation, whitelist isolation, and tracker-switc
     expect(mobileHeader).toHaveClass('ft-mobile-top-header', 'bg-[var(--ft-bg-surface)]/95', 'backdrop-blur')
 
     const trackerTrigger = await screen.findByTestId('mobile-tracker-trigger')
-    expect(trackerTrigger).toHaveClass('min-w-0', 'rounded-full')
+    expect(trackerTrigger).toHaveClass('min-w-0', 'ft-touch-target')
+    expect(trackerTrigger).not.toHaveClass('rounded-full', 'border')
     expect(trackerTrigger.querySelector('.truncate')).not.toBeNull()
 
+    const categoryBadge = within(trackerTrigger).getByText('육아').parentElement
+    expect(categoryBadge).toHaveClass('rounded-md')
+    expect(categoryBadge).not.toHaveClass('rounded-full', 'border')
+    expect(categoryBadge?.querySelector('svg')).not.toBeNull()
+
     expect(screen.queryByTestId('mobile-member-trigger')).not.toBeInTheDocument()
-    expect(within(mobileHeader).getByRole('button', { name: '+ 공지' })).toHaveClass('rounded-full')
+    const noticeBtn = within(mobileHeader).getByRole('button', { name: '+ 공지' })
+    expect(noticeBtn).toHaveClass('ft-touch-target', 'rounded-lg')
+    expect(noticeBtn).not.toHaveClass('rounded-full', 'border')
 
     const bottomNav = screen.getByTestId('mobile-bottom-nav')
     expect(bottomNav).toHaveClass('px-1')
