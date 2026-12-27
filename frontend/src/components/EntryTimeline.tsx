@@ -32,6 +32,9 @@ interface EntryTimelineProps {
   copyingRoutine?: boolean
 }
 
+const SPLIT_COPY_BTN_BASE_CLASS =
+  `ft-touch-target inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-muted)] ${CONTROL_FOCUS_RING_CLASS}`
+
 function MemberMeta({
   roleLabel,
   name,
@@ -139,7 +142,7 @@ export function EntryTimeline({
               disabled={copyingRoutine}
               aria-busy={copyingRoutine}
               onClick={onQuickCopy24h}
-              className={`ft-touch-target inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-l-xl px-3 text-xs font-semibold text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-muted)] ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`}
+              className={`${SPLIT_COPY_BTN_BASE_CLASS} rounded-l-xl px-3 ${CONTROL_DISABLED_CLASS}`}
             >
               일과 복사
             </button>
@@ -147,7 +150,7 @@ export function EntryTimeline({
             <button
               type="button"
               onClick={onOpenCopyModal}
-              className={`ft-touch-target inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-r-xl px-2.5 text-xs font-semibold text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-muted)] ${CONTROL_FOCUS_RING_CLASS}`}
+              className={`${SPLIT_COPY_BTN_BASE_CLASS} rounded-r-xl px-2.5`}
             >
               <span>기간</span>
               <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" className="h-3 w-3 shrink-0">

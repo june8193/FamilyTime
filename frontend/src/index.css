@@ -182,7 +182,7 @@
         --ft-warn-bg: var(--ft-warn-bg-dark);
         --ft-warn-border: var(--ft-warn-border-dark);
         --ft-warn-text: var(--ft-warn-text-dark);
-      --ft-warn-fg: var(--ft-warn-fg-dark);
+        --ft-warn-fg: var(--ft-warn-fg-dark);
         --ft-danger-bg: var(--ft-danger-bg-dark);
         --ft-danger-border: var(--ft-danger-border-dark);
         --ft-danger-text: var(--ft-danger-text-dark);
