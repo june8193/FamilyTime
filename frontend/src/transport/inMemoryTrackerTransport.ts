@@ -24,7 +24,7 @@ import {
 import { filterValidFieldDetails, normalizeMultiSelectValues } from '../utils/activityCatalog'
 import { getLocalDateKey } from '../utils/localDateKey'
 import { isRoutineRuleExpired } from '../utils/routineRules'
-import { removeMuscleGroupFromRoutineItems } from '../utils/workoutRoutines'
+import { removeMuscleGroupFromRoutineItems } from '../utils/workoutToday'
 
 export interface InMemoryTrackerSeed {
   clientId?: string
