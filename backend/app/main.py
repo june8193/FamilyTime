@@ -75,8 +75,13 @@ def bootstrap_initial_admins(db: Session, emails: list[str]) -> None:
     db.commit()
 
 
-_NO_CACHE_FILES = frozenset({"index.html", "version.json", "manifest.webmanifest"})
+_NO_CACHE_FILES = frozenset({"index.html", "version.json", "manifest.webmanifest", "robots.txt"})
 _NO_CACHE_HEADERS = {"Cache-Control": "no-cache"}
+_GUIDE_HTML_PATHS = frozenset({"guide", "guide/", "guide/index.html"})
+_GUIDE_HTML_HEADERS = {
+    "Cache-Control": "no-cache",
+    "X-Robots-Tag": "noindex, nofollow",
+}
 _IMMUTABLE_ASSET_HEADERS = {"Cache-Control": "public, max-age=31536000, immutable"}
 
 
@@ -89,9 +94,10 @@ def _spa_cache_headers(rel_path: str) -> dict[str, str] | None:
 
 
 def _register_spa_routes(app: FastAPI, dist_dir: Path) -> None:
-    """Serve built SPA static assets and index.html fallback without shadowing /api or /auth."""
+    """Serve built SPA static assets, public /guide HTML, and index.html fallback."""
     dist_root = dist_dir.resolve()
     index_html = dist_root / "index.html"
+    guide_html = dist_root / "guide" / "index.html"
     if not index_html.is_file():
         return
 
@@ -101,6 +107,9 @@ def _register_spa_routes(app: FastAPI, dist_dir: Path) -> None:
             ("api/", "auth/", "mcp/", "oauth/", ".well-known/")
         ):
             raise HTTPException(status_code=404, detail="Not Found")
+
+        if full_path in _GUIDE_HTML_PATHS and guide_html.is_file():
+            return FileResponse(guide_html, headers=_GUIDE_HTML_HEADERS)
 
         if full_path:
             candidate = (dist_root / full_path).resolve()

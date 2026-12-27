@@ -1,0 +1,71 @@
+:root {
+  color-scheme: light dark;
+  --guide-bg-canvas: #FAF8F5;
+  --guide-bg-surface: #FFFFFF;
+  --guide-text-primary: #1F1E1C;
+  --guide-text-secondary: #5C5852;
+  --guide-border: #E5DFD5;
+  --guide-accent: #C25E3E;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --guide-bg-canvas: #171615;
+    --guide-bg-surface: #211F1D;
+    --guide-text-primary: #F5F2ED;
+    --guide-text-secondary: #C4BEB5;
+    --guide-border: #36322E;
+    --guide-accent: #E07A58;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: var(--guide-bg-canvas);
+  color: var(--guide-text-primary);
+  font-family:
+    -apple-system,
+    BlinkMacSystemFont,
+    'Apple SD Gothic Neo',
+    'Pretendard',
+    'Noto Sans KR',
+    sans-serif;
+  line-height: 1.6;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.guide-shell {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 48px 20px;
+}
+
+.guide-shell h1 {
+  margin: 0 0 12px;
+  font-size: 1.75rem;
+}
+
+.guide-shell p {
+  margin: 0 0 24px;
+  color: var(--guide-text-secondary);
+}
+
+.guide-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background-color: var(--guide-accent);
+  color: #FFFFFF;
+  font-weight: 600;
+  text-decoration: none;
+}
