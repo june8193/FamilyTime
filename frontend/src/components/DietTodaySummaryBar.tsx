@@ -6,6 +6,8 @@ import {
 } from '../utils/dietTodaySummary'
 import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
 
+export const SUMMARY_KPI_TILE_CLASS = 'min-w-0 rounded-xl bg-[var(--ft-bg-subtle)] p-2.5'
+
 interface DietTodaySummaryTilesProps {
   counts: DietTodaySummaryCounts
 }
@@ -16,10 +18,7 @@ export function DietTodaySummaryTiles({ counts }: DietTodaySummaryTilesProps) {
   return (
     <div className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-3">
       {tiles.map((tile) => (
-        <div
-          key={tile.label}
-          className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5"
-        >
+        <div key={tile.label} className={SUMMARY_KPI_TILE_CLASS}>
           <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">{tile.label}</p>
           <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
             {tile.value}

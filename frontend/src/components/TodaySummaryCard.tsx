@@ -4,9 +4,9 @@ import type { ActivityTypeItem } from '../types/tracker'
 import { DIET_TODAY_SUMMARY_TITLE } from '../utils/dietTodaySummary'
 import { getLocalDateKey } from '../utils/localDateKey'
 import { fetchTrackerStats, formatMinutesAsDuration } from '../utils/stats'
-import { DietTodaySummaryTiles } from './DietTodaySummaryBar'
+import { DietTodaySummaryTiles, SUMMARY_KPI_TILE_CLASS } from './DietTodaySummaryBar'
 import { RoutineBlockStrip } from './RoutineBlockStrip'
-import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
+import { EDGE_CARD_SECTION_CLASS, GHOST_ACCENT_BTN_CLASS } from './layoutStyles'
 
 const AI_COPY_BUTTON_LABEL: Record<string, string> = {
   workout: 'AI 운동 복사',
@@ -76,7 +76,7 @@ export function TodaySummaryCard({
           <button
             type="button"
             onClick={onOpenAiCopy}
-            className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-accent-soft)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-accent-text)] hover:opacity-90"
+            className={GHOST_ACCENT_BTN_CLASS}
           >
             {AI_COPY_BUTTON_LABEL[activeCategory] ?? 'AI 일과 복사'}
           </button>
@@ -124,10 +124,7 @@ export function TodaySummaryCard({
                 { label: '활동 유형', value: `${workoutDay.activities?.length ?? 0}종` },
                 thirdTile,
               ].map((tile) => (
-                <div
-                  key={tile.label}
-                  className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5"
-                >
+                <div key={tile.label} className={SUMMARY_KPI_TILE_CLASS}>
                   <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">{tile.label}</p>
                   <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
                     {tile.value}
@@ -158,19 +155,19 @@ export function TodaySummaryCard({
       ) : day ? (
         <div className="mt-3 space-y-3">
           <div className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-3">
-            <div className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+            <div className={SUMMARY_KPI_TILE_CLASS}>
               <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">총 수면</p>
               <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
                 {formatMinutesAsDuration(day.total_sleep_minutes)}
               </p>
             </div>
-            <div className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+            <div className={SUMMARY_KPI_TILE_CLASS}>
               <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">분유 · 식사</p>
               <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
                 {day.formula_ml}ml · {day.meal_count}회
               </p>
             </div>
-            <div className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+            <div className={SUMMARY_KPI_TILE_CLASS}>
               <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">기저귀</p>
               <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">{day.diaper_total_count}회</p>
             </div>

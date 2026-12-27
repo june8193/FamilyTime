@@ -75,4 +75,69 @@ describe('FieldPresetChips IME guard and accessibility', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('중복된 프리셋입니다.')
   })
+
+  it('renders borderless 30px rounded-lg choice chips with .ft-touch-target and ghost + 추가 / 편집 actions', () => {
+    render(
+      <FieldPresetChips
+        fieldKey="menu"
+        mode="append"
+        currentValue="사과, 바나나"
+        presets={[
+          {
+            id: 1,
+            tracker_id: 1,
+            activity_type_id: 1,
+            field_key: 'menu',
+            value: '사과',
+            display_order: 0,
+            created_by: 1,
+            created_at: '',
+            updated_at: '',
+          },
+          {
+            id: 2,
+            tracker_id: 1,
+            activity_type_id: 1,
+            field_key: 'menu',
+            value: '고구마',
+            display_order: 1,
+            created_by: 1,
+            created_at: '',
+            updated_at: '',
+          },
+        ]}
+        onApply={vi.fn()}
+        onAddPreset={vi.fn(async () => ({ ok: true }))}
+        onDeletePreset={vi.fn(async () => {})}
+      />,
+    )
+
+    const activeChip = screen.getByRole('button', { name: '사과' })
+    expect(activeChip).toHaveAttribute('aria-pressed', 'true')
+    expect(activeChip).toHaveClass('ft-touch-target', 'h-[30px]', 'rounded-lg', 'bg-[var(--ft-accent-soft)]')
+    expect(activeChip).not.toHaveClass('rounded-full', 'border')
+
+    const idleChip = screen.getByRole('button', { name: '고구마' })
+    expect(idleChip).toHaveAttribute('aria-pressed', 'false')
+    expect(idleChip).toHaveClass('ft-touch-target', 'h-[30px]', 'rounded-lg', 'bg-[var(--ft-bg-subtle)]')
+    expect(idleChip).not.toHaveClass('rounded-full', 'border')
+
+    const quickSave = screen.getByRole('button', { name: '+ "사과, 바나나" 저장' })
+    expect(quickSave).toHaveClass('ft-touch-target', 'h-[30px]', 'rounded-lg', 'max-w-full')
+    expect(quickSave).not.toHaveClass('rounded-full', 'border', 'truncate')
+    expect(quickSave.firstElementChild).toHaveClass('min-w-0', 'truncate')
+
+    const addBtn = screen.getByRole('button', { name: '+ 추가' })
+    expect(addBtn).toHaveClass('ft-touch-target', 'rounded-lg', 'shrink-0', 'whitespace-nowrap')
+    expect(addBtn).not.toHaveClass('rounded-full', 'border', 'border-dashed')
+
+    const editBtn = screen.getByRole('button', { name: '편집' })
+    expect(editBtn).toHaveClass('ft-touch-target', 'rounded-lg', 'shrink-0', 'whitespace-nowrap')
+    expect(editBtn).not.toHaveClass('rounded-full', 'border')
+
+    fireEvent.click(editBtn)
+    const editChip = screen.getByText('사과').closest('span')
+    expect(editChip?.parentElement).toHaveClass('rounded-lg', 'h-[30px]')
+    expect(editChip?.parentElement).not.toHaveClass('rounded-full', 'border')
+  })
 })

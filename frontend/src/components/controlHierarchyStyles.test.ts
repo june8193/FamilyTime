@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ENTRY_TIME_NOW_BTN_CLASS,
+  ENTRY_TIME_STEPPER_BTN_CLASS,
+  ENTRY_TIME_STEPPER_GROUP_CLASS,
   getChoiceChipClass,
   getSegmentedThumbClass,
   GHOST_ACCENT_BTN_CLASS,
@@ -113,6 +116,31 @@ describe('5-tier control hierarchy shared styles', () => {
     expect(tokens(STATUS_BADGE_TONE_CLASSES.timer)).toContain('text-[var(--ft-timer-text)]')
     expect(tokens(MUTED_BADGE_TONE_CLASS)).toContain('bg-[var(--ft-bg-muted)]')
     expect(tokens(MUTED_BADGE_TONE_CLASS)).not.toContain('border')
+  })
+
+  it('defines time now action as accent ghost text link and stepper as borderless divide-x group', () => {
+    const nowClasses = tokens(ENTRY_TIME_NOW_BTN_CLASS)
+    expect(nowClasses).toContain('ft-touch-target')
+    expect(nowClasses).toContain('text-[var(--ft-accent-text)]')
+    expect(nowClasses).not.toContain('border')
+    expect(nowClasses).not.toContain('bg-[var(--ft-bg-subtle)]')
+
+    const groupClasses = tokens(ENTRY_TIME_STEPPER_GROUP_CLASS)
+    expect(groupClasses).toContain('grid')
+    expect(groupClasses).toContain('grid-cols-3')
+    expect(groupClasses).toContain('sm:grid-cols-6')
+    expect(groupClasses).toContain('divide-x')
+    expect(groupClasses).toContain('bg-[var(--ft-bg-subtle)]')
+    expect(groupClasses).not.toContain('border')
+    expect(groupClasses).not.toContain('overflow-hidden')
+
+    const btnClasses = tokens(ENTRY_TIME_STEPPER_BTN_CLASS)
+    expect(btnClasses).toContain('ft-touch-target')
+    expect(btnClasses).toContain('min-w-0')
+    expect(btnClasses).toContain('whitespace-nowrap')
+    expect(btnClasses).toContain('tabular-nums')
+    expect(btnClasses).not.toContain('border')
+    expect(btnClasses).not.toContain('bg-[var(--ft-bg-subtle)]')
   })
 })
 

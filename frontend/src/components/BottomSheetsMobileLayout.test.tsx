@@ -111,10 +111,12 @@ describe('Bottom sheets & EntryFieldsSection mobile responsive layout', () => {
       />,
     )
 
-    expect(screen.getByRole('button', { name: /\+ "아주긴이유식메뉴이름테스트입니다" 저장/ })).toHaveClass(
-      'max-w-full',
-      'truncate',
-    )
+    const quickSaveBtn = screen.getByRole('button', {
+      name: /\+ "아주긴이유식메뉴이름테스트입니다" 저장/,
+    })
+    expect(quickSaveBtn).toHaveClass('max-w-full')
+    expect(quickSaveBtn).not.toHaveClass('truncate')
+    expect(quickSaveBtn.firstElementChild).toHaveClass('min-w-0', 'truncate')
     expect(screen.getByRole('button', { name: '+ 추가' })).toHaveClass('shrink-0', 'whitespace-nowrap')
     expect(screen.getByRole('button', { name: '편집' })).toHaveClass('shrink-0', 'whitespace-nowrap')
   })
@@ -214,18 +216,16 @@ describe('Bottom sheets & EntryFieldsSection mobile responsive layout', () => {
     )
 
     const startGroup = screen.getByRole('group', { name: '시작 시각 상대 증감' })
-    expect(startGroup).toHaveClass('grid', 'grid-cols-3', 'sm:grid-cols-6')
+    expect(startGroup).toHaveClass('grid', 'grid-cols-3', 'sm:grid-cols-6', 'divide-x', 'rounded-xl', 'bg-[var(--ft-bg-subtle)]')
+    expect(startGroup).not.toHaveClass('border', 'gap-1.5', 'overflow-hidden')
     for (const label of ['-1H', '-10분', '-1분', '+1분', '+10분', '+1H']) {
-      expect(within(startGroup).getByRole('button', { name: label })).toHaveClass(
-        'min-w-0',
-        'whitespace-nowrap',
-        'tabular-nums',
-      )
+      const btn = within(startGroup).getByRole('button', { name: label })
+      expect(btn).toHaveClass('min-w-0', 'whitespace-nowrap', 'tabular-nums', 'ft-touch-target')
+      expect(btn).not.toHaveClass('border')
     }
-    expect(screen.getByRole('button', { name: '시작 시각 지금' })).toHaveClass(
-      'shrink-0',
-      'whitespace-nowrap',
-    )
+    const startNowBtn = screen.getByRole('button', { name: '시작 시각 지금' })
+    expect(startNowBtn).toHaveClass('shrink-0', 'whitespace-nowrap', 'ft-touch-target', 'text-[var(--ft-accent-text)]')
+    expect(startNowBtn).not.toHaveClass('border', 'bg-[var(--ft-bg-subtle)]')
 
     const startSection = startGroup.parentElement
     expect(startSection).toHaveClass('min-w-0')
@@ -235,20 +235,20 @@ describe('Bottom sheets & EntryFieldsSection mobile responsive layout', () => {
     const endLabel = screen.getByText('종료 시각 (선택)')
     const endNowBtn = screen.getByRole('button', { name: '종료 시각 지금' })
     const endClearBtn = screen.getByRole('button', { name: '종료 시각 삭제' })
-    expect(endNowBtn).toHaveClass('shrink-0', 'whitespace-nowrap')
-    expect(endClearBtn).toHaveClass('shrink-0', 'whitespace-nowrap')
+    expect(endNowBtn).toHaveClass('shrink-0', 'whitespace-nowrap', 'ft-touch-target', 'text-[var(--ft-accent-text)]')
+    expect(endNowBtn).not.toHaveClass('border', 'bg-[var(--ft-bg-subtle)]')
+    expect(endClearBtn).toHaveClass('shrink-0', 'whitespace-nowrap', 'ft-touch-target')
     const endHeader = endLabel.closest('.flex-wrap')
     expect(endHeader).toContainElement(endNowBtn)
     expect(endHeader).toContainElement(endClearBtn)
 
     const durationGroup = screen.getByRole('group', { name: '소요 시간 조절' })
-    expect(durationGroup).toHaveClass('grid', 'grid-cols-3', 'sm:grid-cols-6')
+    expect(durationGroup).toHaveClass('grid', 'grid-cols-3', 'sm:grid-cols-6', 'divide-x', 'rounded-xl', 'bg-[var(--ft-bg-subtle)]')
+    expect(durationGroup).not.toHaveClass('border', 'gap-1.5', 'overflow-hidden')
     for (const label of ['-30', '-5', '-1', '+1', '+5', '+30']) {
-      expect(within(durationGroup).getByRole('button', { name: label })).toHaveClass(
-        'min-w-0',
-        'whitespace-nowrap',
-        'tabular-nums',
-      )
+      const btn = within(durationGroup).getByRole('button', { name: label })
+      expect(btn).toHaveClass('min-w-0', 'whitespace-nowrap', 'tabular-nums', 'ft-touch-target')
+      expect(btn).not.toHaveClass('border')
     }
 
     unmount()

@@ -1,4 +1,21 @@
 import { useState, type KeyboardEvent } from 'react'
+import {
+  CONTROL_DISABLED_CLASS,
+  CONTROL_FOCUS_RING_CLASS,
+  GHOST_BTN_CLASS,
+  getChoiceChipClass,
+} from './layoutStyles'
+
+const MULTI_SELECT_LABEL_STATE_CLASS =
+  'cursor-pointer select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--ft-accent)] has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50'
+
+function getMultiSelectChipClass(isSelected: boolean, tone: 'blue' | 'pink' | 'teal'): string {
+  const baseClass =
+    isSelected && tone === 'teal'
+      ? `ft-touch-target inline-flex h-[30px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-[var(--ft-timer-bg)] px-2.5 text-xs font-semibold text-[var(--ft-timer-text)] transition-colors ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
+      : getChoiceChipClass(isSelected)
+  return `${baseClass} ${MULTI_SELECT_LABEL_STATE_CLASS}`
+}
 
 interface MultiSelectChipFieldProps {
   legend: string
@@ -121,7 +138,7 @@ export function MultiSelectChipField({
         <span className="flex flex-wrap items-center justify-between gap-2">
           <span>{legend}</span>
           {canManageOptions && !adding && (
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1">
               <button
                 type="button"
                 disabled={busy}
@@ -130,7 +147,7 @@ export function MultiSelectChipField({
                   setAdding(true)
                   setError(null)
                 }}
-                className="rounded-full border border-dashed border-[var(--ft-border-strong)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+                className={GHOST_BTN_CLASS}
               >
                 + {itemLabel} 추가
               </button>
@@ -143,7 +160,7 @@ export function MultiSelectChipField({
                     setEditing((prev) => !prev)
                     setError(null)
                   }}
-                  className="rounded-full px-2 py-0.5 text-xs font-semibold text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+                  className={GHOST_BTN_CLASS}
                 >
                   {isEditing ? '완료' : '편집'}
                 </button>
@@ -158,7 +175,7 @@ export function MultiSelectChipField({
           ? options.map((opt) => (
               <span
                 key={opt}
-                className="inline-flex items-center gap-1 rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-muted)] px-3 py-2 text-sm font-bold text-[var(--ft-text-secondary)]"
+                className="inline-flex h-[30px] items-center gap-1 rounded-lg bg-[var(--ft-bg-muted)] px-2.5 text-xs font-semibold text-[var(--ft-text-secondary)]"
               >
                 <span>{opt}</span>
                 <button
@@ -166,24 +183,31 @@ export function MultiSelectChipField({
                   disabled={busy}
                   aria-label={`${opt} 삭제`}
                   onClick={() => void handleDeleteOption(opt)}
-                  className="ml-0.5 rounded-full px-1 text-xs font-bold text-[var(--ft-danger-text)] hover:bg-[var(--ft-danger-bg)] disabled:opacity-50"
+                  className={`ft-touch-target ml-0.5 inline-flex h-5 w-5 items-center justify-center rounded-md text-xs font-bold text-[var(--ft-danger-text)] transition hover:bg-[var(--ft-danger-bg)] ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`}
                 >
                   ×
                 </button>
               </span>
             ))
-          : displayOptions.map((opt) => (
-              <label key={opt} data-tone={tone} className="ft-radio-chip px-3 py-2.5 text-sm font-bold">
-                <input
-                  type="checkbox"
-                  checked={selectedValues.includes(opt)}
-                  disabled={disabled}
-                  onChange={() => toggleOption(opt)}
-                  className="visually-hidden"
-                />
-                <span>{opt}</span>
-              </label>
-            ))}
+          : displayOptions.map((opt) => {
+              const isSelected = selectedValues.includes(opt)
+              return (
+                <label
+                  key={opt}
+                  data-tone={tone}
+                  className={getMultiSelectChipClass(isSelected, tone)}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    disabled={disabled}
+                    onChange={() => toggleOption(opt)}
+                    className="visually-hidden"
+                  />
+                  <span>{opt}</span>
+                </label>
+              )
+            })}
       </div>
 
       {canManageOptions && adding && (
@@ -205,7 +229,7 @@ export function MultiSelectChipField({
             type="button"
             disabled={busy}
             onClick={() => void handleAddOption()}
-            className="shrink-0 rounded-xl bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-bold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
+            className={`ft-touch-target inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-3 text-xs font-bold text-[var(--ft-accent-fg)] transition hover:opacity-90 ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`}
           >
             추가
           </button>
@@ -217,7 +241,7 @@ export function MultiSelectChipField({
               setDraftOption('')
               setError(null)
             }}
-            className="shrink-0 rounded-xl border border-[var(--ft-border)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)]"
+            className={GHOST_BTN_CLASS}
           >
             취소
           </button>

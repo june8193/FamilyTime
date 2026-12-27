@@ -77,4 +77,39 @@ describe('MultiSelectChipField IME guard and accessibility', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('옵션 저장에 실패했습니다.')
   })
+
+  it('renders borderless 30px rounded-lg choice chips with .ft-touch-target and ghost manage actions while preserving teal tone', () => {
+    render(
+      <MultiSelectChipField
+        legend="주종"
+        options={['맥주', '와인']}
+        selectedValues={['맥주']}
+        disabled={false}
+        tone="teal"
+        itemLabel="주종"
+        onChangeSelected={vi.fn()}
+        onUpdateOptions={vi.fn(async () => null)}
+      />,
+    )
+
+    const selectedLabel = screen.getByLabelText('맥주').closest('label')
+    const idleLabel = screen.getByLabelText('와인').closest('label')
+    expect(selectedLabel).toHaveClass('ft-touch-target', 'h-[30px]', 'rounded-lg', 'bg-[var(--ft-timer-bg)]', 'text-[var(--ft-timer-text)]')
+    expect(selectedLabel).not.toHaveClass('ft-radio-chip', 'border', 'rounded-full')
+    expect(idleLabel).toHaveClass('ft-touch-target', 'h-[30px]', 'rounded-lg', 'bg-[var(--ft-bg-subtle)]')
+    expect(idleLabel).not.toHaveClass('ft-radio-chip', 'border', 'rounded-full')
+
+    const addBtn = screen.getByRole('button', { name: '+ 주종 추가' })
+    expect(addBtn).toHaveClass('ft-touch-target', 'rounded-lg')
+    expect(addBtn).not.toHaveClass('rounded-full', 'border', 'border-dashed')
+
+    const editBtn = screen.getByRole('button', { name: '편집' })
+    expect(editBtn).toHaveClass('ft-touch-target', 'rounded-lg')
+    expect(editBtn).not.toHaveClass('rounded-full', 'border')
+
+    fireEvent.click(editBtn)
+    const editChip = screen.getByText('맥주').parentElement
+    expect(editChip).toHaveClass('h-[30px]', 'rounded-lg')
+    expect(editChip).not.toHaveClass('rounded-full', 'border')
+  })
 })

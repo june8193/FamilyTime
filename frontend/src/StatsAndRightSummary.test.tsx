@@ -614,10 +614,14 @@ describe('Statistics tab 5-chart dashboard and desktop right summary', () => {
     const aiCopyBtn = await within(summaryCard).findByRole('button', { name: 'AI 일과 복사' })
     expect(aiCopyBtn.className).toContain('shrink-0')
     expect(aiCopyBtn.className).toContain('whitespace-nowrap')
+    expect(aiCopyBtn).toHaveClass('ft-touch-target', 'rounded-lg', 'text-[var(--ft-accent-text)]')
+    expect(aiCopyBtn).not.toHaveClass('border')
 
     const totalSleepLabel = await within(summaryCard).findByText('총 수면')
     const kpiItem = totalSleepLabel.closest('div.rounded-xl') as HTMLElement
     expect(kpiItem.className).toContain('min-w-0')
+    expect(kpiItem).toHaveClass('bg-[var(--ft-bg-subtle)]')
+    expect(kpiItem).not.toHaveClass('border')
     const kpiGrid = kpiItem.parentElement as HTMLElement
     expect(kpiGrid.className).toContain('grid-cols-2')
     expect(kpiGrid.className).toContain('min-[360px]:grid-cols-3')

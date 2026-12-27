@@ -2,6 +2,7 @@ import { useId } from 'react'
 import type { EntryEndTimeControlState } from '../hooks/useEntryTimeRange'
 import { DURATION_NUDGE_OPTIONS } from '../utils/timeAdjustment'
 import {
+  CONTROL_FOCUS_RING_CLASS,
   ENTRY_DATETIME_INPUT_CLASS,
   ENTRY_TIME_NOW_BTN_CLASS,
   ENTRY_TIME_STEPPER_BTN_CLASS,
@@ -46,7 +47,7 @@ export function EndTimeField({
                 type="button"
                 aria-label="종료 시각 삭제"
                 onClick={control.onClear}
-                className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--ft-danger-text)] hover:opacity-80"
+                className={`ft-touch-target inline-flex h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg px-2 text-xs font-semibold text-[var(--ft-danger-text)] transition hover:bg-[var(--ft-danger-bg)] ${CONTROL_FOCUS_RING_CLASS}`}
               >
                 삭제
               </button>
