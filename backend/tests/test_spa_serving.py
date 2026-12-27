@@ -1,4 +1,3 @@
-import struct
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -95,13 +94,6 @@ def test_unknown_api_and_auth_paths_return_404_not_spa(tmp_path: Path):
             assert "FamilyTime SPA" not in res.text
 
 
-def _read_png_dimensions(data: bytes) -> tuple[int, int]:
-    assert data.startswith(b"\x89PNG\r\n\x1a\n"), "Invalid PNG signature"
-    assert data[12:16] == b"IHDR", "Missing IHDR chunk"
-    width, height = struct.unpack(">II", data[16:24])
-    return width, height
-
-
 def test_public_guide_routes_serve_guide_html_without_auth_and_with_noindex_headers(tmp_path: Path):
     """/guide, /guide/, and /guide/index.html return 200 directly with noindex and no-cache headers."""
     dist_dir = _make_spa_dist(tmp_path)
@@ -130,7 +122,7 @@ def test_public_guide_routes_serve_guide_html_without_auth_and_with_noindex_head
         og_res = client.get("/og-guide.png")
         assert og_res.status_code == 200
         assert og_res.headers.get("content-type") == "image/png"
-        assert _read_png_dimensions(og_res.content) == (1, 1)
+        assert og_res.content == _MINIMAL_PNG_1X1
 
 
 def test_public_guide_rewrites_og_image_to_absolute_url_when_public_base_url_is_set(tmp_path: Path):
