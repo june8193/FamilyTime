@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { AiCopyPreset, AiCopyResponse } from '../types/stats'
-import { fetchTrackerAiCopy, getLocalDateString, shiftDateString } from '../utils/stats'
+import { getLocalDateKey } from '../utils/localDateKey'
+import { fetchTrackerAiCopy, shiftDateString } from '../utils/stats'
 import { NativeDialog } from './NativeDialog'
 
 export interface AiCopyFeedback {
@@ -33,7 +34,7 @@ export function AiCopyModal({
 }: AiCopyModalProps) {
   const titleId = useId()
   const previewLabelId = useId()
-  const todayStr = getLocalDateString()
+  const todayStr = getLocalDateKey()
   const [preset, setPreset] = useState<AiCopyPreset>('last_24h')
   const [startDate, setStartDate] = useState<string>(() => shiftDateString(todayStr, -1))
   const [endDate, setEndDate] = useState<string>(todayStr)
