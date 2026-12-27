@@ -58,17 +58,11 @@ function floorToMinuteMs(source: Date | number = Date.now()): number {
   return date.getTime()
 }
 
-export function parseLocalDateTimeMinutesMs(value: string): number | null {
+function parseLocalDateTimeMinutesMs(value: string): number | null {
   if (!value) return null
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return null
   return floorToMinuteMs(date)
-}
-
-export function isAtOrAfterNowMinute(value: string, nowMs: number = Date.now()): boolean {
-  const valueMs = parseLocalDateTimeMinutesMs(value)
-  if (valueMs === null) return false
-  return valueMs >= floorToMinuteMs(nowMs)
 }
 
 function parseOptionalMinuteMs(value: string | undefined): number | null {
@@ -157,6 +151,17 @@ function resolveEffectiveEndMs(
     return { baseMs: endedAtMs, wasInverted: false }
   }
   return { baseMs: startedAtMs, wasInverted: endedAtMs !== null && startedAtMs !== null }
+}
+
+export function getStartTimeStepperState(
+  startedAt: string,
+  nowMs: number = Date.now(),
+): { plusDisabled: boolean; minusDisabled: boolean } {
+  const startedAtMs = parseLocalDateTimeMinutesMs(startedAt)
+  return {
+    plusDisabled: startedAtMs === null || startedAtMs >= floorToMinuteMs(nowMs),
+    minusDisabled: startedAtMs === null,
+  }
 }
 
 export function getEndTimeStepperState(

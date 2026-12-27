@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import type { ComponentProps } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EntryDraft } from '../utils/activityCatalog'
 import { BenchmarkEntryFields } from './BenchmarkEntryFields'
@@ -731,5 +732,126 @@ describe('Timer end time now button and duration stepper', () => {
     for (const label of ['+1', '+5', '+30', '-30', '-5', '-1']) {
       expect(within(group).getByRole('button', { name: label })).toBeDisabled()
     }
+  })
+})
+
+describe('Linked start/end time range status feedback', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const buildSleepSection = (overrides: {
+    startedAt: string
+    endedAt: string
+    supportsTimer?: boolean
+    readOnly?: boolean
+    onChange?: ComponentProps<typeof EntryFieldsSection>['onChange']
+    onStartedAtChange?: ComponentProps<typeof EntryFieldsSection>['onStartedAtChange']
+  }) => (
+    <EntryFieldsSection
+      activityType={{ code: 'sleep', field_schema: null }}
+      supportsTimer={overrides.supportsTimer ?? true}
+      readOnly={overrides.readOnly}
+      draft={{ ...makeDraft(), startedAt: overrides.startedAt, endedAt: overrides.endedAt }}
+      onChange={overrides.onChange ?? vi.fn()}
+      onStartedAtChange={overrides.onStartedAtChange ?? vi.fn()}
+    />
+  )
+
+  it('retains combined reversal+clamp status for the linked pair, hides status when readOnly, and unlinks reversal when supportsTimer turns off', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-18T15:30:45'))
+
+    const onChange = vi.fn()
+    const onStartedAtChange = vi.fn()
+
+    const { rerender } = render(
+      buildSleepSection({
+        startedAt: '2026-12-18T15:25',
+        endedAt: '2026-12-18T15:27',
+        onChange,
+        onStartedAtChange,
+      }),
+    )
+
+    const startInput = screen.getByLabelText('시작 시각')
+    expect(startInput).not.toHaveAttribute('aria-describedby')
+
+    // +10분 from 15:25 at 15:30 clamps startedAt -> 15:30 and pushes endedAt 15:27 -> 15:30
+    fireEvent.click(within(screen.getByRole('group', { name: '시작 시각 상대 증감' })).getByRole('button', { name: '+10분' }))
+    expect(onStartedAtChange).toHaveBeenLastCalledWith('2026-12-18T15:30')
+    expect(onChange).toHaveBeenLastCalledWith({ endedAt: '2026-12-18T15:30' })
+
+    const startStatus = screen.getByRole('status')
+    expect(startStatus).toHaveTextContent('현재 시각')
+    expect(startStatus).toHaveTextContent('종료 시각')
+    expect(startInput).toHaveAttribute('aria-describedby', startStatus.id)
+
+    rerender(
+      buildSleepSection({
+        startedAt: '2026-12-18T15:30',
+        endedAt: '2026-12-18T15:30',
+        onChange,
+        onStartedAtChange,
+      }),
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('현재 시각')
+    expect(screen.getByRole('status')).toHaveTextContent('종료 시각')
+
+    rerender(
+      buildSleepSection({
+        startedAt: '2026-12-18T15:30',
+        endedAt: '2026-12-18T15:30',
+        readOnly: true,
+        onChange,
+        onStartedAtChange,
+      }),
+    )
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(startInput).not.toHaveAttribute('aria-describedby')
+
+    rerender(
+      buildSleepSection({
+        startedAt: '2026-12-18T15:30',
+        endedAt: '2026-12-18T15:30',
+        supportsTimer: false,
+        onChange,
+        onStartedAtChange,
+      }),
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('현재 시각')
+    expect(screen.getByRole('status')).not.toHaveTextContent('종료 시각')
+  })
+
+  it('falls back from combined reversal+clamp message when endedAt changes independently', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-18T15:30:45'))
+
+    const { rerender } = render(
+      buildSleepSection({ startedAt: '2026-12-18T15:25', endedAt: '2026-12-18T15:27' }),
+    )
+
+    fireEvent.click(within(screen.getByRole('group', { name: '시작 시각 상대 증감' })).getByRole('button', { name: '+10분' }))
+    rerender(
+      buildSleepSection({ startedAt: '2026-12-18T15:30', endedAt: '2026-12-18T15:35' }),
+    )
+
+    expect(screen.getByRole('status')).toHaveTextContent('현재 시각')
+    expect(screen.getByRole('status')).not.toHaveTextContent('종료 시각')
+  })
+
+  it('links end time input aria-describedby to active end time status feedback', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-18T15:30:45'))
+
+    render(buildSleepSection({ startedAt: '2026-12-18T17:00', endedAt: '' }))
+
+    const endInput = screen.getByLabelText('종료 시각 (선택)')
+    expect(endInput).not.toHaveAttribute('aria-describedby')
+
+    fireEvent.click(screen.getByRole('button', { name: '종료 시각 지금' }))
+    const endStatus = screen.getByRole('status')
+    expect(endStatus).toHaveTextContent('시작 시각')
+    expect(endInput).toHaveAttribute('aria-describedby', endStatus.id)
   })
 })

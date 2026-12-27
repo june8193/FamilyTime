@@ -1,13 +1,6 @@
-import { useId, useState } from 'react'
-import { useActionClock } from '../hooks/useActionClock'
-import {
-  START_TIME_NUDGE_OPTIONS,
-  isAtOrAfterNowMinute,
-  nudgeStartTime,
-  parseLocalDateTimeMinutesMs,
-  setStartTimeToNow,
-  type StartTimeAdjustmentResult,
-} from '../utils/timeAdjustment'
+import { useId } from 'react'
+import type { EntryTimeControlState } from '../hooks/useEntryTimeRange'
+import { START_TIME_NUDGE_OPTIONS } from '../utils/timeAdjustment'
 import {
   ENTRY_DATETIME_INPUT_CLASS,
   ENTRY_TIME_NOW_BTN_CLASS,
@@ -18,75 +11,16 @@ import {
 
 interface StartTimeFieldProps {
   label: string
-  value: string
-  endedAt?: string
-  supportsTimer?: boolean
-  readOnly?: boolean
-  onChange: (nextValue: string) => void
-  onAdjustEndedAt?: (nextEndedAt: string) => void
-}
-
-interface StatusFeedback {
-  message: string
-  linkedEndedAt?: string
-  fallbackMessage?: string | null
+  control: EntryTimeControlState
 }
 
 export function StartTimeField({
   label,
-  value,
-  endedAt,
-  supportsTimer = false,
-  readOnly = false,
-  onChange,
-  onAdjustEndedAt,
+  control,
 }: StartTimeFieldProps) {
   const inputId = useId()
   const statusId = useId()
-  const [statusFeedback, setStatusFeedback] = useState<StatusFeedback | null>(null)
-  const [trackedEndedAt, setTrackedEndedAt] = useState(endedAt)
-  const { currentNowMs, recordActionNow } = useActionClock(!readOnly)
-
-  if (trackedEndedAt !== endedAt) {
-    setTrackedEndedAt(endedAt)
-    if (statusFeedback?.linkedEndedAt !== undefined && statusFeedback.linkedEndedAt !== endedAt) {
-      setStatusFeedback(
-        statusFeedback.fallbackMessage ? { message: statusFeedback.fallbackMessage } : null,
-      )
-    }
-  }
-
-  const hasValidValue = parseLocalDateTimeMinutesMs(value) !== null
-  const atOrAfterNow = isAtOrAfterNowMinute(value, currentNowMs)
-  const statusMessage = statusFeedback?.message ?? null
-
-  const applyAdjustment = (result: StartTimeAdjustmentResult | null, nowMs: number) => {
-    recordActionNow(nowMs)
-    if (!result) return
-    setStatusFeedback(
-      result.statusMessage
-        ? {
-            message: result.statusMessage,
-            linkedEndedAt: result.endedAt,
-            fallbackMessage: result.endedAt !== undefined ? result.clampMessage : null,
-          }
-        : null,
-    )
-    onChange(result.startedAt)
-    if (result.endedAt !== undefined && onAdjustEndedAt) {
-      onAdjustEndedAt(result.endedAt)
-    }
-  }
-
-  const handleNowClick = () => {
-    const nowMs = Date.now()
-    applyAdjustment(setStartTimeToNow({ endedAt, supportsTimer, nowMs }), nowMs)
-  }
-
-  const handleNudgeClick = (deltaMinutes: number) => {
-    const nowMs = Date.now()
-    applyAdjustment(nudgeStartTime(value, deltaMinutes, { endedAt, supportsTimer, nowMs }), nowMs)
-  }
+  const { readOnly, statusMessage } = control
 
   return (
     <div className="min-w-0">
@@ -101,7 +35,7 @@ export function StartTimeField({
           <button
             type="button"
             aria-label={`${label} 지금`}
-            onClick={handleNowClick}
+            onClick={control.onSetNow}
             className={ENTRY_TIME_NOW_BTN_CLASS}
           >
             지금
@@ -113,12 +47,9 @@ export function StartTimeField({
         type="datetime-local"
         required
         disabled={readOnly}
-        value={value}
-        aria-describedby={!readOnly && statusMessage ? statusId : undefined}
-        onChange={(e) => {
-          setStatusFeedback(null)
-          onChange(e.target.value)
-        }}
+        value={control.value}
+        aria-describedby={statusMessage ? statusId : undefined}
+        onChange={(e) => control.onInputChange(e.target.value)}
         className={ENTRY_DATETIME_INPUT_CLASS}
       />
       {!readOnly && (
@@ -131,8 +62,8 @@ export function StartTimeField({
             <button
               key={opt.label}
               type="button"
-              disabled={!hasValidValue || (opt.deltaMinutes > 0 && atOrAfterNow)}
-              onClick={() => handleNudgeClick(opt.deltaMinutes)}
+              disabled={opt.deltaMinutes > 0 ? control.plusDisabled : control.minusDisabled}
+              onClick={() => control.onNudge(opt.deltaMinutes)}
               className={ENTRY_TIME_STEPPER_BTN_CLASS}
             >
               {opt.label}
@@ -140,7 +71,7 @@ export function StartTimeField({
           ))}
         </div>
       )}
-      {!readOnly && statusMessage && (
+      {statusMessage && (
         <p id={statusId} role="status" className={`mt-1.5 ${ENTRY_WARN_STATUS_CLASS}`}>
           {statusMessage}
         </p>

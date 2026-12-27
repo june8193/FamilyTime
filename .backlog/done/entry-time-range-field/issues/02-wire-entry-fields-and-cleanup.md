@@ -6,8 +6,8 @@
 
 **Blocked by:** 01-entry-time-range-state-module
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `Entry` 필드 계층이 단일 시각 쌍 보정 모듈을 통해 시작·종료 시각과 연계 안내 상태를 관리하며 중복 중계 배선이 제거된다.
-- [ ] 기존 버튼 라벨, `aria-label`, `aria-describedby`, `readOnly` 격리 및 시각적 레이아웃이 변경 없이 유지된다.
-- [ ] 타입체크, 린트, 전체 프론트엔드 테스트 스위트가 모두 통과한다.
+- [x] `Entry` 필드 계층이 단일 시각 쌍 보정 모듈을 통해 시작·종료 시각과 연계 안내 상태를 관리하며 중복 중계 배선이 제거된다.
+- [x] 기존 버튼 라벨, `aria-label`, `aria-describedby`, `readOnly` 격리 및 시각적 레이아웃이 변경 없이 유지된다.
+- [x] 타입체크, 린트, 전체 프론트엔드 테스트 스위트가 모두 통과한다.
