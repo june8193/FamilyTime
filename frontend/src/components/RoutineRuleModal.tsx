@@ -32,6 +32,7 @@ import {
   type ExpirationPreset,
 } from '../utils/routineRules'
 import { BottomSheetActionHeader } from './BottomSheetActionHeader'
+import { BottomSheetErrorAlert } from './BottomSheetErrorAlert'
 import { BottomSheetDialog } from './NativeDialog'
 import { RoutineGuideCard } from './RoutineGuideCard'
 
@@ -592,14 +593,7 @@ export function RoutineRuleModal({
         />
       }
     >
-      {error && (
-        <p
-          role="alert"
-          className="mb-3 rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
-        >
-          {error}
-        </p>
-      )}
+      <BottomSheetErrorAlert message={error} />
 
       <form id={formId} ref={formRef} noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
         {draft.hadInactiveReferences && (
