@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-bottom-sheet-sticky-header-and-entry-editor-sheet
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] `WorkoutRoutineModal`과 `RoutineRuleModal`이 상단 고정 `[취소 | 제목 | 저장]` 헤더를 사용하며, 하단 중복 `취소`/`저장` 버튼이 제거된다.
 - [ ] 상단 `저장` 버튼이 `form` 속성으로 네이티브 검증 및 제출과 정상 연동되고, 오류 배너(`role="alert"`)가 본문 최상단에 표시된다.
