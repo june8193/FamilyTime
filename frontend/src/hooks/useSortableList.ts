@@ -14,7 +14,6 @@ export interface DropMarker {
   x: number
   y: number
   width: number
-  height: number
 }
 
 interface ActiveDrag<T> {
@@ -50,14 +49,13 @@ function computeDropMarker(
       x,
       y: (prevRect.bottom + nextRect.top) / 2,
       width,
-      height: Math.max(0, nextRect.top - prevRect.bottom),
     }
   }
   if (nextRect) {
-    return { x: nextRect.left, y: nextRect.top, width: nextRect.width, height: 0 }
+    return { x: nextRect.left, y: nextRect.top, width: nextRect.width }
   }
   if (prevRect) {
-    return { x: prevRect.left, y: prevRect.bottom, width: prevRect.width, height: 0 }
+    return { x: prevRect.left, y: prevRect.bottom, width: prevRect.width }
   }
   return null
 }
@@ -129,6 +127,7 @@ export function useSortableList<T>({
   const itemRefs = useRef<Map<SortableKey, HTMLLIElement>>(new Map())
   const pendingFocusKeyRef = useRef<SortableKey | null>(null)
   const focusTimerRef = useRef<number | null>(null)
+  const focusRestoreKeyRef = useRef<SortableKey | null>(null)
   const activeDragRef = useRef<ActiveDrag<T> | null>(null)
   const autoScrollRafRef = useRef<number | null>(null)
 
@@ -137,6 +136,7 @@ export function useSortableList<T>({
   const getItemLabelRef = useRef(getItemLabel)
 
   const clearPendingFocusTimer = useCallback(() => {
+    focusRestoreKeyRef.current = null
     if (focusTimerRef.current !== null) {
       window.clearTimeout(focusTimerRef.current)
       focusTimerRef.current = null
@@ -149,7 +149,28 @@ export function useSortableList<T>({
     getItemLabelRef.current = getItemLabel
   }, [onReorder, getItemKey, getItemLabel])
 
-  useEffect(() => clearPendingFocusTimer, [clearPendingFocusTimer])
+  useEffect(() => {
+    const handleFocusIn = (event: FocusEvent) => {
+      const targetKey = focusRestoreKeyRef.current
+      if (targetKey === null) return
+      const pendingHandle = handleRefs.current.get(targetKey)
+      if (event.target !== pendingHandle) {
+        clearPendingFocusTimer()
+      }
+    }
+    const handlePointerDownOutside = () => {
+      if (focusRestoreKeyRef.current !== null) {
+        clearPendingFocusTimer()
+      }
+    }
+    document.addEventListener('focusin', handleFocusIn)
+    document.addEventListener('pointerdown', handlePointerDownOutside)
+    return () => {
+      document.removeEventListener('focusin', handleFocusIn)
+      document.removeEventListener('pointerdown', handlePointerDownOutside)
+      clearPendingFocusTimer()
+    }
+  }, [clearPendingFocusTimer])
 
   useLayoutEffect(() => {
     const key = pendingFocusKeyRef.current
@@ -160,8 +181,10 @@ export function useSortableList<T>({
       itemEl.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
     clearPendingFocusTimer()
+    focusRestoreKeyRef.current = key
     focusTimerRef.current = window.setTimeout(() => {
       focusTimerRef.current = null
+      focusRestoreKeyRef.current = null
       handleRefs.current.get(key)?.focus({ preventScroll: true })
     }, FOCUS_RESTORE_DELAY_MS)
   }, [clearPendingFocusTimer, items])
@@ -409,7 +432,10 @@ export function useSortableList<T>({
     (index: number) => (event: React.KeyboardEvent<HTMLButtonElement>) => {
       if (disabled) return
       if (activeDragRef.current !== null) return
-      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') {
+        clearPendingFocusTimer()
+        return
+      }
 
       const delta = event.key === 'ArrowUp' ? -1 : 1
       const targetIndex = index + delta

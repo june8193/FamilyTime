@@ -740,6 +740,7 @@ dialog[open].ft-modal-dialog.ft-bottom-sheet {
 
 /* SortableList scoped view transition clipping, reduced motion, and drop marker */
 .ft-sortable-list {
+  view-transition-name: match-element;
   view-transition-group: contain;
   view-transition-class: ft-sortable-list;
 }
@@ -748,6 +749,7 @@ dialog[open].ft-modal-dialog.ft-bottom-sheet {
   overflow: clip;
 }
 
+/* Override earlier reduced-motion rule without modifying existing lines (Wave 1 merge boundary) */
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),
@@ -792,9 +794,4 @@ dialog[open].ft-modal-dialog.ft-bottom-sheet {
     border-color: Highlight;
     background-color: Canvas;
   }
-}
-
-.ft-sortable-handle {
-  -webkit-user-select: none;
-  user-select: none;
 }

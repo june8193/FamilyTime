@@ -203,7 +203,7 @@ describe('rem typography contract', () => {
 describe('SortableList scoped view transition & drop marker contract', () => {
   it('clips nested view transition groups for scrollable sortable lists', () => {
     expect(indexCss).toMatch(
-      /\.ft-sortable-list\s*\{[^}]*view-transition-group:\s*contain;[^}]*view-transition-class:\s*ft-sortable-list;/,
+      /\.ft-sortable-list\s*\{[^}]*view-transition-name:\s*match-element;[^}]*view-transition-group:\s*contain;[^}]*view-transition-class:\s*ft-sortable-list;/,
     )
     expect(indexCss).toMatch(
       /::view-transition-group-children\(\.ft-sortable-list\)\s*\{\s*overflow:\s*clip;\s*\}/,
@@ -216,7 +216,7 @@ describe('SortableList scoped view transition & drop marker contract', () => {
     )
   })
 
-  it('defines fixed pointer-events-none drop marker styles with forced-colors support and WebKit user-select fallback on drag handle', () => {
+  it('defines fixed pointer-events-none drop marker styles with forced-colors support', () => {
     expect(indexCss).toMatch(
       /\.ft-sortable-list\[data-drop\]::before,\s*\.ft-sortable-list\[data-drop\]::after\s*\{[^}]*position:\s*fixed;[^}]*pointer-events:\s*none;/,
     )
@@ -224,8 +224,5 @@ describe('SortableList scoped view transition & drop marker contract', () => {
     expect(indexCss).toMatch(/var\(--drop-y/)
     expect(indexCss).toMatch(/var\(--drop-w/)
     expect(indexCss).toMatch(/@media\s*\(forced-colors:\s*active\)[\s\S]*\.ft-sortable-list\[data-drop\]::after[\s\S]*Highlight/)
-    expect(indexCss).toMatch(
-      /\.ft-sortable-handle\s*\{\s*-webkit-user-select:\s*none;\s*user-select:\s*none;\s*\}/,
-    )
   })
 })

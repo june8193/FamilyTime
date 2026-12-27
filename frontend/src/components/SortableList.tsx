@@ -69,7 +69,6 @@ export function SortableList<T>({
         '--drop-x': `${dropMarker.x}px`,
         '--drop-y': `${dropMarker.y}px`,
         '--drop-w': `${dropMarker.width}px`,
-        '--drop-h': `${dropMarker.height}px`,
       } as CSSProperties)
     : undefined
 
@@ -117,7 +116,7 @@ export function SortableList<T>({
                 onPointerDown={handlePointerDown(index)}
                 onKeyDown={handleKeyDown(index)}
                 aria-label={`${label} 순서 변경, 위아래 화살표 키로 이동`}
-                className="ft-sortable-handle shrink-0 whitespace-nowrap touch-none select-none cursor-grab active:cursor-grabbing rounded-lg p-1.5 text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ft-accent)] disabled:cursor-not-allowed disabled:opacity-40"
+                className="shrink-0 whitespace-nowrap touch-none select-none cursor-grab active:cursor-grabbing rounded-lg p-1.5 text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ft-accent)] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <DragGripIcon />
               </button>

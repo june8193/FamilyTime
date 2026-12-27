@@ -40,6 +40,35 @@ const SAMPLE_TYPES: ActivityTypeItem[] = [
   },
 ]
 
+function stubOptionalMethod(
+  target: object,
+  key: string,
+  implementation: ((cb: () => void) => unknown) | undefined,
+): () => void {
+  const hadOwn = Object.hasOwn(target, key)
+  const original = (target as Record<string, unknown>)[key]
+  if (implementation) {
+    Object.defineProperty(target, key, {
+      value: implementation,
+      configurable: true,
+      writable: true,
+    })
+  } else {
+    delete (target as Record<string, unknown>)[key]
+  }
+  return () => {
+    if (hadOwn) {
+      Object.defineProperty(target, key, {
+        value: original,
+        configurable: true,
+        writable: true,
+      })
+    } else {
+      delete (target as Record<string, unknown>)[key]
+    }
+  }
+}
+
 function withScopedViewTransitionAndReducedMotion(
   options: {
     scopedSupported?: boolean
@@ -71,35 +100,16 @@ function withScopedViewTransitionAndReducedMotion(
     return { finished: Promise.resolve(), ready: Promise.resolve() }
   })
 
-  const proto = Element.prototype as unknown as {
-    startViewTransition?: (cb: () => void) => unknown
-  }
-  const hadOwnElementMethod = Object.hasOwn(proto, 'startViewTransition')
-  const originalElementMethod = proto.startViewTransition
-  if (scopedSupported) {
-    Object.defineProperty(proto, 'startViewTransition', {
-      value: elementStartViewTransition,
-      configurable: true,
-      writable: true,
-    })
-  } else {
-    delete proto.startViewTransition
-  }
-
-  const docWithTransition = document as unknown as {
-    startViewTransition?: (cb: () => void) => unknown
-  }
-  const hadOwnDocMethod = Object.hasOwn(docWithTransition, 'startViewTransition')
-  const originalDocMethod = docWithTransition.startViewTransition
-  if (documentSupported) {
-    Object.defineProperty(docWithTransition, 'startViewTransition', {
-      value: documentStartViewTransition,
-      configurable: true,
-      writable: true,
-    })
-  } else {
-    delete docWithTransition.startViewTransition
-  }
+  const restoreElement = stubOptionalMethod(
+    Element.prototype,
+    'startViewTransition',
+    scopedSupported ? elementStartViewTransition : undefined,
+  )
+  const restoreDocument = stubOptionalMethod(
+    document,
+    'startViewTransition',
+    documentSupported ? documentStartViewTransition : undefined,
+  )
 
   const originalMatchMedia = window.matchMedia
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
@@ -114,24 +124,8 @@ function withScopedViewTransitionAndReducedMotion(
   }))
 
   const cleanup = () => {
-    if (hadOwnElementMethod) {
-      Object.defineProperty(proto, 'startViewTransition', {
-        value: originalElementMethod,
-        configurable: true,
-        writable: true,
-      })
-    } else {
-      delete proto.startViewTransition
-    }
-    if (hadOwnDocMethod) {
-      Object.defineProperty(docWithTransition, 'startViewTransition', {
-        value: originalDocMethod,
-        configurable: true,
-        writable: true,
-      })
-    } else {
-      delete docWithTransition.startViewTransition
-    }
+    restoreElement()
+    restoreDocument()
     window.matchMedia = originalMatchMedia
   }
 

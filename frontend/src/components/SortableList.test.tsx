@@ -131,7 +131,7 @@ describe('SortableList', () => {
     expect(setPointerCapture).toHaveBeenCalledWith(2)
     expect(list).not.toHaveAttribute('data-drop')
 
-    // Move between item 0 and item 1 (clientY=50): sibling order stays unchanged, marker sits in the gap (y=44px, h=8px)
+    // Move between item 0 and item 1 (clientY=50): sibling order stays unchanged, marker sits in the gap (y=44px)
     fireEvent.pointerMove(document, { pointerId: 2, clientY: 50 })
     expect(screen.getAllByRole('listitem').map((el) => el.textContent)).toEqual([
       '수면',
@@ -142,7 +142,6 @@ describe('SortableList', () => {
     expect(list.style.getPropertyValue('--drop-x')).toBe('0px')
     expect(list.style.getPropertyValue('--drop-y')).toBe('44px')
     expect(list.style.getPropertyValue('--drop-w')).toBe('300px')
-    expect(list.style.getPropertyValue('--drop-h')).toBe('8px')
     expect(onReorder).not.toHaveBeenCalled()
 
     // Hover back over own slot (clientY=110): marker hides for no-op drop
@@ -327,15 +326,21 @@ describe('SortableList', () => {
     }
   })
 
-  it('scrolls the moved item into view and debounces handle focus restoration by 500ms with timer cleanup on re-input and unmount', () => {
+  it('scrolls the moved item into view and debounces handle focus restoration by 500ms with timer cleanup on re-input, focus exit, and unmount', () => {
     vi.useFakeTimers()
     try {
-      const { unmount } = render(<Harness />)
+      const { unmount } = render(
+        <>
+          <Harness />
+          <button type="button">외부 닫기</button>
+        </>,
+      )
       const formulaItem = screen.getByTestId('item-2')
       const scrollIntoView = vi.fn()
       formulaItem.scrollIntoView = scrollIntoView
 
       const formulaHandle = screen.getByRole('button', { name: /분유.*순서 변경/ })
+      const externalButton = screen.getByRole('button', { name: '외부 닫기' })
       formulaHandle.focus()
       const focusSpy = vi.spyOn(formulaHandle, 'focus')
       const getPreventScrollCalls = () =>
@@ -365,6 +370,23 @@ describe('SortableList', () => {
       vi.advanceTimersByTime(1)
       expect(getPreventScrollCalls()).toHaveLength(1)
       expect(focusSpy).toHaveBeenLastCalledWith({ preventScroll: true })
+
+      // Moving focus to another control within 500ms cancels the timer (never steals focus back)
+      focusSpy.mockClear()
+      fireEvent.keyDown(formulaHandle, { key: 'ArrowUp' })
+      vi.advanceTimersByTime(200)
+      externalButton.focus()
+      vi.advanceTimersByTime(600)
+      expect(getPreventScrollCalls()).toHaveLength(0)
+      expect(externalButton).toHaveFocus()
+
+      // Non-arrow key (e.g. Tab) within 500ms cancels the timer
+      formulaHandle.focus()
+      focusSpy.mockClear()
+      fireEvent.keyDown(formulaHandle, { key: 'ArrowDown' })
+      fireEvent.keyDown(formulaHandle, { key: 'Tab' })
+      vi.advanceTimersByTime(600)
+      expect(getPreventScrollCalls()).toHaveLength(0)
 
       // Unmount before 500ms clears the pending timer
       focusSpy.mockClear()
