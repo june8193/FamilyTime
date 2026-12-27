@@ -272,24 +272,59 @@ export function createInMemoryTrackerTransport(
             422,
           )
         }
+        if (item.goal_type != null || item.goal_value != null) {
+          throw new TransportError(
+            'Benchmark routine items must not set goal_type or goal_value',
+            422,
+          )
+        }
         if (goalPerSide) {
           throw new TransportError(
             'Benchmark routine items must not set goal_per_side',
             422,
           )
         }
+        if (item.metric_unit == null) {
+          throw new TransportError(
+            'Benchmark routine items require metric_unit',
+            422,
+          )
+        }
       } else {
+        if (item.metric_unit != null) {
+          throw new TransportError(
+            'Regular routine items must not set metric_unit',
+            422,
+          )
+        }
         const effectiveGoalType = item.goal_type ?? 'none'
+        if (effectiveGoalType === 'none') {
+          if (item.goal_value != null) {
+            throw new TransportError(
+              "goal_value must be null when goal_type is 'none'",
+              422,
+            )
+          }
+          if (goalPerSide) {
+            throw new TransportError(
+              "goal_per_side cannot be true when goal_type is 'none'",
+              422,
+            )
+          }
+        } else if (
+          item.goal_value == null ||
+          !Number.isInteger(item.goal_value) ||
+          item.goal_value < 1
+        ) {
+          throw new TransportError(
+            `goal_value must be a positive integer for goal_type '${effectiveGoalType}'`,
+            422,
+          )
+        }
         if (goalPerSide) {
           if (muscleGroupId !== null) {
             throw new TransportError(
               'goal_per_side is not supported for muscle group targets',
-              422,
-            )
-          }
-          if (effectiveGoalType === 'none') {
-            throw new TransportError(
-              "goal_per_side cannot be true when goal_type is 'none'",
               422,
             )
           }
@@ -313,7 +348,7 @@ export function createInMemoryTrackerTransport(
             ? (item.goal_value ?? null)
             : null,
         goal_per_side: routineType === 'regular' ? goalPerSide : false,
-        metric_unit: routineType === 'benchmark' ? (item.metric_unit ?? '회') : null,
+        metric_unit: routineType === 'benchmark' ? (item.metric_unit ?? null) : null,
         note: item.note?.trim() || null,
         display_order: idx,
       }

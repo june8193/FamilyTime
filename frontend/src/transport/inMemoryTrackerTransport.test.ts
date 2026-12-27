@@ -637,4 +637,147 @@ describe('InMemoryTrackerTransport', () => {
       }),
     ).rejects.toMatchObject({ status: 403 })
   })
+
+  it('enforces backend-aligned workout routine goal_per_side and item validation rules', async () => {
+    const baseTracker = makeSeedTracker().trackers![0]
+    const workoutTracker: TrackerDetail = {
+      ...baseTracker,
+      id: 1,
+      category: 'workout',
+      name: '내 운동',
+      birth_date: null,
+      activity_types: [
+        {
+          id: 201,
+          tracker_id: 1,
+          category: 'workout',
+          code: 'ankle_stretch',
+          name: '발목 스트레칭',
+          source_type: 'custom',
+          supports_timer: true,
+          is_active: true,
+          copy_previous_entry: true,
+          standalone: false,
+          template_fields: {
+            sets: false,
+            reps: false,
+            duration_seconds: true,
+            side: true,
+            memo: true,
+          },
+          display_order: 1,
+          color: 'teal',
+          subtype_colors: null,
+          field_schema: [],
+        },
+        {
+          id: 202,
+          tracker_id: 1,
+          category: 'workout',
+          code: 'pushup',
+          name: '푸시업',
+          source_type: 'custom',
+          supports_timer: false,
+          is_active: true,
+          copy_previous_entry: true,
+          standalone: false,
+          template_fields: { sets: false, reps: true, memo: true },
+          display_order: 2,
+          color: 'indigo',
+          subtype_colors: null,
+          field_schema: [],
+        },
+      ],
+    }
+    const transport = createInMemoryTrackerTransport({ trackers: [workoutTracker] })
+    const [muscleGroup] = await transport.listMuscleGroups(1)
+
+    const valid = await transport.createWorkoutRoutine(1, {
+      name: '좌우 스트레칭',
+      routine_type: 'regular',
+      items: [
+        {
+          activity_type_id: 201,
+          goal_type: 'seconds',
+          goal_value: 30,
+          goal_per_side: true,
+        },
+      ],
+    })
+    expect(valid.items[0].goal_per_side).toBe(true)
+
+    await expect(
+      transport.updateWorkoutRoutine(1, valid.id, { routine_type: 'benchmark' }),
+    ).rejects.toMatchObject({ status: 422 })
+
+    const rejectedPayloads = [
+      {
+        name: 'none 좌우',
+        routine_type: 'regular' as const,
+        items: [{ activity_type_id: 201, goal_type: 'none' as const, goal_per_side: true }],
+      },
+      {
+        name: '비방향 좌우',
+        routine_type: 'regular' as const,
+        items: [
+          { activity_type_id: 202, goal_type: 'reps' as const, goal_value: 20, goal_per_side: true },
+        ],
+      },
+      {
+        name: '부위 좌우',
+        routine_type: 'regular' as const,
+        items: [
+          {
+            muscle_group_id: muscleGroup.id,
+            goal_type: 'sets' as const,
+            goal_value: 5,
+            goal_per_side: true,
+          },
+        ],
+      },
+      {
+        name: '측정 좌우',
+        routine_type: 'benchmark' as const,
+        items: [{ activity_type_id: 201, metric_unit: '초' as const, goal_per_side: true }],
+      },
+      {
+        name: '일반 metric_unit',
+        routine_type: 'regular' as const,
+        items: [
+          { activity_type_id: 202, goal_type: 'reps' as const, goal_value: 10, metric_unit: '회' as const },
+        ],
+      },
+      {
+        name: 'none goal_value',
+        routine_type: 'regular' as const,
+        items: [{ activity_type_id: 202, goal_type: 'none' as const, goal_value: 10 }],
+      },
+      {
+        name: 'goal_value 누락',
+        routine_type: 'regular' as const,
+        items: [{ activity_type_id: 202, goal_type: 'reps' as const }],
+      },
+      {
+        name: '측정 단위 누락',
+        routine_type: 'benchmark' as const,
+        items: [{ activity_type_id: 202 }],
+      },
+      {
+        name: '측정 목표 필드',
+        routine_type: 'benchmark' as const,
+        items: [
+          {
+            activity_type_id: 202,
+            goal_type: 'reps' as const,
+            goal_value: 10,
+            metric_unit: '회' as const,
+          },
+        ],
+      },
+    ]
+
+    for (const payload of rejectedPayloads) {
+      await expect(transport.createWorkoutRoutine(1, payload)).rejects.toMatchObject({ status: 422 })
+    }
+  })
 })
