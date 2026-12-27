@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, tzinfo
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -935,12 +936,10 @@ def test_workout_routine_goal_per_side_crud_and_validation(
 
 
 def _patch_router_clock(monkeypatch: pytest.MonkeyPatch, utc_now: datetime) -> None:
-    class _FixedDateTime(datetime):
-        @classmethod
-        def now(cls, tz: tzinfo | None = None) -> datetime:
-            return utc_now if tz is None else utc_now.astimezone(tz)
+    def _now(tz: tzinfo | None = None) -> datetime:
+        return utc_now if tz is None else utc_now.astimezone(tz)
 
-    monkeypatch.setattr(workout_routines_router, "datetime", _FixedDateTime, raising=False)
+    monkeypatch.setattr(workout_routines_router, "datetime", SimpleNamespace(now=_now))
 
 
 def test_activate_workout_routine_defaults_to_resolve_tz_date_across_utc_kst_boundary(
