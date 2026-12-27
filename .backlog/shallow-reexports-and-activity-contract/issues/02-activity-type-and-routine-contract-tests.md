@@ -13,5 +13,5 @@
 - [x] 만약 계약에 걸리는 기존 불일치가 발견되면 최소 범위로 정합성을 맞추거나 명확히 문서화하고, 프론트엔드·백엔드 전체 테스트가 통과한다.
 
 ## 발견 및 조치 내역
-- **수정(정합성 맞춤)**: `inMemoryTrackerTransport.ts`의 운동 루틴 항목 검증이 백엔드 `schemas.py` 대비 누락/완화되어 있던 7건(`regular`의 `metric_unit` 금지, `goal_type='none'` 시 `goal_value` 금지, 양의 목표의 `goal_value` 필수·정수·상한 `100000`, `benchmark`의 `metric_unit` 필수·`BENCHMARK_UNITS` 검증, `benchmark`의 `goal_type`/`goal_value` 금지)을 422 거부로 일치시킴.
+- **수정(정합성 맞춤)**: `inMemoryTrackerTransport.ts`의 운동 루틴 항목 검증이 백엔드 `schemas.py` 대비 누락/완화되어 있던 7건(`regular`의 `metric_unit` 금지, `goal_type='none'` 시 `goal_value` 금지, 양의 목표의 `goal_value` 필수·정수(`1~100000`), `benchmark`의 `metric_unit` 필수·`BENCHMARK_UNITS` 검증, `benchmark`의 `goal_type`/`goal_value` 금지)을 422 거부로 일치시킴.
 - **문서화(ADR-0001 기준 의도적 차이 유지)**: 텍스트 `max_length` 힌트(현재 `benchmark.exercise_name`만 `maxLength: 120` 설정) 및 일부 내장 정수 필드(`formula.amount_ml`, `baby_food.amount_g`)의 프론트 `step: 'any'`(UI 입력 UX용; `calories_kcal`는 `step: '1'` 선언)와 백엔드 `integer_only=True` 엄격 검증 차이는 ADR-0001(서버 검증 책임)에 따라 백엔드를 단일 진실 공급원으로 유지.
