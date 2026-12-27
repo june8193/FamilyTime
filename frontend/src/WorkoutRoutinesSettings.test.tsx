@@ -169,7 +169,8 @@ describe('Workout routines settings and category branching', () => {
     await user.type(within(createDialog).getByLabelText('루틴 이름'), '홈트 GTG')
     await user.selectOptions(within(createDialog).getByLabelText('루틴 유형'), 'regular')
     await user.click(within(createDialog).getByRole('button', { name: '+ 활동 추가' }))
-    await user.selectOptions(within(createDialog).getByLabelText('활동 1'), '201')
+    const createPicker = within(createDialog).getByRole('group', { name: '활동 추가' })
+    await user.click(within(createPicker).getByRole('button', { name: /푸시업/ }))
     await user.selectOptions(within(createDialog).getByLabelText('목표 유형 1'), 'reps')
     await user.type(within(createDialog).getByLabelText('목표 값 1'), '100')
     await user.type(within(createDialog).getByLabelText('항목 메모 1'), '정자세')
@@ -186,7 +187,8 @@ describe('Workout routines settings and category branching', () => {
     await user.type(within(benchDialog).getByLabelText('루틴 이름'), '체력 측정 (PR)')
     await user.selectOptions(within(benchDialog).getByLabelText('루틴 유형'), 'benchmark')
     await user.click(within(benchDialog).getByRole('button', { name: '+ 활동 추가' }))
-    await user.selectOptions(within(benchDialog).getByLabelText('활동 1'), '202')
+    const benchPicker = within(benchDialog).getByRole('group', { name: '활동 추가' })
+    await user.click(within(benchPicker).getByRole('button', { name: /벤치프레스/ }))
     await user.selectOptions(within(benchDialog).getByLabelText('측정 단위 1'), 'kg')
     await user.click(within(benchDialog).getByRole('button', { name: '저장' }))
 
@@ -327,13 +329,14 @@ describe('Workout routines settings and category branching', () => {
     await user.type(within(dialog).getByLabelText('목표 값 1'), '12')
 
     await user.click(within(dialog).getByRole('button', { name: '+ 활동 추가' }))
-    await user.selectOptions(within(dialog).getByLabelText('활동 2'), '201')
+    const addPicker = within(dialog).getByRole('group', { name: '활동 추가' })
+    await user.click(within(addPicker).getByRole('button', { name: /푸시업/ }))
     await user.selectOptions(within(dialog).getByLabelText('목표 유형 2'), 'reps')
     await user.type(within(dialog).getByLabelText('목표 값 2'), '50')
 
     // Reorder: move item 2 up, then back down
     await user.click(within(dialog).getByRole('button', { name: '항목 2 위로' }))
-    expect(within(dialog).getByLabelText('활동 1')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: '활동 1 변경' })).toBeInTheDocument()
     expect(within(dialog).getByLabelText('부위 2')).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: '항목 1 아래로' }))
     expect(within(dialog).getByLabelText('부위 1')).toBeInTheDocument()
@@ -409,7 +412,8 @@ describe('Workout routines settings and category branching', () => {
     const dialog = await screen.findByRole('dialog', { name: '운동 루틴 추가' })
     await user.type(within(dialog).getByLabelText('루틴 이름'), '발목 스트레칭')
     await user.click(within(dialog).getByRole('button', { name: '+ 활동 추가' }))
-    await user.selectOptions(within(dialog).getByLabelText('활동 1'), '205')
+    const addPicker = within(dialog).getByRole('group', { name: '활동 추가' })
+    await user.click(within(addPicker).getByRole('button', { name: /하프 닐링 발목 밀기/ }))
     const goalSelect = within(dialog).getByLabelText('목표 유형 1')
     expect(within(goalSelect).getByRole('option', { name: '시간(초)' })).toBeInTheDocument()
     await user.selectOptions(goalSelect, 'seconds')
@@ -492,12 +496,17 @@ describe('Workout routines settings and category branching', () => {
     const dialog = await screen.findByRole('dialog', { name: '운동 루틴 추가' })
     await user.type(within(dialog).getByLabelText('루틴 이름'), '양쪽 발목 루틴')
     await user.click(within(dialog).getByRole('button', { name: '+ 활동 추가' }))
+    const addPicker = within(dialog).getByRole('group', { name: '활동 추가' })
 
-    // Default activity is non-side (푸시업) -> checkbox hidden
+    // Add non-side activity (푸시업) -> checkbox hidden
+    await user.click(within(addPicker).getByRole('button', { name: /푸시업/ }))
     expect(within(dialog).queryByLabelText('좌/우 각각 목표 1')).not.toBeInTheDocument()
 
-    // Select side-enabled activity with goal_type 'none' -> checkbox still hidden
-    await user.selectOptions(within(dialog).getByLabelText('활동 1'), '205')
+    // Swap to side-enabled activity with goal_type 'none' -> checkbox still hidden
+    await user.click(within(dialog).getByRole('button', { name: '활동 1 변경' }))
+    const swapPicker1 = within(dialog).getByRole('group', { name: '활동 1 변경' })
+    await user.click(within(swapPicker1).getByRole('button', { name: /전체/ }))
+    await user.click(within(swapPicker1).getByRole('button', { name: /발목 밀기/ }))
     expect(within(dialog).queryByLabelText('좌/우 각각 목표 1')).not.toBeInTheDocument()
 
     // Select goal_type 'seconds' -> checkbox + guidance text appear
@@ -506,12 +515,18 @@ describe('Workout routines settings and category branching', () => {
     expect(perSideCheckbox).not.toBeChecked()
     expect(within(dialog).getByText(/좌·우 각각 목표 값을 달성해야/)).toBeInTheDocument()
 
-    // Check -> switch to non-side activity -> hidden -> switch back -> reset to unchecked
+    // Check -> swap to non-side activity -> hidden -> swap back -> reset to unchecked
     await user.click(perSideCheckbox)
     expect(perSideCheckbox).toBeChecked()
-    await user.selectOptions(within(dialog).getByLabelText('활동 1'), '201')
+    await user.click(within(dialog).getByRole('button', { name: '활동 1 변경' }))
+    const swapToNonSide = within(dialog).getByRole('group', { name: '활동 1 변경' })
+    await user.click(within(swapToNonSide).getByRole('button', { name: /전체/ }))
+    await user.click(within(swapToNonSide).getByRole('button', { name: /푸시업/ }))
     expect(within(dialog).queryByLabelText('좌/우 각각 목표 1')).not.toBeInTheDocument()
-    await user.selectOptions(within(dialog).getByLabelText('활동 1'), '205')
+    await user.click(within(dialog).getByRole('button', { name: '활동 1 변경' }))
+    const swapBackSide = within(dialog).getByRole('group', { name: '활동 1 변경' })
+    await user.click(within(swapBackSide).getByRole('button', { name: /전체/ }))
+    await user.click(within(swapBackSide).getByRole('button', { name: /발목 밀기/ }))
     expect(within(dialog).getByLabelText('좌/우 각각 목표 1')).not.toBeChecked()
 
     // Check -> switch goal_type to 'none' -> hidden -> switch back -> reset to unchecked
@@ -520,13 +535,6 @@ describe('Workout routines settings and category branching', () => {
     await user.selectOptions(within(dialog).getByLabelText('목표 유형 1'), 'none')
     expect(within(dialog).queryByLabelText('좌/우 각각 목표 1')).not.toBeInTheDocument()
     await user.selectOptions(within(dialog).getByLabelText('목표 유형 1'), 'seconds')
-    expect(within(dialog).getByLabelText('좌/우 각각 목표 1')).not.toBeChecked()
-
-    // Check -> switch target_type to muscle_group -> hidden -> switch back -> reset to unchecked
-    await user.click(within(dialog).getByLabelText('좌/우 각각 목표 1'))
-    await user.selectOptions(within(dialog).getByLabelText('대상 유형 1'), 'muscle_group')
-    expect(within(dialog).queryByLabelText('좌/우 각각 목표 1')).not.toBeInTheDocument()
-    await user.selectOptions(within(dialog).getByLabelText('대상 유형 1'), 'activity')
     expect(within(dialog).getByLabelText('좌/우 각각 목표 1')).not.toBeChecked()
 
     // Check -> switch routine_type to benchmark -> hidden -> switch back -> reset to unchecked

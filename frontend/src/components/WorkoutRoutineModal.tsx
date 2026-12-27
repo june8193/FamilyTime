@@ -11,17 +11,27 @@ import {
   type WorkoutRoutineGoalType,
   type WorkoutRoutineType,
 } from '../types/tracker'
-import { isActivityColorKey, type ActivityColorKey } from '../utils/activityColor'
+import {
+  isActivityColorKey,
+  resolveActivityTypeColor,
+  type ActivityColorKey,
+} from '../utils/activityColor'
+import type { MuscleGroupFilterValue } from '../utils/muscleGroupFilter'
 import { canUseGoalPerSide } from '../utils/workoutToday'
 import { BottomSheetActionHeader } from './BottomSheetActionHeader'
 import { BottomSheetErrorAlert } from './BottomSheetErrorAlert'
 import { ColorSwatchPicker } from './ColorSwatchPicker'
 import {
+  GHOST_ACCENT_BTN_CLASS,
   GHOST_DANGER_BTN_CLASS,
   GHOST_ICON_BTN_CLASS,
+  MUTED_BADGE_TONE_CLASS,
+  STATUS_BADGE_BASE_CLASS,
+  STATUS_BADGE_TONE_CLASSES,
   TONAL_BTN_CLASS,
 } from './layoutStyles'
 import { BottomSheetDialog } from './NativeDialog'
+import { WorkoutActivityPicker } from './WorkoutActivityPicker'
 
 const GOAL_TYPE_OPTIONS: readonly { value: WorkoutRoutineGoalType; label: string }[] = [
   { value: 'none', label: '없음' },
@@ -74,6 +84,8 @@ export function WorkoutRoutineModal({
 
   const activeActivityTypes = activityTypes.filter((a) => a.is_active)
   const activeActivityById = new Map(activeActivityTypes.map((a) => [String(a.id), a]))
+  const allActivityById = new Map(activityTypes.map((a) => [String(a.id), a]))
+  const muscleGroupById = new Map(muscleGroups.map((g) => [g.id, g]))
   const defaultActivityId = activeActivityTypes[0] ? String(activeActivityTypes[0].id) : ''
   const defaultMuscleGroupId = muscleGroups[0] ? String(muscleGroups[0].id) : ''
 
@@ -127,14 +139,50 @@ export function WorkoutRoutineModal({
       : [],
   )
   const [saving, setSaving] = useState(false)
+  const [addPickerOpen, setAddPickerOpen] = useState(false)
+  const [replacingItemKey, setReplacingItemKey] = useState<number | null>(null)
 
-  const handleAddItem = (targetType: DraftTargetType) => {
+  const includedActivityIds = new Set(
+    items
+      .filter((it) => it.target_type === 'activity')
+      .map((it) => Number(it.activity_type_id))
+      .filter((id) => Number.isInteger(id) && id > 0),
+  )
+
+  const getInitialFilterForActivity = (
+    activity: ActivityTypeItem | undefined,
+  ): MuscleGroupFilterValue => {
+    const groupId = activity?.muscle_group_id
+    if (groupId != null && muscleGroupById.has(groupId)) return groupId
+    return 'unassigned'
+  }
+
+  const handleToggleAddPicker = () => {
+    if (addPickerOpen) {
+      setAddPickerOpen(false)
+      return
+    }
+    setReplacingItemKey(null)
+    setAddPickerOpen(true)
+  }
+
+  const handleToggleReplacePicker = (key: number) => {
+    if (replacingItemKey === key) {
+      setReplacingItemKey(null)
+      return
+    }
+    setAddPickerOpen(false)
+    setReplacingItemKey(key)
+  }
+
+  const handleAddItem = (targetType: DraftTargetType, activityTypeId?: number) => {
     setItems((prev) => [
       ...prev,
       {
         key: nextItemKey,
         target_type: targetType,
-        activity_type_id: defaultActivityId,
+        activity_type_id:
+          activityTypeId !== undefined ? String(activityTypeId) : defaultActivityId,
         muscle_group_id: defaultMuscleGroupId,
         goal_type: targetType === 'muscle_group' ? 'sets' : 'none',
         goal_value: '',
@@ -172,6 +220,7 @@ export function WorkoutRoutineModal({
 
   const handleRemoveItem = (key: number) => {
     setItems((prev) => prev.filter((item) => item.key !== key))
+    setReplacingItemKey((prev) => (prev === key ? null : prev))
   }
 
   const handleSubmit = async (e: FormEvent) => {
@@ -364,7 +413,8 @@ export function WorkoutRoutineModal({
                 )}
                 <button
                   type="button"
-                  onClick={() => handleAddItem('activity')}
+                  aria-expanded={addPickerOpen}
+                  onClick={handleToggleAddPicker}
                   disabled={activeActivityTypes.length === 0}
                   className={TONAL_BTN_CLASS}
                 >
@@ -372,6 +422,18 @@ export function WorkoutRoutineModal({
                 </button>
               </div>
             </div>
+
+            {addPickerOpen && (
+              <WorkoutActivityPicker
+                key="add-activity-picker"
+                title="활동 추가"
+                activityTypes={activeActivityTypes}
+                muscleGroups={muscleGroups}
+                markedActivityIds={includedActivityIds}
+                onSelect={(activityId) => handleAddItem('activity', activityId)}
+                onClose={() => setAddPickerOpen(false)}
+              />
+            )}
 
             {items.length === 0 ? (
               <p className="rounded-xl bg-[var(--ft-bg-subtle)] px-3 py-4 text-center ft-text-xs text-[var(--ft-text-muted)]">
@@ -381,195 +443,241 @@ export function WorkoutRoutineModal({
               </p>
             ) : (
               <ul className="space-y-2">
-                {items.map((item, idx) => (
-                  <li
-                    key={item.key}
-                    className="space-y-2 rounded-xl bg-[var(--ft-bg-subtle)] p-2.5"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <span className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">
-                          #{idx + 1}
-                        </span>
-                        {routineType === 'regular' && (
-                          <select
-                            aria-label={`대상 유형 ${idx + 1}`}
-                            value={item.target_type}
-                            onChange={(e) => {
-                              const nextTargetType = e.target.value as DraftTargetType
-                              handleUpdateItem(item.key, {
-                                target_type: nextTargetType,
-                                goal_type:
-                                  nextTargetType === 'muscle_group' && item.goal_type === 'none'
-                                    ? 'sets'
-                                    : item.goal_type,
-                              })
-                            }}
-                            className="rounded-md border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 ft-text-2xs font-medium text-[var(--ft-text-secondary)]"
-                          >
-                            <option value="muscle_group" disabled={muscleGroups.length === 0}>
-                              부위 목표
-                            </option>
-                            <option value="activity" disabled={activeActivityTypes.length === 0}>
-                              개별 활동
-                            </option>
-                          </select>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-0.5">
-                        <button
-                          type="button"
-                          onClick={() => handleMoveItem(idx, -1)}
-                          disabled={idx === 0}
-                          aria-label={`항목 ${idx + 1} 위로`}
-                          className={GHOST_ICON_BTN_CLASS}
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleMoveItem(idx, 1)}
-                          disabled={idx === items.length - 1}
-                          aria-label={`항목 ${idx + 1} 아래로`}
-                          className={GHOST_ICON_BTN_CLASS}
-                        >
-                          ↓
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveItem(item.key)}
-                          aria-label={`항목 ${idx + 1} 제거`}
-                          className={GHOST_DANGER_BTN_CLASS}
-                        >
-                          제거
-                        </button>
-                      </div>
-                    </div>
+                {items.map((item, idx) => {
+                  const isMg = routineType === 'regular' && item.target_type === 'muscle_group'
+                  const selectedActivity = isMg
+                    ? undefined
+                    : allActivityById.get(item.activity_type_id)
+                  const assignedGroup =
+                    selectedActivity?.muscle_group_id != null
+                      ? muscleGroupById.get(selectedActivity.muscle_group_id) ?? null
+                      : null
+                  const isReplacing = !isMg && replacingItemKey === item.key
 
-                    <div className="grid gap-2 sm:grid-cols-3">
-                      {(() => {
-                        const isMg = routineType === 'regular' && item.target_type === 'muscle_group'
-                        const targetLabel = isMg ? `부위 ${idx + 1}` : `활동 ${idx + 1}`
-                        const targetOptions = isMg ? muscleGroups : activeActivityTypes
-                        return (
+                  return (
+                    <li
+                      key={item.key}
+                      className="space-y-2 rounded-xl bg-[var(--ft-bg-subtle)] p-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <span className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">
+                            #{idx + 1}
+                          </span>
+                          {routineType === 'regular' && (
+                            <span
+                              className={`${STATUS_BADGE_BASE_CLASS} ${
+                                isMg
+                                  ? STATUS_BADGE_TONE_CLASSES.accent
+                                  : STATUS_BADGE_TONE_CLASSES.neutral
+                              }`}
+                            >
+                              {isMg ? '부위 목표' : '개별 활동'}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => handleMoveItem(idx, -1)}
+                            disabled={idx === 0}
+                            aria-label={`항목 ${idx + 1} 위로`}
+                            className={GHOST_ICON_BTN_CLASS}
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleMoveItem(idx, 1)}
+                            disabled={idx === items.length - 1}
+                            aria-label={`항목 ${idx + 1} 아래로`}
+                            className={GHOST_ICON_BTN_CLASS}
+                          >
+                            ↓
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveItem(item.key)}
+                            aria-label={`항목 ${idx + 1} 제거`}
+                            className={GHOST_DANGER_BTN_CLASS}
+                          >
+                            제거
+                          </button>
+                        </div>
+                      </div>
+
+                      {!isMg && (
+                        <>
+                          <div className="flex min-w-0 items-center justify-between gap-2 rounded-lg bg-[var(--ft-bg-surface)] px-2.5 py-1.5">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              {selectedActivity && (
+                                <span
+                                  aria-hidden="true"
+                                  data-activity-color={resolveActivityTypeColor(selectedActivity)}
+                                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-[var(--ft-at-border)] bg-[var(--ft-at-bar)]"
+                                />
+                              )}
+                              <span className="truncate text-xs font-semibold text-[var(--ft-text-primary)]">
+                                {selectedActivity?.name ?? '알 수 없는 활동'}
+                              </span>
+                              {assignedGroup && (
+                                <span
+                                  className={`${STATUS_BADGE_BASE_CLASS} ${MUTED_BADGE_TONE_CLASS}`}
+                                >
+                                  {assignedGroup.name}
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              aria-label={`활동 ${idx + 1} 변경`}
+                              aria-expanded={isReplacing}
+                              disabled={activeActivityTypes.length === 0}
+                              onClick={() => handleToggleReplacePicker(item.key)}
+                              className={GHOST_ACCENT_BTN_CLASS}
+                            >
+                              변경
+                            </button>
+                          </div>
+
+                          {isReplacing && (
+                            <WorkoutActivityPicker
+                              key={`replace-picker-${item.key}`}
+                              title={`활동 ${idx + 1} 변경`}
+                              activityTypes={activeActivityTypes}
+                              muscleGroups={muscleGroups}
+                              initialGroupFilter={getInitialFilterForActivity(selectedActivity)}
+                              selectedActivityId={selectedActivity?.id ?? null}
+                              surface="surface"
+                              onSelect={(activityId) => {
+                                handleUpdateItem(item.key, {
+                                  activity_type_id: String(activityId),
+                                })
+                                setReplacingItemKey(null)
+                              }}
+                              onClose={() => setReplacingItemKey(null)}
+                            />
+                          )}
+                        </>
+                      )}
+
+                      <div className={`grid gap-2 ${isMg ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                        {isMg && (
                           <label className="block">
-                            <span className="sr-only">{targetLabel}</span>
+                            <span className="sr-only">부위 {idx + 1}</span>
                             <select
-                              aria-label={targetLabel}
-                              value={isMg ? item.muscle_group_id : item.activity_type_id}
+                              aria-label={`부위 ${idx + 1}`}
+                              value={item.muscle_group_id}
                               onChange={(e) =>
-                                handleUpdateItem(
-                                  item.key,
-                                  isMg
-                                    ? { muscle_group_id: e.target.value }
-                                    : { activity_type_id: e.target.value },
-                                )
+                                handleUpdateItem(item.key, {
+                                  muscle_group_id: e.target.value,
+                                })
                               }
                               className="w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1.5 text-xs text-[var(--ft-text-primary)]"
                             >
-                              {targetOptions.map((opt) => (
+                              {muscleGroups.map((opt) => (
                                 <option key={opt.id} value={String(opt.id)}>
                                   {opt.name}
                                 </option>
                               ))}
                             </select>
                           </label>
-                        )
-                      })()}
+                        )}
 
-                      {routineType === 'regular' ? (
-                        <>
+                        {routineType === 'regular' ? (
+                          <>
+                            <label className="block">
+                              <span className="sr-only">목표 유형 {idx + 1}</span>
+                              <select
+                                aria-label={`목표 유형 ${idx + 1}`}
+                                value={item.goal_type}
+                                onChange={(e) =>
+                                  handleUpdateItem(item.key, {
+                                    goal_type: e.target.value as WorkoutRoutineGoalType,
+                                  })
+                                }
+                                className="w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1.5 text-xs text-[var(--ft-text-primary)]"
+                              >
+                                {GOAL_TYPE_OPTIONS.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+
+                            {item.goal_type !== 'none' && (
+                              <label className="block">
+                                <span className="sr-only">목표 값 {idx + 1}</span>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  aria-label={`목표 값 ${idx + 1}`}
+                                  value={item.goal_value}
+                                  onChange={(e) =>
+                                    handleUpdateItem(item.key, { goal_value: e.target.value })
+                                  }
+                                  placeholder="목표 값"
+                                  className="w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1.5 text-xs text-[var(--ft-text-primary)]"
+                                />
+                              </label>
+                            )}
+                          </>
+                        ) : (
                           <label className="block">
-                            <span className="sr-only">목표 유형 {idx + 1}</span>
+                            <span className="sr-only">측정 단위 {idx + 1}</span>
                             <select
-                              aria-label={`목표 유형 ${idx + 1}`}
-                              value={item.goal_type}
+                              aria-label={`측정 단위 ${idx + 1}`}
+                              value={item.metric_unit}
                               onChange={(e) =>
                                 handleUpdateItem(item.key, {
-                                  goal_type: e.target.value as WorkoutRoutineGoalType,
+                                  metric_unit: e.target.value as WorkoutBenchmarkUnit,
                                 })
                               }
                               className="w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1.5 text-xs text-[var(--ft-text-primary)]"
                             >
-                              {GOAL_TYPE_OPTIONS.map((opt) => (
-                                <option key={opt.value} value={opt.value}>
-                                  {opt.label}
+                              {WORKOUT_BENCHMARK_UNITS.map((unit) => (
+                                <option key={unit} value={unit}>
+                                  {unit}
                                 </option>
                               ))}
                             </select>
                           </label>
-
-                          {item.goal_type !== 'none' && (
-                            <label className="block">
-                              <span className="sr-only">목표 값 {idx + 1}</span>
-                              <input
-                                type="number"
-                                min={1}
-                                aria-label={`목표 값 ${idx + 1}`}
-                                value={item.goal_value}
-                                onChange={(e) =>
-                                  handleUpdateItem(item.key, { goal_value: e.target.value })
-                                }
-                                placeholder="목표 값"
-                                className="w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1.5 text-xs text-[var(--ft-text-primary)]"
-                              />
-                            </label>
-                          )}
-                        </>
-                      ) : (
-                        <label className="block">
-                          <span className="sr-only">측정 단위 {idx + 1}</span>
-                          <select
-                            aria-label={`측정 단위 ${idx + 1}`}
-                            value={item.metric_unit}
-                            onChange={(e) =>
-                              handleUpdateItem(item.key, {
-                                metric_unit: e.target.value as WorkoutBenchmarkUnit,
-                              })
-                            }
-                            className="w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1.5 text-xs text-[var(--ft-text-primary)]"
-                          >
-                            {WORKOUT_BENCHMARK_UNITS.map((unit) => (
-                              <option key={unit} value={unit}>
-                                {unit}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      )}
-                    </div>
-
-                    {isItemGoalPerSideEligible(item, routineType) && (
-                      <div className="space-y-0.5 pt-0.5">
-                        <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--ft-text-primary)]">
-                          <input
-                            type="checkbox"
-                            aria-label={`좌/우 각각 목표 ${idx + 1}`}
-                            checked={item.goal_per_side}
-                            onChange={(e) =>
-                              handleUpdateItem(item.key, { goal_per_side: e.target.checked })
-                            }
-                            className="h-3.5 w-3.5 accent-[var(--ft-accent)]"
-                          />
-                          <span>좌/우 각각 목표</span>
-                        </label>
-                        <p className="pl-5 ft-text-2xs text-[var(--ft-text-muted)]">
-                          좌·우 각각 목표 값을 달성해야 완료로 처리됩니다.
-                        </p>
+                        )}
                       </div>
-                    )}
 
-                    <input
-                      type="text"
-                      maxLength={160}
-                      aria-label={`항목 메모 ${idx + 1}`}
-                      value={item.note}
-                      onChange={(e) => handleUpdateItem(item.key, { note: e.target.value })}
-                      placeholder="항목 메모 (예: 정자세, 1RM)"
-                      className="w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1.5 text-xs text-[var(--ft-text-primary)]"
-                    />
-                  </li>
-                ))}
+                      {isItemGoalPerSideEligible(item, routineType) && (
+                        <div className="space-y-0.5 pt-0.5">
+                          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--ft-text-primary)]">
+                            <input
+                              type="checkbox"
+                              aria-label={`좌/우 각각 목표 ${idx + 1}`}
+                              checked={item.goal_per_side}
+                              onChange={(e) =>
+                                handleUpdateItem(item.key, { goal_per_side: e.target.checked })
+                              }
+                              className="h-3.5 w-3.5 accent-[var(--ft-accent)]"
+                            />
+                            <span>좌/우 각각 목표</span>
+                          </label>
+                          <p className="pl-5 ft-text-2xs text-[var(--ft-text-muted)]">
+                            좌·우 각각 목표 값을 달성해야 완료로 처리됩니다.
+                          </p>
+                        </div>
+                      )}
+
+                      <input
+                        type="text"
+                        maxLength={160}
+                        aria-label={`항목 메모 ${idx + 1}`}
+                        value={item.note}
+                        onChange={(e) => handleUpdateItem(item.key, { note: e.target.value })}
+                        placeholder="항목 메모 (예: 정자세, 1RM)"
+                        className="w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1.5 text-xs text-[var(--ft-text-primary)]"
+                      />
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </div>
