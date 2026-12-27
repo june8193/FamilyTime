@@ -1,13 +1,14 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import type { WorkoutRoutineItemInput, WorkoutRoutinePayload } from '../transport/trackerTransport'
-import type {
-  ActivityTypeItem,
-  WorkoutBenchmarkUnit,
-  WorkoutMuscleGroup,
-  WorkoutRoutine,
-  WorkoutRoutineGoalType,
-  WorkoutRoutineType,
+import {
+  WORKOUT_BENCHMARK_UNITS,
+  type ActivityTypeItem,
+  type WorkoutBenchmarkUnit,
+  type WorkoutMuscleGroup,
+  type WorkoutRoutine,
+  type WorkoutRoutineGoalType,
+  type WorkoutRoutineType,
 } from '../types/tracker'
 import { isActivityColorKey, type ActivityColorKey } from '../utils/activityColor'
 import { ColorSwatchPicker } from './ColorSwatchPicker'
@@ -21,8 +22,6 @@ const GOAL_TYPE_OPTIONS: readonly { value: WorkoutRoutineGoalType; label: string
   { value: 'minutes', label: '시간(분)' },
   { value: 'count', label: '건수(완료)' },
 ]
-
-const BENCHMARK_UNIT_OPTIONS: readonly WorkoutBenchmarkUnit[] = ['회', 'kg', '초', '분', 'km', 'm']
 
 type DraftTargetType = 'activity' | 'muscle_group'
 
@@ -522,7 +521,7 @@ export function WorkoutRoutineModal({
                             }
                             className="w-full rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1.5 text-xs text-[var(--ft-text-primary)]"
                           >
-                            {BENCHMARK_UNIT_OPTIONS.map((unit) => (
+                            {WORKOUT_BENCHMARK_UNITS.map((unit) => (
                               <option key={unit} value={unit}>
                                 {unit}
                               </option>

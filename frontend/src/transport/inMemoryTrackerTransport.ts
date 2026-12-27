@@ -1,17 +1,19 @@
-import type {
-  ActivityTypeItem,
-  BreastfeedingSide,
-  EntryFieldPresetItem,
-  EntryItem,
-  EntryPrefillHints,
-  RoutineRuleItem,
-  TrackerDetail,
-  TrackerNoticeItem,
-  TrackerSummary,
-  WorkoutMuscleGroup,
-  WorkoutRoutine,
-  WorkoutRoutineItem,
-  WorkoutRoutineType,
+import {
+  WORKOUT_BENCHMARK_UNITS,
+  type ActivityTypeItem,
+  type BreastfeedingSide,
+  type EntryFieldPresetItem,
+  type EntryItem,
+  type EntryPrefillHints,
+  type RoutineRuleItem,
+  type TrackerDetail,
+  type TrackerNoticeItem,
+  type TrackerSummary,
+  type WorkoutBenchmarkUnit,
+  type WorkoutMuscleGroup,
+  type WorkoutRoutine,
+  type WorkoutRoutineItem,
+  type WorkoutRoutineType,
 } from '../types/tracker'
 import {
   createClientId,
@@ -24,7 +26,7 @@ import {
 import { filterValidFieldDetails, normalizeMultiSelectValues } from '../utils/activityCatalog'
 import { getLocalDateKey } from '../utils/localDateKey'
 import { isRoutineRuleExpired } from '../utils/routineRules'
-import { removeMuscleGroupFromRoutineItems } from '../utils/workoutRoutines'
+import { removeMuscleGroupFromRoutineItems } from '../utils/workoutToday'
 
 export interface InMemoryTrackerSeed {
   clientId?: string
@@ -46,6 +48,10 @@ const DEFAULT_WORKOUT_MUSCLE_GROUPS: readonly { name: string; color: string }[] 
   { name: '코어', color: 'teal' },
   { name: '유산소', color: 'orange' },
 ]
+
+const VALID_WORKOUT_BENCHMARK_UNITS: ReadonlySet<string> = new Set(WORKOUT_BENCHMARK_UNITS)
+
+const MAX_WORKOUT_ROUTINE_GOAL_VALUE = 100000
 
 export interface InMemoryTrackerTransport extends TrackerTransport {
   failNext(operation: keyof TrackerTransport, error: Error): void
@@ -265,10 +271,17 @@ export function createInMemoryTrackerTransport(
           422,
         )
       }
+      let metricUnit: WorkoutBenchmarkUnit | null = null
       if (routineType === 'benchmark') {
         if (muscleGroupId !== null) {
           throw new TransportError(
             'Benchmark routine items only support activity_type_id',
+            422,
+          )
+        }
+        if (item.goal_type != null || item.goal_value != null) {
+          throw new TransportError(
+            'Benchmark routine items must not set goal_type or goal_value',
             422,
           )
         }
@@ -278,18 +291,55 @@ export function createInMemoryTrackerTransport(
             422,
           )
         }
+        if (item.metric_unit == null) {
+          throw new TransportError(
+            'Benchmark routine items require metric_unit',
+            422,
+          )
+        }
+        if (!VALID_WORKOUT_BENCHMARK_UNITS.has(item.metric_unit)) {
+          throw new TransportError(
+            `metric_unit must be one of ${WORKOUT_BENCHMARK_UNITS.join(', ')}`,
+            422,
+          )
+        }
+        metricUnit = item.metric_unit
       } else {
+        if (item.metric_unit != null) {
+          throw new TransportError(
+            'Regular routine items must not set metric_unit',
+            422,
+          )
+        }
         const effectiveGoalType = item.goal_type ?? 'none'
+        if (effectiveGoalType === 'none') {
+          if (item.goal_value != null) {
+            throw new TransportError(
+              "goal_value must be null when goal_type is 'none'",
+              422,
+            )
+          }
+          if (goalPerSide) {
+            throw new TransportError(
+              "goal_per_side cannot be true when goal_type is 'none'",
+              422,
+            )
+          }
+        } else if (
+          item.goal_value == null ||
+          !Number.isInteger(item.goal_value) ||
+          item.goal_value < 1 ||
+          item.goal_value > MAX_WORKOUT_ROUTINE_GOAL_VALUE
+        ) {
+          throw new TransportError(
+            `goal_value must be an integer between 1 and ${MAX_WORKOUT_ROUTINE_GOAL_VALUE} for goal_type '${effectiveGoalType}'`,
+            422,
+          )
+        }
         if (goalPerSide) {
           if (muscleGroupId !== null) {
             throw new TransportError(
               'goal_per_side is not supported for muscle group targets',
-              422,
-            )
-          }
-          if (effectiveGoalType === 'none') {
-            throw new TransportError(
-              "goal_per_side cannot be true when goal_type is 'none'",
               422,
             )
           }
@@ -313,7 +363,7 @@ export function createInMemoryTrackerTransport(
             ? (item.goal_value ?? null)
             : null,
         goal_per_side: routineType === 'regular' ? goalPerSide : false,
-        metric_unit: routineType === 'benchmark' ? (item.metric_unit ?? '회') : null,
+        metric_unit: metricUnit,
         note: item.note?.trim() || null,
         display_order: idx,
       }

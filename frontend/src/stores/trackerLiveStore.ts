@@ -1,5 +1,5 @@
 import type { ToastController } from '../controllers/toastController'
-import { removeMuscleGroupFromRoutineItems } from '../utils/workoutRoutines'
+import { removeMuscleGroupFromRoutineItems } from '../utils/workoutToday'
 import {
   EMPTY_PREFILL,
   TransportError,
