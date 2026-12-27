@@ -6,8 +6,8 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** claimed
 
-- [ ] 상대 증감, "지금" 설정, 현재 시각 클램핑, 역전 보정(`endedAt >= startedAt`)이 단일 모듈을 통해 일관되게 처리된다.
-- [ ] 시작 시각 보정으로 종료 시각이 함께 조정된 뒤 종료 시각이 외부에서 바뀌면 연계 안내 문구가 폴백/해제 규칙에 맞게 전환된다.
-- [ ] 수동 직접 입력 및 `readOnly` 모드 동작이 기존과 동일하며, 사전 합의된 테스트 심(`Frontend Entry Time Adjustment Seam`)으로 핵심 불변식이 모두 통과한다.
+- [x] 상대 증감, "지금" 설정, 현재 시각 클램핑, 역전 보정(`endedAt >= startedAt`)이 단일 모듈을 통해 일관되게 처리된다.
+- [x] 시작 시각 보정으로 종료 시각이 함께 조정된 뒤 종료 시각이 외부에서 바뀌면 연계 안내 문구가 폴백/해제 규칙에 맞게 전환된다.
+- [x] 수동 직접 입력 및 `readOnly` 모드 동작이 기존과 동일하며, 사전 합의된 테스트 심(`Frontend Entry Time Adjustment Seam`)으로 핵심 불변식이 모두 통과한다.
