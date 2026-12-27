@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-update-glossary-workout-domain-terms
 
-**Status:** claimed
+**Status:** resolved
 
 - [x] 운동 루틴 규칙, 부위 대기 `localStorage` 영속화, 완료 접힘 상태, 방향 반전·타이머 시작·빠른 기록 오케스트레이션이 단일 깊은 모듈 뒤에 캡슐화된다.
 - [x] 사전 합의된 테스트 심(`Frontend Workout Home Integration Seam`)에서 좌/우 목표·방향 추천·부위 대기 복원·접힘·`Viewer` 격리가 검증된다.
