@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { appMetadata } from 'virtual:app-metadata'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { LegalPage, type LegalPageVariant } from './components/LegalPage'
+import { PublicFooterLinks } from './components/PublicFooterLinks'
 import { TrackerShell } from './components/TrackerShell'
 import { useDocumentTitle } from './hooks/useDocumentTitle'
 import type { MemberProfile } from './types/tracker'
@@ -176,23 +177,7 @@ function AppContent() {
           )}
 
           <footer className="mt-6 flex flex-col items-center gap-2 border-t border-[var(--ft-border)] pt-4 text-xs text-[var(--ft-text-muted)]">
-            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5">
-              <a href="/guide" className="transition hover:text-[var(--ft-text-primary)]">
-                사용법 안내
-              </a>
-              <span aria-hidden="true" className="text-[var(--ft-border-strong)]">
-                ·
-              </span>
-              <a href="/privacy" className="transition hover:text-[var(--ft-text-primary)]">
-                개인정보처리방침
-              </a>
-              <span aria-hidden="true" className="text-[var(--ft-border-strong)]">
-                ·
-              </span>
-              <a href="/terms" className="transition hover:text-[var(--ft-text-primary)]">
-                서비스 약관
-              </a>
-            </div>
+            <PublicFooterLinks />
             <p className="text-[11px] tabular-nums text-[var(--ft-text-muted)]">
               {formatAppVersionLabel(appMetadata)}
             </p>
