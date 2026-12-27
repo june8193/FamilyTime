@@ -5,11 +5,7 @@ import { describe, expect, it } from 'vitest'
 const srcRoot = resolve(import.meta.dirname)
 const indexCss = readFileSync(resolve(srcRoot, 'index.css'), 'utf8')
 
-// Explicitly excluded by Ticket 03 scope guard (must be updated in a separate task).
-const SCOPE_GUARDED_FILES = new Set([
-  'App.tsx',
-  'components/AppSettingsAboutSection.tsx',
-])
+const SCOPE_GUARDED_FILES = new Set<string>()
 
 function parseRawColorTokens(css: string): Map<string, string> {
   const tokens = new Map<string, string>()
@@ -189,7 +185,7 @@ describe('WCAG 1.4.3 / 1.4.11 contrast token contract', () => {
     expect(indexCss).toContain('scrollbar-color: var(--ft-scrollbar-thumb-dark) var(--ft-bg-canvas-dark);')
   })
 
-  it('removes failing text-white pairings on --ft-accent and --ft-danger-text outside scope-guarded files', () => {
+  it('removes failing text-white pairings on --ft-accent and --ft-danger-text across all source files', () => {
     const violations = findUnguardedViolations(
       /(bg-\[var\(--ft-(accent|danger-text)\)\].*\btext-white\b|\btext-white\b.*bg-\[var\(--ft-(accent|danger-text)\)\])/,
     )
@@ -198,7 +194,7 @@ describe('WCAG 1.4.3 / 1.4.11 contrast token contract', () => {
 })
 
 describe('rem typography contract', () => {
-  it('replaces all fixed text-[10px] and text-[11px] utilities with rem-based utilities outside scope-guarded files', () => {
+  it('replaces all fixed text-[10px] and text-[11px] utilities with rem-based utilities across all source files', () => {
     const violations = findUnguardedViolations(/text-\[1[01]px\]/)
     expect(violations).toEqual([])
   })

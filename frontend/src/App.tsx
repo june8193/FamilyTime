@@ -150,7 +150,7 @@ function AppContent() {
 
           <a
             href="/auth/google/login"
-            className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[var(--ft-accent)] px-4 py-2.5 text-sm font-medium text-white transition hover:opacity-90"
+            className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[var(--ft-accent)] px-4 py-2.5 text-sm font-medium text-[var(--ft-accent-fg)] transition hover:opacity-90"
           >
             Google로 로그인
           </a>
@@ -178,7 +178,7 @@ function AppContent() {
 
           <footer className="mt-6 flex flex-col items-center gap-2 border-t border-[var(--ft-border)] pt-4 text-xs text-[var(--ft-text-muted)]">
             <PublicFooterLinks />
-            <p className="text-[11px] tabular-nums text-[var(--ft-text-muted)]">
+            <p className="ft-text-xs tabular-nums text-[var(--ft-text-muted)]">
               {formatAppVersionLabel(appMetadata)}
             </p>
           </footer>

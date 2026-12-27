@@ -141,7 +141,7 @@ export function AppSettingsAboutSection({
             <button
               type="button"
               onClick={() => onApplyUpdate?.()}
-              className="rounded-xl bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-bold text-white transition hover:opacity-90"
+              className="rounded-xl bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-bold text-[var(--ft-accent-fg)] transition hover:opacity-90"
             >
               지금 업데이트
             </button>
