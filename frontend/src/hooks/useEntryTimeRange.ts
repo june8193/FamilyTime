@@ -72,40 +72,32 @@ export function useEntryTimeRange({
   const [endStatusMessage, setEndStatusMessage] = useState<string | null>(null)
   const [trackedStartedAt, setTrackedStartedAt] = useState(startedAt)
   const [trackedEndedAt, setTrackedEndedAt] = useState(endedAt)
-  const [trackedSupportsTimer, setTrackedSupportsTimer] = useState(supportsTimer)
+  const [trackedCanEditEndedAt, setTrackedCanEditEndedAt] = useState(canEditEndedAt)
   const getNow = now ?? Date.now
   const { currentNowMs: clockNowMs, recordActionNow } = useActionClock(
     !readOnly && now === undefined,
   )
   const currentNowMs = now ? now() : clockNowMs
 
-  if (trackedStartedAt !== startedAt) {
-    setTrackedStartedAt(startedAt)
-    if (endStatusMessage !== null) {
-      setEndStatusMessage(null)
-    }
+  const startedAtChanged = trackedStartedAt !== startedAt
+  const endedAtChanged = trackedEndedAt !== endedAt
+  const canEditEndedAtChanged = trackedCanEditEndedAt !== canEditEndedAt
+
+  if (startedAtChanged) setTrackedStartedAt(startedAt)
+  if (endedAtChanged) setTrackedEndedAt(endedAt)
+  if (canEditEndedAtChanged) setTrackedCanEditEndedAt(canEditEndedAt)
+
+  const shouldClearEndStatus = startedAtChanged || (canEditEndedAtChanged && !canEditEndedAt)
+  if (shouldClearEndStatus && endStatusMessage !== null) {
+    setEndStatusMessage(null)
   }
 
-  if (trackedSupportsTimer !== supportsTimer) {
-    setTrackedSupportsTimer(supportsTimer)
-    if (!supportsTimer) {
-      if (endStatusMessage !== null) {
-        setEndStatusMessage(null)
-      }
-      if (startStatusFeedback?.linkedEndedAt !== undefined) {
-        setStartStatusFeedback(unlinkStartStatusFeedback(startStatusFeedback))
-      }
-    }
-  }
-
-  if (trackedEndedAt !== endedAt) {
-    setTrackedEndedAt(endedAt)
-    if (
-      startStatusFeedback?.linkedEndedAt !== undefined &&
-      startStatusFeedback.linkedEndedAt !== endedAt
-    ) {
-      setStartStatusFeedback(unlinkStartStatusFeedback(startStatusFeedback))
-    }
+  const shouldUnlinkStartFeedback =
+    startStatusFeedback?.linkedEndedAt !== undefined &&
+    ((canEditEndedAtChanged && !canEditEndedAt) ||
+      (endedAtChanged && startStatusFeedback.linkedEndedAt !== endedAt))
+  if (shouldUnlinkStartFeedback) {
+    setStartStatusFeedback(unlinkStartStatusFeedback(startStatusFeedback))
   }
 
   const startStepper = getStartTimeStepperState(startedAt, currentNowMs)
@@ -144,7 +136,11 @@ export function useEntryTimeRange({
     onEndedAtChange?.(result.endedAt)
   }
 
-  const startOptions = (nowMs: number) => ({ endedAt, supportsTimer: canEditEndedAt, nowMs })
+  const buildStartOptions = (nowMs: number) => ({
+    endedAt,
+    supportsTimer: canEditEndedAt,
+    nowMs,
+  })
 
   return {
     start: {
@@ -160,13 +156,13 @@ export function useEntryTimeRange({
       onSetNow: () =>
         runAdjustment(
           readOnly,
-          (nowMs) => setStartTimeToNow(startOptions(nowMs)),
+          (nowMs) => setStartTimeToNow(buildStartOptions(nowMs)),
           applyStartAdjustment,
         ),
       onNudge: (deltaMinutes) =>
         runAdjustment(
           readOnly,
-          (nowMs) => nudgeStartTime(startedAt, deltaMinutes, startOptions(nowMs)),
+          (nowMs) => nudgeStartTime(startedAt, deltaMinutes, buildStartOptions(nowMs)),
           applyStartAdjustment,
         ),
     },

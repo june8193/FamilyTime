@@ -516,7 +516,7 @@ describe('useEntryTimeRange', () => {
           supportsTimer: true,
           onStartedAtChange,
           onEndedAtChange,
-        },
+        } as UseEntryTimeRangeOptions,
       },
     )
 
@@ -551,6 +551,33 @@ describe('useEntryTimeRange', () => {
     })
     expect(toggled.result.current.start.statusMessage).toContain('현재 시각')
     expect(toggled.result.current.start.statusMessage).not.toContain('종료 시각')
+    expect(toggled.result.current.end.statusMessage).toBeNull()
+
+    // Removing onEndedAtChange while supportsTimer stays true also unlinks/clears end notices
+    act(() => {
+      toggled.result.current.start.onNudge(10)
+      toggled.result.current.end.onNudge(-30)
+    })
+    expect(toggled.result.current.start.statusMessage).toContain('종료 시각')
+    expect(toggled.result.current.end.statusMessage).toContain('0분')
+
+    toggled.rerender({
+      startedAt: '2026-12-18T15:25',
+      endedAt: '2026-12-18T15:28',
+      supportsTimer: true,
+      onStartedAtChange,
+    })
+    expect(toggled.result.current.start.statusMessage).toContain('현재 시각')
+    expect(toggled.result.current.start.statusMessage).not.toContain('종료 시각')
+    expect(toggled.result.current.end.statusMessage).toBeNull()
+
+    toggled.rerender({
+      startedAt: '2026-12-18T15:25',
+      endedAt: '2026-12-18T15:28',
+      supportsTimer: true,
+      onStartedAtChange,
+      onEndedAtChange,
+    })
     expect(toggled.result.current.end.statusMessage).toBeNull()
   })
 })

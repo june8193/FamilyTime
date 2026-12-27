@@ -163,10 +163,10 @@ export function getStartTimeStepperState(
   startedAt: string,
   nowMs: number = Date.now(),
 ): { plusDisabled: boolean; minusDisabled: boolean } {
-  const hasValidValue = parseLocalDateTimeMinutesMs(startedAt) !== null
+  const startedAtMs = parseLocalDateTimeMinutesMs(startedAt)
   return {
-    plusDisabled: !hasValidValue || isAtOrAfterNowMinute(startedAt, nowMs),
-    minusDisabled: !hasValidValue,
+    plusDisabled: startedAtMs === null || startedAtMs >= floorToMinuteMs(nowMs),
+    minusDisabled: startedAtMs === null,
   }
 }
 
