@@ -4,8 +4,8 @@
   "description": "가족 일상 기록 및 실시간 타이머",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f8fafc",
-  "theme_color": "#0f172a",
+  "background_color": "#FAF8F5",
+  "theme_color": "#FAF8F5",
   "icons": [
     {
       "src": "/icons/icon-192.png",

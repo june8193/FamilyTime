@@ -38,6 +38,7 @@ describe('FamilyTime auth shell', () => {
     expect(screen.queryByText(/Subject|Tracker/i)).not.toBeInTheDocument()
 
     const footer = screen.getByRole('contentinfo')
+    expect(within(footer).getByRole('link', { name: '사용법 안내' })).toHaveAttribute('href', '/guide')
     expect(within(footer).getByRole('link', { name: '개인정보처리방침' })).toHaveAttribute('href', '/privacy')
     expect(within(footer).getByRole('link', { name: '서비스 약관' })).toHaveAttribute('href', '/terms')
     expect(within(footer).getByText(/^v\d+\.\d+\.\d+ · \d{4}-\d{2}-\d{2}$/)).toBeInTheDocument()

@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import html
 import secrets
 import time
 import traceback
@@ -9,7 +10,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -75,8 +76,13 @@ def bootstrap_initial_admins(db: Session, emails: list[str]) -> None:
     db.commit()
 
 
-_NO_CACHE_FILES = frozenset({"index.html", "version.json", "manifest.webmanifest"})
+_NO_CACHE_FILES = frozenset({"index.html", "version.json", "manifest.webmanifest", "robots.txt"})
 _NO_CACHE_HEADERS = {"Cache-Control": "no-cache"}
+_GUIDE_HTML_PATHS = frozenset({"guide", "guide/", "guide/index.html"})
+_GUIDE_HTML_HEADERS = {
+    **_NO_CACHE_HEADERS,
+    "X-Robots-Tag": "noindex, nofollow",
+}
 _IMMUTABLE_ASSET_HEADERS = {"Cache-Control": "public, max-age=31536000, immutable"}
 
 
@@ -88,19 +94,31 @@ def _spa_cache_headers(rel_path: str) -> dict[str, str] | None:
     return None
 
 
-def _register_spa_routes(app: FastAPI, dist_dir: Path) -> None:
-    """Serve built SPA static assets and index.html fallback without shadowing /api or /auth."""
+def _register_spa_routes(app: FastAPI, dist_dir: Path, public_base_url: str = "") -> None:
+    """Serve built SPA static assets, public /guide HTML, and index.html fallback."""
     dist_root = dist_dir.resolve()
     index_html = dist_root / "index.html"
+    guide_html = dist_root / "guide" / "index.html"
+    normalized_base_url = public_base_url.strip().rstrip("/")
     if not index_html.is_file():
         return
 
     @app.get("/{full_path:path}", include_in_schema=False)
-    def serve_spa(full_path: str) -> FileResponse:
+    def serve_spa(full_path: str) -> Response:
         if full_path in ("api", "auth", "mcp", "oauth", ".well-known") or full_path.startswith(
             ("api/", "auth/", "mcp/", "oauth/", ".well-known/")
         ):
             raise HTTPException(status_code=404, detail="Not Found")
+
+        if full_path in _GUIDE_HTML_PATHS and guide_html.is_file():
+            if normalized_base_url:
+                escaped_og_image = html.escape(f"{normalized_base_url}/og-guide.png", quote=True)
+                content = guide_html.read_text(encoding="utf-8").replace(
+                    'content="/og-guide.png"',
+                    f'content="{escaped_og_image}"',
+                )
+                return HTMLResponse(content=content, headers=_GUIDE_HTML_HEADERS)
+            return FileResponse(guide_html, headers=_GUIDE_HTML_HEADERS)
 
         if full_path:
             candidate = (dist_root / full_path).resolve()
@@ -352,7 +370,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             include_in_schema=False,
         )
 
-    _register_spa_routes(app, resolved_settings.frontend_dist_dir)
+    _register_spa_routes(
+        app,
+        resolved_settings.frontend_dist_dir,
+        public_base_url=resolved_settings.public_base_url,
+    )
 
     return app
 

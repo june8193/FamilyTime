@@ -4,6 +4,7 @@ import {
   type AppUpdateSnapshot,
 } from '../controllers/appUpdateController'
 import type { AppMetadata } from '../utils/appMetadata'
+import { PublicFooterLinks } from './PublicFooterLinks'
 import { SETTINGS_DIVIDER_STACK_CLASS, SETTINGS_SECTION_CARD_CLASS } from './subtabStyles'
 
 const CHANGELOG_BADGE_CLASS: Record<string, string> = {
@@ -204,17 +205,7 @@ export function AppSettingsAboutSection({
         </div>
       )}
 
-      <div className="flex items-center justify-center gap-4 border-t border-[var(--ft-border)] pt-3 text-xs text-[var(--ft-text-muted)]">
-        <a href="/privacy" className="transition hover:text-[var(--ft-text-primary)]">
-          개인정보처리방침
-        </a>
-        <span aria-hidden="true" className="text-[var(--ft-border-strong)]">
-          ·
-        </span>
-        <a href="/terms" className="transition hover:text-[var(--ft-text-primary)]">
-          서비스 약관
-        </a>
-      </div>
+      <PublicFooterLinks className="border-t border-[var(--ft-border)] pt-3 text-xs text-[var(--ft-text-muted)]" />
     </div>
   )
 }
