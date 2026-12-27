@@ -43,6 +43,7 @@ export function ActiveTimerSheet({
       isActiveTimer
       readOnly={!canEdit}
       allowClearEndedAt={false}
+      allowCoreFieldOptionUpdates={false}
       fieldPresets={fieldPresets}
       nightSleepWindow={nightSleepWindow}
       onClose={onClose}

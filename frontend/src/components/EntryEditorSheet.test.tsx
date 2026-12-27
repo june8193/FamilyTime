@@ -583,10 +583,34 @@ describe('EntryEditorSheet integration seam', () => {
       screen.getByRole('group', { name: '수면 구분 (19:00~06:00 밤잠 자동 제안)' }),
     ).toBeInTheDocument()
     expect(resolveFieldPresets).toHaveBeenCalledWith(SLEEP_TYPE.id)
-    expect(resolveUpdateCoreFieldOptions).toHaveBeenCalledWith(
-      expect.objectContaining({ id: SLEEP_TYPE.id, code: SLEEP_TYPE.code }),
-    )
+    expect(resolveUpdateCoreFieldOptions).toHaveBeenCalledWith(SLEEP_TYPE.id)
     unmount()
+
+    resolveFieldPresets.mockClear()
+    resolveUpdateCoreFieldOptions.mockClear()
+
+    const { unmount: unmountDisabledUpdater } = render(
+      <EntryEditorShellProvider
+        value={{
+          nightSleepWindow: { start: '19:00', end: '06:00' },
+          resolveFieldPresets,
+          resolveUpdateCoreFieldOptions,
+        }}
+      >
+        <EntryEditorSheet
+          title="수면 타이머 보정"
+          iconCode={SLEEP_TYPE.code}
+          activityType={SLEEP_TYPE}
+          allowCoreFieldOptionUpdates={false}
+          onClose={vi.fn()}
+          onSubmit={vi.fn(async () => null)}
+        />
+      </EntryEditorShellProvider>,
+    )
+
+    expect(resolveFieldPresets).toHaveBeenCalledWith(SLEEP_TYPE.id)
+    expect(resolveUpdateCoreFieldOptions).not.toHaveBeenCalled()
+    unmountDisabledUpdater()
 
     resolveFieldPresets.mockClear()
     resolveUpdateCoreFieldOptions.mockClear()

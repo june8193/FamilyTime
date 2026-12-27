@@ -25,6 +25,8 @@ import { ActivityIcon } from './ActivityIcon'
 import { EntryFieldsSection } from './EntryFieldsSection'
 import { BottomSheetDialog } from './NativeDialog'
 
+export type CoreFieldOptionsUpdater = (fieldKey: string, options: string[]) => Promise<string | null>
+
 /**
  * Shared tracker-shell configuration supplied to nested entry/timer sheets so shells
  * assemble night-sleep window, preset controller, and core-field option updater once.
@@ -32,9 +34,7 @@ import { BottomSheetDialog } from './NativeDialog'
 export interface EntryEditorShellConfig {
   nightSleepWindow?: NightSleepWindow
   resolveFieldPresets?: (activityTypeId: number) => FieldPresetsController | undefined
-  resolveUpdateCoreFieldOptions?: (
-    activityType: ActivityTypeDescriptor,
-  ) => ((fieldKey: string, options: string[]) => Promise<string | null>) | undefined
+  resolveUpdateCoreFieldOptions?: (activityTypeId: number) => CoreFieldOptionsUpdater | undefined
 }
 
 const EntryEditorShellContext = createContext<EntryEditorShellConfig | null>(null)
@@ -86,10 +86,11 @@ export interface EntryEditorSheetProps {
   readOnly?: boolean
   hadSavedEndedAt?: boolean
   allowClearEndedAt?: boolean
+  allowCoreFieldOptionUpdates?: boolean
   defaultEndedAtToStartedAt?: boolean
   onClose: () => void
   onSubmit: (payload: SerializedEntryDraftPayload) => Promise<string | null>
-  onUpdateCoreFieldOptions?: (fieldKey: string, options: string[]) => Promise<string | null>
+  onUpdateCoreFieldOptions?: CoreFieldOptionsUpdater
   confirmRestrictedAction?: (details: Record<string, unknown>) => Promise<boolean>
   buildDetails?: (draft: EntryDraft) => Record<string, unknown>
   beforeForm?: ReactNode
@@ -212,6 +213,7 @@ export function EntryEditorSheet({
   readOnly = false,
   hadSavedEndedAt = false,
   allowClearEndedAt = true,
+  allowCoreFieldOptionUpdates = true,
   defaultEndedAtToStartedAt = false,
   onClose,
   onSubmit,
@@ -245,9 +247,13 @@ export function EntryEditorSheet({
       (activityType.id !== undefined
         ? shellConfig?.resolveFieldPresets?.(activityType.id)
         : undefined))
-  const resolvedOnUpdateCoreFieldOptions = readOnly
-    ? undefined
-    : (onUpdateCoreFieldOptions ?? shellConfig?.resolveUpdateCoreFieldOptions?.(activityType))
+  const resolvedOnUpdateCoreFieldOptions =
+    readOnly || !allowCoreFieldOptionUpdates
+      ? undefined
+      : (onUpdateCoreFieldOptions ??
+        (activityType.id !== undefined
+          ? shellConfig?.resolveUpdateCoreFieldOptions?.(activityType.id)
+          : undefined))
 
   const { draft, patchDraft, handleStartedAtChange, effectiveTimes } = useEntryDraft({
     activityType,

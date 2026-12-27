@@ -486,8 +486,10 @@ export function TrackerShell({
     }
   }
 
-  const resolvedActivityTypes =
-    allActivityTypes.length > 0 ? allActivityTypes : (activeTracker?.activity_types ?? [])
+  const resolvedActivityTypes = useMemo(
+    () => (allActivityTypes.length > 0 ? allActivityTypes : (activeTracker?.activity_types ?? [])),
+    [allActivityTypes, activeTracker],
+  )
   const canEditActiveTracker = Boolean(activeTracker && activeTracker.my_role !== 'Viewer')
   const entryEditorShellConfig = useMemo<EntryEditorShellConfig>(
     () => ({
@@ -496,11 +498,11 @@ export function TrackerShell({
         ? (activityTypeId) => buildFieldPresetsController(presets, activityTypeId, store)
         : undefined,
       resolveUpdateCoreFieldOptions: canEditActiveTracker
-        ? (targetType) => {
-            if (targetType.id === undefined) return undefined
-            const targetId = targetType.id
+        ? (activityTypeId) => {
+            const targetType = resolvedActivityTypes.find((a) => a.id === activityTypeId)
+            if (!targetType) return undefined
             return (fieldKey, options) =>
-              store.updateActivityType(targetId, {
+              store.updateActivityType(targetType.id, {
                 core_field_options: {
                   ...(targetType.core_field_options ?? {}),
                   [fieldKey]: options,
@@ -509,7 +511,7 @@ export function TrackerShell({
           }
         : undefined,
     }),
-    [activeTracker, canEditActiveTracker, presets, store],
+    [activeTracker, canEditActiveTracker, presets, resolvedActivityTypes, store],
   )
 
   const handleSelectActiveTimer = (timer: EntryItem) => {
