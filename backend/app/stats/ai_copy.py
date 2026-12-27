@@ -688,6 +688,20 @@ class _AiCopyBuildContext:
     muscle_groups: Sequence[WorkoutMuscleGroup] = ()
 
 
+def _init_ai_copy_lines(
+    title: str,
+    window: AiCopyWindow,
+    summary_lines: Sequence[str],
+) -> list[str]:
+    return [
+        f"# {title}",
+        f"기간: {window.start_label} ~ {window.end_label}",
+        "",
+        "## 요약",
+        *summary_lines,
+    ]
+
+
 def _build_daily_ai_copy_markdown(
     ctx: _AiCopyBuildContext,
     summary_lines_builder: Callable[[WindowAggregationResult], list[str]],
@@ -695,14 +709,7 @@ def _build_daily_ai_copy_markdown(
     age_suffix = format_subject_age_suffix(ctx.birth_date, ctx.window.end_local.date())
     summary_lines = summary_lines_builder(ctx.agg)
     summary_lines.extend(ctx.active_section.summary_lines)
-
-    lines = [
-        f"# {ctx.tracker_name} 일과{age_suffix}",
-        f"기간: {ctx.window.start_label} ~ {ctx.window.end_label}",
-        "",
-        "## 요약",
-        *summary_lines,
-    ]
+    lines = _init_ai_copy_lines(f"{ctx.tracker_name} 일과{age_suffix}", ctx.window, summary_lines)
     _append_chronological_entry_bullets(
         lines,
         ctx.agg,
@@ -738,14 +745,7 @@ def _build_general_ai_copy_markdown(ctx: _AiCopyBuildContext) -> str:
         else:
             summary_lines.append(f"- {item.name}: {item.count}회")
     summary_lines.extend(ctx.active_section.summary_lines)
-
-    lines = [
-        f"# {ctx.tracker_name} 기록",
-        f"기간: {ctx.window.start_label} ~ {ctx.window.end_label}",
-        "",
-        "## 요약",
-        *summary_lines,
-    ]
+    lines = _init_ai_copy_lines(f"{ctx.tracker_name} 기록", ctx.window, summary_lines)
     _append_chronological_entry_bullets(
         lines,
         ctx.agg,
@@ -801,14 +801,7 @@ def _build_workout_ai_copy_markdown(ctx: _AiCopyBuildContext) -> str:
     if metrics.benchmark_count > 0:
         summary_lines.append(f"- 기록 측정: {metrics.benchmark_count}건")
     summary_lines.extend(ctx.active_section.summary_lines)
-
-    lines = [
-        f"# {ctx.tracker_name} 운동 일지",
-        f"기간: {ctx.window.start_label} ~ {ctx.window.end_label}",
-        "",
-        "## 요약",
-        *summary_lines,
-    ]
+    lines = _init_ai_copy_lines(f"{ctx.tracker_name} 운동 일지", ctx.window, summary_lines)
     _append_chronological_entry_bullets(
         lines,
         ctx.agg,
@@ -847,14 +840,7 @@ def _build_diet_ai_copy_markdown(ctx: _AiCopyBuildContext) -> str:
         )
     )
     summary_lines.extend(ctx.active_section.summary_lines)
-
-    lines = [
-        f"# {ctx.tracker_name} 식단/수면 일지",
-        f"기간: {ctx.window.start_label} ~ {ctx.window.end_label}",
-        "",
-        "## 요약",
-        *summary_lines,
-    ]
+    lines = _init_ai_copy_lines(f"{ctx.tracker_name} 식단/수면 일지", ctx.window, summary_lines)
     _append_chronological_entry_bullets(
         lines,
         ctx.agg,

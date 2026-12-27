@@ -11,10 +11,14 @@ WORKOUT_TEMPLATE_DETAIL_KEYS: tuple[Literal["sets", "reps", "duration_seconds", 
     "side",
 )
 
-WORKOUT_BENCHMARK_DETAIL_KEYS: tuple[Literal["is_benchmark", "metric_value", "unit"], ...] = (
-    "is_benchmark",
+_WORKOUT_BENCHMARK_VALUE_KEYS: tuple[Literal["metric_value", "unit"], ...] = (
     "metric_value",
     "unit",
+)
+
+WORKOUT_BENCHMARK_DETAIL_KEYS: tuple[Literal["is_benchmark", "metric_value", "unit"], ...] = (
+    "is_benchmark",
+    *_WORKOUT_BENCHMARK_VALUE_KEYS,
 )
 
 WORKOUT_SUMMARY_EXCLUDED_DETAIL_KEYS: frozenset[str] = frozenset(
@@ -280,7 +284,9 @@ class ActivityTypeSpec:
             remaining_details = {
                 k: v
                 for k, v in details.items()
-                if k != "is_benchmark" and (k not in WORKOUT_BENCHMARK_DETAIL_KEYS or k in fields_by_key)
+                if k != "is_benchmark" and (
+                    k not in _WORKOUT_BENCHMARK_VALUE_KEYS or k in fields_by_key
+                )
             }
 
         unknown_keys = set(remaining_details.keys()) - set(fields_by_key.keys())

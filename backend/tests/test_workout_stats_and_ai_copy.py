@@ -1890,15 +1890,78 @@ def test_workout_summary_excluded_detail_keys_single_source_and_frontend_parity(
         re.DOTALL,
     )
     assert match is not None
-    frontend_keys = set(re.findall(r"'([^']+)'", match.group(1)))
+    frontend_keys = set(re.findall(r"""['"]([^'"]+)['"]""", match.group(1)))
     assert WORKOUT_SUMMARY_EXCLUDED_DETAIL_KEYS <= frontend_keys
 
 
-def test_workout_ai_copy_uses_single_pass_metrics_without_legacy_wrappers() -> None:
+def test_workout_ai_copy_formats_single_pass_metrics_without_legacy_wrappers() -> None:
     from app.stats import ai_copy, workout
 
     assert not hasattr(workout, "extract_workout_duration_seconds")
     assert not hasattr(workout, "summarize_workout_window")
-    assert hasattr(ai_copy, "summarize_workout_window_metrics")
-    assert not hasattr(ai_copy, "extract_workout_duration_seconds")
-    assert not hasattr(ai_copy, "summarize_workout_window")
+
+    kst = timezone(timedelta(hours=9))
+    window = ai_copy.AiCopyWindow(
+        start_local=datetime(2026, 12, 20, 0, 0, tzinfo=kst),
+        end_local=datetime(2026, 12, 20, 23, 59, tzinfo=kst),
+        start_label="2026-12-20 00:00",
+        end_label="2026-12-20 23:59",
+    )
+    chest = WorkoutMuscleGroup(id=10, tracker_id=1, name="가슴", color="rose", display_order=0)
+    bench = ActivityType(
+        id=1, tracker_id=1, category="workout", code="custom_bench", name="벤치프레스",
+        source_type="custom", muscle_group_id=10,
+    )
+    stretch = ActivityType(
+        id=2, tracker_id=1, category="workout", code="custom_stretch", name="스트레칭",
+        source_type="custom", muscle_group_id=None,
+    )
+    bm = ActivityType(
+        id=3, tracker_id=1, category="workout", code="benchmark", name="기록 측정",
+        source_type="builtin", muscle_group_id=None,
+    )
+    rows = [
+        (
+            Entry(
+                id=1, tracker_id=1, activity_type_id=1,
+                started_at=datetime(2026, 12, 20, 8, 0, tzinfo=kst),
+                ended_at=datetime(2026, 12, 20, 8, 20, tzinfo=kst),
+                details={"sets": [{"weight_kg": 60, "reps": 10}]},
+            ),
+            bench,
+        ),
+        (
+            Entry(
+                id=2, tracker_id=1, activity_type_id=1,
+                started_at=datetime(2026, 12, 20, 8, 25, tzinfo=kst),
+                ended_at=datetime(2026, 12, 20, 8, 25, tzinfo=kst),
+                details={"is_benchmark": True, "metric_value": 100, "unit": "kg"},
+            ),
+            bench,
+        ),
+        (
+            Entry(
+                id=3, tracker_id=1, activity_type_id=2,
+                started_at=datetime(2026, 12, 20, 9, 0, tzinfo=kst),
+                ended_at=datetime(2026, 12, 20, 9, 5, tzinfo=kst),
+                details={"duration_seconds": 45, "duration_minutes": 10},
+            ),
+            stretch,
+        ),
+        (
+            Entry(
+                id=4, tracker_id=1, activity_type_id=3,
+                started_at=datetime(2026, 12, 20, 10, 0, tzinfo=kst),
+                ended_at=datetime(2026, 12, 20, 10, 0, tzinfo=kst),
+                details={"exercise_name": "푸시업", "metric_value": 30, "unit": "회"},
+            ),
+            bm,
+        ),
+    ]
+    md = ai_copy.build_ai_copy_markdown(
+        "내 운동", None, rows, window, category="workout", muscle_groups=[chest]
+    )
+    assert "- 부위별 세트: 가슴 1세트 (총 600kg)" in md
+    assert "- 벤치프레스 [가슴]: 2회 · 1세트 · 총 600kg · 20분" in md
+    assert "- 스트레칭: 1회 · 45초" in md
+    assert "- 기록 측정: 2건" in md
