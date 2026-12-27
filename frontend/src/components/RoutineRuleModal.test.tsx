@@ -861,4 +861,39 @@ describe('RoutineRuleModal', () => {
     await expectTopAlertWithResetScroll(dialog, scrollContainer, '일과 규칙 서버 오류')
     expect(onClose).not.toHaveBeenCalled()
   })
+
+  it('uses borderless subtle fieldsets and compact borderless rounded-lg chips with .ft-touch-target', async () => {
+    const user = userEvent.setup()
+    render(
+      <RoutineRuleModal
+        open
+        initialRule={null}
+        activityTypes={ACTIVITY_TYPES}
+        onClose={vi.fn()}
+        onSave={vi.fn(async () => null)}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '일과 규칙 추가' })
+
+    const intentFieldset = within(dialog).getByRole('group', { name: '규칙 성격' })
+    const typeFieldset = within(dialog).getByRole('group', { name: '규칙 유형' })
+    const sourceFieldset = within(dialog).getByRole('group', { name: '기준 활동' })
+    const minFieldset = within(dialog).getByRole('group', { name: '최소 경과' })
+    for (const fs of [intentFieldset, typeFieldset, sourceFieldset, minFieldset]) {
+      expect(fs).toHaveClass('bg-[var(--ft-bg-subtle)]')
+      expect(fs).not.toHaveClass('border')
+    }
+
+    const sleepCheckbox = within(sourceFieldset).getByRole('checkbox', { name: '수면' })
+    const sleepChipLabel = sleepCheckbox.closest('label')!
+    expect(sleepChipLabel).toHaveClass('rounded-lg', 'ft-touch-target')
+    expect(sleepChipLabel).not.toHaveClass('border', 'rounded-full')
+
+    await user.click(sleepCheckbox)
+    const sleepFilterGroup = within(dialog).getByRole('group', { name: '수면 세부 필터' })
+    const allChip = within(sleepFilterGroup).getByRole('button', { name: '전체' })
+    expect(allChip).toHaveClass('rounded-lg', 'ft-touch-target')
+    expect(allChip).not.toHaveClass('rounded-full', 'border')
+  })
 })

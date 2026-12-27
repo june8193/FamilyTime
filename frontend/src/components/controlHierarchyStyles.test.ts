@@ -10,6 +10,7 @@ import {
   getSegmentedThumbClass,
   GHOST_ACCENT_BTN_CLASS,
   GHOST_BTN_CLASS,
+  GHOST_DANGER_BTN_CLASS,
   GHOST_ICON_BTN_CLASS,
   MUTED_BADGE_TONE_CLASS,
   PRIMARY_CTA_BTN_CLASS,
@@ -20,8 +21,8 @@ import {
   SUMMARY_KPI_TILE_CLASS,
   TONAL_BTN_CLASS,
 } from './layoutStyles'
+import * as subtabStyles from './subtabStyles'
 import {
-  getSubtabPillClass,
   getSubtabUnderlineClass,
   SUBTAB_LIST_CLASS,
   SUBTAB_LIST_WRAPPER_CLASS,
@@ -55,6 +56,7 @@ describe('5-tier control hierarchy shared styles', () => {
     for (const value of [
       GHOST_BTN_CLASS,
       GHOST_ACCENT_BTN_CLASS,
+      GHOST_DANGER_BTN_CLASS,
       GHOST_ICON_BTN_CLASS,
       ROUTINE_INLINE_ACTION_BTN_CLASS,
     ]) {
@@ -67,6 +69,8 @@ describe('5-tier control hierarchy shared styles', () => {
     expect(tokens(GHOST_BTN_CLASS)).toContain('h-8')
     expect(tokens(GHOST_ACCENT_BTN_CLASS)).toContain('text-[var(--ft-accent-text)]')
     expect(tokens(GHOST_ACCENT_BTN_CLASS)).not.toContain('text-[var(--ft-text-secondary)]')
+    expect(tokens(GHOST_DANGER_BTN_CLASS)).toContain('text-[var(--ft-danger-text)]')
+    expect(tokens(GHOST_DANGER_BTN_CLASS)).not.toContain('text-[var(--ft-text-secondary)]')
     expect(tokens(GHOST_ICON_BTN_CLASS)).toContain('w-8')
     expect(tokens(GHOST_ICON_BTN_CLASS)).not.toContain('px-2')
   })
@@ -196,8 +200,7 @@ describe('Underline subtab styles', () => {
     expect(selected).toContain('after:border-[var(--ft-accent)]')
     expect(idle).not.toContain('after:border-b-2')
 
-    expect(getSubtabPillClass(true)).toBe(getSubtabUnderlineClass(true))
-    expect(getSubtabPillClass(false)).toBe(getSubtabUnderlineClass(false))
+    expect(subtabStyles).not.toHaveProperty('getSubtabPillClass')
 
     expect(tokens(SUBTAB_LIST_WRAPPER_CLASS)).toContain('border-b')
     expect(tokens(SUBTAB_LIST_WRAPPER_CLASS)).not.toContain('py-2.5')

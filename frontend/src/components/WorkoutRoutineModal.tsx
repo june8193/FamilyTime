@@ -16,6 +16,11 @@ import { canUseGoalPerSide } from '../utils/workoutToday'
 import { BottomSheetActionHeader } from './BottomSheetActionHeader'
 import { BottomSheetErrorAlert } from './BottomSheetErrorAlert'
 import { ColorSwatchPicker } from './ColorSwatchPicker'
+import {
+  GHOST_DANGER_BTN_CLASS,
+  GHOST_ICON_BTN_CLASS,
+  TONAL_BTN_CLASS,
+} from './layoutStyles'
 import { BottomSheetDialog } from './NativeDialog'
 
 const GOAL_TYPE_OPTIONS: readonly { value: WorkoutRoutineGoalType; label: string }[] = [
@@ -352,7 +357,7 @@ export function WorkoutRoutineModal({
                     type="button"
                     onClick={() => handleAddItem('muscle_group')}
                     disabled={muscleGroups.length === 0}
-                    className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-text-primary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+                    className={TONAL_BTN_CLASS}
                   >
                     + 부위 목표 추가
                   </button>
@@ -361,7 +366,7 @@ export function WorkoutRoutineModal({
                   type="button"
                   onClick={() => handleAddItem('activity')}
                   disabled={activeActivityTypes.length === 0}
-                  className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-text-primary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+                  className={TONAL_BTN_CLASS}
                 >
                   + 활동 추가
                 </button>
@@ -369,7 +374,7 @@ export function WorkoutRoutineModal({
             </div>
 
             {items.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-[var(--ft-border)] px-3 py-4 text-center ft-text-xs text-[var(--ft-text-muted)]">
+              <p className="rounded-xl bg-[var(--ft-bg-subtle)] px-3 py-4 text-center ft-text-xs text-[var(--ft-text-muted)]">
                 {routineType === 'regular'
                   ? "'부위 목표 추가' 또는 '활동 추가'를 눌러 루틴 목표를 배치하세요."
                   : "'활동 추가'를 눌러 기록 측정할 운동 활동을 배치하세요."}
@@ -379,7 +384,7 @@ export function WorkoutRoutineModal({
                 {items.map((item, idx) => (
                   <li
                     key={item.key}
-                    className="space-y-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5"
+                    className="space-y-2 rounded-xl bg-[var(--ft-bg-subtle)] p-2.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
@@ -411,13 +416,13 @@ export function WorkoutRoutineModal({
                           </select>
                         )}
                       </div>
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-0.5">
                         <button
                           type="button"
                           onClick={() => handleMoveItem(idx, -1)}
                           disabled={idx === 0}
                           aria-label={`항목 ${idx + 1} 위로`}
-                          className="rounded border border-[var(--ft-border)] px-1.5 py-0.5 ft-text-2xs text-[var(--ft-text-secondary)] disabled:opacity-40"
+                          className={GHOST_ICON_BTN_CLASS}
                         >
                           ↑
                         </button>
@@ -426,7 +431,7 @@ export function WorkoutRoutineModal({
                           onClick={() => handleMoveItem(idx, 1)}
                           disabled={idx === items.length - 1}
                           aria-label={`항목 ${idx + 1} 아래로`}
-                          className="rounded border border-[var(--ft-border)] px-1.5 py-0.5 ft-text-2xs text-[var(--ft-text-secondary)] disabled:opacity-40"
+                          className={GHOST_ICON_BTN_CLASS}
                         >
                           ↓
                         </button>
@@ -434,7 +439,7 @@ export function WorkoutRoutineModal({
                           type="button"
                           onClick={() => handleRemoveItem(item.key)}
                           aria-label={`항목 ${idx + 1} 제거`}
-                          className="rounded border border-[var(--ft-danger-border)] px-1.5 py-0.5 ft-text-2xs text-[var(--ft-danger-text)]"
+                          className={GHOST_DANGER_BTN_CLASS}
                         >
                           제거
                         </button>
@@ -535,7 +540,7 @@ export function WorkoutRoutineModal({
                     </div>
 
                     {isItemGoalPerSideEligible(item, routineType) && (
-                      <div className="space-y-0.5 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2.5 py-2">
+                      <div className="space-y-0.5 pt-0.5">
                         <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--ft-text-primary)]">
                           <input
                             type="checkbox"

@@ -33,6 +33,7 @@ import {
 } from '../utils/routineRules'
 import { BottomSheetActionHeader } from './BottomSheetActionHeader'
 import { BottomSheetErrorAlert } from './BottomSheetErrorAlert'
+import { CONTROL_FOCUS_RING_CLASS } from './layoutStyles'
 import { BottomSheetDialog } from './NativeDialog'
 import { RoutineGuideCard } from './RoutineGuideCard'
 
@@ -61,7 +62,7 @@ function ActivityCheckboxGroup({
   onToggle,
 }: ActivityCheckboxGroupProps) {
   return (
-    <fieldset className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+    <fieldset className="rounded-xl bg-[var(--ft-bg-subtle)] p-2.5">
       <legend className="px-1 text-xs font-semibold text-[var(--ft-text-secondary)]">{legend}</legend>
       <div className="mt-1 flex flex-wrap gap-2">
         {activityTypes.map((at) => {
@@ -69,10 +70,10 @@ function ActivityCheckboxGroup({
           return (
             <label
               key={at.id}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+              className={`ft-touch-target inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--ft-accent)] ${
                 checked
-                  ? 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-                  : 'border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] text-[var(--ft-text-secondary)]'
+                  ? 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+                  : 'bg-[var(--ft-bg-surface)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]'
               }`}
             >
               <input
@@ -90,9 +91,11 @@ function ActivityCheckboxGroup({
   )
 }
 
-const CHIP_BASE_CLASS = 'rounded-full border px-2.5 py-0.5 text-xs font-medium transition'
-const CHIP_ACTIVE_CLASS = 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-const CHIP_INACTIVE_CLASS = 'border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] text-[var(--ft-text-secondary)]'
+const CHIP_BASE_CLASS =
+  `ft-touch-target inline-flex h-[30px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors ${CONTROL_FOCUS_RING_CLASS}`
+const CHIP_ACTIVE_CLASS = 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+const CHIP_INACTIVE_CLASS =
+  'bg-[var(--ft-bg-surface)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]'
 
 function FilterChipButton({
   label,
@@ -236,7 +239,7 @@ function DetailFilterGroups({
 }: DetailFilterGroupsProps) {
   if (groups.length === 0) return null
   return (
-    <div className="space-y-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+    <div className="space-y-2 rounded-xl bg-[var(--ft-bg-subtle)] p-2.5">
       <p className="text-xs font-semibold text-[var(--ft-text-secondary)]">{title}</p>
       {groups.map(({ activityType: at, selectFields, textFields }) => (
         <div key={at.id} className="space-y-2">
@@ -308,7 +311,7 @@ function ActiveWindowSection({
   onEndChange,
 }: ActiveWindowSectionProps) {
   return (
-    <div className="space-y-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+    <div className="space-y-2 rounded-xl bg-[var(--ft-bg-subtle)] p-2.5">
       <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--ft-text-secondary)]">
         <input
           type="checkbox"
@@ -370,7 +373,7 @@ function DurationFieldGroup({
   onMinutesChange,
 }: DurationFieldGroupProps) {
   return (
-    <fieldset className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+    <fieldset className="rounded-xl bg-[var(--ft-bg-subtle)] p-2.5">
       <legend className="px-1 text-xs font-semibold text-[var(--ft-text-secondary)]">{legend}</legend>
       <div className="mt-1 flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-1.5">
@@ -597,12 +600,12 @@ export function RoutineRuleModal({
 
       <form id={formId} ref={formRef} noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
         {draft.hadInactiveReferences && (
-          <p className="rounded-lg border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-3 py-2 text-xs text-[var(--ft-warn-text)]">
+          <p className="rounded-xl bg-[var(--ft-warn-bg)] px-3 py-2 text-xs text-[var(--ft-warn-text)]">
             비활성화된 활동 유형은 선택에서 제외되었습니다.
           </p>
         )}
         {draft.hadInvalidFilters && (
-          <p className="rounded-lg border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-3 py-2 text-xs text-[var(--ft-warn-text)]">
+          <p className="rounded-xl bg-[var(--ft-warn-bg)] px-3 py-2 text-xs text-[var(--ft-warn-text)]">
             변경되거나 삭제된 세부 옵션 필터는 선택에서 제외되었습니다.
           </p>
         )}
@@ -624,7 +627,7 @@ export function RoutineRuleModal({
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <fieldset className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+            <fieldset className="rounded-xl bg-[var(--ft-bg-subtle)] p-2.5">
               <legend className="px-1 text-xs font-semibold text-[var(--ft-text-secondary)]">규칙 성격</legend>
               <div className="mt-1 flex flex-wrap gap-3">
                 <label
@@ -672,7 +675,7 @@ export function RoutineRuleModal({
               )}
             </fieldset>
 
-            <fieldset className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+            <fieldset className="rounded-xl bg-[var(--ft-bg-subtle)] p-2.5">
               <legend className="px-1 text-xs font-semibold text-[var(--ft-text-secondary)]">규칙 유형</legend>
               <div className="mt-1 flex flex-wrap gap-3">
                 <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs">
@@ -824,7 +827,7 @@ export function RoutineRuleModal({
                   </div>
                 </>
               ) : draft.ruleType === 'daily_goal' ? (
-                <div className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 rounded-xl bg-[var(--ft-bg-subtle)] p-2.5 sm:grid-cols-2">
                   <div className="min-w-0">
                     <label
                       htmlFor={`${titleId}-daily-goal-count`}
@@ -876,7 +879,7 @@ export function RoutineRuleModal({
                   </fieldset>
                 </div>
               ) : draft.ruleType === 'consecutive_days' ? (
-                <div className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 rounded-xl bg-[var(--ft-bg-subtle)] p-2.5 sm:grid-cols-2">
                   {[
                     {
                       id: `${titleId}-max-consecutive-days`,
@@ -919,7 +922,7 @@ export function RoutineRuleModal({
                 </div>
               ) : (
                 <>
-                  <div className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+                  <div className="rounded-xl bg-[var(--ft-bg-subtle)] p-2.5">
                     <label
                       htmlFor={`${titleId}-target-count`}
                       className="block text-xs font-semibold text-[var(--ft-text-secondary)]"
@@ -974,7 +977,7 @@ export function RoutineRuleModal({
               )}
             </>
           ) : (
-            <div className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 rounded-xl bg-[var(--ft-bg-subtle)] p-2.5 sm:grid-cols-2">
               <div className="min-w-0">
                 <label htmlFor={`${titleId}-daily-start`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
                   시작 시각
@@ -1047,7 +1050,7 @@ export function RoutineRuleModal({
           )}
 
           {showExpirationControls ? (
-            <fieldset className="space-y-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5">
+            <fieldset className="space-y-2 rounded-xl bg-[var(--ft-bg-subtle)] p-2.5">
               <div className="flex items-center justify-between gap-2">
                 <legend className="px-1 text-xs font-semibold text-[var(--ft-text-secondary)]">
                   만료 시각

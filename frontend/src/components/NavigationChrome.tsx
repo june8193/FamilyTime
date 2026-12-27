@@ -341,7 +341,7 @@ export function NavigationShell({
           </div>
 
           <div className="mt-4 flex items-center justify-between px-1">
-            <span className="ft-text-xs font-bold tracking-wider text-[var(--ft-text-muted)]">
+            <span className="ft-text-xs font-bold text-[var(--ft-text-muted)]">
               트래커
             </span>
             <button
@@ -362,7 +362,7 @@ export function NavigationShell({
 
           {trackerNavItems.length > 0 && (
             <nav aria-label="주 메뉴" className="mt-4 border-t border-[var(--ft-border)] pt-3">
-              <p className="px-1 ft-text-xs font-bold tracking-wider text-[var(--ft-text-muted)]">
+              <p className="px-1 ft-text-xs font-bold text-[var(--ft-text-muted)]">
                 주 메뉴
               </p>
               <ul className="mt-1.5 space-y-1">
@@ -392,7 +392,7 @@ export function NavigationShell({
 
           <div className="mt-4 space-y-3 border-t border-[var(--ft-border)] pt-3">
             <div>
-              <p className="px-1 ft-text-xs font-bold tracking-wider text-[var(--ft-text-muted)]">
+              <p className="px-1 ft-text-xs font-bold text-[var(--ft-text-muted)]">
                 앱
               </p>
               <button

@@ -505,10 +505,31 @@ describe('AppSettingsView', () => {
     }
   })
 
-  it('uses 1-col to 360px 3-col grid on ThemeToggle for ultra-narrow mobile viewports', () => {
-    renderAppSettings()
+  it('renders ThemeToggle as a continuous Segmented Control with 1-col to 360px 3-col grid and no uppercase tracking-wider heading', () => {
+    renderAppSettings({ themePreference: 'system', osScheme: 'light' })
     const themeGroup = screen.getByRole('group', { name: '화면 테마' })
-    expect(themeGroup).toHaveClass('grid-cols-1', 'min-[360px]:grid-cols-3')
+    expect(themeGroup).toHaveClass(
+      'grid-cols-1',
+      'min-[360px]:grid-cols-3',
+      'rounded-xl',
+      'bg-[var(--ft-bg-subtle)]',
+      'p-1',
+    )
+
+    const heading = themeGroup.previousElementSibling!
+    expect(heading).toHaveTextContent('화면 테마')
+    expect(heading).not.toHaveClass('uppercase', 'tracking-wider')
+
+    const activeBtn = within(themeGroup).getByRole('button', { name: '시스템 (라이트)' })
+    const lightBtn = within(themeGroup).getByRole('button', { name: '라이트' })
+    const darkBtn = within(themeGroup).getByRole('button', { name: '다크' })
+
+    expect(activeBtn).toHaveClass('bg-[var(--ft-bg-surface)]', 'rounded-lg', 'shadow-xs', 'ft-touch-target')
+    expect(activeBtn).not.toHaveClass('border')
+    for (const idleBtn of [lightBtn, darkBtn]) {
+      expect(idleBtn).toHaveClass('rounded-lg', 'ft-touch-target')
+      expect(idleBtn).not.toHaveClass('border', 'bg-[var(--ft-bg-surface)]', 'shadow-xs')
+    }
   })
 
   it('displays update status badge, manual check/apply buttons, and about subtab notification dot in 앱 정보', async () => {

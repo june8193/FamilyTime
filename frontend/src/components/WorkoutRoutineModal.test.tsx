@@ -114,4 +114,44 @@ describe('WorkoutRoutineModal sticky header', () => {
     await expectTopAlertWithResetScroll(dialog, scrollContainer, '루틴 저장 서버 오류')
     expect(onClose).not.toHaveBeenCalled()
   })
+
+  it('uses borderless empty state, Tonal add actions, borderless item rows, and Ghost row controls', async () => {
+    const user = userEvent.setup()
+    render(
+      <WorkoutRoutineModal
+        open
+        initialRoutine={null}
+        activityTypes={ACTIVITY_TYPES}
+        muscleGroups={MUSCLE_GROUPS}
+        onClose={vi.fn()}
+        onSave={vi.fn(async () => null)}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '운동 루틴 추가' })
+
+    const emptyNotice = within(dialog).getByText(/루틴 목표를 배치하세요/)
+    expect(emptyNotice).toHaveClass('bg-[var(--ft-bg-subtle)]')
+    expect(emptyNotice).not.toHaveClass('border', 'border-dashed')
+
+    const addGroupBtn = within(dialog).getByRole('button', { name: '+ 부위 목표 추가' })
+    const addActivityBtn = within(dialog).getByRole('button', { name: '+ 활동 추가' })
+    for (const btn of [addGroupBtn, addActivityBtn]) {
+      expect(btn).toHaveClass('rounded-xl', 'bg-[var(--ft-bg-subtle)]')
+      expect(btn).not.toHaveClass('border')
+    }
+
+    await user.click(addActivityBtn)
+    const upBtn = within(dialog).getByRole('button', { name: '항목 1 위로' })
+    const downBtn = within(dialog).getByRole('button', { name: '항목 1 아래로' })
+    const removeBtn = within(dialog).getByRole('button', { name: '항목 1 제거' })
+    const itemRow = upBtn.closest('li')!
+    expect(itemRow).toHaveClass('bg-[var(--ft-bg-subtle)]')
+    expect(itemRow).not.toHaveClass('border')
+
+    for (const ctrl of [upBtn, downBtn, removeBtn]) {
+      expect(ctrl).toHaveClass('rounded-lg', 'ft-touch-target')
+      expect(ctrl).not.toHaveClass('border')
+    }
+  })
 })

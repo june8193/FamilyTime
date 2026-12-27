@@ -27,6 +27,9 @@ export const GHOST_BTN_CLASS =
 export const GHOST_ACCENT_BTN_CLASS =
   `${GHOST_BTN_BASE_CLASS} px-2 text-[var(--ft-accent-text)] hover:bg-[var(--ft-accent-soft)]`
 
+export const GHOST_DANGER_BTN_CLASS =
+  `${GHOST_BTN_BASE_CLASS} px-2 text-[var(--ft-danger-text)] hover:bg-[var(--ft-danger-bg)]`
+
 export const GHOST_ICON_BTN_CLASS =
   `${GHOST_BTN_BASE_CLASS} w-8 text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-subtle)] hover:text-[var(--ft-text-primary)]`
 

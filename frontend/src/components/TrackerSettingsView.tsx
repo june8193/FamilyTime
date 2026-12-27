@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 import {
-  getSubtabPillClass,
+  getSubtabUnderlineClass,
   SETTINGS_VIEW_HEADING_WRAPPER_CLASS,
   SETTINGS_VIEW_SHELL_CLASS,
   SUBTAB_LIST_CLASS,
@@ -32,6 +32,7 @@ import {
 } from '../types/tracker'
 import { readErrorDetail } from '../utils/api'
 import { ActivityManagementSection } from './ActivityManagementSection'
+import { GHOST_DANGER_BTN_CLASS } from './layoutStyles'
 import { supportsElapsedSummary } from '../utils/elapsedSummary'
 import { supportsRoutineRules } from '../utils/routineRules'
 import { TrackerElapsedSummarySettingsSection } from './TrackerElapsedSummarySettingsSection'
@@ -279,7 +280,7 @@ export function TrackerSettingsView({
               tabIndex={isSelected ? 0 : -1}
               onClick={() => selectSubTab(tab.id)}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
-              className={getSubtabPillClass(isSelected)}
+              className={getSubtabUnderlineClass(isSelected)}
             >
               {tab.label}
             </button>
@@ -289,7 +290,7 @@ export function TrackerSettingsView({
       </div>
 
       {error && (
-        <p role="alert" className="mx-4 mt-3 rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)] lg:mx-0">
+        <p role="alert" className="mx-4 mt-3 rounded-xl bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)] lg:mx-0">
           {error}
         </p>
       )}
@@ -339,7 +340,7 @@ export function TrackerSettingsView({
             <button
               type="submit"
               disabled={saving}
-              className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
+              className="inline-flex h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-4 text-sm font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
             >
               트래커 저장
             </button>
@@ -424,7 +425,7 @@ export function TrackerSettingsView({
                   <button
                     type="button"
                     onClick={() => void handleRemoveMember(m.member_id)}
-                    className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ft-danger-text)] hover:opacity-90"
+                    className={GHOST_DANGER_BTN_CLASS}
                   >
                     제거
                   </button>

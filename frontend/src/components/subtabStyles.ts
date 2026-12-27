@@ -29,11 +29,3 @@ export function getSubtabUnderlineClass(isSelected: boolean): string {
       : 'text-[var(--ft-text-secondary)] hover:text-[var(--ft-text-primary)]'
   }`
 }
-
-/**
- * @deprecated Use `getSubtabUnderlineClass`. Kept as an alias so existing
- * callers render the borderless Underline sub-tab style consistently.
- */
-export function getSubtabPillClass(isSelected: boolean): string {
-  return getSubtabUnderlineClass(isSelected)
-}
