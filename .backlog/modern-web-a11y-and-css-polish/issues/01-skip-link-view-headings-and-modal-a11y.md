@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 앱 최상단(모바일 헤더·사이드바 이전)에 `<a href="#main-content" className="visually-hidden">본문으로 건너뛰기</a>`가 렌더링되고 `<main id="main-content">`로 연결되며, `.visually-hidden:where(:not(:focus-within, :active))` 규칙이 적용된다.
 - [ ] `기록`, `요약`, `트래커 설정`, `앱 설정`, 빈 상태 등 모든 활성 주 뷰에서 페이지 내 `<h1>`이 정확히 1개 존재한다(시각적 타이포그래피 크기 유지).
