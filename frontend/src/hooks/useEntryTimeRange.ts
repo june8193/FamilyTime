@@ -43,7 +43,13 @@ export interface EntryTimeRangeState {
 interface StartStatusFeedback {
   message: string
   linkedEndedAt?: string
-  fallbackMessage?: string | null
+  clampMessage?: string | null
+}
+
+function unlinkStartStatusFeedback(
+  feedback: StartStatusFeedback | null,
+): StartStatusFeedback | null {
+  return feedback?.clampMessage ? { message: feedback.clampMessage } : null
 }
 
 /**
@@ -60,8 +66,8 @@ export function useEntryTimeRange({
   onEndedAtChange,
 }: UseEntryTimeRangeOptions): EntryTimeRangeState {
   const normalizedEndedAt = endedAt ?? ''
-  const endDisabled = readOnly || !supportsTimer
-  const canAdjustEndedAt = supportsTimer && onEndedAtChange !== undefined
+  const canEditEndedAt = supportsTimer && onEndedAtChange !== undefined
+  const endDisabled = readOnly || !canEditEndedAt
   const [startStatusFeedback, setStartStatusFeedback] = useState<StartStatusFeedback | null>(null)
   const [endStatusMessage, setEndStatusMessage] = useState<string | null>(null)
   const [trackedStartedAt, setTrackedStartedAt] = useState(startedAt)
@@ -82,8 +88,13 @@ export function useEntryTimeRange({
 
   if (trackedSupportsTimer !== supportsTimer) {
     setTrackedSupportsTimer(supportsTimer)
-    if (!supportsTimer && endStatusMessage !== null) {
-      setEndStatusMessage(null)
+    if (!supportsTimer) {
+      if (endStatusMessage !== null) {
+        setEndStatusMessage(null)
+      }
+      if (startStatusFeedback?.linkedEndedAt !== undefined) {
+        setStartStatusFeedback(unlinkStartStatusFeedback(startStatusFeedback))
+      }
     }
   }
 
@@ -93,11 +104,7 @@ export function useEntryTimeRange({
       startStatusFeedback?.linkedEndedAt !== undefined &&
       startStatusFeedback.linkedEndedAt !== endedAt
     ) {
-      setStartStatusFeedback(
-        startStatusFeedback.fallbackMessage
-          ? { message: startStatusFeedback.fallbackMessage }
-          : null,
-      )
+      setStartStatusFeedback(unlinkStartStatusFeedback(startStatusFeedback))
     }
   }
 
@@ -122,7 +129,7 @@ export function useEntryTimeRange({
         ? {
             message: result.statusMessage,
             linkedEndedAt: result.endedAt,
-            fallbackMessage: result.endedAt !== undefined ? result.clampMessage : null,
+            clampMessage: result.endedAt !== undefined ? result.clampMessage : null,
           }
         : null,
     )
@@ -137,7 +144,7 @@ export function useEntryTimeRange({
     onEndedAtChange?.(result.endedAt)
   }
 
-  const startOptions = (nowMs: number) => ({ endedAt, supportsTimer: canAdjustEndedAt, nowMs })
+  const startOptions = (nowMs: number) => ({ endedAt, supportsTimer: canEditEndedAt, nowMs })
 
   return {
     start: {
@@ -150,7 +157,12 @@ export function useEntryTimeRange({
         setStartStatusFeedback(null)
         onStartedAtChange(nextValue)
       },
-      onSetNow: () => runAdjustment(readOnly, (nowMs) => setStartTimeToNow(startOptions(nowMs)), applyStartAdjustment),
+      onSetNow: () =>
+        runAdjustment(
+          readOnly,
+          (nowMs) => setStartTimeToNow(startOptions(nowMs)),
+          applyStartAdjustment,
+        ),
       onNudge: (deltaMinutes) =>
         runAdjustment(
           readOnly,
@@ -160,8 +172,8 @@ export function useEntryTimeRange({
     },
     end: {
       value: normalizedEndedAt,
-      plusDisabled: endStepper.plusDisabled,
-      minusDisabled: endStepper.minusDisabled,
+      plusDisabled: !canEditEndedAt || endStepper.plusDisabled,
+      minusDisabled: !canEditEndedAt || endStepper.minusDisabled,
       statusMessage: endDisabled ? null : endStatusMessage,
       onInputChange: (nextValue) => {
         if (endDisabled) return

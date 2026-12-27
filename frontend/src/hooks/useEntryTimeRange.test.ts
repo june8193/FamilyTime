@@ -481,7 +481,7 @@ describe('useEntryTimeRange', () => {
     expect(result.current.end.statusMessage).toBeNull()
   })
 
-  it('omits reversal notice when onEndedAtChange is missing and clears stale end status across supportsTimer toggles', () => {
+  it('omits reversal notice and disables end controls when onEndedAtChange is missing, and clears stale linked/end notices across supportsTimer toggles', () => {
     const onStartedAtChange = vi.fn()
     const noEndCallback = renderHook(
       (props: UseEntryTimeRangeOptions) => useEntryTimeRange(props),
@@ -495,19 +495,24 @@ describe('useEntryTimeRange', () => {
       },
     )
 
+    expect(noEndCallback.result.current.end.plusDisabled).toBe(true)
+    expect(noEndCallback.result.current.end.minusDisabled).toBe(true)
     act(() => {
       noEndCallback.result.current.start.onNudge(10)
+      noEndCallback.result.current.end.onNudge(30)
+      noEndCallback.result.current.end.onSetNow()
     })
     expect(onStartedAtChange).toHaveBeenLastCalledWith('2026-12-18T15:05')
     expect(noEndCallback.result.current.start.statusMessage).toBeNull()
+    expect(noEndCallback.result.current.end.statusMessage).toBeNull()
 
     const onEndedAtChange = vi.fn()
     const toggled = renderHook(
       (props: UseEntryTimeRangeOptions) => useEntryTimeRange(props),
       {
         initialProps: {
-          startedAt: '2026-12-18T15:15',
-          endedAt: '2026-12-18T15:20',
+          startedAt: '2026-12-18T15:25',
+          endedAt: '2026-12-18T15:28',
           supportsTimer: true,
           onStartedAtChange,
           onEndedAtChange,
@@ -515,27 +520,37 @@ describe('useEntryTimeRange', () => {
       },
     )
 
+    // Produce linked clamp + reversal message on start and floor message on end
     act(() => {
+      toggled.result.current.start.onNudge(10)
       toggled.result.current.end.onNudge(-30)
     })
+    expect(toggled.result.current.start.statusMessage).toContain('현재 시각')
+    expect(toggled.result.current.start.statusMessage).toContain('종료 시각')
     expect(toggled.result.current.end.statusMessage).toContain('0분')
 
+    // Turning supportsTimer off unlinks start reversal (keeping clamp) and clears end status
     toggled.rerender({
-      startedAt: '2026-12-18T15:15',
-      endedAt: '2026-12-18T15:20',
+      startedAt: '2026-12-18T15:25',
+      endedAt: '2026-12-18T15:28',
       supportsTimer: false,
       onStartedAtChange,
       onEndedAtChange,
     })
+    expect(toggled.result.current.start.statusMessage).toContain('현재 시각')
+    expect(toggled.result.current.start.statusMessage).not.toContain('종료 시각')
     expect(toggled.result.current.end.statusMessage).toBeNull()
 
+    // Re-enabling supportsTimer does not resurrect either cleared message
     toggled.rerender({
-      startedAt: '2026-12-18T15:15',
-      endedAt: '2026-12-18T15:20',
+      startedAt: '2026-12-18T15:25',
+      endedAt: '2026-12-18T15:28',
       supportsTimer: true,
       onStartedAtChange,
       onEndedAtChange,
     })
+    expect(toggled.result.current.start.statusMessage).toContain('현재 시각')
+    expect(toggled.result.current.start.statusMessage).not.toContain('종료 시각')
     expect(toggled.result.current.end.statusMessage).toBeNull()
   })
 })
