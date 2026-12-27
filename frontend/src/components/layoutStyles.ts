@@ -105,4 +105,4 @@ export const ENTRY_TIME_STEPPER_GROUP_CLASS =
   'grid grid-cols-3 rounded-xl bg-[var(--ft-bg-subtle)] p-0.5 sm:grid-cols-6 sm:divide-x sm:divide-[var(--ft-border)] max-sm:[&>*:not(:nth-child(3n))]:border-r max-sm:[&>*:not(:nth-child(3n))]:border-[var(--ft-border)] max-sm:[&>*:nth-child(n+4)]:border-t max-sm:[&>*:nth-child(n+4)]:border-[var(--ft-border)]'
 
 export const ENTRY_TIME_STEPPER_BTN_CLASS =
-  `ft-touch-target min-w-0 whitespace-nowrap bg-transparent px-1.5 py-2 text-center text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] focus-visible:relative focus-visible:z-10 ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
+  `ft-touch-target max-sm:min-h-11 min-w-0 whitespace-nowrap bg-transparent px-1.5 py-2 text-center text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] focus-visible:relative focus-visible:z-10 ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`

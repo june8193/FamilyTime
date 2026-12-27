@@ -161,6 +161,7 @@ describe('5-tier control hierarchy shared styles', () => {
 
     const btnClasses = tokens(ENTRY_TIME_STEPPER_BTN_CLASS)
     expect(btnClasses).toContain('ft-touch-target')
+    expect(btnClasses).toContain('max-sm:min-h-11')
     expect(btnClasses).toContain('min-w-0')
     expect(btnClasses).toContain('whitespace-nowrap')
     expect(btnClasses).toContain('tabular-nums')
