@@ -389,6 +389,8 @@ describe('Active Timers, SSE sync, conflict handling, overdue correction, and el
     expect(mealLabel).toBeInTheDocument()
     expect(await within(banner).findByText('1시간 30분 전')).toBeInTheDocument()
     const mealMetric = mealLabel.closest('[data-testid="elapsed-pill"]')
+    expect(mealMetric?.className).toContain('shrink-0')
+    expect(mealMetric?.className).not.toContain('min-w-0')
     expect(mealMetric?.className).not.toContain('rounded-full')
     expect(mealMetric?.className).not.toContain('border')
     expect(mealMetric?.className).not.toContain('shadow-2xs')

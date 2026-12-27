@@ -8,7 +8,7 @@ import {
   shouldShowElapsedSummaryBanner,
 } from '../utils/elapsedSummary'
 import { ElapsedSummaryConfigModal } from './ElapsedSummaryConfigModal'
-import { EDGE_STRIP_SECTION_CLASS, GHOST_BTN_CLASS } from './layoutStyles'
+import { EDGE_STRIP_SECTION_CLASS, GHOST_ICON_BTN_CLASS } from './layoutStyles'
 
 interface ElapsedSummaryBannerProps {
   trackerId: number | null
@@ -72,7 +72,7 @@ export function ElapsedSummaryBanner({
           <div
             key={card.key}
             data-testid="elapsed-pill"
-            className="flex min-w-0 flex-1 flex-col items-start justify-center gap-0.5 px-3 py-1 first:pl-0 last:pr-0"
+            className="flex flex-1 shrink-0 flex-col items-start justify-center gap-0.5 px-3 py-1 first:pl-0 last:pr-0"
           >
             <span className="whitespace-nowrap ft-text-xs font-medium text-[var(--ft-text-muted)]">
               {card.label}
@@ -94,7 +94,7 @@ export function ElapsedSummaryBanner({
           onClick={() => setConfigOpen(true)}
           aria-label="경과 요약 항목 설정"
           title="경과 요약 항목 설정"
-          className={`${GHOST_BTN_CLASS} w-8 px-0`}
+          className={GHOST_ICON_BTN_CLASS}
         >
           <svg
             viewBox="0 0 24 24"

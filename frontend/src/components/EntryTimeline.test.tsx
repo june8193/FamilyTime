@@ -201,9 +201,12 @@ describe('EntryTimeline activity colors', () => {
       'tracking-wider',
     )
     const copyGroup = screen.getByRole('group', { name: '일과 복사' })
+    expect(copyGroup).toHaveClass('rounded-xl', 'bg-[var(--ft-bg-subtle)]')
     expect(copyGroup).not.toHaveClass('border', 'overflow-hidden')
     const copyBtn = within(copyGroup).getByRole('button', { name: '일과 복사' })
-    expect(copyBtn).toHaveClass('ft-touch-target')
+    expect(copyBtn).toHaveClass('ft-touch-target', 'h-9')
+    const periodBtn = within(copyGroup).getByRole('button', { name: '기간' })
+    expect(periodBtn).toHaveClass('ft-touch-target', 'h-9')
 
     const row = screen.getByTestId('entry-row-201')
     const authorMeta = within(row).getByLabelText('작성자: 아주긴가족구성원닉네임테스트')

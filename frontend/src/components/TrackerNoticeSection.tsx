@@ -3,6 +3,7 @@ import type { NoticeLevel, TrackerNoticeItem } from '../types/tracker'
 import {
   EDGE_CARD_SECTION_CLASS,
   GHOST_BTN_CLASS,
+  MUTED_BADGE_TONE_CLASS,
   STATUS_BADGE_BASE_CLASS,
   STATUS_BADGE_TONE_CLASSES,
 } from './layoutStyles'
@@ -120,9 +121,7 @@ export function NoticeLevelBadge({
 }) {
   const isWarn = level === 'warn'
   const normalTone =
-    surface === 'subtle'
-      ? 'bg-[var(--ft-bg-muted)] text-[var(--ft-text-secondary)]'
-      : STATUS_BADGE_TONE_CLASSES.neutral
+    surface === 'subtle' ? MUTED_BADGE_TONE_CLASS : STATUS_BADGE_TONE_CLASSES.neutral
   return (
     <span
       className={`mt-0.5 ${STATUS_BADGE_BASE_CLASS} ${

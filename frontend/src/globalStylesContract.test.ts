@@ -176,6 +176,11 @@ describe('WCAG 1.4.3 / 1.4.11 contrast token contract', () => {
     expect(contrastRatio(getToken('--ft-timer-btn-fg-dark'), getToken('--ft-timer-btn-dark'))).toBeGreaterThanOrEqual(4.5)
   })
 
+  it('meets >= 4.5:1 for overdue warning badge (--ft-warn-fg on --ft-warn-text) in light and dark mode', () => {
+    expect(contrastRatio(getToken('--ft-warn-fg-light'), getToken('--ft-warn-text-light'))).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(getToken('--ft-warn-fg-dark'), getToken('--ft-warn-text-dark'))).toBeGreaterThanOrEqual(4.5)
+  })
+
   it('meets >= 4.5:1 for light muted text against canvas, subtle, and muted backgrounds', () => {
     const mutedLight = getToken('--ft-text-muted-light')
     expect(contrastRatio(mutedLight, getToken('--ft-bg-canvas-light'))).toBeGreaterThanOrEqual(4.5)
@@ -193,16 +198,19 @@ describe('WCAG 1.4.3 / 1.4.11 contrast token contract', () => {
     expect(contrastRatio(thumbDark, getToken('--ft-bg-surface-dark'))).toBeGreaterThanOrEqual(3)
   })
 
-  it('wires --ft-accent-fg, --ft-danger-fg, --ft-timer-btn-fg, and scrollbar-color across light-dark() and @supports not fallbacks', () => {
+  it('wires --ft-accent-fg, --ft-danger-fg, --ft-timer-btn-fg, --ft-warn-fg, and scrollbar-color across light-dark() and @supports not fallbacks', () => {
     expect(indexCss).toContain('--ft-accent-fg: var(--ft-accent-fg-light);')
     expect(indexCss).toContain('--ft-danger-fg: var(--ft-danger-fg-light);')
     expect(indexCss).toContain('--ft-timer-btn-fg: var(--ft-timer-btn-fg-light);')
+    expect(indexCss).toContain('--ft-warn-fg: var(--ft-warn-fg-light);')
     expect(indexCss).toContain('--ft-accent-fg: light-dark(var(--ft-accent-fg-light), var(--ft-accent-fg-dark));')
     expect(indexCss).toContain('--ft-danger-fg: light-dark(var(--ft-danger-fg-light), var(--ft-danger-fg-dark));')
     expect(indexCss).toContain('--ft-timer-btn-fg: light-dark(var(--ft-timer-btn-fg-light), var(--ft-timer-btn-fg-dark));')
+    expect(indexCss).toContain('--ft-warn-fg: light-dark(var(--ft-warn-fg-light), var(--ft-warn-fg-dark));')
     expect(indexCss).toContain('--ft-accent-fg: var(--ft-accent-fg-dark);')
     expect(indexCss).toContain('--ft-danger-fg: var(--ft-danger-fg-dark);')
     expect(indexCss).toContain('--ft-timer-btn-fg: var(--ft-timer-btn-fg-dark);')
+    expect(indexCss).toContain('--ft-warn-fg: var(--ft-warn-fg-dark);')
     expect(indexCss).toContain(
       'scrollbar-color: light-dark(var(--ft-scrollbar-thumb-light), var(--ft-scrollbar-thumb-dark)) light-dark(var(--ft-bg-subtle-light), var(--ft-bg-canvas-dark));',
     )

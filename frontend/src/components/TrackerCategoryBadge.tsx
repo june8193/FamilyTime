@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react'
 import { TRACKER_CATEGORY_LABEL, type TrackerCategory } from '../types/tracker'
+import { MUTED_BADGE_TONE_CLASS } from './layoutStyles'
 
 const CATEGORY_BADGE_CLASS: Record<TrackerCategory, string> = {
   babycare: 'bg-sky-500/10 text-sky-700 dark:text-sky-300',
   workout: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
   diet: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
-  general: 'bg-[var(--ft-bg-muted)] text-[var(--ft-text-secondary)]',
+  general: MUTED_BADGE_TONE_CLASS,
 }
 
 const CATEGORY_ICON_PATH: Record<TrackerCategory, ReactNode> = {

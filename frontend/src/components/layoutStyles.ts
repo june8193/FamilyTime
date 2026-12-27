@@ -7,10 +7,10 @@ export const EDGE_STRIP_SECTION_CLASS =
 export const EDGE_CARD_SECTION_CLASS =
   'bg-[var(--ft-bg-surface)] px-4 lg:rounded-2xl lg:border lg:border-[var(--ft-border)] lg:shadow-sm'
 
-const CONTROL_FOCUS_RING_CLASS =
+export const CONTROL_FOCUS_RING_CLASS =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ft-accent)]'
 
-const CONTROL_DISABLED_CLASS = 'disabled:cursor-not-allowed disabled:opacity-50'
+export const CONTROL_DISABLED_CLASS = 'disabled:cursor-not-allowed disabled:opacity-50'
 
 export const PRIMARY_CTA_BTN_CLASS =
   `inline-flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-4 text-sm font-semibold text-[var(--ft-accent-fg)] transition hover:opacity-95 ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
@@ -18,8 +18,20 @@ export const PRIMARY_CTA_BTN_CLASS =
 export const TONAL_BTN_CLASS =
   `inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--ft-bg-subtle)] px-3.5 text-xs font-semibold text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-muted)] ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
 
+const GHOST_BTN_BASE_CLASS =
+  `ft-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg text-xs font-semibold transition ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
+
 export const GHOST_BTN_CLASS =
-  `ft-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 text-xs font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-subtle)] hover:text-[var(--ft-text-primary)] ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
+  `${GHOST_BTN_BASE_CLASS} px-2 text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-subtle)] hover:text-[var(--ft-text-primary)]`
+
+export const GHOST_ACCENT_BTN_CLASS =
+  `${GHOST_BTN_BASE_CLASS} px-2 text-[var(--ft-accent-text)] hover:bg-[var(--ft-accent-soft)]`
+
+export const GHOST_ICON_BTN_CLASS =
+  `${GHOST_BTN_BASE_CLASS} w-8 text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-subtle)] hover:text-[var(--ft-text-primary)]`
+
+export const MUTED_BADGE_TONE_CLASS =
+  'bg-[var(--ft-bg-muted)] text-[var(--ft-text-secondary)]'
 
 export function getChoiceChipClass(isSelected: boolean): string {
   return `ft-touch-target inline-flex h-[30px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS} ${

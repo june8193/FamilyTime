@@ -13,6 +13,7 @@ import { TrackerCategoryBadge } from './TrackerCategoryBadge'
 import { UnreadErrorBadge } from './UnreadErrorBadge'
 import { UpdateNotificationDot } from './UpdateNotificationDot'
 import {
+  CONTROL_FOCUS_RING_CLASS,
   GHOST_BTN_CLASS,
   STATUS_BADGE_BASE_CLASS,
   STATUS_BADGE_TONE_CLASSES,
@@ -24,14 +25,14 @@ export interface PrimaryNavItem {
 }
 
 const ROLE_BADGE_CLASS: Record<TrackerRole, string> = {
-  Owner: STATUS_BADGE_TONE_CLASSES.accent,
-  Editor: STATUS_BADGE_TONE_CLASSES.timer,
-  Viewer: 'bg-[var(--ft-bg-muted)] text-[var(--ft-text-secondary)]',
+  Owner: 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)] border-[var(--ft-accent)]/30',
+  Editor: 'bg-[var(--ft-timer-bg)] text-[var(--ft-timer-text)] border-[var(--ft-timer-border)]',
+  Viewer: 'bg-[var(--ft-bg-muted)] text-[var(--ft-text-secondary)] border-[var(--ft-border)]',
 }
 
 function SystemAdminBadge() {
   return (
-    <span className={`${STATUS_BADGE_BASE_CLASS} ${STATUS_BADGE_TONE_CLASSES.warn}`}>
+    <span className="shrink-0 rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-2 py-0.5 ft-text-xs font-medium text-[var(--ft-warn-text)]">
       시스템 관리자
     </span>
   )
@@ -116,7 +117,7 @@ function TrackerListNav({
                     <span className="truncate">{tracker.name}</span>
                   </span>
                   <span
-                    className={`shrink-0 rounded-md px-1.5 py-0.5 ft-text-2xs font-semibold ${ROLE_BADGE_CLASS[tracker.my_role]}`}
+                    className={`shrink-0 rounded-full border px-2 py-0.5 ft-text-2xs font-semibold ${ROLE_BADGE_CLASS[tracker.my_role]}`}
                   >
                     {TRACKER_ROLE_LABEL[tracker.my_role]}
                   </span>
@@ -217,7 +218,7 @@ export function NavigationShell({
         onClick={openMobileTrackerSheet}
         aria-controls={mobileTrackerSheetId}
         aria-expanded={mobileTrackerSheetOpen}
-        className={`ft-touch-target inline-flex min-w-0 items-center gap-1.5 rounded-lg text-left text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ft-accent)] ${sizeClass}`}
+        className={`ft-touch-target inline-flex min-w-0 items-center gap-1.5 rounded-lg text-left text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-subtle)] ${CONTROL_FOCUS_RING_CLASS} ${sizeClass}`}
       >
         <span className="truncate">
           {activeTracker ? activeTracker.name : '트래커 선택'}

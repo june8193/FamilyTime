@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   getChoiceChipClass,
   getSegmentedThumbClass,
+  GHOST_ACCENT_BTN_CLASS,
   GHOST_BTN_CLASS,
+  GHOST_ICON_BTN_CLASS,
+  MUTED_BADGE_TONE_CLASS,
   PRIMARY_CTA_BTN_CLASS,
   ROUTINE_INLINE_ACTION_BTN_CLASS,
   SEGMENTED_TRACK_CLASS,
@@ -41,8 +44,13 @@ describe('5-tier control hierarchy shared styles', () => {
     expect(classes).not.toContain('shadow-xs')
   })
 
-  it('defines Ghost/Text button and routine inline action with .ft-touch-target and no resting border/fill', () => {
-    for (const value of [GHOST_BTN_CLASS, ROUTINE_INLINE_ACTION_BTN_CLASS]) {
+  it('defines Ghost/Text button variants and routine inline action with .ft-touch-target and no resting border/fill', () => {
+    for (const value of [
+      GHOST_BTN_CLASS,
+      GHOST_ACCENT_BTN_CLASS,
+      GHOST_ICON_BTN_CLASS,
+      ROUTINE_INLINE_ACTION_BTN_CLASS,
+    ]) {
       const classes = tokens(value)
       expect(classes).toContain('ft-touch-target')
       expect(classes).toContain('rounded-lg')
@@ -50,6 +58,10 @@ describe('5-tier control hierarchy shared styles', () => {
       expect(classes).not.toContain('bg-[var(--ft-bg-surface)]')
     }
     expect(tokens(GHOST_BTN_CLASS)).toContain('h-8')
+    expect(tokens(GHOST_ACCENT_BTN_CLASS)).toContain('text-[var(--ft-accent-text)]')
+    expect(tokens(GHOST_ACCENT_BTN_CLASS)).not.toContain('text-[var(--ft-text-secondary)]')
+    expect(tokens(GHOST_ICON_BTN_CLASS)).toContain('w-8')
+    expect(tokens(GHOST_ICON_BTN_CLASS)).not.toContain('px-2')
   })
 
   it('defines compact borderless Choice Chip (30px, rounded-lg, .ft-touch-target)', () => {
@@ -99,6 +111,8 @@ describe('5-tier control hierarchy shared styles', () => {
     }
     expect(tokens(STATUS_BADGE_TONE_CLASSES.timer)).toContain('bg-[var(--ft-timer-bg)]')
     expect(tokens(STATUS_BADGE_TONE_CLASSES.timer)).toContain('text-[var(--ft-timer-text)]')
+    expect(tokens(MUTED_BADGE_TONE_CLASS)).toContain('bg-[var(--ft-bg-muted)]')
+    expect(tokens(MUTED_BADGE_TONE_CLASS)).not.toContain('border')
   })
 })
 

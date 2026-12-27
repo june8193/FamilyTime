@@ -3,7 +3,11 @@ import type { ActivityTypeItem, QuickActionRuleBadgeStatus, TrackerRole } from '
 import { resolveActivityTypeColor } from '../utils/activityColor'
 import { ROUTINE_BADGE_META } from '../utils/routineBadgeMeta'
 import { ActivityIcon } from './ActivityIcon'
-import { EDGE_CARD_SECTION_CLASS, GHOST_BTN_CLASS } from './layoutStyles'
+import {
+  CONTROL_FOCUS_RING_CLASS,
+  EDGE_CARD_SECTION_CLASS,
+  GHOST_BTN_CLASS,
+} from './layoutStyles'
 
 interface QuickActionBarProps {
   activityTypes: ActivityTypeItem[]
@@ -61,7 +65,7 @@ export function QuickActionBar({
               disabled={myRole === 'Viewer' || isPendingTimer}
               aria-busy={isPendingTimer || undefined}
               onClick={() => onSelectActivityType(at)}
-              className="group relative flex min-w-[60px] shrink-0 flex-col items-center gap-1.5 rounded-xl px-1.5 py-1 text-xs font-medium text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ft-accent)] disabled:cursor-not-allowed disabled:opacity-60"
+              className={`group relative flex min-w-[60px] shrink-0 flex-col items-center gap-1.5 rounded-xl px-1.5 py-1 text-xs font-medium text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-subtle)] ${CONTROL_FOCUS_RING_CLASS} disabled:cursor-not-allowed disabled:opacity-60`}
             >
               <span className="relative shrink-0">
                 <span

@@ -341,7 +341,7 @@ describe('QuickActionBar activity colors', () => {
     const cases = [
       { name: '수면', label: '권장', expectedClasses: ['bg-[var(--ft-accent)]', 'text-[var(--ft-accent-fg)]'] },
       { name: '분유', label: '완료', expectedClasses: ['bg-[var(--ft-timer-btn)]', 'text-[var(--ft-timer-btn-fg)]'] },
-      { name: '기저귀', label: '초과', expectedClasses: ['bg-[var(--ft-warn-text)]', 'text-[var(--ft-accent-fg)]'] },
+      { name: '기저귀', label: '초과', expectedClasses: ['bg-[var(--ft-warn-text)]', 'text-[var(--ft-warn-fg)]'] },
       { name: '목욕', label: '제한', expectedClasses: ['bg-[var(--ft-danger-text)]', 'text-[var(--ft-danger-fg)]'] },
     ] as const
 

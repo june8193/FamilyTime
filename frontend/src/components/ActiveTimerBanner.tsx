@@ -9,7 +9,11 @@ import { formatEntrySummary, isTimerOverdue } from '../utils/activityCatalog'
 import { resolveEntryColor } from '../utils/activityColor'
 import { formatTimeHHmm, formatTimerElapsed } from '../utils/babycare'
 import { ActivityIcon } from './ActivityIcon'
-import { EDGE_STRIP_SECTION_CLASS } from './layoutStyles'
+import {
+  CONTROL_DISABLED_CLASS,
+  CONTROL_FOCUS_RING_CLASS,
+  EDGE_STRIP_SECTION_CLASS,
+} from './layoutStyles'
 
 interface ActiveTimerBannerProps {
   timers: EntryItem[]
@@ -117,7 +121,7 @@ export function ActiveTimerBanner({
                     void onStopTimer(timer)
                   }
                 }}
-                className={`inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-xl px-4 text-xs font-bold transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ft-accent)] disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-xl px-4 text-xs font-bold transition hover:opacity-90 ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS} ${
                   overdue
                     ? 'bg-[var(--ft-accent)] text-[var(--ft-accent-fg)]'
                     : 'bg-[var(--ft-at-fg)] text-[var(--ft-at-bg)]'

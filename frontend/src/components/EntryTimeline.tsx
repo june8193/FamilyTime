@@ -10,6 +10,8 @@ import { getLocalDateKey } from '../utils/localDateKey'
 import { resolveEntryColor } from '../utils/activityColor'
 import { ActivityIcon } from './ActivityIcon'
 import {
+  CONTROL_DISABLED_CLASS,
+  CONTROL_FOCUS_RING_CLASS,
   EDGE_CARD_SECTION_CLASS,
   STATUS_BADGE_BASE_CLASS,
   STATUS_BADGE_TONE_CLASSES,
@@ -33,19 +35,13 @@ interface EntryTimelineProps {
 function MemberMeta({
   roleLabel,
   name,
-  className = '',
 }: {
   roleLabel: '작성자' | '수정자'
   name: string
-  className?: string
 }) {
   const label = `${roleLabel}: ${name}`
   return (
-    <span
-      aria-label={label}
-      title={label}
-      className={`min-w-0 truncate ${className}`.trim()}
-    >
+    <span aria-label={label} title={label} className="min-w-0 truncate">
       {name}
     </span>
   )
@@ -136,22 +132,22 @@ export function EntryTimeline({
           <div
             role="group"
             aria-label="일과 복사"
-            className="inline-flex shrink-0 items-stretch rounded-xl bg-[var(--ft-accent-soft)]"
+            className="inline-flex shrink-0 items-stretch rounded-xl bg-[var(--ft-bg-subtle)]"
           >
             <button
               type="button"
               disabled={copyingRoutine}
               aria-busy={copyingRoutine}
               onClick={onQuickCopy24h}
-              className="ft-touch-target inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-l-xl px-2.5 text-xs font-semibold text-[var(--ft-accent-text)] transition hover:opacity-85 disabled:opacity-50"
+              className={`ft-touch-target inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-l-xl px-3 text-xs font-semibold text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-muted)] ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`}
             >
               일과 복사
             </button>
-            <span aria-hidden="true" className="my-1.5 w-px self-stretch bg-[var(--ft-accent)]/20" />
+            <span aria-hidden="true" className="my-2 w-px self-stretch bg-[var(--ft-border)]" />
             <button
               type="button"
               onClick={onOpenCopyModal}
-              className="ft-touch-target inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-r-xl px-2 text-xs font-semibold text-[var(--ft-accent-text)] transition hover:opacity-85"
+              className={`ft-touch-target inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-r-xl px-2.5 text-xs font-semibold text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-muted)] ${CONTROL_FOCUS_RING_CLASS}`}
             >
               <span>기간</span>
               <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" className="h-3 w-3 shrink-0">
