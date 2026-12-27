@@ -1,20 +1,16 @@
 :root {
   color-scheme: light dark;
   --guide-bg-canvas: #FAF8F5;
-  --guide-bg-surface: #FFFFFF;
   --guide-text-primary: #1F1E1C;
   --guide-text-secondary: #5C5852;
-  --guide-border: #E5DFD5;
   --guide-accent: #C25E3E;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --guide-bg-canvas: #171615;
-    --guide-bg-surface: #211F1D;
     --guide-text-primary: #F5F2ED;
     --guide-text-secondary: #C4BEB5;
-    --guide-border: #36322E;
     --guide-accent: #E07A58;
   }
 }

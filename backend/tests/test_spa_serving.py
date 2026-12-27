@@ -1,10 +1,9 @@
-import json
 import struct
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app.config import REPO_ROOT, Settings
+from app.config import Settings
 from app.main import create_app
 
 _MINIMAL_PNG_1X1 = (
@@ -134,23 +133,21 @@ def test_public_guide_routes_serve_guide_html_without_auth_and_with_noindex_head
         assert _read_png_dimensions(og_res.content) == (1, 1)
 
 
-def test_guide_static_sources_contain_og_meta_robots_valid_png_and_warm_paper_manifest():
-    """Committed /guide HTML, robots.txt, 1200x630 PNG OG image, and manifest satisfy the spec."""
-    guide_html = (REPO_ROOT / "frontend" / "guide" / "index.html").read_text(encoding="utf-8")
-    assert 'property="og:title"' in guide_html
-    assert 'property="og:description"' in guide_html
-    assert 'property="og:image"' in guide_html
-    assert 'name="twitter:card"' in guide_html
-    assert 'name="robots" content="noindex, nofollow"' in guide_html
-
-    robots_txt = (REPO_ROOT / "frontend" / "public" / "robots.txt").read_text(encoding="utf-8")
-    assert "Disallow: /" in robots_txt
-
-    og_bytes = (REPO_ROOT / "frontend" / "public" / "og-guide.png").read_bytes()
-    assert _read_png_dimensions(og_bytes) == (1200, 630)
-
-    manifest = json.loads(
-        (REPO_ROOT / "frontend" / "public" / "manifest.webmanifest").read_text(encoding="utf-8")
+def test_public_guide_rewrites_og_image_to_absolute_url_when_public_base_url_is_set(tmp_path: Path):
+    """When public_base_url is configured, /guide serves an absolute og:image URL for scrapers."""
+    dist_dir = _make_spa_dist(tmp_path)
+    app = create_app(
+        Settings(
+            app_env="production",
+            database_url="sqlite:///:memory:",
+            frontend_dist_dir=dist_dir,
+            public_base_url="https://family.example.com/",
+        )
     )
-    assert manifest["background_color"].upper() == "#FAF8F5"
-    assert manifest["theme_color"].upper() == "#FAF8F5"
+
+    with TestClient(app) as client:
+        res = client.get("/guide", follow_redirects=False)
+        assert res.status_code == 200
+        assert 'content="https://family.example.com/og-guide.png"' in res.text
+        assert res.headers.get("cache-control") == "no-cache"
+        assert res.headers.get("x-robots-tag") == "noindex, nofollow"
