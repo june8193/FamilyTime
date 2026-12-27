@@ -828,7 +828,7 @@ export function TrackerShell({
                   <button
                     type="button"
                     onClick={() => setCreateModalOpen(true)}
-                    className="mt-4 rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+                    className="mt-4 rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90"
                   >
                     새 트래커 만들기
                   </button>

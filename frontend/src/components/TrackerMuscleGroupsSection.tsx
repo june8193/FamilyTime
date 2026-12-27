@@ -125,7 +125,7 @@ export function TrackerMuscleGroupsSection({
               cancelEdit()
               setCreateOpen((prev) => !prev)
             }}
-            className="shrink-0 self-start whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 ft-text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+            className="shrink-0 self-start whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
           >
             + 부위 추가
           </button>
@@ -178,7 +178,7 @@ export function TrackerMuscleGroupsSection({
             <button
               type="submit"
               disabled={busy}
-              className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
             >
               부위 저장
             </button>
@@ -245,7 +245,7 @@ export function TrackerMuscleGroupsSection({
                     <button
                       type="submit"
                       disabled={busy}
-                      className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                      className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
                     >
                       저장
                     </button>

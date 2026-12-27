@@ -130,7 +130,7 @@ export function MemberApiKeysSection() {
         <button
           type="submit"
           disabled={submitting}
-          className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+          className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-medium text-[var(--ft-accent-fg)] transition hover:opacity-90 disabled:opacity-50"
         >
           API 키 발급
         </button>

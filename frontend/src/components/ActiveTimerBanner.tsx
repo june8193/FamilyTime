@@ -115,7 +115,7 @@ export function ActiveTimerBanner({
                 }}
                 className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 ${
                   overdue
-                    ? 'bg-[var(--ft-accent)] text-white'
+                    ? 'bg-[var(--ft-accent)] text-[var(--ft-accent-fg)]'
                     : 'bg-[var(--ft-at-fg)] text-[var(--ft-at-bg)]'
                 }`}
               >

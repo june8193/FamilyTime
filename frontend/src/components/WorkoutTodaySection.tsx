@@ -101,7 +101,7 @@ function WorkoutElapsedBadge({ badge }: { badge: WorkoutElapsedBadgeState | null
   if (!badge) return null
   return (
     <span
-      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+      className={`rounded-full px-2 py-0.5 ft-text-2xs font-semibold tabular-nums ${
         badge.isRunning
           ? 'border border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] text-[var(--ft-timer-text)]'
           : 'bg-[var(--ft-bg-muted)] text-[var(--ft-text-secondary)]'
@@ -113,7 +113,7 @@ function WorkoutElapsedBadge({ badge }: { badge: WorkoutElapsedBadgeState | null
 }
 
 const SIDE_BADGE_BASE_CLASS =
-  'whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums'
+  'whitespace-nowrap rounded-full px-2 py-0.5 ft-text-2xs font-semibold tabular-nums'
 const SIDE_BADGE_COMPLETE_CLASS =
   'border border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
 const SIDE_BADGE_PENDING_CLASS = 'bg-[var(--ft-bg-muted)] text-[var(--ft-text-secondary)]'
@@ -184,7 +184,7 @@ function WorkoutCollapsedSummaryContent({
       </span>
       <span className="flex shrink-0 items-center gap-1.5">
         <span className={summaryClassName}>{summaryText}</span>
-        <span aria-hidden="true" className="text-[11px] text-[var(--ft-text-muted)]">
+        <span aria-hidden="true" className="ft-text-xs text-[var(--ft-text-muted)]">
           ▾
         </span>
       </span>
@@ -243,12 +243,12 @@ function WorkoutRoutineCardShell({
                       label={routine.name}
                       summaryText={disclosure.summaryLabel}
                       labelClassName="text-xs font-bold text-[var(--ft-text-primary)]"
-                      summaryClassName="whitespace-nowrap rounded-full bg-[var(--ft-accent-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--ft-accent-text)] tabular-nums"
+                      summaryClassName="whitespace-nowrap rounded-full bg-[var(--ft-accent-soft)] px-2 py-0.5 ft-text-2xs font-bold text-[var(--ft-accent-text)] tabular-nums"
                     />
                   ) : (
                     <>
                       <span>{routine.name}</span>
-                      <span aria-hidden="true" className="text-[11px] text-[var(--ft-text-muted)]">
+                      <span aria-hidden="true" className="ft-text-xs text-[var(--ft-text-muted)]">
                         ▴
                       </span>
                     </>
@@ -271,7 +271,7 @@ function WorkoutRoutineCardShell({
             disabled={isPending}
             aria-busy={isPending || undefined}
             onClick={onDeactivate}
-            className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2 py-1 text-[11px] font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-60"
+            className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-60"
           >
             오늘 해제
           </button>
@@ -295,7 +295,7 @@ function WorkoutItemCollapseButton({
       aria-expanded="true"
       aria-label={`${name} 접기`}
       onClick={onCollapse}
-      className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] text-[var(--ft-text-muted)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]"
+      className="shrink-0 rounded-md px-1.5 py-0.5 ft-text-xs text-[var(--ft-text-muted)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]"
     >
       ▴
     </button>
@@ -484,7 +484,7 @@ const ROUTINE_ITEM_TIMER_OVERDUE_BUTTON_CLASS =
 const ROUTINE_ITEM_STOP_BUTTON_CLASS =
   `${ROUTINE_ITEM_BOLD_BUTTON_BASE_CLASS} bg-[var(--ft-at-fg)] text-[var(--ft-at-bg)]`
 const ROUTINE_ITEM_OVERDUE_STOP_BUTTON_CLASS =
-  `${ROUTINE_ITEM_BOLD_BUTTON_BASE_CLASS} bg-[var(--ft-accent)] text-white`
+  `${ROUTINE_ITEM_BOLD_BUTTON_BASE_CLASS} bg-[var(--ft-accent)] text-[var(--ft-accent-fg)]`
 
 interface RenderActivityActionsOptions {
   sideBadge: WorkoutSideBadgeState | null
@@ -875,7 +875,7 @@ function WorkoutMuscleGroupItemRow({
                     type="button"
                     aria-label={`${row.activityType.name} 제거`}
                     onClick={() => onRemovePendingActivity(row.activityType.id)}
-                    className="shrink-0 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-1 text-[11px] font-bold leading-none text-[var(--ft-text-muted)] transition hover:border-[var(--ft-border-strong)] hover:text-[var(--ft-text-primary)]"
+                    className="shrink-0 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-1 ft-text-xs font-bold leading-none text-[var(--ft-text-muted)] transition hover:border-[var(--ft-border-strong)] hover:text-[var(--ft-text-primary)]"
                   >
                     ×
                   </button>
@@ -1144,7 +1144,7 @@ export function WorkoutTodaySection({
                 onDeactivate={() => void runRoutineAction(routine.id, onDeactivateRoutine)}
                 badge={
                   allGoalsAchieved ? (
-                    <span className="rounded-full bg-[var(--ft-accent-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--ft-accent-text)]">
+                    <span className="rounded-full bg-[var(--ft-accent-soft)] px-2 py-0.5 ft-text-2xs font-bold text-[var(--ft-accent-text)]">
                       목표 달성
                     </span>
                   ) : undefined
@@ -1322,7 +1322,7 @@ export function WorkoutTodaySection({
                 disclosure={buildRoutineDisclosure(card, '측정 완료')}
                 onDeactivate={() => void runRoutineAction(routine.id, onDeactivateRoutine)}
                 badge={
-                  <span className="rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ft-text-secondary)]">
+                  <span className="rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-0.5 ft-text-2xs font-semibold text-[var(--ft-text-secondary)]">
                     기록 측정
                   </span>
                 }
@@ -1356,11 +1356,11 @@ export function WorkoutTodaySection({
                           rightContent={
                             <>
                               <WorkoutElapsedBadge badge={elapsedBadge} />
-                              <span className="rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ft-text-secondary)] tabular-nums">
+                              <span className="rounded-full bg-[var(--ft-bg-muted)] px-2 py-0.5 ft-text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums">
                                 {bestValue !== null ? `PR ${bestValue}${unit}` : 'PR 없음'}
                               </span>
                               <span
-                                className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                                className={`rounded-full px-2 py-0.5 ft-text-xs font-bold tabular-nums ${
                                   todayMeasureLabel !== null
                                     ? 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
                                     : 'text-[var(--ft-text-muted)]'

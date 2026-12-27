@@ -160,7 +160,7 @@ describe('ActiveTimerBanner activity colors', () => {
     )
     expect(within(overdueBanner).getByRole('button', { name: '종료' })).toHaveClass(
       'bg-[var(--ft-accent)]',
-      'text-white',
+      'text-[var(--ft-accent-fg)]',
     )
   })
 

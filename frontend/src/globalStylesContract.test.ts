@@ -1,8 +1,72 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readdirSync, readFileSync } from 'node:fs'
+import { relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const indexCss = readFileSync(resolve(import.meta.dirname, 'index.css'), 'utf8')
+const srcRoot = resolve(import.meta.dirname)
+const indexCss = readFileSync(resolve(srcRoot, 'index.css'), 'utf8')
+
+// Explicitly excluded by Ticket 03 scope guard (must be updated in a separate task).
+const SCOPE_GUARDED_FILES = new Set([
+  'App.tsx',
+  'components/AppSettingsAboutSection.tsx',
+])
+
+function parseRawColorTokens(css: string): Map<string, string> {
+  const tokens = new Map<string, string>()
+  const pattern = /(--ft-[a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\s*;/g
+  let match: RegExpExecArray | null
+  while ((match = pattern.exec(css)) !== null) {
+    tokens.set(match[1], match[2].toUpperCase())
+  }
+  return tokens
+}
+
+function srgbToLinear(channel: number): number {
+  const srgb = channel / 255
+  return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4
+}
+
+function relativeLuminance(hex: string): number {
+  const clean = hex.replace('#', '')
+  const r = Number.parseInt(clean.slice(0, 2), 16)
+  const g = Number.parseInt(clean.slice(2, 4), 16)
+  const b = Number.parseInt(clean.slice(4, 6), 16)
+  return 0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b)
+}
+
+function contrastRatio(fgHex: string, bgHex: string): number {
+  const l1 = relativeLuminance(fgHex)
+  const l2 = relativeLuminance(bgHex)
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+}
+
+function listNonTestSourceFiles(dir: string): string[] {
+  const out: string[] = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = resolve(dir, entry.name)
+    if (entry.isDirectory()) {
+      out.push(...listNonTestSourceFiles(full))
+    } else if (/\.(ts|tsx|css)$/.test(entry.name) && !/\.test\./.test(entry.name)) {
+      out.push(full)
+    }
+  }
+  return out
+}
+
+function findUnguardedViolations(pattern: RegExp): string[] {
+  const violations: string[] = []
+  for (const file of listNonTestSourceFiles(srcRoot)) {
+    const rel = relative(srcRoot, file).replace(/\\/g, '/')
+    if (SCOPE_GUARDED_FILES.has(rel)) continue
+    const lines = readFileSync(file, 'utf8').split(/\r?\n/)
+    lines.forEach((line, idx) => {
+      if (pattern.test(line)) {
+        violations.push(`${rel}:${idx + 1}: ${line.trim()}`)
+      }
+    })
+  }
+  return violations
+}
 
 function extractLayerBaseBlocks(css: string): { insideBase: string; outsideBase: string } {
   const insideParts: string[] = []
@@ -72,5 +136,70 @@ describe('Global stylesheet mobile layout & touch target contract', () => {
 
   it('declares safe-area-inset-top padding on .ft-mobile-top-header', () => {
     expect(indexCss).toMatch(/\.ft-mobile-top-header\s*\{[^}]*padding-top:\s*env\(safe-area-inset-top,\s*0px\);/)
+  })
+})
+
+describe('WCAG 1.4.3 / 1.4.11 contrast token contract', () => {
+  const tokens = parseRawColorTokens(indexCss)
+
+  const getToken = (name: string): string => {
+    const value = tokens.get(name)
+    expect(value, `Expected raw color token ${name} to be defined in index.css`).toBeDefined()
+    return value!
+  }
+
+  it('meets >= 4.5:1 for primary CTA (--ft-accent-fg on --ft-accent) in light and dark mode', () => {
+    expect(contrastRatio(getToken('--ft-accent-fg-light'), getToken('--ft-accent-light'))).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(getToken('--ft-accent-fg-dark'), getToken('--ft-accent-dark'))).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('meets >= 4.5:1 for destructive confirmation (--ft-danger-fg on --ft-danger-text) in light and dark mode', () => {
+    expect(contrastRatio(getToken('--ft-danger-fg-light'), getToken('--ft-danger-text-light'))).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(getToken('--ft-danger-fg-dark'), getToken('--ft-danger-text-dark'))).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('meets >= 4.5:1 for light muted text against canvas, subtle, and muted backgrounds', () => {
+    const mutedLight = getToken('--ft-text-muted-light')
+    expect(contrastRatio(mutedLight, getToken('--ft-bg-canvas-light'))).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(mutedLight, getToken('--ft-bg-subtle-light'))).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(mutedLight, getToken('--ft-bg-muted-light'))).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('meets >= 3:1 for light and dark scrollbar thumb contrast against track and primary backgrounds', () => {
+    const thumbLight = getToken('--ft-scrollbar-thumb-light')
+    const thumbDark = getToken('--ft-scrollbar-thumb-dark')
+
+    expect(contrastRatio(thumbLight, getToken('--ft-bg-subtle-light'))).toBeGreaterThanOrEqual(3)
+    expect(contrastRatio(thumbLight, getToken('--ft-bg-canvas-light'))).toBeGreaterThanOrEqual(3)
+    expect(contrastRatio(thumbDark, getToken('--ft-bg-canvas-dark'))).toBeGreaterThanOrEqual(3)
+    expect(contrastRatio(thumbDark, getToken('--ft-bg-surface-dark'))).toBeGreaterThanOrEqual(3)
+  })
+
+  it('wires --ft-accent-fg, --ft-danger-fg, and scrollbar-color across light-dark() and @supports not fallbacks', () => {
+    expect(indexCss).toContain('--ft-accent-fg: var(--ft-accent-fg-light);')
+    expect(indexCss).toContain('--ft-danger-fg: var(--ft-danger-fg-light);')
+    expect(indexCss).toContain('--ft-accent-fg: light-dark(var(--ft-accent-fg-light), var(--ft-accent-fg-dark));')
+    expect(indexCss).toContain('--ft-danger-fg: light-dark(var(--ft-danger-fg-light), var(--ft-danger-fg-dark));')
+    expect(indexCss).toContain('--ft-accent-fg: var(--ft-accent-fg-dark);')
+    expect(indexCss).toContain('--ft-danger-fg: var(--ft-danger-fg-dark);')
+    expect(indexCss).toContain(
+      'scrollbar-color: light-dark(var(--ft-scrollbar-thumb-light), var(--ft-scrollbar-thumb-dark)) light-dark(var(--ft-bg-subtle-light), var(--ft-bg-canvas-dark));',
+    )
+    expect(indexCss).toContain('scrollbar-color: var(--ft-scrollbar-thumb-light) var(--ft-bg-subtle-light);')
+    expect(indexCss).toContain('scrollbar-color: var(--ft-scrollbar-thumb-dark) var(--ft-bg-canvas-dark);')
+  })
+
+  it('removes failing text-white pairings on --ft-accent and --ft-danger-text outside scope-guarded files', () => {
+    const violations = findUnguardedViolations(
+      /(bg-\[var\(--ft-(accent|danger-text)\)\].*\btext-white\b|\btext-white\b.*bg-\[var\(--ft-(accent|danger-text)\)\])/,
+    )
+    expect(violations).toEqual([])
+  })
+})
+
+describe('rem typography contract', () => {
+  it('replaces all fixed text-[10px] and text-[11px] utilities with rem-based utilities outside scope-guarded files', () => {
+    const violations = findUnguardedViolations(/text-\[1[01]px\]/)
+    expect(violations).toEqual([])
   })
 })

@@ -30,7 +30,7 @@ export const ROUTINE_BADGE_META: Record<
   },
   active: {
     label: '권장',
-    badgeClass: 'bg-[var(--ft-accent)] text-white',
+    badgeClass: 'bg-[var(--ft-accent)] text-[var(--ft-accent-fg)]',
     buttonClass:
       'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] ring-2 ring-[var(--ft-accent)]',
     cardContainerClass: 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)]',

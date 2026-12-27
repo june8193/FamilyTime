@@ -69,7 +69,7 @@ export function QuickActionBar({
             >
               {badge && (
                 <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${badge.badgeClass}`}
+                  className={`rounded-full px-1.5 py-0.5 ft-text-2xs font-bold leading-none ${badge.badgeClass}`}
                 >
                   {badge.label}
                 </span>

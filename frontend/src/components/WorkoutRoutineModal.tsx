@@ -578,7 +578,7 @@ export function WorkoutRoutineModal({
             <button
               type="submit"
               disabled={saving}
-              className="rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60"
+              className="rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-60"
             >
               {saving ? '저장 중...' : '저장'}
             </button>

@@ -32,7 +32,7 @@ export function OAuthConnectionListItem({
               {connection.client_name}
             </span>
             <ApiKeyStatusBadge revokedAt={connection.revoked_at} />
-            <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--ft-text-secondary)]">
+            <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2 py-0.5 ft-text-xs font-medium text-[var(--ft-text-secondary)]">
               {registrationLabel}
             </span>
           </div>

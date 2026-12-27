@@ -176,7 +176,7 @@ export function EntryDetailModal({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="shrink-0 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-5 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
+                  className="shrink-0 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-5 py-2 text-xs font-bold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
                 >
                   저장
                 </button>
@@ -242,7 +242,7 @@ export function EntryDetailModal({
               type="button"
               disabled={submitting}
               onClick={handleConfirmDelete}
-              className="rounded-xl bg-[var(--ft-danger-text)] px-3.5 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
+              className="rounded-xl bg-[var(--ft-danger-text)] px-3.5 py-2 text-xs font-bold text-[var(--ft-danger-fg)] hover:opacity-90 disabled:opacity-50"
             >
               삭제 확인
             </button>

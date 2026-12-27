@@ -176,7 +176,7 @@ export function FieldPresetChips({
             type="button"
             disabled={busy}
             onClick={() => void submitDraft(draftValue)}
-            className="rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+            className="rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
           >
             확인
           </button>

@@ -205,7 +205,7 @@ export function MultiSelectChipField({
             type="button"
             disabled={busy}
             onClick={() => void handleAddOption()}
-            className="shrink-0 rounded-xl bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
+            className="shrink-0 rounded-xl bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-bold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
           >
             추가
           </button>

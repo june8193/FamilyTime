@@ -16,14 +16,18 @@
   --ft-text-primary-dark: #F5F2ED;
   --ft-text-secondary-light: #5C5852;
   --ft-text-secondary-dark: #C4BEB5;
-  --ft-text-muted-light: #7A756E;
+  --ft-text-muted-light: #6B665F;
   --ft-text-muted-dark: #968F86;
   --ft-border-light: #E5DFD5;
   --ft-border-dark: #36322E;
   --ft-border-strong-light: #D3C9BA;
   --ft-border-strong-dark: #4B453F;
-  --ft-accent-light: #C25E3E;
+  --ft-scrollbar-thumb-light: #888178;
+  --ft-scrollbar-thumb-dark: #767068;
+  --ft-accent-light: #B55436;
   --ft-accent-dark: #E07A58;
+  --ft-accent-fg-light: #FFFFFF;
+  --ft-accent-fg-dark: #171615;
   --ft-accent-soft-light: #F9ECE7;
   --ft-accent-soft-dark: #3B241D;
   --ft-accent-text-light: #9E4327;
@@ -48,6 +52,8 @@
   --ft-danger-border-dark: #6E2924;
   --ft-danger-text-light: #B9382C;
   --ft-danger-text-dark: #F07B70;
+  --ft-danger-fg-light: #FFFFFF;
+  --ft-danger-fg-dark: #171615;
 
   /* Semantic tokens: light default (fallback when light-dark() is unsupported) */
   --ft-bg-canvas: var(--ft-bg-canvas-light);
@@ -60,6 +66,7 @@
   --ft-border: var(--ft-border-light);
   --ft-border-strong: var(--ft-border-strong-light);
   --ft-accent: var(--ft-accent-light);
+  --ft-accent-fg: var(--ft-accent-fg-light);
   --ft-accent-soft: var(--ft-accent-soft-light);
   --ft-accent-text: var(--ft-accent-text-light);
   --ft-timer-bg: var(--ft-timer-bg-light);
@@ -72,9 +79,10 @@
   --ft-danger-bg: var(--ft-danger-bg-light);
   --ft-danger-border: var(--ft-danger-border-light);
   --ft-danger-text: var(--ft-danger-text-light);
+  --ft-danger-fg: var(--ft-danger-fg-light);
 
   accent-color: var(--ft-accent);
-  scrollbar-color: #968F86 #F4F0EA;
+  scrollbar-color: var(--ft-scrollbar-thumb-light) var(--ft-bg-subtle-light);
 
   &:has(> head > meta[name="color-scheme"][content="dark"]) {
     color-scheme: dark;
@@ -95,6 +103,7 @@
     --ft-border: light-dark(var(--ft-border-light), var(--ft-border-dark));
     --ft-border-strong: light-dark(var(--ft-border-strong-light), var(--ft-border-strong-dark));
     --ft-accent: light-dark(var(--ft-accent-light), var(--ft-accent-dark));
+    --ft-accent-fg: light-dark(var(--ft-accent-fg-light), var(--ft-accent-fg-dark));
     --ft-accent-soft: light-dark(var(--ft-accent-soft-light), var(--ft-accent-soft-dark));
     --ft-accent-text: light-dark(var(--ft-accent-text-light), var(--ft-accent-text-dark));
     --ft-timer-bg: light-dark(var(--ft-timer-bg-light), var(--ft-timer-bg-dark));
@@ -107,7 +116,8 @@
     --ft-danger-bg: light-dark(var(--ft-danger-bg-light), var(--ft-danger-bg-dark));
     --ft-danger-border: light-dark(var(--ft-danger-border-light), var(--ft-danger-border-dark));
     --ft-danger-text: light-dark(var(--ft-danger-text-light), var(--ft-danger-text-dark));
-    scrollbar-color: light-dark(#968F86, #4B453F) light-dark(#F4F0EA, #171615);
+    --ft-danger-fg: light-dark(var(--ft-danger-fg-light), var(--ft-danger-fg-dark));
+    scrollbar-color: light-dark(var(--ft-scrollbar-thumb-light), var(--ft-scrollbar-thumb-dark)) light-dark(var(--ft-bg-subtle-light), var(--ft-bg-canvas-dark));
   }
 
   @supports not (color: light-dark(white, black)) {
@@ -122,6 +132,7 @@
       --ft-border: var(--ft-border-dark);
       --ft-border-strong: var(--ft-border-strong-dark);
       --ft-accent: var(--ft-accent-dark);
+      --ft-accent-fg: var(--ft-accent-fg-dark);
       --ft-accent-soft: var(--ft-accent-soft-dark);
       --ft-accent-text: var(--ft-accent-text-dark);
       --ft-timer-bg: var(--ft-timer-bg-dark);
@@ -134,7 +145,8 @@
       --ft-danger-bg: var(--ft-danger-bg-dark);
       --ft-danger-border: var(--ft-danger-border-dark);
       --ft-danger-text: var(--ft-danger-text-dark);
-      scrollbar-color: #4B453F #171615;
+      --ft-danger-fg: var(--ft-danger-fg-dark);
+      scrollbar-color: var(--ft-scrollbar-thumb-dark) var(--ft-bg-canvas-dark);
     }
 
     @media (prefers-color-scheme: dark) {
@@ -149,6 +161,7 @@
         --ft-border: var(--ft-border-dark);
         --ft-border-strong: var(--ft-border-strong-dark);
         --ft-accent: var(--ft-accent-dark);
+        --ft-accent-fg: var(--ft-accent-fg-dark);
         --ft-accent-soft: var(--ft-accent-soft-dark);
         --ft-accent-text: var(--ft-accent-text-dark);
         --ft-timer-bg: var(--ft-timer-bg-dark);
@@ -161,7 +174,8 @@
         --ft-danger-bg: var(--ft-danger-bg-dark);
         --ft-danger-border: var(--ft-danger-border-dark);
         --ft-danger-text: var(--ft-danger-text-dark);
-        scrollbar-color: #4B453F #171615;
+        --ft-danger-fg: var(--ft-danger-fg-dark);
+        scrollbar-color: var(--ft-scrollbar-thumb-dark) var(--ft-bg-canvas-dark);
       }
     }
   }

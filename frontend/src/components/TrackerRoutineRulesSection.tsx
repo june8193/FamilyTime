@@ -133,7 +133,7 @@ export function TrackerRoutineRulesSection({
               setEditingRule(null)
               setModalOpen(true)
             }}
-            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90"
           >
             규칙 추가
           </button>
@@ -213,7 +213,7 @@ export function TrackerRoutineRulesSection({
                     onClick={() => void handleToggleEnabled(rule)}
                     className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 ft-text-2xs font-semibold transition disabled:opacity-50 ${
                       rule.is_enabled
-                        ? 'border-[var(--ft-accent)] bg-[var(--ft-accent)] text-white'
+                        ? 'border-[var(--ft-accent)] bg-[var(--ft-accent)] text-[var(--ft-accent-fg)]'
                         : 'border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] text-[var(--ft-text-muted)]'
                     }`}
                   >

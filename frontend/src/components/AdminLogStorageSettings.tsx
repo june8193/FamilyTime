@@ -211,7 +211,7 @@ export function AdminLogStorageSettings({
         <button
           type="submit"
           disabled={loading || saving}
-          className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+          className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-accent-fg)] transition hover:opacity-90 disabled:opacity-50"
         >
           {saving ? '저장 중...' : '설정 저장'}
         </button>

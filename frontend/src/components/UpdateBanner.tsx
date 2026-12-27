@@ -23,7 +23,7 @@ export function UpdateBanner({ message, onUpdate, onDismiss }: UpdateBannerProps
         <button
           type="button"
           onClick={onUpdate}
-          className="whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-bold text-white transition hover:opacity-90"
+          className="whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-bold text-[var(--ft-accent-fg)] transition hover:opacity-90"
         >
           지금 업데이트
         </button>
