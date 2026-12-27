@@ -159,6 +159,17 @@ function resolveEffectiveEndMs(
   return { baseMs: startedAtMs, wasInverted: endedAtMs !== null && startedAtMs !== null }
 }
 
+export function getStartTimeStepperState(
+  startedAt: string,
+  nowMs: number = Date.now(),
+): { plusDisabled: boolean; minusDisabled: boolean } {
+  const hasValidValue = parseLocalDateTimeMinutesMs(startedAt) !== null
+  return {
+    plusDisabled: !hasValidValue || isAtOrAfterNowMinute(startedAt, nowMs),
+    minusDisabled: !hasValidValue,
+  }
+}
+
 export function getEndTimeStepperState(
   startedAt: string,
   endedAt: string,

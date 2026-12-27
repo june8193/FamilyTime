@@ -1,16 +1,18 @@
 import { act, renderHook } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useEntryTimeRange, type UseEntryTimeRangeOptions } from './useEntryTimeRange'
 
 describe('useEntryTimeRange', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-18T15:30:45'))
+  })
+
   afterEach(() => {
     vi.useRealTimers()
   })
 
   it('nudges startedAt, sets startedAt to now, clamps future nudges, and updates disabled states', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-12-18T15:30:45'))
-
     const onStartedAtChange = vi.fn()
     const { result, rerender } = renderHook(
       (props: UseEntryTimeRangeOptions) => useEntryTimeRange(props),
@@ -61,9 +63,6 @@ describe('useEntryTimeRange', () => {
   })
 
   it('auto-adjusts endedAt on reversal when supportsTimer is true and transitions linked feedback on external endedAt changes', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-12-18T15:30:45'))
-
     const onStartedAtChange = vi.fn()
     const onEndedAtChange = vi.fn()
     const { result, rerender } = renderHook(
@@ -183,9 +182,6 @@ describe('useEntryTimeRange', () => {
   })
 
   it('manages end time duration nudges, now clamping, clear, and clears end status when startedAt changes', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-12-18T15:30:45'))
-
     const onStartedAtChange = vi.fn()
     const onEndedAtChange = vi.fn()
     const { result, rerender } = renderHook(
@@ -253,6 +249,20 @@ describe('useEntryTimeRange', () => {
     expect(onEndedAtChange).toHaveBeenLastCalledWith('2026-12-18T15:22')
     expect(result.current.end.statusMessage).toBeNull()
 
+    // Non-empty endedAt nudged past now clamps to floorToMinute(now)
+    rerender({
+      startedAt: '2026-12-18T15:00',
+      endedAt: '2026-12-18T15:25',
+      supportsTimer: true,
+      onStartedAtChange,
+      onEndedAtChange,
+    })
+    act(() => {
+      result.current.end.onNudge(30)
+    })
+    expect(onEndedAtChange).toHaveBeenLastCalledWith('2026-12-18T15:30')
+    expect(result.current.end.statusMessage).toContain('현재 시각')
+
     // Rebase inverted endedAt < startedAt on positive nudge
     rerender({
       startedAt: '2026-12-18T15:20',
@@ -310,9 +320,6 @@ describe('useEntryTimeRange', () => {
   })
 
   it('isolates readOnly mode, refreshes disabled states on action clock ticks, and supports injected now()', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-12-18T15:30:45'))
-
     const onStartedAtChange = vi.fn()
     const onEndedAtChange = vi.fn()
     const { result, rerender } = renderHook(
@@ -424,9 +431,6 @@ describe('useEntryTimeRange', () => {
   })
 
   it('clears start status on manual input and pulls endedAt forward on start 지금 reversal', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-12-18T15:30:45'))
-
     const onStartedAtChange = vi.fn()
     const onEndedAtChange = vi.fn()
     const { result, rerender } = renderHook(
@@ -475,5 +479,63 @@ describe('useEntryTimeRange', () => {
     expect(onEndedAtChange).not.toHaveBeenCalled()
     expect(result.current.start.statusMessage).toBeNull()
     expect(result.current.end.statusMessage).toBeNull()
+  })
+
+  it('omits reversal notice when onEndedAtChange is missing and clears stale end status across supportsTimer toggles', () => {
+    const onStartedAtChange = vi.fn()
+    const noEndCallback = renderHook(
+      (props: UseEntryTimeRangeOptions) => useEntryTimeRange(props),
+      {
+        initialProps: {
+          startedAt: '2026-12-18T14:55',
+          endedAt: '2026-12-18T15:02',
+          supportsTimer: true,
+          onStartedAtChange,
+        },
+      },
+    )
+
+    act(() => {
+      noEndCallback.result.current.start.onNudge(10)
+    })
+    expect(onStartedAtChange).toHaveBeenLastCalledWith('2026-12-18T15:05')
+    expect(noEndCallback.result.current.start.statusMessage).toBeNull()
+
+    const onEndedAtChange = vi.fn()
+    const toggled = renderHook(
+      (props: UseEntryTimeRangeOptions) => useEntryTimeRange(props),
+      {
+        initialProps: {
+          startedAt: '2026-12-18T15:15',
+          endedAt: '2026-12-18T15:20',
+          supportsTimer: true,
+          onStartedAtChange,
+          onEndedAtChange,
+        },
+      },
+    )
+
+    act(() => {
+      toggled.result.current.end.onNudge(-30)
+    })
+    expect(toggled.result.current.end.statusMessage).toContain('0분')
+
+    toggled.rerender({
+      startedAt: '2026-12-18T15:15',
+      endedAt: '2026-12-18T15:20',
+      supportsTimer: false,
+      onStartedAtChange,
+      onEndedAtChange,
+    })
+    expect(toggled.result.current.end.statusMessage).toBeNull()
+
+    toggled.rerender({
+      startedAt: '2026-12-18T15:15',
+      endedAt: '2026-12-18T15:20',
+      supportsTimer: true,
+      onStartedAtChange,
+      onEndedAtChange,
+    })
+    expect(toggled.result.current.end.statusMessage).toBeNull()
   })
 })

@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import {
   getEndTimeStepperState,
-  isAtOrAfterNowMinute,
+  getStartTimeStepperState,
   nudgeEndTimeDuration,
   nudgeStartTime,
-  parseLocalDateTimeMinutesMs,
   setEndTimeToNow,
   setStartTimeToNow,
   type EndTimeAdjustmentResult,
@@ -61,10 +60,13 @@ export function useEntryTimeRange({
   onEndedAtChange,
 }: UseEntryTimeRangeOptions): EntryTimeRangeState {
   const normalizedEndedAt = endedAt ?? ''
+  const endDisabled = readOnly || !supportsTimer
+  const canAdjustEndedAt = supportsTimer && onEndedAtChange !== undefined
   const [startStatusFeedback, setStartStatusFeedback] = useState<StartStatusFeedback | null>(null)
   const [endStatusMessage, setEndStatusMessage] = useState<string | null>(null)
   const [trackedStartedAt, setTrackedStartedAt] = useState(startedAt)
   const [trackedEndedAt, setTrackedEndedAt] = useState(endedAt)
+  const [trackedSupportsTimer, setTrackedSupportsTimer] = useState(supportsTimer)
   const getNow = now ?? Date.now
   const { currentNowMs: clockNowMs, recordActionNow } = useActionClock(
     !readOnly && now === undefined,
@@ -74,6 +76,13 @@ export function useEntryTimeRange({
   if (trackedStartedAt !== startedAt) {
     setTrackedStartedAt(startedAt)
     if (endStatusMessage !== null) {
+      setEndStatusMessage(null)
+    }
+  }
+
+  if (trackedSupportsTimer !== supportsTimer) {
+    setTrackedSupportsTimer(supportsTimer)
+    if (!supportsTimer && endStatusMessage !== null) {
       setEndStatusMessage(null)
     }
   }
@@ -92,13 +101,22 @@ export function useEntryTimeRange({
     }
   }
 
-  const hasValidStart = parseLocalDateTimeMinutesMs(startedAt) !== null
-  const startAtOrAfterNow = isAtOrAfterNowMinute(startedAt, currentNowMs)
+  const startStepper = getStartTimeStepperState(startedAt, currentNowMs)
   const endStepper = getEndTimeStepperState(startedAt, normalizedEndedAt, currentNowMs)
 
-  const applyStartAdjustment = (result: StartTimeAdjustmentResult | null, nowMs: number) => {
+  const runAdjustment = <TResult,>(
+    disabled: boolean,
+    compute: (nowMs: number) => TResult | null,
+    apply: (result: TResult) => void,
+  ) => {
+    if (disabled) return
+    const nowMs = getNow()
     recordActionNow(nowMs)
-    if (!result) return
+    const result = compute(nowMs)
+    if (result) apply(result)
+  }
+
+  const applyStartAdjustment = (result: StartTimeAdjustmentResult) => {
     setStartStatusFeedback(
       result.statusMessage
         ? {
@@ -114,63 +132,56 @@ export function useEntryTimeRange({
     }
   }
 
-  const applyEndAdjustment = (result: EndTimeAdjustmentResult | null, nowMs: number) => {
-    recordActionNow(nowMs)
-    if (!result) return
+  const applyEndAdjustment = (result: EndTimeAdjustmentResult) => {
     setEndStatusMessage(result.statusMessage)
     onEndedAtChange?.(result.endedAt)
   }
 
+  const startOptions = (nowMs: number) => ({ endedAt, supportsTimer: canAdjustEndedAt, nowMs })
+
   return {
     start: {
       value: startedAt,
-      plusDisabled: !hasValidStart || startAtOrAfterNow,
-      minusDisabled: !hasValidStart,
+      plusDisabled: startStepper.plusDisabled,
+      minusDisabled: startStepper.minusDisabled,
       statusMessage: readOnly ? null : (startStatusFeedback?.message ?? null),
       onInputChange: (nextValue) => {
         if (readOnly) return
         setStartStatusFeedback(null)
         onStartedAtChange(nextValue)
       },
-      onSetNow: () => {
-        if (readOnly) return
-        const nowMs = getNow()
-        applyStartAdjustment(setStartTimeToNow({ endedAt, supportsTimer, nowMs }), nowMs)
-      },
-      onNudge: (deltaMinutes) => {
-        if (readOnly) return
-        const nowMs = getNow()
-        applyStartAdjustment(
-          nudgeStartTime(startedAt, deltaMinutes, { endedAt, supportsTimer, nowMs }),
-          nowMs,
-        )
-      },
+      onSetNow: () => runAdjustment(readOnly, (nowMs) => setStartTimeToNow(startOptions(nowMs)), applyStartAdjustment),
+      onNudge: (deltaMinutes) =>
+        runAdjustment(
+          readOnly,
+          (nowMs) => nudgeStartTime(startedAt, deltaMinutes, startOptions(nowMs)),
+          applyStartAdjustment,
+        ),
     },
     end: {
       value: normalizedEndedAt,
       plusDisabled: endStepper.plusDisabled,
       minusDisabled: endStepper.minusDisabled,
-      statusMessage: readOnly || !supportsTimer ? null : endStatusMessage,
+      statusMessage: endDisabled ? null : endStatusMessage,
       onInputChange: (nextValue) => {
-        if (readOnly || !supportsTimer) return
+        if (endDisabled) return
         setEndStatusMessage(null)
         onEndedAtChange?.(nextValue)
       },
-      onSetNow: () => {
-        if (readOnly || !supportsTimer) return
-        const nowMs = getNow()
-        applyEndAdjustment(setEndTimeToNow({ startedAt, nowMs }), nowMs)
-      },
-      onNudge: (deltaMinutes) => {
-        if (readOnly || !supportsTimer) return
-        const nowMs = getNow()
-        applyEndAdjustment(
-          nudgeEndTimeDuration(normalizedEndedAt, deltaMinutes, { startedAt, nowMs }),
-          nowMs,
-        )
-      },
+      onSetNow: () =>
+        runAdjustment(
+          endDisabled,
+          (nowMs) => setEndTimeToNow({ startedAt, nowMs }),
+          applyEndAdjustment,
+        ),
+      onNudge: (deltaMinutes) =>
+        runAdjustment(
+          endDisabled,
+          (nowMs) => nudgeEndTimeDuration(normalizedEndedAt, deltaMinutes, { startedAt, nowMs }),
+          applyEndAdjustment,
+        ),
       onClear: () => {
-        if (readOnly || !supportsTimer) return
+        if (endDisabled) return
         setEndStatusMessage(null)
         onEndedAtChange?.('')
       },
