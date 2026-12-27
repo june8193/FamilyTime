@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
+import { useScrollableError } from '../hooks/useScrollableError'
 import type { WorkoutRoutineItemInput, WorkoutRoutinePayload } from '../transport/trackerTransport'
 import {
   WORKOUT_BENCHMARK_UNITS,
@@ -12,8 +13,8 @@ import {
 } from '../types/tracker'
 import { isActivityColorKey, type ActivityColorKey } from '../utils/activityColor'
 import { canUseGoalPerSide } from '../utils/workoutToday'
+import { BottomSheetActionHeader } from './BottomSheetActionHeader'
 import { ColorSwatchPicker } from './ColorSwatchPicker'
-import { BottomSheetActionHeader } from './EntryEditorSheet'
 import { BottomSheetDialog } from './NativeDialog'
 
 const GOAL_TYPE_OPTIONS: readonly { value: WorkoutRoutineGoalType; label: string }[] = [
@@ -62,7 +63,7 @@ export function WorkoutRoutineModal({
   const typeSelectId = useId()
   const memoInputId = useId()
   const formRef = useRef<HTMLFormElement>(null)
-  const scrollBodyRef = useRef<HTMLDivElement | null>(null)
+  const { error, scrollBodyRef, showError, clearError } = useScrollableError()
   useAccessibleFormValidation(formRef)
 
   const activeActivityTypes = activityTypes.filter((a) => a.is_active)
@@ -119,7 +120,6 @@ export function WorkoutRoutineModal({
         })
       : [],
   )
-  const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   const handleAddItem = (targetType: DraftTargetType) => {
@@ -168,16 +168,9 @@ export function WorkoutRoutineModal({
     setItems((prev) => prev.filter((item) => item.key !== key))
   }
 
-  const showError = (message: string) => {
-    setError(message)
-    if (scrollBodyRef.current) {
-      scrollBodyRef.current.scrollTop = 0
-    }
-  }
-
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setError(null)
+    clearError()
     const trimmedName = name.trim()
     if (!trimmedName) {
       showError('루틴 이름을 입력해 주세요.')
@@ -266,9 +259,11 @@ export function WorkoutRoutineModal({
           title={initialRoutine ? '운동 루틴 수정' : '운동 루틴 추가'}
           dismissLabel="취소"
           onClose={onClose}
-          formId={formId}
-          submitLabel={saving ? '저장 중...' : '저장'}
-          submitting={saving}
+          submitAction={{
+            formId,
+            label: saving ? '저장 중...' : '저장',
+            submitting: saving,
+          }}
         />
       }
     >

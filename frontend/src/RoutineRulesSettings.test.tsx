@@ -434,7 +434,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     expect(within(minGroupAgain).getByLabelText('시간')).toHaveValue(2)
     expect(within(minGroupAgain).getByLabelText('분')).toHaveValue(15)
 
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(postBodies).toHaveLength(1)
@@ -490,7 +490,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
 
     await user.clear(nameInput)
     await user.type(nameInput, '야간 간식 제한')
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(patchCalls).toContainEqual({
@@ -530,7 +530,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
       await user.click(within(dialog).getByRole('checkbox', { name: '대상 활동 따로 지정' }))
       const targetGroup = within(dialog).getByRole('group', { name: '대상 활동' })
       await user.click(within(targetGroup).getByRole('checkbox', { name: '간식' }))
-      await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+      await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
       const ruleList = await within(settingsView).findByTestId('routine-rules-list')
       expect(within(ruleList).getByText('저녁 간식 제한')).toBeInTheDocument()
@@ -648,7 +648,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
         }),
       )
 
-      await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+      await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
       const ruleList = await within(settingsView).findByTestId('routine-rules-list')
       expect(within(ruleList).getByText('거품목욕 권장')).toBeInTheDocument()
@@ -753,7 +753,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     await user.click(within(ointmentFilters).getByRole('button', { name: '스테로이드' }))
 
     await user.type(within(dialog).getByLabelText('안내 문구 (선택)'), '2일 이상 휴약이 필요해요.')
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(postBodies).toHaveLength(1)
@@ -844,7 +844,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     await user.type(countInput, '6')
     await user.click(within(dialog).getByRole('radio', { name: '세트 수' }))
 
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(postBodies).toHaveLength(1)
@@ -873,7 +873,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
     await user.clear(editCountInput)
     await user.type(editCountInput, '2')
     await user.click(within(editDialog).getByRole('radio', { name: '기록 건수' }))
-    await user.click(within(editDialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(editDialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(patchCalls).toHaveLength(1)
@@ -1114,7 +1114,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
       const addExpDialog = await screen.findByRole('dialog', { name: '일과 규칙 편집' })
       await user.click(within(addExpDialog).getByRole('checkbox', { name: '임시 규칙으로 만료 시각 설정' }))
       await user.click(within(addExpDialog).getByRole('button', { name: '내일' }))
-      await user.click(within(addExpDialog).getByRole('button', { name: '규칙 저장' }))
+      await user.click(within(addExpDialog).getByRole('button', { name: '저장' }))
 
       const expectedTomorrow = new Date('2026-12-22T00:00:00').toISOString()
       await waitFor(() => {
@@ -1131,7 +1131,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
       await user.click(within(ruleList).getByRole('button', { name: '야간 간식 제한 편집' }))
       const removeExpDialog = await screen.findByRole('dialog', { name: '일과 규칙 편집' })
       await user.click(within(removeExpDialog).getByRole('checkbox', { name: '임시 규칙' }))
-      await user.click(within(removeExpDialog).getByRole('button', { name: '규칙 저장' }))
+      await user.click(within(removeExpDialog).getByRole('button', { name: '저장' }))
 
       await waitFor(() => {
         expect(patchCalls).toContainEqual({
@@ -1148,7 +1148,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
       expect(within(guideDialog).queryByRole('checkbox', { name: '임시 규칙' })).not.toBeInTheDocument()
       const dtInput = within(guideDialog).getByLabelText('만료 시각')
       fireEvent.change(dtInput, { target: { value: '' } })
-      await user.click(within(guideDialog).getByRole('button', { name: '규칙 저장' }))
+      await user.click(within(guideDialog).getByRole('button', { name: '저장' }))
       expect(await within(guideDialog).findByRole('alert')).toHaveTextContent('만료 시각을 지정해 주세요.')
       expect(patchCalls).toHaveLength(2)
     } finally {
@@ -1190,7 +1190,7 @@ describe('TrackerSettingsView 일과 규칙 tab', () => {
       await user.click(within(expiredRow).getByRole('button', { name: '만료된 해열제 안내 편집' }))
       const dialog = await screen.findByRole('dialog', { name: '일과 규칙 편집' })
       await user.click(within(dialog).getByRole('button', { name: '오늘 자정' }))
-      await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+      await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
       await waitFor(() => {
         const renewedRow = within(ruleList).getByTestId('routine-rule-row-21')

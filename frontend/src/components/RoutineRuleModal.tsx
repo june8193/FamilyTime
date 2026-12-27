@@ -1,5 +1,6 @@
 import { useId, useMemo, useReducer, useRef, useState, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
+import { useScrollableError } from '../hooks/useScrollableError'
 import type { RoutineRulePayload } from '../transport/trackerTransport'
 import type {
   ActivityDetailFilters,
@@ -30,7 +31,7 @@ import {
   toOptionalLocalDateTimeInputValue,
   type ExpirationPreset,
 } from '../utils/routineRules'
-import { BottomSheetActionHeader } from './EntryEditorSheet'
+import { BottomSheetActionHeader } from './BottomSheetActionHeader'
 import { BottomSheetDialog } from './NativeDialog'
 import { RoutineGuideCard } from './RoutineGuideCard'
 
@@ -422,7 +423,7 @@ export function RoutineRuleModal({
   const titleId = useId()
   const formId = useId()
   const formRef = useRef<HTMLFormElement>(null)
-  const scrollBodyRef = useRef<HTMLDivElement | null>(null)
+  const { error, scrollBodyRef, showError, clearError } = useScrollableError()
   useAccessibleFormValidation(formRef)
 
   const [referenceNowMs, setReferenceNowMs] = useState(() => Date.now())
@@ -447,7 +448,6 @@ export function RoutineRuleModal({
     customInput: toOptionalLocalDateTimeInputValue(draft.expiresAt),
     enabled: requireExpiration || draft.ruleType === 'temporary_guide' || Boolean(initialRule?.expires_at),
   }))
-  const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   const expirationRequired = requireExpiration || draft.ruleType === 'temporary_guide'
@@ -514,13 +514,6 @@ export function RoutineRuleModal({
     [draft, activityTypes, referenceNowMs],
   )
 
-  const showError = (message: string) => {
-    setError(message)
-    if (scrollBodyRef.current) {
-      scrollBodyRef.current.scrollTop = 0
-    }
-  }
-
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     const expirationChanged = draft.expiresAt !== (initialRule?.expires_at ?? null)
@@ -535,7 +528,7 @@ export function RoutineRuleModal({
       return
     }
 
-    setError(null)
+    clearError()
     setSaving(true)
     try {
       const err = await onSave(compiled.payload, draft.editingRuleId)
@@ -580,7 +573,6 @@ export function RoutineRuleModal({
     : requireExpiration
       ? '임시 가이드 추가'
       : '일과 규칙 추가'
-  const submitLabel = requireExpiration && !initialRule ? '임시 가이드 저장' : '규칙 저장'
   const expirationPreview = formatExpirationLabel(draft.expiresAt, referenceNowMs)
 
   return (
@@ -596,9 +588,7 @@ export function RoutineRuleModal({
           title={resolvedTitle}
           dismissLabel="취소"
           onClose={onClose}
-          formId={formId}
-          submitLabel={submitLabel}
-          submitting={saving}
+          submitAction={{ formId, label: '저장', submitting: saving }}
         />
       }
     >

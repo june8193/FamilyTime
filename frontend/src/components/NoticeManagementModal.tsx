@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import type { TrackerLiveStore } from '../stores/trackerLiveStore'
-import { BottomSheetActionHeader } from './EntryEditorSheet'
+import { BottomSheetActionHeader } from './BottomSheetActionHeader'
 import { BottomSheetDialog } from './NativeDialog'
 import { TrackerNoticesManager } from './TrackerNoticesManager'
 

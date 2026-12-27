@@ -300,7 +300,7 @@ describe('Diet tracker routine rules end-to-end', () => {
     await user.click(within(modal).getByRole('checkbox', { name: '대상 활동 따로 지정' }))
     await user.click(within(modal).getByRole('checkbox', { name: '간식' }))
     await user.type(within(modal).getByLabelText('안내 문구 (선택)'), '간식 금지')
-    await user.click(within(modal).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(modal).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(within(ruleList).getByText('야간 간식 금지')).toBeInTheDocument()
     })
@@ -311,7 +311,7 @@ describe('Diet tracker routine rules end-to-end', () => {
     const editNameInput = within(editModal).getByLabelText('규칙 이름')
     await user.clear(editNameInput)
     await user.type(editNameInput, '야간 간식 제한')
-    await user.click(within(editModal).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(editModal).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(within(ruleList).getByText('야간 간식 제한')).toBeInTheDocument()
     })
@@ -383,7 +383,7 @@ describe('Diet tracker routine rules end-to-end', () => {
     const tempDialog = await screen.findByRole('dialog', { name: '임시 가이드 추가' })
     await user.type(within(tempDialog).getByLabelText('규칙 이름'), '오늘 저녁 금식')
     await user.type(within(tempDialog).getByLabelText('안내 문구 (선택)'), '내일 검진 전 금식하세요')
-    await user.click(within(tempDialog).getByRole('button', { name: '임시 가이드 저장' }))
+    await user.click(within(tempDialog).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
@@ -639,7 +639,7 @@ describe('Diet tracker routine rules end-to-end', () => {
     )
     const targetSleepFilters = within(modal).getByRole('group', { name: '대상 수면 세부 필터' })
     await user.click(within(targetSleepFilters).getByRole('button', { name: '낮잠' }))
-    await user.click(within(modal).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(modal).getByRole('button', { name: '저장' }))
 
     const ruleList = await within(settingsView).findByTestId('routine-rules-list')
     await waitFor(() => {

@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import { useEntryDraft } from '../hooks/useEntryDraft'
+import { useScrollableError } from '../hooks/useScrollableError'
 import type { EntryItem, EntryPrefillHints } from '../types/tracker'
 import {
   serializeEntryDraftPayload,
@@ -21,7 +22,7 @@ import {
   type SerializedEntryDraftPayload,
 } from '../utils/activityCatalog'
 import type { FieldPresetsController } from '../utils/presets'
-import { ActivityIcon } from './ActivityIcon'
+import { BottomSheetActionHeader } from './BottomSheetActionHeader'
 import { EntryFieldsSection } from './EntryFieldsSection'
 import { BottomSheetDialog } from './NativeDialog'
 
@@ -135,62 +136,6 @@ function buildEffectivePayload({
   return buildDetails ? { ...payload, details: buildDetails(draft) } : payload
 }
 
-export interface BottomSheetActionHeaderProps {
-  titleId: string
-  title: string
-  iconCode?: string
-  dismissLabel: string
-  onClose: () => void
-  formId?: string
-  submitLabel?: string
-  submitting?: boolean
-}
-
-/**
- * Shared pinned bottom-sheet header with `[dismiss | title | submit]` layout.
- * Links the submit button to an external `<form id={formId}>` via the HTML5 `form` attribute.
- */
-export function BottomSheetActionHeader({
-  titleId,
-  title,
-  iconCode,
-  dismissLabel,
-  onClose,
-  formId,
-  submitLabel,
-  submitting = false,
-}: BottomSheetActionHeaderProps) {
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <button
-        type="button"
-        onClick={onClose}
-        className="shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)]"
-      >
-        {dismissLabel}
-      </button>
-      <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 text-[var(--ft-text-primary)]">
-        {iconCode ? <ActivityIcon code={iconCode} className="h-4 w-4 shrink-0" /> : null}
-        <h2 id={titleId} className="truncate text-base font-bold text-[var(--ft-text-primary)]">
-          {title}
-        </h2>
-      </div>
-      {formId && submitLabel ? (
-        <button
-          type="submit"
-          form={formId}
-          disabled={submitting}
-          className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-bold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
-        >
-          {submitLabel}
-        </button>
-      ) : (
-        <span aria-hidden="true" className="w-10 shrink-0" />
-      )}
-    </div>
-  )
-}
-
 /**
  * Renders the footer slot.
  * Passing `runAction` across a JSX component boundary satisfies React Compiler's
@@ -247,8 +192,8 @@ export function EntryEditorSheet({
   const titleId = useId()
   const formId = useId()
   const formRef = useRef<HTMLFormElement>(null)
-  const scrollBodyRef = useRef<HTMLDivElement | null>(null)
   const submittingRef = useRef(false)
+  const { error, scrollBodyRef, showError, clearError } = useScrollableError()
   const shellConfig = useContext(EntryEditorShellContext)
   useAccessibleFormValidation(formRef)
 
@@ -282,7 +227,6 @@ export function EntryEditorSheet({
     prefill,
     nightSleepWindow: resolvedNightSleepWindow,
   })
-  const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
   const runAction = useCallback(
@@ -306,16 +250,13 @@ export function EntryEditorSheet({
         const confirmed = await confirmRestrictedAction(payload.details)
         if (!confirmed || submittingRef.current) return
       }
-      setError(null)
+      clearError()
       submittingRef.current = true
       setSubmitting(true)
       try {
         const err = await action(payload)
         if (err) {
-          setError(err)
-          if (scrollBodyRef.current) {
-            scrollBodyRef.current.scrollTop = 0
-          }
+          showError(err)
           return
         }
         onClose()
@@ -333,6 +274,8 @@ export function EntryEditorSheet({
       includeActivityTypeId,
       buildDetails,
       confirmRestrictedAction,
+      clearError,
+      showError,
       onClose,
     ],
   )
@@ -357,9 +300,11 @@ export function EntryEditorSheet({
           iconCode={iconCode}
           dismissLabel={resolvedDismissLabel}
           onClose={onClose}
-          formId={!readOnly && submitLabel ? formId : undefined}
-          submitLabel={!readOnly ? submitLabel : undefined}
-          submitting={submitting}
+          submitAction={
+            !readOnly && submitLabel
+              ? { formId, label: submitLabel, submitting }
+              : undefined
+          }
         />
       }
     >

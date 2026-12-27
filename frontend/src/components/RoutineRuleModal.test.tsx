@@ -177,7 +177,7 @@ describe('RoutineRuleModal', () => {
     expect(within(minGroupAgain).getByLabelText('시간')).toHaveValue(2)
     expect(within(minGroupAgain).getByLabelText('분')).toHaveValue(15)
 
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(onSave).toHaveBeenCalledTimes(1)
@@ -232,7 +232,7 @@ describe('RoutineRuleModal', () => {
     await user.click(within(playFilters).getByRole('button', { name: '전체' }))
     expect(within(playFilters).getByRole('button', { name: '전체' })).toHaveAttribute('aria-pressed', 'true')
 
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(onSave).toHaveBeenCalledWith(
@@ -265,7 +265,7 @@ describe('RoutineRuleModal', () => {
     const dialog = screen.getByRole('dialog', { name: '일과 규칙 추가' })
 
     // Client validation error blocks onSave
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('규칙 이름을 입력해 주세요.')
     expect(onSave).not.toHaveBeenCalled()
 
@@ -274,7 +274,7 @@ describe('RoutineRuleModal', () => {
     await user.click(
       within(within(dialog).getByRole('group', { name: '기준 활동' })).getByRole('checkbox', { name: '분유' }),
     )
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('서버 저장 오류')
     expect(onClose).not.toHaveBeenCalled()
@@ -309,19 +309,19 @@ describe('RoutineRuleModal', () => {
     expect(within(dialog).getByLabelText(/누적 횟수/)).toHaveValue(3)
 
     // Missing source -> blocked with role="alert"
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('기준 활동을 1개 이상 선택해 주세요.')
 
     // Select source 목욕 -> missing target -> blocked
     const sourceGroup = within(dialog).getByRole('group', { name: '기준 활동' })
     await user.click(within(sourceGroup).getByRole('checkbox', { name: '목욕' }))
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('대상/리셋 활동을 1개 이상 선택해 주세요.')
 
     // Select target 목욕 (both 전체) -> identical condition blocked
     const targetGroup = within(dialog).getByRole('group', { name: '대상/리셋 활동' })
     await user.click(within(targetGroup).getByRole('checkbox', { name: '목욕' }))
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       '기준 활동과 대상/리셋 활동 조건이 완전히 동일할 수 없습니다.',
     )
@@ -351,7 +351,7 @@ describe('RoutineRuleModal', () => {
     const countInput = within(dialog).getByLabelText(/누적 횟수/)
     await user.clear(countInput)
     await user.type(countInput, '100')
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       '누적 횟수는 1~99 사이의 정수로 입력해 주세요.',
     )
@@ -367,7 +367,7 @@ describe('RoutineRuleModal', () => {
     expect(within(preview).getByText('3/3회')).toBeInTheDocument()
     expect(within(preview).getByText('목욕(물목욕) 3회 누적 → 목욕(거품목욕)')).toBeInTheDocument()
 
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(onSave).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -428,7 +428,7 @@ describe('RoutineRuleModal', () => {
     const targetPlayFilters = within(dialog).getByRole('group', { name: '대상 놀이 · 장소 세부 필터' })
     expect(within(targetPlayFilters).getByRole('button', { name: '야외' })).toHaveAttribute('aria-pressed', 'true')
 
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(onSave).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -481,7 +481,7 @@ describe('RoutineRuleModal', () => {
     const restDaysInput = within(dialog).getByLabelText('필요 휴약 일수')
     await user.clear(maxDaysInput)
     await user.type(maxDaysInput, '91')
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       '최대 연속 사용 일수는 1~90 사이의 정수로 입력해 주세요.',
     )
@@ -506,7 +506,7 @@ describe('RoutineRuleModal', () => {
     expect(within(preview).getByText('기준: 놀이(야외) · 최대 5일 연속 → 2일 휴약')).toBeInTheDocument()
     expect(within(preview).getByText('이틀 동안 쉬어가요')).toBeInTheDocument()
 
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(onSave).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -568,7 +568,7 @@ describe('RoutineRuleModal', () => {
     const restDaysInput = within(dialog).getByLabelText('필요 휴약 일수')
     await user.clear(restDaysInput)
     await user.type(restDaysInput, '3')
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(onSave).toHaveBeenCalledWith(
@@ -628,7 +628,7 @@ describe('RoutineRuleModal', () => {
 
     await user.click(within(filterGroup).getByRole('button', { name: '하이볼' }))
     await user.click(within(filterGroup).getByRole('button', { name: '사케' }))
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(onSave).toHaveBeenCalledWith(
@@ -757,7 +757,7 @@ describe('RoutineRuleModal', () => {
     expect(within(sleepFilterReset).getByRole('button', { name: '전체' })).toHaveAttribute('aria-pressed', 'true')
     await user.click(within(sleepFilterReset).getByRole('button', { name: '낮잠' }))
 
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(onSave).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -805,7 +805,7 @@ describe('RoutineRuleModal', () => {
     const tempFilter = within(editDialog).getByRole('group', { name: '대상 음료 · 온도 세부 필터' })
     expect(within(tempFilter).getByRole('button', { name: '아이스' })).toHaveAttribute('aria-pressed', 'true')
 
-    await user.click(within(editDialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(editDialog).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(onSaveEdit).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -847,7 +847,7 @@ describe('RoutineRuleModal', () => {
     expect(scrollContainer).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto')
 
     const cancelButtons = within(dialog).getAllByRole('button', { name: '취소' })
-    const saveButtons = within(dialog).getAllByRole('button', { name: '규칙 저장' })
+    const saveButtons = within(dialog).getAllByRole('button', { name: '저장' })
     expect(cancelButtons).toHaveLength(1)
     expect(saveButtons).toHaveLength(1)
     expect(within(dialog).queryByRole('button', { name: '닫기' })).not.toBeInTheDocument()

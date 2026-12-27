@@ -431,7 +431,7 @@ describe('Routine Guide Option A UI and live evaluation', () => {
     await user.click(within(dialog).getByRole('checkbox', { name: '대상 활동 따로 지정' }))
     const targetGroup = within(dialog).getByRole('group', { name: '대상 활동' })
     await user.click(within(targetGroup).getByRole('checkbox', { name: '간식' }))
-    await user.click(within(dialog).getByRole('button', { name: '규칙 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
     await waitFor(() => {
       expect(within(settingsView).getByText('저녁 간식 제한')).toBeInTheDocument()
     })
@@ -2055,7 +2055,7 @@ describe('One-time rule dismissal, restore, and waiting-window display', () => {
     await user.type(within(dialog).getByLabelText('규칙 이름'), '소아과 진료 체크')
     await user.click(within(dialog).getByRole('radio', { name: '제한' }))
     await user.type(within(dialog).getByLabelText('안내 문구 (선택)'), '진료 1시간 전 금식')
-    await user.click(within(dialog).getByRole('button', { name: '임시 가이드 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(createSpy).toHaveBeenCalledTimes(1)
@@ -2102,7 +2102,7 @@ describe('One-time rule dismissal, restore, and waiting-window display', () => {
     const dtInput = within(dialog).getByLabelText('만료 시각')
     await user.clear(dtInput)
     await user.type(dtInput, '2026-12-20T09:00')
-    await user.click(within(dialog).getByRole('button', { name: '임시 가이드 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
     expect(within(dialog).getByRole('alert')).toHaveTextContent('현재 시각 이후')
     expect(createSpy).not.toHaveBeenCalled()
 
@@ -2110,7 +2110,7 @@ describe('One-time rule dismissal, restore, and waiting-window display', () => {
     await user.clear(dtInput)
     await user.type(dtInput, '2026-12-23T18:30')
 
-    await user.click(within(dialog).getByRole('button', { name: '임시 가이드 저장' }))
+    await user.click(within(dialog).getByRole('button', { name: '저장' }))
 
     await waitFor(() => {
       expect(createSpy).toHaveBeenCalledTimes(1)
