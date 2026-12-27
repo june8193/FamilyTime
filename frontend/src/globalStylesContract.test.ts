@@ -64,6 +64,25 @@ function findUnguardedViolations(pattern: RegExp): string[] {
   return violations
 }
 
+function findClosingBraceIndex(css: string, openBraceIndex: number): number {
+  let depth = 1
+  let i = openBraceIndex + 1
+  while (i < css.length && depth > 0) {
+    if (css[i] === '{') depth += 1
+    else if (css[i] === '}') depth -= 1
+    i += 1
+  }
+  return i
+}
+
+function extractAtRuleBlock(css: string, headerPattern: RegExp): string | null {
+  const match = headerPattern.exec(css)
+  if (!match) return null
+  const openBraceIndex = match.index + match[0].length - 1
+  const endIndex = findClosingBraceIndex(css, openBraceIndex)
+  return css.slice(openBraceIndex + 1, endIndex - 1)
+}
+
 function extractLayerBaseBlocks(css: string): { insideBase: string; outsideBase: string } {
   const insideParts: string[] = []
   const outsideParts: string[] = []
@@ -74,16 +93,10 @@ function extractLayerBaseBlocks(css: string): { insideBase: string; outsideBase:
   while ((match = layerPattern.exec(css)) !== null) {
     outsideParts.push(css.slice(cursor, match.index))
     const openBraceIndex = match.index + match[0].length - 1
-    let depth = 1
-    let i = openBraceIndex + 1
-    while (i < css.length && depth > 0) {
-      if (css[i] === '{') depth += 1
-      else if (css[i] === '}') depth -= 1
-      i += 1
-    }
-    insideParts.push(css.slice(openBraceIndex + 1, i - 1))
-    cursor = i
-    layerPattern.lastIndex = i
+    const endIndex = findClosingBraceIndex(css, openBraceIndex)
+    insideParts.push(css.slice(openBraceIndex + 1, endIndex - 1))
+    cursor = endIndex
+    layerPattern.lastIndex = endIndex
   }
   outsideParts.push(css.slice(cursor))
 
@@ -270,20 +283,6 @@ describe('SortableList scoped view transition & drop marker contract', () => {
   })
 })
 
-function extractAtRuleBlock(css: string, headerPattern: RegExp): string | null {
-  const match = headerPattern.exec(css)
-  if (!match) return null
-  const openBraceIndex = match.index + match[0].length - 1
-  let depth = 1
-  let i = openBraceIndex + 1
-  while (i < css.length && depth > 0) {
-    if (css[i] === '{') depth += 1
-    else if (css[i] === '}') depth -= 1
-    i += 1
-  }
-  return css.slice(openBraceIndex + 1, i - 1)
-}
-
 describe('CSS progressive enhancement contract (scrollbar, Top Layer, forced colors)', () => {
   it('declares ::-webkit-scrollbar thumb/track fallback inside @supports not (scrollbar-color: auto) and never transitions/animates scrollbar-color', () => {
     const fallbackBlock = extractAtRuleBlock(
@@ -304,12 +303,19 @@ describe('CSS progressive enhancement contract (scrollbar, Top Layer, forced col
     // Transition shorthand MUST NOT include allow-discrete inline; separate transition-behavior declaration follows it
     expect(indexCss).not.toMatch(/\btransition\s*:[^;]*allow-discrete/)
 
+    const sharedTopLayerRule = extractAtRuleBlock(
+      indexCss,
+      /(?:^|\n)dialog,\s*dialog::backdrop,\s*\[popover\]\s*\{/,
+    )
+    expect(sharedTopLayerRule).not.toBeNull()
+    expect(sharedTopLayerRule!).toMatch(/transition-duration:\s*0\.2s;/)
+    expect(sharedTopLayerRule!).toMatch(/transition-timing-function:\s*ease-out;/)
+    expect(sharedTopLayerRule!).toMatch(/transition-behavior:\s*allow-discrete;/)
+
     const dialogRule = extractAtRuleBlock(indexCss, /(?:^|\n)dialog\s*\{/)
     expect(dialogRule).not.toBeNull()
     expect(dialogRule!).toMatch(/opacity:\s*0;/)
     expect(dialogRule!).toMatch(/transition-property:\s*[^;]*\bdisplay\b[^;]*\boverlay\b[^;]*;/)
-    expect(dialogRule!).toMatch(/transition-duration:\s*0\.2s;/)
-    expect(dialogRule!).toMatch(/transition-behavior:\s*allow-discrete;/)
 
     const dialogOpenRule = extractAtRuleBlock(indexCss, /(?:^|\n)dialog\[open\]\s*\{/)
     expect(dialogOpenRule).not.toBeNull()
@@ -320,20 +326,21 @@ describe('CSS progressive enhancement contract (scrollbar, Top Layer, forced col
     expect(backdropRule).not.toBeNull()
     expect(backdropRule!).toMatch(/background-color:\s*rgba\(23,\s*22,\s*21,\s*0\);/)
     expect(backdropRule!).toMatch(/transition-property:\s*[^;]*\bdisplay\b[^;]*\boverlay\b[^;]*;/)
-    expect(backdropRule!).toMatch(/transition-duration:\s*0\.2s;/)
-    expect(backdropRule!).toMatch(/transition-behavior:\s*allow-discrete;/)
 
     const backdropOpenRule = extractAtRuleBlock(indexCss, /(?:^|\n)dialog\[open\]::backdrop\s*\{/)
     expect(backdropOpenRule).not.toBeNull()
     expect(backdropOpenRule!).toMatch(/background-color:\s*rgba\(23,\s*22,\s*21,\s*0\.5\);/)
     expect(backdropOpenRule!).toMatch(/@starting-style\s*\{\s*background-color:\s*rgba\(23,\s*22,\s*21,\s*0\);\s*\}/)
 
-    const popoverRule = extractAtRuleBlock(indexCss, /(?:^|\n)\[popover\]\s*\{/)
+    const popoverSectionIndex = indexCss.indexOf('/* Top-layer popover toast region */')
+    expect(popoverSectionIndex).toBeGreaterThan(-1)
+    const popoverRule = extractAtRuleBlock(
+      indexCss.slice(popoverSectionIndex),
+      /(?:^|\n)\[popover\]\s*\{/,
+    )
     expect(popoverRule).not.toBeNull()
     expect(popoverRule!).toMatch(/opacity:\s*0;/)
     expect(popoverRule!).toMatch(/transition-property:\s*[^;]*\bdisplay\b[^;]*\boverlay\b[^;]*;/)
-    expect(popoverRule!).toMatch(/transition-duration:\s*0\.2s;/)
-    expect(popoverRule!).toMatch(/transition-behavior:\s*allow-discrete;/)
 
     const popoverOpenRule = extractAtRuleBlock(
       indexCss,
