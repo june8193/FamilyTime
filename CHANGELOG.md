@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/ko/).
 
+## [3.11.0] - 2026-12-27
+
+### Added
+- **운동 활동 부위 필터링, 루틴 인라인 피커 및 사용법 안내 진입점 개선** ([상세 스펙](.backlog/done/workout-muscle-group-filtering-and-guide-entry/spec.md))
+  - 공용 `Muscle Group` 필터 모델(`muscleGroupFilter.ts`)과 칩 바(`MuscleGroupFilterBar`)를 도입해 `전체 N`·부위별 `이름 N`·`미지정 N`(1건 이상일 때만 표시) 필터링과 부위 삭제·0건 시 자동 `'all'` 정규화를 제공(부위 0개 또는 비운동 카테고리에서는 미노출)
+  - 운동 `Tracker` 설정 `활동 관리` 탭의 `운동 부위 관리`를 부위 1개 이상일 때 기본 접힘 1줄 요약 바(`부위 편집` 토글)로 축소하고, `Activity Type` 목록에 부위 필터 칩·이름 검색(숨김 포함, AND 조건, 결과 0건 시 `필터 초기화`) 및 선택 부위 기반 `+ 새 활동 추가` 자동 선택을 추가
+  - `Workout Routine` 추가·수정 모달(일반 운동·기록 측정 공통)의 `+ 활동 추가`를 부위 필터 칩·이름 검색 기반 인라인 피커(`WorkoutActivityPicker`, 탭 즉시 연속 추가, 기포함 항목 `✓`)로 전환하고, 배치된 개별 활동 행을 활동명·부위 배지 + `변경` 교체 피커(현재 부위 기본 선택, 선택 시 자동 닫힘 및 `goal_per_side` 자격 재평가)로 단순화
+  - 운동 `Tracker` 설정 `입력 프리셋` 탭 상단에 활성 `Activity Type` 기준 공용 `Muscle Group` 필터 칩 바(검색창 제외)를 적용해 필터 상태에서도 프리셋 추가·삭제·순서변경을 지원
+  - 로그인 후 앱 내 `/guide` 진입점으로 데스크톱 좌측 사이드바 `앱` 섹션(`앱 설정` 아래 `사용법 안내`)과 모바일 `앱 설정` 뷰 상단 헤더 우측(`사용법`) 링크를 추가(모바일 `기록` 등 타 뷰 헤더 및 기존 푸터 링크 유지)
+
 ## [3.10.0] - 2026-12-27
 
 ### Added
