@@ -1,4 +1,4 @@
-import { useEffect, useRef, type FocusEvent } from 'react'
+import { useEffect, useRef, type FocusEvent, type MouseEvent } from 'react'
 
 export interface UndoToastItem {
   entryId: number
@@ -17,12 +17,23 @@ interface ToastRegionProps {
   onResumeUndo: () => void
 }
 
-let polyfillRequested = false
+let polyfillPromise: Promise<unknown> | null = null
+
+function safelyShowPopover(region: HTMLDivElement | null) {
+  if (!region) return
+  try {
+    if (typeof region.showPopover === 'function') {
+      region.showPopover()
+    }
+  } catch {
+    // Ignore if popover is not yet upgraded or already open
+  }
+}
 
 interface ToastBannerProps {
   message: string
   variant: 'status' | 'alert'
-  onDismiss: () => void
+  onDismiss: (event: MouseEvent<HTMLButtonElement>) => void
 }
 
 function ToastBanner({ message, variant, onDismiss }: ToastBannerProps) {
@@ -51,6 +62,22 @@ function ToastBanner({ message, variant, onDismiss }: ToastBannerProps) {
   )
 }
 
+function findNextToastButton(
+  region: HTMLDivElement,
+  trigger: HTMLButtonElement,
+): HTMLButtonElement | null {
+  const currentBanner = trigger.parentElement
+  const candidates = Array.from(
+    region.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'),
+  ).filter((btn) => btn.parentElement !== currentBanner)
+  if (candidates.length === 0) return null
+
+  const following = candidates.find(
+    (btn) => (trigger.compareDocumentPosition(btn) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+  )
+  return following ?? candidates[0]
+}
+
 /**
  * Top-layer `[popover="manual"]` toast region with persistent DOM live regions:
  * `role="status"` (polite) for status/undo and `role="alert"` (assertive) for errors/conflicts.
@@ -67,31 +94,19 @@ export function ToastRegion({
   onResumeUndo,
 }: ToastRegionProps) {
   const regionRef = useRef<HTMLDivElement | null>(null)
+  const priorFocusRef = useRef<HTMLElement | null>(null)
+  const pendingFocusRestoreRef = useRef(false)
+  const preferredNextButtonRef = useRef<HTMLButtonElement | null>(null)
   const hasAnyToast = Boolean(statusToast || alertToast || undoToast)
+  const hasAnyToastRef = useRef(hasAnyToast)
 
   useEffect(() => {
-    if (
-      !polyfillRequested &&
-      typeof HTMLElement !== 'undefined' &&
-      !Object.hasOwn(HTMLElement.prototype, 'popover')
-    ) {
-      polyfillRequested = true
-      void import('@oddbird/popover-polyfill')
-    }
-  }, [])
-
-  useEffect(() => {
+    hasAnyToastRef.current = hasAnyToast
     const region = regionRef.current
     if (!region) return
 
     if (hasAnyToast) {
-      try {
-        if (typeof region.showPopover === 'function') {
-          region.showPopover()
-        }
-      } catch {
-        // Ignore if popover is not yet upgraded or already open
-      }
+      safelyShowPopover(region)
     } else {
       try {
         if (typeof region.hidePopover === 'function') {
@@ -102,6 +117,72 @@ export function ToastRegion({
       }
     }
   }, [hasAnyToast])
+
+  useEffect(() => {
+    if (typeof HTMLElement === 'undefined' || Object.hasOwn(HTMLElement.prototype, 'popover')) {
+      return
+    }
+    let cancelled = false
+    polyfillPromise ??= import('@oddbird/popover-polyfill').catch(() => {
+      polyfillPromise = null
+    })
+    void polyfillPromise.then(() => {
+      if (!cancelled && hasAnyToastRef.current) {
+        safelyShowPopover(regionRef.current)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!pendingFocusRestoreRef.current) return
+    pendingFocusRestoreRef.current = false
+
+    const preferred = preferredNextButtonRef.current
+    preferredNextButtonRef.current = null
+    if (preferred && preferred.isConnected && !preferred.disabled) {
+      preferred.focus()
+      return
+    }
+
+    const fallbackNext = regionRef.current?.querySelector<HTMLButtonElement>(
+      'button:not(:disabled)',
+    )
+    if (fallbackNext) {
+      fallbackNext.focus()
+      return
+    }
+
+    const prior = priorFocusRef.current
+    priorFocusRef.current = null
+    if (prior && prior.isConnected) {
+      prior.focus()
+    }
+  }, [statusToast, alertToast, undoToast])
+
+  const handleRegionFocusCapture = (e: FocusEvent<HTMLDivElement>) => {
+    const related = e.relatedTarget
+    if (related instanceof HTMLElement && !e.currentTarget.contains(related)) {
+      priorFocusRef.current = related
+    }
+  }
+
+  const handleManualDismiss = (
+    onDismiss: () => void,
+    event: MouseEvent<HTMLButtonElement>,
+  ) => {
+    const region = regionRef.current
+    if (region && region.contains(document.activeElement)) {
+      pendingFocusRestoreRef.current = true
+      preferredNextButtonRef.current = findNextToastButton(region, event.currentTarget)
+    } else {
+      pendingFocusRestoreRef.current = false
+      preferredNextButtonRef.current = null
+    }
+    onDismiss()
+  }
 
   const handleUndoBlur = (e: FocusEvent<HTMLDivElement>) => {
     if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
@@ -114,12 +195,17 @@ export function ToastRegion({
       ref={regionRef}
       role="region"
       aria-label="알림"
+      onFocusCapture={handleRegionFocusCapture}
       {...({ popover: 'manual' } as Record<string, string>)}
       className="pointer-events-none fixed inset-x-0 ft-toast-bottom z-50 mx-auto w-full max-w-md flex-col items-center gap-2 border-0 bg-transparent px-4 py-0"
     >
       <div role="status" aria-live="polite" className="flex w-full flex-col items-center gap-2">
         {statusToast && (
-          <ToastBanner message={statusToast} variant="status" onDismiss={onDismissStatus} />
+          <ToastBanner
+            message={statusToast}
+            variant="status"
+            onDismiss={(event) => handleManualDismiss(onDismissStatus, event)}
+          />
         )}
 
         {undoToast && (
@@ -138,7 +224,7 @@ export function ToastRegion({
             </button>
             <button
               type="button"
-              onClick={onDismissUndo}
+              onClick={(event) => handleManualDismiss(onDismissUndo, event)}
               className="shrink-0 whitespace-nowrap rounded-lg border border-current/25 px-2 py-1 text-xs font-medium text-current hover:opacity-80"
             >
               닫기
@@ -149,7 +235,11 @@ export function ToastRegion({
 
       <div role="alert" aria-live="assertive" className="flex w-full flex-col items-center gap-2">
         {alertToast && (
-          <ToastBanner message={alertToast} variant="alert" onDismiss={onDismissAlert} />
+          <ToastBanner
+            message={alertToast}
+            variant="alert"
+            onDismiss={(event) => handleManualDismiss(onDismissAlert, event)}
+          />
         )}
       </div>
     </div>
