@@ -1,17 +1,19 @@
-import type {
-  ActivityTypeItem,
-  BreastfeedingSide,
-  EntryFieldPresetItem,
-  EntryItem,
-  EntryPrefillHints,
-  RoutineRuleItem,
-  TrackerDetail,
-  TrackerNoticeItem,
-  TrackerSummary,
-  WorkoutMuscleGroup,
-  WorkoutRoutine,
-  WorkoutRoutineItem,
-  WorkoutRoutineType,
+import {
+  WORKOUT_BENCHMARK_UNITS,
+  type ActivityTypeItem,
+  type BreastfeedingSide,
+  type EntryFieldPresetItem,
+  type EntryItem,
+  type EntryPrefillHints,
+  type RoutineRuleItem,
+  type TrackerDetail,
+  type TrackerNoticeItem,
+  type TrackerSummary,
+  type WorkoutBenchmarkUnit,
+  type WorkoutMuscleGroup,
+  type WorkoutRoutine,
+  type WorkoutRoutineItem,
+  type WorkoutRoutineType,
 } from '../types/tracker'
 import {
   createClientId,
@@ -47,14 +49,7 @@ const DEFAULT_WORKOUT_MUSCLE_GROUPS: readonly { name: string; color: string }[] 
   { name: '유산소', color: 'orange' },
 ]
 
-const VALID_WORKOUT_BENCHMARK_UNITS: ReadonlySet<string> = new Set([
-  '회',
-  'kg',
-  '초',
-  '분',
-  'km',
-  'm',
-])
+const VALID_WORKOUT_BENCHMARK_UNITS: ReadonlySet<string> = new Set(WORKOUT_BENCHMARK_UNITS)
 
 const MAX_WORKOUT_ROUTINE_GOAL_VALUE = 100000
 
@@ -276,6 +271,7 @@ export function createInMemoryTrackerTransport(
           422,
         )
       }
+      let metricUnit: WorkoutBenchmarkUnit | null = null
       if (routineType === 'benchmark') {
         if (muscleGroupId !== null) {
           throw new TransportError(
@@ -303,10 +299,11 @@ export function createInMemoryTrackerTransport(
         }
         if (!VALID_WORKOUT_BENCHMARK_UNITS.has(item.metric_unit)) {
           throw new TransportError(
-            `metric_unit must be one of ${Array.from(VALID_WORKOUT_BENCHMARK_UNITS).join(', ')}`,
+            `metric_unit must be one of ${WORKOUT_BENCHMARK_UNITS.join(', ')}`,
             422,
           )
         }
+        metricUnit = item.metric_unit
       } else {
         if (item.metric_unit != null) {
           throw new TransportError(
@@ -366,7 +363,7 @@ export function createInMemoryTrackerTransport(
             ? (item.goal_value ?? null)
             : null,
         goal_per_side: routineType === 'regular' ? goalPerSide : false,
-        metric_unit: routineType === 'benchmark' ? (item.metric_unit ?? null) : null,
+        metric_unit: metricUnit,
         note: item.note?.trim() || null,
         display_order: idx,
       }

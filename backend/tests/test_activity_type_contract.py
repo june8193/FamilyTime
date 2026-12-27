@@ -3,8 +3,9 @@
 Per ADR-0001, the backend remains the single source of truth for Entry.details validation.
 Known UI-only omissions intentionally not enforced in frontend metadata checks:
 - Text `max_length` hints are omitted on several frontend fields (only `benchmark.exercise_name` sets `maxLength: 120`).
-- Some built-in integer fields (`formula.amount_ml`, `baby_food.amount_g`, `calories_kcal`) use
-  `inputMode: 'numeric'` with `step: 'any'` (or `'1'`) in the UI while the backend strictly enforces `integer_only=True`.
+- Some built-in integer fields (`formula.amount_ml`, `baby_food.amount_g`) use
+  `inputMode: 'numeric'` with `step: 'any'` in the UI while the backend strictly enforces `integer_only=True`.
+  (`calories_kcal` on `meal`/`snack`/`alcohol` declares both `inputMode: 'numeric'` and `step: '1'`.)
 """
 
 from __future__ import annotations
@@ -90,8 +91,6 @@ function probeBuiltinCatalogs(catalogMod, builtinCodes) {
   for (const code of builtinCodes) {
     const resolved = catalogMod.resolveActivityCatalog({ code, field_schema: null })
     result[code] = {
-      code: resolved.code,
-      requiresQuickEntryModal: Boolean(resolved.requiresQuickEntryModal),
       fields: resolved.fields.map(mapCatalogField),
     }
   }
@@ -696,6 +695,13 @@ def test_builtin_activity_type_specs_match_frontend_catalog(
                     assert fe_field["inputMode"] == "numeric", (
                         f"{code}.{be_field.key} expected numeric inputMode for integer_only field"
                     )
+                    if (code, be_field.key) not in {
+                        ("formula", "amount_ml"),
+                        ("baby_food", "amount_g"),
+                    }:
+                        assert fe_field["step"] == "1", (
+                            f"{code}.{be_field.key} expected step='1' for integer_only field"
+                        )
 
 
 def test_workout_template_fields_contract_matches_across_stack(

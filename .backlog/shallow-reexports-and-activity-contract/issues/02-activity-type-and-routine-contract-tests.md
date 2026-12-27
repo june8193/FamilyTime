@@ -14,4 +14,4 @@
 
 ## 발견 및 조치 내역
 - **수정(정합성 맞춤)**: `inMemoryTrackerTransport.ts`의 운동 루틴 항목 검증이 백엔드 `schemas.py` 대비 누락/완화되어 있던 7건(`regular`의 `metric_unit` 금지, `goal_type='none'` 시 `goal_value` 금지, 양의 목표의 `goal_value` 필수·정수·상한 `100000`, `benchmark`의 `metric_unit` 필수·`BENCHMARK_UNITS` 검증, `benchmark`의 `goal_type`/`goal_value` 금지)을 422 거부로 일치시킴.
-- **문서화(ADR-0001 기준 의도적 차이 유지)**: 텍스트 `max_length` 힌트(현재 `benchmark.exercise_name`만 `maxLength: 120` 설정) 및 일부 내장 정수 필드(`formula.amount_ml`, `baby_food.amount_g`, `calories_kcal`)의 프론트 `step: 'any'`(UI 입력 UX용)와 백엔드 `integer_only=True` 엄격 검증 차이는 ADR-0001(서버 검증 책임)에 따라 백엔드를 단일 진실 공급원으로 유지.
+- **문서화(ADR-0001 기준 의도적 차이 유지)**: 텍스트 `max_length` 힌트(현재 `benchmark.exercise_name`만 `maxLength: 120` 설정) 및 일부 내장 정수 필드(`formula.amount_ml`, `baby_food.amount_g`)의 프론트 `step: 'any'`(UI 입력 UX용; `calories_kcal`는 `step: '1'` 선언)와 백엔드 `integer_only=True` 엄격 검증 차이는 ADR-0001(서버 검증 책임)에 따라 백엔드를 단일 진실 공급원으로 유지.

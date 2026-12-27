@@ -237,6 +237,14 @@ export interface TrackerNoticeItem {
 export type WorkoutRoutineType = 'regular' | 'benchmark'
 export type WorkoutRoutineGoalType = 'none' | 'reps' | 'sets' | 'seconds' | 'minutes' | 'count'
 export type WorkoutBenchmarkUnit = '회' | 'kg' | '초' | '분' | 'km' | 'm'
+export const WORKOUT_BENCHMARK_UNITS: readonly WorkoutBenchmarkUnit[] = [
+  '회',
+  'kg',
+  '초',
+  '분',
+  'km',
+  'm',
+]
 
 export interface WorkoutRoutineItem {
   id: number
