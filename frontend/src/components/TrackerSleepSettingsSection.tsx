@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react'
 import type { TrackerLiveStore } from '../stores/trackerLiveStore'
 import type { TrackerDetail } from '../types/tracker'
 import { getDefaultNightSleepWindow, resolveNightSleepWindow } from '../utils/activityCatalog'
+import { GHOST_BTN_CLASS } from './layoutStyles'
 
 interface TrackerSleepSettingsSectionProps {
   store: TrackerLiveStore
@@ -82,7 +83,7 @@ export function TrackerSleepSettingsSection({
           type="button"
           disabled={saving}
           onClick={handleResetDefault}
-          className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+          className={GHOST_BTN_CLASS}
         >
           기본값 복원
         </button>

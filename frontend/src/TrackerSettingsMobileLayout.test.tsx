@@ -141,6 +141,7 @@ describe('TrackerSettingsView mobile responsive forms & 2-tier management cards'
     expect(memberRow.className).toContain('sm:flex-row')
     expect(memberRow).not.toHaveClass('rounded-xl', 'border')
     expect(memberRow).toHaveClass('lg:rounded-xl', 'lg:border', 'lg:px-3')
+    expect(memberRow).not.toHaveClass('lg:bg-[var(--ft-bg-subtle)]')
     expect(memberRow.parentElement).toHaveClass('divide-y', 'lg:divide-y-0', 'lg:space-y-2')
     const removeBtn = within(memberRow).getByRole('button', { name: '제거' })
     expect(removeBtn.className).toContain('shrink-0')

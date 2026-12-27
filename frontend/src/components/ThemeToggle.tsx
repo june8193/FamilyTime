@@ -1,4 +1,5 @@
 import type { OsScheme, ThemePreference } from '../hooks/useThemePreference'
+import { getSegmentedThumbClass } from './layoutStyles'
 
 interface ThemeToggleProps {
   preference: ThemePreference
@@ -18,10 +19,14 @@ export function ThemeToggle({ preference, osScheme, onChange }: ThemeToggleProps
 
   return (
     <div className="mt-5 border-t border-[var(--ft-border)] pt-3">
-      <p className="mb-1.5 px-1 ft-text-xs font-bold uppercase tracking-wider text-[var(--ft-text-muted)]">
+      <p className="mb-1.5 px-1 ft-text-xs font-bold text-[var(--ft-text-muted)]">
         화면 테마
       </p>
-      <div role="group" aria-label="화면 테마" className="grid grid-cols-1 gap-1.5 min-[360px]:grid-cols-3 min-[360px]:gap-1">
+      <div
+        role="group"
+        aria-label="화면 테마"
+        className="grid w-full grid-cols-1 gap-0.5 rounded-xl bg-[var(--ft-bg-subtle)] p-1 min-[360px]:grid-cols-3"
+      >
         {options.map((opt) => {
           const selected = preference === opt.value
           return (
@@ -30,11 +35,7 @@ export function ThemeToggle({ preference, osScheme, onChange }: ThemeToggleProps
               type="button"
               aria-pressed={selected}
               onClick={() => onChange(opt.value)}
-              className={`rounded-lg border px-1.5 py-1.5 ft-text-xs font-semibold transition ${
-                selected
-                  ? 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-                  : 'border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]'
-              }`}
+              className={getSegmentedThumbClass(selected)}
             >
               {opt.label}
             </button>

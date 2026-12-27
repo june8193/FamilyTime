@@ -2,6 +2,7 @@ import { useMemo, useState, useSyncExternalStore, type FormEvent } from 'react'
 import type { TrackerLiveStore } from '../stores/trackerLiveStore'
 import type { ActivityTypeItem, EntryFieldPresetItem } from '../types/tracker'
 import { getSupportedPresetFields } from '../utils/activityCatalog'
+import { GHOST_DANGER_BTN_CLASS } from './layoutStyles'
 import { SortableList } from './SortableList'
 
 interface TrackerPresetsSectionProps {
@@ -114,7 +115,7 @@ export function TrackerPresetsSection({
             <div
               key={at.id}
               data-testid={`preset-group-${at.id}`}
-              className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3"
+              className="rounded-xl bg-[var(--ft-bg-subtle)] p-3"
             >
               <h4 className="text-xs font-semibold text-[var(--ft-text-primary)]">{at.name} 프리셋</h4>
               <div className="mt-2 space-y-2.5">
@@ -127,7 +128,7 @@ export function TrackerPresetsSection({
                     <div
                       key={field.key}
                       data-testid={`preset-field-${at.id}-${field.key}`}
-                      className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-2.5"
+                      className="rounded-xl bg-[var(--ft-bg-surface)] p-2.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="min-w-0 text-xs font-medium text-[var(--ft-text-secondary)]">{field.label}</span>
@@ -145,7 +146,7 @@ export function TrackerPresetsSection({
                           disabled={isBusy}
                           aria-label={`${at.name} ${field.label} 프리셋 목록`}
                           listClassName="mt-2 space-y-1"
-                          itemClassName="justify-between rounded-md border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1.5 text-xs"
+                          itemClassName="justify-between rounded-lg bg-[var(--ft-bg-subtle)] px-2.5 py-1.5 text-xs"
                           getItemProps={(preset) => ({
                             'data-testid': 'preset-manage-item',
                             'data-value': preset.value,
@@ -160,7 +161,7 @@ export function TrackerPresetsSection({
                                 disabled={isBusy}
                                 aria-label={`${preset.value} 프리셋 삭제`}
                                 onClick={() => void handleDelete(preset)}
-                                className="shrink-0 whitespace-nowrap rounded border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-1.5 py-0.5 ft-text-2xs font-semibold text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-40"
+                                className={GHOST_DANGER_BTN_CLASS}
                               >
                                 삭제
                               </button>

@@ -2,6 +2,12 @@ import { useId, useRef, useState, useSyncExternalStore, type FormEvent } from 'r
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
 import type { TrackerLiveStore } from '../stores/trackerLiveStore'
 import type { NoticeLevel } from '../types/tracker'
+import {
+  DANGER_ALERT_CLASS,
+  GHOST_BTN_CLASS,
+  GHOST_DANGER_BTN_CLASS,
+  PRIMARY_COMPACT_BTN_CLASS,
+} from './layoutStyles'
 import { NoticeLevelBadge } from './TrackerNoticeSection'
 import { SortableList } from './SortableList'
 
@@ -242,7 +248,7 @@ export function TrackerNoticesManager({
       {localError && (
         <p
           role="alert"
-          className="rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
+          className={DANGER_ALERT_CLASS}
         >
           {localError}
         </p>
@@ -252,7 +258,7 @@ export function TrackerNoticesManager({
         ref={addFormRef}
         noValidate
         onSubmit={(e) => void handleAdd(e)}
-        className="space-y-3 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3"
+        className="space-y-3 rounded-xl bg-[var(--ft-bg-subtle)] p-3"
       >
         <NoticeContentField
           id={`${idPrefix}-new-content`}
@@ -276,7 +282,7 @@ export function TrackerNoticesManager({
           <button
             type="submit"
             disabled={busy || atLimit}
-            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ft-accent-fg)] transition hover:opacity-90 disabled:opacity-50"
+            className={PRIMARY_COMPACT_BTN_CLASS}
           >
             공지 추가
           </button>
@@ -292,7 +298,7 @@ export function TrackerNoticesManager({
       {loading ? (
         <p className="text-xs text-[var(--ft-text-muted)]">공지를 불러오는 중...</p>
       ) : notices.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-[var(--ft-border)] px-4 py-5 text-center text-xs text-[var(--ft-text-muted)]">
+        <p className="rounded-xl bg-[var(--ft-bg-subtle)] px-4 py-5 text-center text-xs text-[var(--ft-text-muted)]">
           등록된 공지가 없습니다. 위 입력란에서 첫 공지를 추가해 보세요.
         </p>
       ) : (
@@ -326,19 +332,19 @@ export function TrackerNoticesManager({
                     value={editLevel}
                     onChange={setEditLevel}
                   />
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
                       onClick={handleCancelEdit}
                       disabled={busy}
-                      className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+                      className={GHOST_BTN_CLASS}
                     >
                       취소
                     </button>
                     <button
                       type="submit"
                       disabled={busy}
-                      className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
+                      className={PRIMARY_COMPACT_BTN_CLASS}
                     >
                       저장
                     </button>
@@ -353,12 +359,12 @@ export function TrackerNoticesManager({
                     {notice.content}
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                <div className="flex flex-wrap items-center justify-end gap-1">
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => handleStartEdit(notice)}
-                    className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+                    className={GHOST_BTN_CLASS}
                   >
                     수정
                   </button>
@@ -366,7 +372,7 @@ export function TrackerNoticesManager({
                     type="button"
                     disabled={busy}
                     onClick={() => void handleDelete(notice.id)}
-                    className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-50"
+                    className={GHOST_DANGER_BTN_CLASS}
                   >
                     삭제
                   </button>

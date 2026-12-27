@@ -4,6 +4,7 @@ import type { TrackerLiveStore } from '../stores/trackerLiveStore'
 import type { WorkoutMuscleGroup } from '../types/tracker'
 import { isActivityColorKey, type ActivityColorKey } from '../utils/activityColor'
 import { ColorSwatchPicker } from './ColorSwatchPicker'
+import { GHOST_BTN_CLASS, GHOST_DANGER_BTN_CLASS, PRIMARY_COMPACT_BTN_CLASS } from './layoutStyles'
 import { SortableList } from './SortableList'
 
 interface TrackerMuscleGroupsSectionProps {
@@ -125,7 +126,7 @@ export function TrackerMuscleGroupsSection({
               cancelEdit()
               setCreateOpen((prev) => !prev)
             }}
-            className="shrink-0 self-start whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
+            className={`self-start ${PRIMARY_COMPACT_BTN_CLASS}`}
           >
             + 부위 추가
           </button>
@@ -136,7 +137,7 @@ export function TrackerMuscleGroupsSection({
         <form
           ref={createFormRef}
           onSubmit={(e) => void handleCreate(e)}
-          className="space-y-3 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3"
+          className="space-y-3 rounded-xl bg-[var(--ft-bg-subtle)] p-3"
         >
           <div>
             <label
@@ -171,14 +172,14 @@ export function TrackerMuscleGroupsSection({
               type="button"
               disabled={busy}
               onClick={resetCreateForm}
-              className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+              className={GHOST_BTN_CLASS}
             >
               취소
             </button>
             <button
               type="submit"
               disabled={busy}
-              className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
+              className={PRIMARY_COMPACT_BTN_CLASS}
             >
               부위 저장
             </button>
@@ -187,7 +188,7 @@ export function TrackerMuscleGroupsSection({
       )}
 
       {!loadingTrackerData && muscleGroups.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-4 py-4 text-center text-xs text-[var(--ft-text-muted)]">
+        <p className="rounded-xl bg-[var(--ft-bg-subtle)] px-4 py-4 text-center text-xs text-[var(--ft-text-muted)]">
           등록된 운동 부위가 없습니다.
         </p>
       ) : (
@@ -238,14 +239,14 @@ export function TrackerMuscleGroupsSection({
                       type="button"
                       disabled={busy}
                       onClick={cancelEdit}
-                      className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+                      className={GHOST_BTN_CLASS}
                     >
                       취소
                     </button>
                     <button
                       type="submit"
                       disabled={busy}
-                      className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
+                      className={PRIMARY_COMPACT_BTN_CLASS}
                     >
                       저장
                     </button>
@@ -267,12 +268,12 @@ export function TrackerMuscleGroupsSection({
                   </span>
                 </div>
                 {canEdit && (
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => startEdit(group)}
-                      className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+                      className={GHOST_BTN_CLASS}
                     >
                       수정
                     </button>
@@ -280,7 +281,7 @@ export function TrackerMuscleGroupsSection({
                       type="button"
                       disabled={busy}
                       onClick={() => void handleDelete(group)}
-                      className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2 py-1 ft-text-xs font-semibold text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-50"
+                      className={GHOST_DANGER_BTN_CLASS}
                     >
                       삭제
                     </button>

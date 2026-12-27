@@ -2,15 +2,26 @@ import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
 import type { LogEvent, LogLevel, LogQueryResponse, LogSource } from '../types/logs'
 import { readErrorDetail } from '../utils/api'
 import { AdminLogStorageSettings } from './AdminLogStorageSettings'
+import {
+  DANGER_ALERT_CLASS,
+  getChoiceChipClass,
+  getFilterChipControlClass,
+  GHOST_BTN_CLASS,
+  MUTED_BADGE_TONE_CLASS,
+  PRIMARY_COMPACT_BTN_CLASS,
+  STATUS_BADGE_BASE_CLASS,
+  STATUS_BADGE_TONE_CLASSES,
+  TONAL_BTN_CLASS,
+} from './layoutStyles'
 
 export interface AdminSystemLogsPanelProps {
   onLogsAcknowledged?: () => void
 }
 
 const LEVEL_BADGE_CLASS: Record<LogLevel, string> = {
-  ERROR: 'border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] text-[var(--ft-danger-text)]',
-  WARNING: 'border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] text-[var(--ft-warn-text)]',
-  INFO: 'border-[var(--ft-border-strong)] bg-[var(--ft-bg-muted)] text-[var(--ft-text-secondary)]',
+  ERROR: STATUS_BADGE_TONE_CLASSES.danger,
+  WARNING: STATUS_BADGE_TONE_CLASSES.warn,
+  INFO: MUTED_BADGE_TONE_CLASS,
 }
 
 export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPanelProps) {
@@ -118,13 +129,6 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
     }
   }
 
-  const getChipClass = (active: boolean) =>
-    `shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-      active
-        ? 'border-[var(--ft-accent)] bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-        : 'border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-subtle)]'
-    }`
-
   return (
     <div className="space-y-3">
       <div
@@ -139,7 +143,7 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
             id={`${idPrefix}-level`}
             value={levelFilter}
             onChange={(e) => setLevelFilter(e.target.value as '' | LogLevel)}
-            className={getChipClass(Boolean(levelFilter))}
+            className={getFilterChipControlClass(Boolean(levelFilter))}
           >
             <option value="">전체 레벨</option>
             <option value="ERROR">ERROR</option>
@@ -156,7 +160,7 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
             id={`${idPrefix}-source`}
             value={sourceFilter}
             onChange={(e) => setSourceFilter(e.target.value as '' | LogSource)}
-            className={getChipClass(Boolean(sourceFilter))}
+            className={getFilterChipControlClass(Boolean(sourceFilter))}
           >
             <option value="">전체 소스</option>
             <option value="backend">backend</option>
@@ -174,7 +178,7 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
             type="date"
             value={dateFilter}
             onChange={(e) => setDateFilter(e.target.value)}
-            className={getChipClass(Boolean(dateFilter))}
+            className={getFilterChipControlClass(Boolean(dateFilter))}
           />
         </div>
 
@@ -184,7 +188,7 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
           aria-controls={`${idPrefix}-search-panel`}
           aria-label={searchOpen ? '검색 필터 닫기' : '검색 필터 열기'}
           onClick={() => setSearchOpen((prev) => !prev)}
-          className={getChipClass(searchOpen || Boolean(appliedKeyword))}
+          className={getChoiceChipClass(searchOpen || Boolean(appliedKeyword))}
         >
           {appliedKeyword ? `검색: ${appliedKeyword}` : '검색'}
         </button>
@@ -194,7 +198,7 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
           aria-expanded={storageOpen}
           aria-controls={`${idPrefix}-storage-panel`}
           onClick={() => setStorageOpen((prev) => !prev)}
-          className={getChipClass(storageOpen)}
+          className={getChoiceChipClass(storageOpen)}
         >
           보관 설정
         </button>
@@ -204,7 +208,7 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
         <form
           id={`${idPrefix}-search-panel`}
           onSubmit={handleSearchSubmit}
-          className="flex items-center gap-2 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5"
+          className="flex items-center gap-2 rounded-xl bg-[var(--ft-bg-subtle)] p-2.5"
         >
           <label htmlFor={`${idPrefix}-keyword`} className="sr-only">
             키워드 검색
@@ -219,7 +223,7 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
           />
           <button
             type="submit"
-            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-accent-fg)] transition hover:opacity-90"
+            className={PRIMARY_COMPACT_BTN_CLASS}
           >
             검색
           </button>
@@ -241,7 +245,7 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
             type="button"
             onClick={triggerReload}
             disabled={loading}
-            className="shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-subtle)] disabled:opacity-50"
+            className={TONAL_BTN_CLASS}
           >
             새로고침
           </button>
@@ -249,7 +253,7 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
             type="button"
             onClick={() => void handleAcknowledgeAll()}
             disabled={acknowledging}
-            className="shrink-0 whitespace-nowrap rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-subtle)] disabled:opacity-50"
+            className={TONAL_BTN_CLASS}
           >
             모두 확인
           </button>
@@ -257,14 +261,14 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
       </div>
 
       {requestIdFilter && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--ft-accent)]/30 bg-[var(--ft-accent-soft)] px-3 py-2 text-xs text-[var(--ft-accent-text)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--ft-accent-soft)] px-3 py-2 text-xs text-[var(--ft-accent-text)]">
           <span className="min-w-0">
             연관 추적 중: <code className="break-all font-mono font-semibold">{requestIdFilter}</code>
           </span>
           <button
             type="button"
             onClick={() => setRequestIdFilter(null)}
-            className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1 ft-text-2xs font-semibold text-[var(--ft-text-primary)] hover:bg-[var(--ft-bg-subtle)]"
+            className={GHOST_BTN_CLASS}
           >
             연관 필터 해제
           </button>
@@ -274,7 +278,7 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
+          className={DANGER_ALERT_CLASS}
         >
           {error}
         </div>
@@ -283,7 +287,7 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
       {loading ? (
         <p className="py-6 text-center text-xs text-[var(--ft-text-muted)]">로그를 불러오는 중...</p>
       ) : items.length === 0 ? (
-        <p className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] py-6 text-center text-xs text-[var(--ft-text-muted)]">
+        <p className="rounded-xl bg-[var(--ft-bg-subtle)] py-6 text-center text-xs text-[var(--ft-text-muted)]">
           조건에 맞는 시스템 로그가 없습니다.
         </p>
       ) : (
@@ -326,15 +330,15 @@ function LogEventCard({ item, onSelectRequestId }: LogEventCardProps) {
   }
 
   return (
-    <li className="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3 text-xs">
+    <li className="rounded-xl bg-[var(--ft-bg-subtle)] p-3 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span
-            className={`rounded-md border px-1.5 py-0.5 ft-text-2xs font-semibold ${LEVEL_BADGE_CLASS[item.level]}`}
+            className={`${STATUS_BADGE_BASE_CLASS} ${LEVEL_BADGE_CLASS[item.level]}`}
           >
             {item.level}
           </span>
-          <span className="rounded-md border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 ft-text-2xs font-medium text-[var(--ft-text-secondary)]">
+          <span className={`${STATUS_BADGE_BASE_CLASS} bg-[var(--ft-bg-surface)] text-[var(--ft-text-secondary)]`}>
             {item.source}
           </span>
           <span className="tabular-nums ft-text-2xs text-[var(--ft-text-muted)]">{item.ts}</span>
@@ -351,13 +355,13 @@ function LogEventCard({ item, onSelectRequestId }: LogEventCardProps) {
 
       <p className="mt-1.5 break-words font-medium text-[var(--ft-text-primary)]">{item.message}</p>
 
-      <div className="mt-2 flex flex-wrap items-center gap-2">
+      <div className="mt-2 flex flex-wrap items-center gap-1">
         {item.request_id && (
           <button
             type="button"
             onClick={() => onSelectRequestId(item.request_id!)}
             title="동일 request_id 연관 로그 보기"
-            className="max-w-full break-all rounded-md border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-0.5 text-left font-mono ft-text-2xs text-[var(--ft-accent-text)] transition hover:bg-[var(--ft-accent-soft)]"
+            className="ft-touch-target max-w-full break-all rounded-lg px-1.5 py-1 text-left font-mono ft-text-2xs text-[var(--ft-accent-text)] transition hover:bg-[var(--ft-accent-soft)]"
           >
             request_id: {item.request_id}
           </button>
@@ -367,14 +371,14 @@ function LogEventCard({ item, onSelectRequestId }: LogEventCardProps) {
           aria-expanded={expanded}
           aria-controls={detailId}
           onClick={() => setExpanded((prev) => !prev)}
-          className="shrink-0 whitespace-nowrap rounded-md border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-0.5 ft-text-2xs font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-muted)]"
+          className={GHOST_BTN_CLASS}
         >
           {expanded ? '상세 접기' : '상세 보기'}
         </button>
         <button
           type="button"
           onClick={() => void handleCopyRaw()}
-          className="shrink-0 whitespace-nowrap rounded-md border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-0.5 ft-text-2xs font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-muted)]"
+          className={GHOST_BTN_CLASS}
         >
           원문 복사
         </button>
@@ -414,7 +418,7 @@ function LogEventDetails({ id, item }: { id: string; item: LogEvent }) {
   return (
     <div
       id={id}
-      className="mt-2.5 space-y-2 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-2.5 ft-text-2xs"
+      className="mt-2.5 space-y-2 rounded-lg bg-[var(--ft-bg-surface)] p-2.5 ft-text-2xs"
     >
       {detailFields.length > 0 && (
         <dl className="grid grid-cols-1 gap-1 sm:grid-cols-2">

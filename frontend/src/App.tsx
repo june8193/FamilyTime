@@ -157,7 +157,7 @@ function AppContent() {
 
           {devPersonas.length > 0 && (
             <section className="mt-6 border-t border-[var(--ft-border)] pt-5 text-left">
-              <p className="text-xs font-medium uppercase tracking-wider text-[var(--ft-text-muted)]">
+              <p className="text-xs font-medium text-[var(--ft-text-muted)]">
                 Dev 로그인 (로컬 전용)
               </p>
               <div className="mt-2.5 grid grid-cols-1 gap-2 min-[360px]:grid-cols-3">

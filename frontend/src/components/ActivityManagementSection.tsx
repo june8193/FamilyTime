@@ -23,6 +23,18 @@ import {
   type ActivityColorKey,
 } from '../utils/activityColor'
 import { ColorSwatchPicker } from './ColorSwatchPicker'
+import {
+  EDITABLE_CHIP_DELETE_BTN_CLASS,
+  EDITABLE_CHIP_WRAPPER_CLASS,
+  GHOST_ACCENT_BTN_CLASS,
+  GHOST_BTN_CLASS,
+  GHOST_DANGER_BTN_CLASS,
+  MUTED_BADGE_TONE_CLASS,
+  PRIMARY_COMPACT_BTN_CLASS,
+  STATUS_BADGE_BASE_CLASS,
+  STATUS_BADGE_TONE_CLASSES,
+  TONAL_BTN_CLASS,
+} from './layoutStyles'
 
 interface DraftField {
   uid: string
@@ -210,7 +222,7 @@ function CustomFieldSchemaEditor({
           type="button"
           disabled={disabled}
           onClick={() => onChange([...fields, emptyDraftField(makeUid(), fields, reservedKeys)])}
-          className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+          className={GHOST_ACCENT_BTN_CLASS}
         >
           + 필드 추가
         </button>
@@ -227,7 +239,7 @@ function CustomFieldSchemaEditor({
         return (
           <div
             key={field.uid}
-            className="space-y-2 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5"
+            className="space-y-2 rounded-xl bg-[var(--ft-bg-subtle)] p-2.5"
           >
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div>
@@ -356,7 +368,7 @@ function CustomFieldSchemaEditor({
                 type="button"
                 disabled={disabled}
                 onClick={() => onChange(fields.filter((_, i) => i !== idx))}
-                className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2 py-0.5 ft-text-xs font-medium text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-50"
+                className={GHOST_DANGER_BTN_CLASS}
               >
                 삭제
               </button>
@@ -436,7 +448,7 @@ function WorkoutTemplateOptions({
   const standaloneId = `${idPrefix}-standalone`
 
   return (
-    <div className="space-y-2 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] p-2.5">
+    <div className="space-y-2 rounded-xl bg-[var(--ft-bg-subtle)] p-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-semibold text-[var(--ft-text-secondary)]">
           기본 입력 템플릿
@@ -611,7 +623,7 @@ function CoreFieldOptionsEditor({
             currentOptions.map((opt) => (
               <span
                 key={opt}
-                className="inline-flex items-center gap-1 rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--ft-text-primary)]"
+                className={EDITABLE_CHIP_WRAPPER_CLASS}
               >
                 <span>{opt}</span>
                 {canManage && (
@@ -620,7 +632,7 @@ function CoreFieldOptionsEditor({
                     aria-label={`${opt} 삭제`}
                     disabled={isDisabled}
                     onClick={() => void handleDelete(opt)}
-                    className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full ft-text-xs font-bold text-[var(--ft-text-muted)] hover:bg-[var(--ft-danger-bg)] hover:text-[var(--ft-danger-text)] disabled:opacity-50"
+                    className={EDITABLE_CHIP_DELETE_BTN_CLASS}
                   >
                     ×
                   </button>
@@ -635,7 +647,7 @@ function CoreFieldOptionsEditor({
         </div>
 
         {canManage && (
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          <div className="flex shrink-0 flex-wrap items-center gap-1">
             {!adding && (
               <button
                 type="button"
@@ -644,7 +656,7 @@ function CoreFieldOptionsEditor({
                   setLocalError(null)
                   setAdding(true)
                 }}
-                className="shrink-0 whitespace-nowrap rounded-lg border border-dashed border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-0.5 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+                className={GHOST_ACCENT_BTN_CLASS}
               >
                 + {itemLabel} 추가
               </button>
@@ -653,7 +665,7 @@ function CoreFieldOptionsEditor({
               type="button"
               disabled={isDisabled || !hasOverride}
               onClick={() => void handleRestoreDefaults()}
-              className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-0.5 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:cursor-not-allowed disabled:opacity-50"
+              className={GHOST_BTN_CLASS}
             >
               기본 {itemLabel} 복원
             </button>
@@ -694,7 +706,7 @@ function CoreFieldOptionsEditor({
             type="button"
             disabled={isDisabled}
             onClick={() => void handleAdd()}
-            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
+            className={PRIMARY_COMPACT_BTN_CLASS}
           >
             추가
           </button>
@@ -706,7 +718,7 @@ function CoreFieldOptionsEditor({
               setDraftOption('')
               setLocalError(null)
             }}
-            className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+            className={GHOST_BTN_CLASS}
           >
             취소
           </button>
@@ -764,7 +776,7 @@ function ActivityAccordionItem({
 
   return (
     <details
-      className={`group rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] ${
+      className={`group overflow-hidden rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] ${
         currentlyActive ? '' : 'opacity-70'
       }`}
     >
@@ -785,16 +797,16 @@ function ActivityAccordionItem({
           className="inline-block h-3 w-3 shrink-0 rounded-full border border-[var(--ft-at-border)] bg-[var(--ft-at-bar)]"
         />
         <span className="min-w-0 truncate">{activityType.name}</span>
-        <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 ft-text-2xs font-medium text-[var(--ft-text-muted)]">
+        <span className={`${STATUS_BADGE_BASE_CLASS} ${STATUS_BADGE_TONE_CLASSES.neutral}`}>
           {isBuiltIn ? '기본' : '커스텀'}
         </span>
         {assignedMuscleGroup && (
-          <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-1.5 py-0.5 ft-text-2xs font-medium text-[var(--ft-text-secondary)]">
+          <span className={`${STATUS_BADGE_BASE_CLASS} ${MUTED_BADGE_TONE_CLASS}`}>
             {assignedMuscleGroup.name}
           </span>
         )}
         {!currentlyActive && (
-          <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-1.5 py-0.5 ft-text-2xs font-semibold text-[var(--ft-warn-text)]">
+          <span className={`${STATUS_BADGE_BASE_CLASS} ${STATUS_BADGE_TONE_CLASSES.warn}`}>
             숨김
           </span>
         )}
@@ -995,13 +1007,13 @@ function ActivityAccordionForm({
             {coreFields.map((core) => (
               <li
                 key={core.key}
-                className="rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-2.5 py-1.5 text-xs"
+                className="rounded-xl bg-[var(--ft-bg-subtle)] px-2.5 py-2 text-xs"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="min-w-0 truncate font-medium text-[var(--ft-text-primary)]">
                     {core.label}
                   </span>
-                  <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2 py-0.5 ft-text-2xs font-semibold text-[var(--ft-text-muted)]">
+                  <span className={`${STATUS_BADGE_BASE_CLASS} ${MUTED_BADGE_TONE_CLASS}`}>
                     {core.allowOptionOverride ? '기본 필드 · 옵션 편집' : '기본 필드 · 보호됨'}
                   </span>
                 </div>
@@ -1037,14 +1049,14 @@ function ActivityAccordionForm({
           type="button"
           disabled={isBusy}
           onClick={() => void handleToggleActive()}
-          className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+          className={TONAL_BTN_CLASS}
         >
           {currentlyActive ? '숨기기' : '다시 표시'}
         </button>
         <button
           type="submit"
           disabled={isBusy}
-          className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
+          className={PRIMARY_COMPACT_BTN_CLASS}
         >
           {saving ? '저장 중…' : '저장'}
         </button>
@@ -1181,12 +1193,12 @@ export function ActivityManagementSection({
             기본 활동과 커스텀 활동의 이름, 타이머, 이전 기록 복사, 색상, 입력 필드를 한 곳에서 관리할 수 있습니다.
           </p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-1">
           <button
             type="button"
             aria-expanded={createOpen}
             onClick={() => setCreateOpen((prev) => !prev)}
-            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90"
+            className={PRIMARY_COMPACT_BTN_CLASS}
           >
             + 새 활동 추가
           </button>
@@ -1196,7 +1208,7 @@ export function ActivityManagementSection({
                 type="button"
                 disabled={bulkSaving}
                 onClick={handleApplyRecommended}
-                className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+                className={GHOST_BTN_CLASS}
               >
                 추천 색상
               </button>
@@ -1204,7 +1216,7 @@ export function ActivityManagementSection({
                 type="button"
                 disabled={bulkSaving}
                 onClick={handleResetAllColors}
-                className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 ft-text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+                className={GHOST_BTN_CLASS}
               >
                 색상 초기화
               </button>
@@ -1217,7 +1229,7 @@ export function ActivityManagementSection({
         <form
           ref={createFormRef}
           onSubmit={(e) => void handleCreate(e)}
-          className="space-y-3 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3"
+          className="space-y-3 rounded-xl bg-[var(--ft-bg-subtle)] p-3"
         >
           <ActivityBasicFields
             idPrefix={`${idPrefix}-new`}
@@ -1275,14 +1287,14 @@ export function ActivityManagementSection({
               type="button"
               disabled={creating}
               onClick={resetCreateForm}
-              className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+              className={GHOST_BTN_CLASS}
             >
               취소
             </button>
             <button
               type="submit"
               disabled={creating}
-              className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
+              className={PRIMARY_COMPACT_BTN_CLASS}
             >
               {creating ? '저장 중…' : '활동 추가'}
             </button>

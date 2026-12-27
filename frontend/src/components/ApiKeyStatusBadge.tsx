@@ -1,3 +1,5 @@
+import { STATUS_BADGE_BASE_CLASS, STATUS_BADGE_TONE_CLASSES } from './layoutStyles'
+
 interface ApiKeyStatusBadgeProps {
   revokedAt: string | null
 }
@@ -6,10 +8,8 @@ export function ApiKeyStatusBadge({ revokedAt }: ApiKeyStatusBadgeProps) {
   const isRevoked = Boolean(revokedAt)
   return (
     <span
-      className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 ft-text-xs font-medium ${
-        isRevoked
-          ? 'border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] text-[var(--ft-danger-text)]'
-          : 'border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] text-[var(--ft-timer-text)]'
+      className={`${STATUS_BADGE_BASE_CLASS} ${
+        isRevoked ? STATUS_BADGE_TONE_CLASSES.danger : STATUS_BADGE_TONE_CLASSES.timer
       }`}
     >
       {isRevoked ? '폐기됨' : '활성'}

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import {
-  getSubtabPillClass,
+  getSubtabUnderlineClass,
   SETTINGS_VIEW_HEADING_WRAPPER_CLASS,
   SETTINGS_VIEW_SHELL_CLASS,
   SUBTAB_LIST_CLASS,
@@ -144,7 +144,7 @@ export function AppSettingsView({
               tabIndex={isSelected ? 0 : -1}
               onClick={() => setSelectedSubTab(tab.id)}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
-              className={getSubtabPillClass(isSelected)}
+              className={getSubtabUnderlineClass(isSelected)}
             >
               <span className="inline-flex items-center justify-center gap-1.5">
                 <span>{tab.label}</span>

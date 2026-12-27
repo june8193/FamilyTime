@@ -7,6 +7,7 @@ import {
   resolveElapsedSummaryKeys,
 } from '../utils/elapsedSummary'
 import { ElapsedSummaryConfigModal } from './ElapsedSummaryConfigModal'
+import { GHOST_ACCENT_BTN_CLASS, STATUS_BADGE_BASE_CLASS } from './layoutStyles'
 
 interface TrackerElapsedSummarySettingsSectionProps {
   store: TrackerLiveStore
@@ -58,11 +59,11 @@ export function TrackerElapsedSummarySettingsSection({
       </div>
 
       {!hasActiveTypes ? (
-        <div className="rounded-xl border border-dashed border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] p-4 text-xs text-[var(--ft-text-muted)]">
+        <div className="rounded-xl bg-[var(--ft-bg-subtle)] p-4 text-xs text-[var(--ft-text-muted)]">
           등록된 활동 유형이 없습니다. 활동 유형을 1개 이상 추가하면 경과 요약 배너가 자동으로 활성화되고 항목을 설정할 수 있습니다.
         </div>
       ) : (
-        <div className="space-y-3 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-4">
+        <div className="space-y-3 rounded-xl bg-[var(--ft-bg-subtle)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold text-[var(--ft-text-secondary)]">
               표시 항목 ({selectedOptions.length}개){isDefault ? ' (기본값)' : ''}
@@ -70,7 +71,7 @@ export function TrackerElapsedSummarySettingsSection({
             <button
               type="button"
               onClick={() => setModalOpen(true)}
-              className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]"
+              className={GHOST_ACCENT_BTN_CLASS}
             >
               {selectedOptions.length > 0 ? '항목 편집' : '항목 선택해서 켜기'}
             </button>
@@ -81,7 +82,7 @@ export function TrackerElapsedSummarySettingsSection({
               selectedOptions.map((opt) => (
                 <span
                   key={opt.key}
-                  className="rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-primary)]"
+                  className={`${STATUS_BADGE_BASE_CLASS} bg-[var(--ft-bg-surface)] text-[var(--ft-text-primary)]`}
                 >
                   {opt.label}
                 </span>

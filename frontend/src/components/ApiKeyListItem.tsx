@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { MemberApiKey } from '../types/apiKeys'
 import { formatApiKeyTimestamp } from '../utils/apiKeys'
 import { ApiKeyStatusBadge } from './ApiKeyStatusBadge'
+import { GHOST_DANGER_BTN_CLASS } from './layoutStyles'
 
 interface ApiKeyListItemProps {
   apiKey: MemberApiKey
@@ -43,7 +44,7 @@ export function ApiKeyListItem({
           <button
             type="button"
             onClick={onRevokeClick}
-            className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ft-danger-text)] transition hover:opacity-90"
+            className={GHOST_DANGER_BTN_CLASS}
           >
             {revokeLabel}
           </button>

@@ -4,13 +4,20 @@ import {
   type AppUpdateSnapshot,
 } from '../controllers/appUpdateController'
 import type { AppMetadata } from '../utils/appMetadata'
+import {
+  MUTED_BADGE_TONE_CLASS,
+  PRIMARY_COMPACT_BTN_CLASS,
+  STATUS_BADGE_BASE_CLASS,
+  STATUS_BADGE_TONE_CLASSES,
+  TONAL_BTN_CLASS,
+} from './layoutStyles'
 import { PublicFooterLinks } from './PublicFooterLinks'
 import { SETTINGS_DIVIDER_STACK_CLASS, SETTINGS_SECTION_CARD_CLASS } from './subtabStyles'
 
 const CHANGELOG_BADGE_CLASS: Record<string, string> = {
-  Added: 'border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] text-[var(--ft-timer-text)]',
-  Changed: 'border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] text-[var(--ft-warn-text)]',
-  Fixed: 'border-[var(--ft-accent)]/30 bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]',
+  Added: STATUS_BADGE_TONE_CLASSES.timer,
+  Changed: STATUS_BADGE_TONE_CLASSES.warn,
+  Fixed: STATUS_BADGE_TONE_CLASSES.accent,
 }
 
 interface AppSettingsAboutSectionProps {
@@ -36,8 +43,7 @@ function getUpdateStatusDisplay(
   if (status === 'checking') {
     return {
       badgeLabel: '확인 중...',
-      badgeClassName:
-        'border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] text-[var(--ft-text-secondary)]',
+      badgeClassName: MUTED_BADGE_TONE_CLASS,
       message: '새 버전이 있는지 확인하고 있습니다...',
     }
   }
@@ -45,8 +51,7 @@ function getUpdateStatusDisplay(
   if (status === 'error') {
     return {
       badgeLabel: '확인 실패',
-      badgeClassName:
-        'border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] text-[var(--ft-danger-text)]',
+      badgeClassName: STATUS_BADGE_TONE_CLASSES.danger,
       message: '업데이트 확인에 실패했습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.',
     }
   }
@@ -56,8 +61,7 @@ function getUpdateStatusDisplay(
     const isNewVersion = Boolean(manifest && manifest.version !== currentVersion)
     return {
       badgeLabel: isNewVersion ? `v${manifest!.version} 가능` : '최신 빌드 있음',
-      badgeClassName:
-        'border-[var(--ft-accent)]/30 bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]',
+      badgeClassName: STATUS_BADGE_TONE_CLASSES.accent,
       message: manifest
         ? formatUpdateAvailableMessage(currentVersion, manifest)
         : (snapshot?.bannerMessage ?? '최신 빌드가 준비되었습니다.'),
@@ -66,8 +70,7 @@ function getUpdateStatusDisplay(
 
   return {
     badgeLabel: '최신 버전',
-    badgeClassName:
-      'border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] text-[var(--ft-timer-text)]',
+    badgeClassName: STATUS_BADGE_TONE_CLASSES.timer,
     message: status === 'up-to-date' ? '현재 최신 버전을 사용 중입니다.' : null,
   }
 }
@@ -102,7 +105,7 @@ export function AppSettingsAboutSection({
           <h3 className="text-sm font-semibold text-[var(--ft-text-primary)]">버전 정보</h3>
           <span
             data-testid="app-update-status-badge"
-            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 ft-text-xs font-semibold tabular-nums ${statusDisplay.badgeClassName}`}
+            className={`${STATUS_BADGE_BASE_CLASS} tabular-nums ${statusDisplay.badgeClassName}`}
           >
             {statusDisplay.badgeLabel}
           </span>
@@ -133,7 +136,7 @@ export function AppSettingsAboutSection({
             type="button"
             disabled={isChecking}
             onClick={() => void onCheckUpdate?.()}
-            className="rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-muted)] disabled:cursor-not-allowed disabled:opacity-60"
+            className={TONAL_BTN_CLASS}
           >
             업데이트 확인
           </button>
@@ -141,7 +144,7 @@ export function AppSettingsAboutSection({
             <button
               type="button"
               onClick={() => onApplyUpdate?.()}
-              className="rounded-xl bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-bold text-[var(--ft-accent-fg)] transition hover:opacity-90"
+              className={PRIMARY_COMPACT_BTN_CLASS}
             >
               지금 업데이트
             </button>
@@ -184,9 +187,9 @@ export function AppSettingsAboutSection({
                       {release.items.map((item, itemIdx) => (
                         <li key={`${release.version}-${itemIdx}`} className="flex items-start gap-2">
                           <span
-                            className={`shrink-0 rounded-md border px-1.5 py-0.5 ft-text-2xs font-semibold ${
+                            className={`${STATUS_BADGE_BASE_CLASS} ${
                               CHANGELOG_BADGE_CLASS[item.category] ??
-                              'border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)]'
+                              STATUS_BADGE_TONE_CLASSES.neutral
                             }`}
                           >
                             {item.category}

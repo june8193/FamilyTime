@@ -7,6 +7,13 @@ import {
   formatGoalTargetLabel,
   hasPositiveWorkoutGoal,
 } from '../utils/workoutToday'
+import {
+  GHOST_BTN_CLASS,
+  GHOST_DANGER_BTN_CLASS,
+  PRIMARY_COMPACT_BTN_CLASS,
+  STATUS_BADGE_BASE_CLASS,
+  STATUS_BADGE_TONE_CLASSES,
+} from './layoutStyles'
 import { SortableList } from './SortableList'
 import { WorkoutRoutineModal } from './WorkoutRoutineModal'
 
@@ -127,7 +134,7 @@ export function TrackerWorkoutRoutinesSection({
               setEditingRoutine(null)
               setModalOpen(true)
             }}
-            className="shrink-0 self-start whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90"
+            className={`self-start ${PRIMARY_COMPACT_BTN_CLASS}`}
           >
             루틴 추가
           </button>
@@ -135,7 +142,7 @@ export function TrackerWorkoutRoutinesSection({
       </div>
 
       {!loading && routines.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-4 py-6 text-center">
+        <div className="rounded-xl bg-[var(--ft-bg-subtle)] px-4 py-6 text-center">
           <p className="text-xs font-semibold text-[var(--ft-text-primary)]">
             아직 등록된 운동 루틴이 없습니다.
           </p>
@@ -155,7 +162,7 @@ export function TrackerWorkoutRoutinesSection({
             disabled={busy || !canEdit}
             aria-label="운동 루틴 목록"
             listClassName="space-y-2"
-            itemClassName="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-2.5"
+            itemClassName="rounded-xl bg-[var(--ft-bg-subtle)] px-3 py-2.5"
             getItemProps={(r) => ({
               'data-testid': `workout-routine-row-${r.id}`,
             })}
@@ -164,10 +171,10 @@ export function TrackerWorkoutRoutinesSection({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 ft-text-2xs font-bold ${
+                      className={`${STATUS_BADGE_BASE_CLASS} ${
                         routine.routine_type === 'benchmark'
-                          ? 'bg-[var(--ft-warn-bg)] text-[var(--ft-warn-text)]'
-                          : 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+                          ? STATUS_BADGE_TONE_CLASSES.warn
+                          : STATUS_BADGE_TONE_CLASSES.accent
                       }`}
                     >
                       {routine.routine_type === 'benchmark' ? '기록 측정' : '일반 운동'}
@@ -187,7 +194,7 @@ export function TrackerWorkoutRoutinesSection({
                 </div>
 
                 {canEdit && (
-                  <div className="flex shrink-0 items-center justify-end gap-1.5">
+                  <div className="flex shrink-0 items-center justify-end gap-1">
                     <button
                       type="button"
                       aria-label={`${routine.name} 수정`}
@@ -196,7 +203,7 @@ export function TrackerWorkoutRoutinesSection({
                         setModalOpen(true)
                       }}
                       disabled={busy}
-                      className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-primary)] hover:bg-[var(--ft-bg-muted)]"
+                      className={GHOST_BTN_CLASS}
                     >
                       수정
                     </button>
@@ -205,7 +212,7 @@ export function TrackerWorkoutRoutinesSection({
                       aria-label={`${routine.name} 삭제`}
                       onClick={() => void handleDelete(routine)}
                       disabled={busy}
-                      className="rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ft-danger-text)] hover:opacity-90"
+                      className={GHOST_DANGER_BTN_CLASS}
                     >
                       삭제
                     </button>

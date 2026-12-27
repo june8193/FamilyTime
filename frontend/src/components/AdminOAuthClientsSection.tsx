@@ -3,6 +3,14 @@ import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidatio
 import type { AdminOAuthClient, CreatedAdminOAuthClient } from '../types/oauth'
 import { readErrorDetail } from '../utils/api'
 import { copyTextToClipboard, formatApiKeyTimestamp } from '../utils/apiKeys'
+import {
+  DANGER_ALERT_CLASS,
+  DANGER_COMPACT_BTN_CLASS,
+  GHOST_BTN_CLASS,
+  GHOST_DANGER_BTN_CLASS,
+  PRIMARY_COMPACT_BTN_CLASS,
+  TONAL_BTN_CLASS,
+} from './layoutStyles'
 import { NativeDialog } from './NativeDialog'
 
 function parseRedirectUris(raw: string): string[] {
@@ -210,7 +218,7 @@ export function AdminOAuthClientsSection() {
         <button
           type="submit"
           disabled={submitting}
-          className="rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-medium text-[var(--ft-accent-fg)] transition hover:opacity-90 disabled:opacity-50"
+          className={PRIMARY_COMPACT_BTN_CLASS}
         >
           클라이언트 발급
         </button>
@@ -219,7 +227,7 @@ export function AdminOAuthClientsSection() {
       {revealedClient && (
         <div
           data-testid="one-time-oauth-secret-panel"
-          className="mt-3 rounded-xl border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] p-3.5 text-[var(--ft-text-primary)]"
+          className="mt-3 rounded-xl bg-[var(--ft-warn-bg)] p-3.5 text-[var(--ft-text-primary)]"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -236,7 +244,7 @@ export function AdminOAuthClientsSection() {
                 setRevealedClient(null)
                 setCopyFeedback('')
               }}
-              className="shrink-0 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+              className={GHOST_BTN_CLASS}
             >
               닫기
             </button>
@@ -257,7 +265,7 @@ export function AdminOAuthClientsSection() {
             ].map((cred) => (
               <div
                 key={cred.label}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--ft-bg-surface)] px-2.5 py-1.5"
               >
                 <div className="min-w-0 flex-1">
                   <span className="block ft-text-xs text-[var(--ft-text-muted)]">{cred.label}</span>
@@ -268,7 +276,7 @@ export function AdminOAuthClientsSection() {
                 <button
                   type="button"
                   onClick={() => void handleCopy(cred.value)}
-                  className="shrink-0 rounded-md border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2 py-1 ft-text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+                  className={GHOST_BTN_CLASS}
                 >
                   {cred.copyLabel}
                 </button>
@@ -287,7 +295,7 @@ export function AdminOAuthClientsSection() {
       {error && (
         <p
           role="alert"
-          className="mt-3 rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
+          className={`mt-3 ${DANGER_ALERT_CLASS}`}
         >
           {error}
         </p>
@@ -323,7 +331,7 @@ export function AdminOAuthClientsSection() {
                 <button
                   type="button"
                   onClick={() => setDeleteTarget(client)}
-                  className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ft-danger-text)] transition hover:opacity-90"
+                  className={GHOST_DANGER_BTN_CLASS}
                 >
                   삭제
                 </button>
@@ -357,7 +365,7 @@ export function AdminOAuthClientsSection() {
               type="button"
               disabled={deleting}
               onClick={() => setDeleteTarget(null)}
-              className="rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+              className={TONAL_BTN_CLASS}
             >
               취소
             </button>
@@ -365,7 +373,7 @@ export function AdminOAuthClientsSection() {
               type="button"
               disabled={deleting}
               onClick={() => void confirmDelete()}
-              className="rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-50"
+              className={DANGER_COMPACT_BTN_CLASS}
             >
               삭제 확인
             </button>

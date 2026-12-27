@@ -1,5 +1,15 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useAccessibleFormValidation } from '../hooks/useAccessibleFormValidation'
+import {
+  DANGER_ALERT_CLASS,
+  GHOST_BTN_CLASS,
+  GHOST_ICON_BTN_CLASS,
+  MUTED_BADGE_TONE_CLASS,
+  PRIMARY_COMPACT_BTN_CLASS,
+  STATUS_BADGE_BASE_CLASS,
+  STATUS_BADGE_TONE_CLASSES,
+  TONAL_BTN_CLASS,
+} from './layoutStyles'
 
 export interface AdminMember {
   id: number
@@ -223,20 +233,20 @@ export function AdminWhitelistPanel() {
           aria-expanded={addFormOpen}
           aria-controls={addFormId}
           onClick={() => setAddFormOpen((prev) => !prev)}
-          className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-subtle)]"
+          className={TONAL_BTN_CLASS}
         >
           + 구성원 추가
         </button>
       </div>
 
       {error && (
-        <p role="alert" className="mt-3 rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]">
+        <p role="alert" className={`mt-3 ${DANGER_ALERT_CLASS}`}>
           {error}
         </p>
       )}
 
       {addFormOpen && (
-      <form id={addFormId} ref={addFormRef} onSubmit={(e) => void handleAddMember(e)} className="mt-4 space-y-2.5 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3.5">
+      <form id={addFormId} ref={addFormRef} onSubmit={(e) => void handleAddMember(e)} className="mt-4 space-y-2.5 rounded-xl bg-[var(--ft-bg-subtle)] p-3.5">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <div>
             <label htmlFor={emailInputId} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
@@ -292,7 +302,7 @@ export function AdminWhitelistPanel() {
           <button
             type="submit"
             disabled={submitting}
-            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-medium text-[var(--ft-accent-fg)] transition hover:opacity-90 disabled:opacity-50"
+            className={PRIMARY_COMPACT_BTN_CLASS}
           >
             구성원 추가
           </button>
@@ -355,7 +365,7 @@ export function AdminWhitelistPanel() {
                           <button
                             type="submit"
                             disabled={isBusy}
-                            className="shrink-0 whitespace-nowrap rounded-md bg-[var(--ft-accent)] px-2 py-1 text-xs font-medium text-[var(--ft-accent-fg)] hover:opacity-90"
+                            className={PRIMARY_COMPACT_BTN_CLASS}
                           >
                             저장
                           </button>
@@ -365,7 +375,7 @@ export function AdminWhitelistPanel() {
                               setEditingId(null)
                               setEditingName('')
                             }}
-                            className="shrink-0 whitespace-nowrap rounded-md border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2 py-1 text-xs text-[var(--ft-text-secondary)]"
+                            className={GHOST_BTN_CLASS}
                           >
                             취소
                           </button>
@@ -376,21 +386,21 @@ export function AdminWhitelistPanel() {
                             {member.display_name}
                           </span>
                           <span
-                            className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 ft-text-xs font-medium ${
+                            className={`${STATUS_BADGE_BASE_CLASS} ${
                               member.is_active
-                                ? 'border-[var(--ft-timer-border)] bg-[var(--ft-timer-bg)] text-[var(--ft-timer-text)]'
-                                : 'border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] text-[var(--ft-danger-text)]'
+                                ? STATUS_BADGE_TONE_CLASSES.timer
+                                : STATUS_BADGE_TONE_CLASSES.danger
                             }`}
                           >
                             {member.is_active ? '활성' : '비활성'}
                           </span>
                           {member.is_system_admin && (
-                            <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-2 py-0.5 ft-text-xs font-medium text-[var(--ft-warn-text)]">
+                            <span className={`${STATUS_BADGE_BASE_CLASS} ${STATUS_BADGE_TONE_CLASSES.warn}`}>
                               시스템 관리자
                             </span>
                           )}
                           {member.is_initial_admin && (
-                            <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border)] bg-[var(--ft-bg-muted)] px-2 py-0.5 ft-text-xs font-medium text-[var(--ft-text-secondary)]">
+                            <span className={`${STATUS_BADGE_BASE_CLASS} ${MUTED_BADGE_TONE_CLASS}`}>
                               초기 관리자 (보호됨)
                             </span>
                           )}
@@ -411,7 +421,7 @@ export function AdminWhitelistPanel() {
                       aria-haspopup="menu"
                       aria-controls={isMenuOpen ? menuId : undefined}
                       onClick={() => setOpenMenuId((prev) => (prev === member.id ? null : member.id))}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] text-sm font-bold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-subtle)]"
+                      className={GHOST_ICON_BTN_CLASS}
                     >
                       ⋯
                     </button>

@@ -683,4 +683,76 @@ describe('활동 관리 tab — unified Option A accordion & built-in overrides'
     await user.click(within(alcoholDetails).getByRole('button', { name: '추가' }))
     expect(within(alcoholDetails).getByRole('alert')).toHaveTextContent('주종 이름을 입력해 주세요.')
   })
+
+  it('applies Tone-OR-Border density rules to ActivityManagementSection cards, badges, and buttons', async () => {
+    const alcohol: ActivityTypeItem = {
+      id: 303,
+      tracker_id: null,
+      category: 'diet',
+      code: 'alcohol',
+      name: '음주',
+      source_type: 'built-in',
+      supports_timer: false,
+      is_active: true,
+      copy_previous_entry: false,
+      display_order: 3,
+      color: 'violet',
+      subtype_colors: {},
+      field_schema: null,
+    }
+    const transport = createInMemoryTrackerTransport({
+      trackers: [
+        {
+          id: 200,
+          category: 'diet',
+          name: '장준 식단',
+          birth_date: null,
+          my_role: 'Editor',
+          created_at: '2026-12-17T00:00:00Z',
+          updated_at: '2026-12-17T00:00:00Z',
+          activity_types: [alcohol],
+        },
+      ],
+      entries: [],
+    })
+    const store = createTrackerLiveStore(transport, createToastController())
+    await store.selectTracker(200)
+
+    const user = userEvent.setup()
+    render(<ActivityManagementSection store={store} onError={vi.fn()} />)
+
+    const recommendedBtn = screen.getByRole('button', { name: '추천 색상' })
+    const resetBtn = screen.getByRole('button', { name: '색상 초기화' })
+    for (const btn of [recommendedBtn, resetBtn]) {
+      expect(btn).toHaveClass('rounded-lg', 'ft-touch-target')
+      expect(btn).not.toHaveClass('border')
+    }
+
+    const alcoholSummary = screen.getByText('음주').closest('summary')!
+    const alcoholDetails = alcoholSummary.closest('details')!
+    expect(alcoholDetails).toHaveClass('border', 'bg-[var(--ft-bg-surface)]')
+    expect(alcoholDetails).not.toHaveClass('bg-[var(--ft-bg-subtle)]')
+
+    const builtInBadge = within(alcoholSummary).getByText('기본')
+    expect(builtInBadge).toHaveClass('rounded-md')
+    expect(builtInBadge).not.toHaveClass('rounded-full', 'border')
+
+    await user.click(alcoholSummary)
+
+    const addOptionBtn = within(alcoholDetails).getByRole('button', { name: '+ 주종 추가' })
+    const restoreBtn = within(alcoholDetails).getByRole('button', { name: '기본 주종 복원' })
+    const addFieldBtn = within(alcoholDetails).getByRole('button', { name: '+ 필드 추가' })
+    for (const btn of [addOptionBtn, restoreBtn, addFieldBtn]) {
+      expect(btn).toHaveClass('rounded-lg', 'ft-touch-target')
+      expect(btn).not.toHaveClass('border', 'border-dashed')
+    }
+
+    const beerChip = within(alcoholDetails).getByText('맥주').parentElement!
+    expect(beerChip).toHaveClass('rounded-lg', 'bg-[var(--ft-bg-muted)]')
+    expect(beerChip).not.toHaveClass('rounded-full', 'border')
+
+    const hideBtn = within(alcoholDetails).getByRole('button', { name: '숨기기' })
+    expect(hideBtn).toHaveClass('rounded-xl', 'bg-[var(--ft-bg-subtle)]')
+    expect(hideBtn).not.toHaveClass('border')
+  })
 })

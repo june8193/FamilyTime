@@ -4,6 +4,15 @@ import type { TrackerLiveStore } from '../stores/trackerLiveStore'
 import type { RoutineRulePayload } from '../transport/trackerTransport'
 import type { ActivityTypeItem, RoutineRuleItem } from '../types/tracker'
 import { projectRoutineRuleListItems } from '../utils/routineRules'
+import {
+  DANGER_COMPACT_BTN_CLASS,
+  GHOST_BTN_CLASS,
+  GHOST_DANGER_BTN_CLASS,
+  MUTED_BADGE_TONE_CLASS,
+  PRIMARY_COMPACT_BTN_CLASS,
+  STATUS_BADGE_BASE_CLASS,
+  STATUS_BADGE_TONE_CLASSES,
+} from './layoutStyles'
 import { RoutineRuleModal } from './RoutineRuleModal'
 import { SortableList } from './SortableList'
 
@@ -122,7 +131,7 @@ export function TrackerRoutineRulesSection({
               type="button"
               disabled={busy}
               onClick={() => void handleCleanupExpired()}
-              className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-50"
+              className={DANGER_COMPACT_BTN_CLASS}
             >
               {`만료 정리 (${expiredCount})`}
             </button>
@@ -133,7 +142,7 @@ export function TrackerRoutineRulesSection({
               setEditingRule(null)
               setModalOpen(true)
             }}
-            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90"
+            className={PRIMARY_COMPACT_BTN_CLASS}
           >
             규칙 추가
           </button>
@@ -141,7 +150,7 @@ export function TrackerRoutineRulesSection({
       </div>
 
       {!loading && rules.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-4 py-6 text-center">
+        <div className="rounded-xl bg-[var(--ft-bg-subtle)] px-4 py-6 text-center">
           <p className="text-xs font-semibold text-[var(--ft-text-primary)]">
             아직 등록된 일과 규칙이 없습니다.
           </p>
@@ -159,7 +168,7 @@ export function TrackerRoutineRulesSection({
             disabled={busy}
             aria-label="일과 규칙 목록"
             listClassName="space-y-2"
-            itemClassName="rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] px-3 py-2.5 transition-opacity"
+            itemClassName="rounded-xl bg-[var(--ft-bg-subtle)] px-3 py-2.5"
             getItemProps={(item) => ({
               'data-testid': `routine-rule-row-${item.rule.id}`,
               className: item.rule.is_enabled && !item.isExpired ? '' : 'opacity-65',
@@ -169,10 +178,10 @@ export function TrackerRoutineRulesSection({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 ft-text-2xs font-bold ${
+                      className={`${STATUS_BADGE_BASE_CLASS} ${
                         rule.intent === 'restricted'
-                          ? 'bg-[var(--ft-danger-bg)] text-[var(--ft-danger-text)]'
-                          : 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+                          ? STATUS_BADGE_TONE_CLASSES.danger
+                          : STATUS_BADGE_TONE_CLASSES.accent
                       }`}
                     >
                       {rule.intent === 'restricted' ? '제한' : '권장'}
@@ -181,16 +190,16 @@ export function TrackerRoutineRulesSection({
                       {rule.name}
                     </span>
                     {isExpired ? (
-                      <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-muted)] px-2 py-0.5 ft-text-2xs font-semibold text-[var(--ft-text-secondary)]">
+                      <span className={`${STATUS_BADGE_BASE_CLASS} ${MUTED_BADGE_TONE_CLASS}`}>
                         만료됨
                       </span>
                     ) : isTemporary ? (
-                      <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-2 py-0.5 ft-text-2xs font-semibold text-[var(--ft-warn-text)]">
+                      <span className={`${STATUS_BADGE_BASE_CLASS} ${STATUS_BADGE_TONE_CLASSES.warn}`}>
                         임시
                       </span>
                     ) : null}
                     {hasInactiveReference && (
-                      <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-2 py-0.5 ft-text-2xs font-medium text-[var(--ft-warn-text)]">
+                      <span className={`${STATUS_BADGE_BASE_CLASS} ${STATUS_BADGE_TONE_CLASSES.warn}`}>
                         비활성 활동 포함
                       </span>
                     )}
@@ -203,7 +212,7 @@ export function TrackerRoutineRulesSection({
                   </p>
                 </div>
 
-                <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 border-t border-[var(--ft-border)] pt-2 sm:border-t-0 sm:pt-0">
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 border-t border-[var(--ft-border)] pt-2 sm:border-t-0 sm:pt-0">
                   <button
                     type="button"
                     role="switch"
@@ -211,10 +220,10 @@ export function TrackerRoutineRulesSection({
                     aria-label={`${rule.name} 활성화`}
                     disabled={busy}
                     onClick={() => void handleToggleEnabled(rule)}
-                    className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 ft-text-2xs font-semibold transition disabled:opacity-50 ${
+                    className={`ft-touch-target shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 ft-text-2xs font-semibold transition disabled:opacity-50 ${
                       rule.is_enabled
-                        ? 'border-[var(--ft-accent)] bg-[var(--ft-accent)] text-[var(--ft-accent-fg)]'
-                        : 'border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] text-[var(--ft-text-muted)]'
+                        ? 'bg-[var(--ft-accent)] text-[var(--ft-accent-fg)]'
+                        : 'bg-[var(--ft-bg-muted)] text-[var(--ft-text-muted)]'
                     }`}
                   >
                     {rule.is_enabled ? 'ON' : 'OFF'}
@@ -227,7 +236,7 @@ export function TrackerRoutineRulesSection({
                       setEditingRule(rule)
                       setModalOpen(true)
                     }}
-                    className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-1 ft-text-2xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] disabled:opacity-50"
+                    className={GHOST_BTN_CLASS}
                   >
                     편집
                   </button>
@@ -236,7 +245,7 @@ export function TrackerRoutineRulesSection({
                     aria-label={`${rule.name} 삭제`}
                     disabled={busy}
                     onClick={() => void handleDelete(rule)}
-                    className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-2 py-1 ft-text-2xs font-semibold text-[var(--ft-danger-text)] hover:opacity-90 disabled:opacity-50"
+                    className={GHOST_DANGER_BTN_CLASS}
                   >
                     삭제
                   </button>
