@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Popover 미지원 환경에서 `@oddbird/popover-polyfill` 동적 `import()` 완료 시 활성 토스트가 있으면 `showPopover()`를 재호출해 첫 토스트 누락을 방지한다.
 - [ ] `NativeDialog` 오픈 상태를 구독해 모달이 열려 있는 동안 발생한 토스트(상태/오류/실행취소)는 타이머를 시작하지 않고 큐에 보류하며, 모든 모달이 닫히면 즉시 플러시하고 자동 해제 타이머를 시작한다.
