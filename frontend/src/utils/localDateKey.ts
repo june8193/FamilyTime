@@ -13,6 +13,10 @@ export function getLocalDateKey(source?: Date | number | string): string {
           ? Math.trunc(source)
           : new Date(source).getTime()
 
+  if (ms !== null && !Number.isFinite(ms)) {
+    return ''
+  }
+
   if (typeof Temporal !== 'undefined') {
     if (ms === null) {
       return Temporal.Now.plainDateISO().toString()

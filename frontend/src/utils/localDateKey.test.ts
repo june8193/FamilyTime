@@ -35,31 +35,18 @@ describe('getLocalDateKey', () => {
     vi.unstubAllGlobals()
   })
 
-  it('returns consistent local YYYY-MM-DD keys across midnight boundaries when Temporal is available', () => {
-    expect(typeof globalThis.Temporal).not.toBe('undefined')
-
-    const beforeMidnight = new Date(2026, 11, 27, 23, 59, 59)
-    const atMidnight = new Date(2026, 11, 28, 0, 0, 0)
-
+  it.each([
+    { label: 'Temporal available', disableTemporal: false },
+    { label: 'Temporal unavailable', disableTemporal: true },
+  ])('returns consistent local YYYY-MM-DD keys across midnight boundaries ($label)', ({ disableTemporal }) => {
     vi.useFakeTimers()
-    vi.setSystemTime(beforeMidnight)
-    expect(getLocalDateKey()).toBe('2026-12-27')
-    expect(getLocalDateKey(beforeMidnight)).toBe('2026-12-27')
-    expect(getLocalDateKey(beforeMidnight.getTime())).toBe('2026-12-27')
-    expect(getLocalDateKey(beforeMidnight.toISOString())).toBe('2026-12-27')
-
-    vi.setSystemTime(atMidnight)
-    expect(getLocalDateKey()).toBe('2026-12-28')
-    expect(getLocalDateKey(atMidnight)).toBe('2026-12-28')
-    expect(getLocalDateKey(atMidnight.getTime())).toBe('2026-12-28')
-    expect(getLocalDateKey(atMidnight.toISOString())).toBe('2026-12-28')
-  })
-
-  it('falls back to Date consistently across midnight boundaries when Temporal is unavailable', () => {
-    vi.useFakeTimers()
-    vi.stubGlobal('Temporal', undefined)
-    expect(typeof globalThis.Temporal).toBe('undefined')
-    expect(typeof Temporal).toBe('undefined')
+    if (disableTemporal) {
+      vi.stubGlobal('Temporal', undefined)
+      expect(typeof globalThis.Temporal).toBe('undefined')
+      expect(typeof Temporal).toBe('undefined')
+    } else {
+      expect(typeof globalThis.Temporal).not.toBe('undefined')
+    }
 
     const beforeMidnight = new Date(2026, 11, 27, 23, 59, 59)
     const atMidnight = new Date(2026, 11, 28, 0, 0, 0)
@@ -75,6 +62,9 @@ describe('getLocalDateKey', () => {
     expect(getLocalDateKey(atMidnight)).toBe('2026-12-28')
     expect(getLocalDateKey(atMidnight.getTime())).toBe('2026-12-28')
     expect(getLocalDateKey(atMidnight.toISOString())).toBe('2026-12-28')
+
+    expect(getLocalDateKey('invalid-date')).toBe('')
+    expect(getLocalDateKey(Number.NaN)).toBe('')
   })
 
   it.each([
