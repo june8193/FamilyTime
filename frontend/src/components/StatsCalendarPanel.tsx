@@ -2,10 +2,10 @@ import { useMemo, useState, type ReactNode } from 'react'
 import type { ActivityStatsRef, CalendarMode } from '../types/stats'
 import type { ActivityTypeItem } from '../types/tracker'
 import { type ActivityColorKey, buildActivityColorResolver } from '../utils/activityColor'
+import { getLocalDateKey } from '../utils/localDateKey'
 import {
   extractDayOfMonth,
   getIsoWeekdayMonFirst,
-  getLocalDateString,
   resolveDefaultSelectedDate,
   WEEKDAY_LABELS,
 } from '../utils/stats'
@@ -66,7 +66,7 @@ export function StatsCalendarPanel<
   formatDetailSummary,
 }: StatsCalendarPanelProps<TDay, TEntry>) {
   const [selectedDateOverride, setSelectedDateOverride] = useState<string | null>(null)
-  const todayStr = getLocalDateString()
+  const todayStr = getLocalDateKey()
 
   const selectedDate = useMemo(() => {
     if (selectedDateOverride && daily.some((d) => d.date === selectedDateOverride)) {

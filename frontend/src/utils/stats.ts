@@ -1,4 +1,5 @@
 import type { AiCopyPreset, AiCopyResponse, RoutineBlockItem, RoutineBlockKind, TrackerStatsResponse } from '../types/stats'
+import { getLocalDateKey } from './localDateKey'
 
 export const ROUTINE_BLOCK_META: Record<
   RoutineBlockKind,
@@ -72,23 +73,6 @@ export function formatRoutineBlockTimeRange(
     : range
 }
 
-export function getLocalDateString(date?: Date): string {
-  if (typeof Temporal !== 'undefined') {
-    if (date === undefined) {
-      return Temporal.Now.plainDateISO().toString()
-    }
-    return Temporal.Instant.fromEpochMilliseconds(date.getTime())
-      .toZonedDateTimeISO(Temporal.Now.timeZoneId())
-      .toPlainDate()
-      .toString()
-  }
-  const target = date ?? new Date()
-  const y = target.getFullYear()
-  const m = String(target.getMonth() + 1).padStart(2, '0')
-  const d = String(target.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
-
 export function shiftDateString(dateStr: string, deltaDays: number): string {
   if (typeof Temporal !== 'undefined') {
     return Temporal.PlainDate.from(dateStr).add({ days: deltaDays }).toString()
@@ -96,7 +80,7 @@ export function shiftDateString(dateStr: string, deltaDays: number): string {
   const [y, m, d] = dateStr.split('-').map(Number)
   const dt = new Date(y, (m ?? 1) - 1, d ?? 1)
   dt.setDate(dt.getDate() + deltaDays)
-  return getLocalDateString(dt)
+  return getLocalDateKey(dt)
 }
 
 /** Return 0 (Mon) through 6 (Sun) for a YYYY-MM-DD date string. */
@@ -135,7 +119,7 @@ export function getMonthBounds(anchorDate: string): {
 export function shiftMonthString(anchorDate: string, deltaMonths: number): string {
   const [y, m] = anchorDate.split('-').map(Number)
   const dt = new Date(y || 2026, (m || 1) - 1 + deltaMonths, 1)
-  return getLocalDateString(dt)
+  return getLocalDateKey(dt)
 }
 
 export const WEEKDAY_LABELS = ['월', '화', '수', '목', '금', '토', '일'] as const
@@ -154,8 +138,8 @@ export function resolveDefaultSelectedDate<T extends { date: string }>(
   daily: readonly T[],
   isActiveDay: (day: T) => boolean,
 ): string {
-  if (daily.length === 0) return getLocalDateString()
-  const todayStr = getLocalDateString()
+  if (daily.length === 0) return getLocalDateKey()
+  const todayStr = getLocalDateKey()
   if (daily.some((d) => d.date === todayStr)) return todayStr
   const lastActive = daily.findLast(isActiveDay)
   return lastActive ? lastActive.date : daily[daily.length - 1].date

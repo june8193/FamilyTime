@@ -1,5 +1,5 @@
 import type { ActivityTypeItem, EntryItem } from '../types/tracker'
-import { toLocalDateKey } from './routineRules'
+import { getLocalDateKey } from './localDateKey'
 import { getIsoWeekdayMonFirst, shiftDateString, formatMinutesAsDuration } from './stats'
 
 export const DIET_TODAY_SUMMARY_TITLE = '오늘 식단/수면 요약'
@@ -73,7 +73,7 @@ export function projectDietTodaySummary({
   activityTypes: readonly ActivityTypeItem[]
   nowMs: number
 }): DietTodaySummary {
-  const todayKey = toLocalDateKey(nowMs)
+  const todayKey = getLocalDateKey(nowMs)
   const { dayStartMs, dayEndMs } = getLocalDayBoundsMs(nowMs)
   const thisWeekStartKey = shiftDateString(todayKey, -getIsoWeekdayMonFirst(todayKey))
   const codeById = new Map<number, string>()
@@ -93,7 +93,7 @@ export function projectDietTodaySummary({
     const startedMs = new Date(entry.started_at).getTime()
     if (!Number.isFinite(startedMs)) continue
 
-    const entryDateKey = toLocalDateKey(startedMs)
+    const entryDateKey = getLocalDateKey(startedMs)
     const code = codeById.get(entry.activity_type_id) ?? entry.activity_type_code
 
     if (code === 'sleep') {

@@ -606,6 +606,15 @@ describe('InMemoryTrackerTransport', () => {
     const activated = await transport.activateWorkoutRoutine(1, r1.id, '2026-12-20')
     expect(activated.activated_date).toBe('2026-12-20')
 
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date(2026, 11, 27, 0, 30, 0))
+      const defaultActivated = await transport.activateWorkoutRoutine(1, r1.id)
+      expect(defaultActivated.activated_date).toBe('2026-12-27')
+    } finally {
+      vi.useRealTimers()
+    }
+
     const deactivated = await transport.deactivateWorkoutRoutine(1, r1.id)
     expect(deactivated.activated_date).toBeNull()
 

@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Response, status
@@ -17,6 +17,7 @@ from app.models import (
     WorkoutRoutine,
     WorkoutRoutineItem,
 )
+from app.stats.aggregator import resolve_tz
 from app.trackers.rbac import EDITOR_TRACKER_ROLES, get_tracker_access
 from app.workout_routines.schemas import (
     MAX_WORKOUT_ROUTINES_PER_TRACKER,
@@ -363,7 +364,7 @@ def activate_workout_routine(
     target_date = (
         payload.activated_date
         if payload is not None and payload.activated_date is not None
-        else date.today().isoformat()
+        else datetime.now(resolve_tz()).date().isoformat()
     )
     return _set_routine_activated_date(
         db, tracker_id, routine_id, current_member, broker, target_date, "routine_activated"

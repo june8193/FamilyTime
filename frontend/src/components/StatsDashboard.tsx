@@ -2,11 +2,11 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import type { CalendarMode, DailyStatsItem, TrackerStatsResponse } from '../types/stats'
 import type { ActivityTypeItem, TrackerCategory } from '../types/tracker'
 import { resolveRoutineBlockColor, resolveSubtypeColorOverride } from '../utils/activityColor'
+import { getLocalDateKey } from '../utils/localDateKey'
 import {
   fetchTrackerStats,
   formatDailySleepSummary,
   formatMinutesAsDuration,
-  getLocalDateString,
   getMonthBounds,
   getWeekBounds,
   ROUTINE_BLOCK_LEGEND,
@@ -87,9 +87,9 @@ function DailyBarRow({
 
 function useStatsPeriodController(isCalendarCategory: boolean) {
   const [days, setDays] = useState<PresetDays>(7)
-  const [endDate, setEndDate] = useState<string>(() => getLocalDateString())
+  const [endDate, setEndDate] = useState<string>(() => getLocalDateKey())
   const [calendarMode, setCalendarMode] = useState<CalendarMode>('week')
-  const [anchorDate, setAnchorDate] = useState<string>(() => getLocalDateString())
+  const [anchorDate, setAnchorDate] = useState<string>(() => getLocalDateKey())
 
   const calendarRange = useMemo(() => {
     if (calendarMode === 'month') {

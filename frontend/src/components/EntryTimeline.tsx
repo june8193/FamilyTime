@@ -5,8 +5,8 @@ import {
   formatEntryTimeRange,
   formatTimeHHmm,
   formatTimelineDateHeader,
-  getLocalDateKey,
 } from '../utils/babycare'
+import { getLocalDateKey } from '../utils/localDateKey'
 import { resolveEntryColor } from '../utils/activityColor'
 import { ActivityIcon } from './ActivityIcon'
 import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'

@@ -31,11 +31,11 @@ import {
 } from '../utils/activityCatalog'
 import { supportsElapsedSummary } from '../utils/elapsedSummary'
 import { projectDietTodaySummary } from '../utils/dietTodaySummary'
+import { getLocalDateKey } from '../utils/localDateKey'
 import {
   findMatchingRestrictedRules,
   projectRoutineGuide,
   supportsRoutineRules,
-  toLocalDateKey,
   type RestrictedRuleWarningItem,
 } from '../utils/routineRules'
 import type { WorkoutBenchmarkModalContext } from '../utils/workoutToday'
@@ -772,7 +772,7 @@ export function TrackerShell({
                       onOpenSettings={handleOpenRoutineSettings}
                       onQuickAddTemporaryGuide={() => setQuickTempGuideOpen(true)}
                       onActivateDailyGoal={(ruleId) =>
-                        store.updateRoutineRule(ruleId, { activated_date: toLocalDateKey(nowMs) })
+                        store.updateRoutineRule(ruleId, { activated_date: getLocalDateKey(nowMs) })
                       }
                       onDeactivateDailyGoal={(ruleId) =>
                         store.updateRoutineRule(ruleId, { activated_date: null })

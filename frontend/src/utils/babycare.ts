@@ -32,11 +32,6 @@ export function formatTimelineDateHeader(iso: string): string {
   return `${p.year}-${p.month}-${p.day} (${p.weekday})`
 }
 
-export function getLocalDateKey(iso: string): string {
-  const p = getDateParts(iso)
-  return `${p.year}-${p.month}-${p.day}`
-}
-
 export function formatTimeHHmm(iso: string): string {
   const p = getDateParts(iso)
   return `${p.hour}:${p.minute}`

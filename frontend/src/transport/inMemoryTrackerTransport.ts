@@ -22,6 +22,7 @@ import {
   type WorkoutRoutineItemInput,
 } from './trackerTransport'
 import { filterValidFieldDetails, normalizeMultiSelectValues } from '../utils/activityCatalog'
+import { getLocalDateKey } from '../utils/localDateKey'
 import { isRoutineRuleExpired } from '../utils/routineRules'
 import { removeMuscleGroupFromRoutineItems } from '../utils/workoutRoutines'
 
@@ -1068,7 +1069,7 @@ export function createInMemoryTrackerTransport(
       return setWorkoutRoutineActivatedDate(
         trackerId,
         routineId,
-        activatedDate ?? new Date().toISOString().slice(0, 10),
+        activatedDate ?? getLocalDateKey(),
       )
     },
 

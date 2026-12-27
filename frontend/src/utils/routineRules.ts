@@ -22,6 +22,7 @@ import {
   fromLocalDateTimeInputValue,
   toLocalDateTimeInputValue as formatLocalDateTimeInput,
 } from './babycare'
+import { getLocalDateKey } from './localDateKey'
 import { formatMinutesAsDuration } from './stats'
 
 /** Returns whether a Tracker Category supports routine rules and guide banners. */
@@ -370,14 +371,6 @@ function evaluateCountIntervalRule(
   }
 }
 
-export function toLocalDateKey(ms: number): string {
-  const d = new Date(ms)
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
 function parseDateKeyParts(dateKey: string): [number, number, number] {
   const [y, m, d] = dateKey.split('-').map(Number)
   return [y, m, d]
@@ -431,7 +424,7 @@ function evaluateConsecutiveDaysRule(
     if (!matchesActivityWithFilters(entry, sourceSet, rule.source_activity_filters)) continue
     const ms = new Date(entry.started_at).getTime()
     if (Number.isNaN(ms) || ms > nowMs) continue
-    dateSet.add(toLocalDateKey(ms))
+    dateSet.add(getLocalDateKey(ms))
     if (!latestEntry || isAfterEntry(ms, entry.id, latestEntry.ms, latestEntry.id)) {
       latestEntry = { id: entry.id, ms, activityName: entry.activity_type_name }
     }
@@ -467,7 +460,7 @@ function evaluateConsecutiveDaysRule(
     lastDate = dateKey
   }
 
-  const todayKey = toLocalDateKey(nowMs)
+  const todayKey = getLocalDateKey(nowMs)
   const daysSinceLastUsage = diffCalendarDays(lastDate, todayKey)
   if (daysSinceLastUsage < 0) {
     return inactiveResult(rule, targetIds)
@@ -501,7 +494,7 @@ function evaluateConsecutiveDaysRule(
     return inactiveResult(rule, targetIds)
   }
 
-  if (status === 'restricted' && dismissedAtMs !== null && toLocalDateKey(dismissedAtMs) === todayKey) {
+  if (status === 'restricted' && dismissedAtMs !== null && getLocalDateKey(dismissedAtMs) === todayKey) {
     status = 'dismissed'
   }
 
@@ -815,7 +808,7 @@ function evaluateDailyGoalRule(
     return inactiveResult(rule, targetIds)
   }
 
-  const todayKey = toLocalDateKey(nowMs)
+  const todayKey = getLocalDateKey(nowMs)
   if (rule.activated_date !== todayKey) {
     return inactiveResult(rule, targetIds)
   }
@@ -825,7 +818,7 @@ function evaluateDailyGoalRule(
   for (const entry of entries) {
     if (!matchesActivityWithFilters(entry, sourceSet, rule.source_activity_filters)) continue
     const ms = new Date(entry.started_at).getTime()
-    if (Number.isNaN(ms) || toLocalDateKey(ms) !== todayKey) continue
+    if (Number.isNaN(ms) || getLocalDateKey(ms) !== todayKey) continue
     if (targetUnit === 'sets') {
       const sets = entry.details?.sets
       currentCount += Array.isArray(sets) && sets.length > 0 ? sets.length : 1
@@ -1094,7 +1087,7 @@ export function projectRoutineGuide(input: RoutineGuideProjectionInput): Routine
   const activeById = buildActiveActivityMap(input.activityTypes)
   const activeActivityTypeIds = new Set(activeById.keys())
   const activeNameById = buildActiveNameMap(activeById)
-  const todayKey = toLocalDateKey(input.nowMs)
+  const todayKey = getLocalDateKey(input.nowMs)
   const evaluatedRules = evaluateRoutineRules(input.rules, {
     entries: input.entries,
     activeTimers: input.activeTimers,

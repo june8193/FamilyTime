@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import type { TrackerStatsResponse } from '../types/stats'
 import type { ActivityTypeItem } from '../types/tracker'
 import { DIET_TODAY_SUMMARY_TITLE } from '../utils/dietTodaySummary'
-import { fetchTrackerStats, formatMinutesAsDuration, getLocalDateString } from '../utils/stats'
+import { getLocalDateKey } from '../utils/localDateKey'
+import { fetchTrackerStats, formatMinutesAsDuration } from '../utils/stats'
 import { DietTodaySummaryTiles } from './DietTodaySummaryBar'
 import { RoutineBlockStrip } from './RoutineBlockStrip'
 import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
@@ -30,7 +31,7 @@ export function TodaySummaryCard({
   onOpenAiCopy,
 }: TodaySummaryCardProps) {
   const [todayStats, setTodayStats] = useState<TrackerStatsResponse | null>(null)
-  const todayStr = getLocalDateString()
+  const todayStr = getLocalDateKey()
 
   useEffect(() => {
     if (trackerId === null) return

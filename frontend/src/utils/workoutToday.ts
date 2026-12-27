@@ -10,8 +10,8 @@ import type {
 } from '../types/tracker'
 import { isActivityColorKey, type ActivityColorKey } from './activityColor'
 import { formatDurationSeconds, getOppositeSide, getPositiveNumber } from './activityCatalog'
-import { formatElapsedSince, formatTimerClock, getLocalDateKey } from './babycare'
-import { toLocalDateKey } from './routineRules'
+import { formatElapsedSince, formatTimerClock } from './babycare'
+import { getLocalDateKey } from './localDateKey'
 
 export interface WorkoutElapsedBadgeState {
   label: string
@@ -454,7 +454,7 @@ export function projectWorkoutToday({
   activeTimers?: readonly EntryItem[]
   nowMs: number
 }): WorkoutTodayProjection {
-  const todayKey = toLocalDateKey(nowMs)
+  const todayKey = getLocalDateKey(nowMs)
   const activityById = new Map(activityTypes.map((a) => [a.id, a]))
   const muscleGroupById = new Map(muscleGroups.map((g) => [g.id, g]))
   const activitiesByMuscleGroupId = new Map<number, ActivityTypeItem[]>()

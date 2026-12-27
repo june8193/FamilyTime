@@ -6,8 +6,8 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 운동 루틴 활성화의 기본 날짜 산출이 호스트 `date.today()`에 의존하지 않고 `resolve_tz` 기준을 따른다.
-- [ ] 명시적 날짜가 제공된 경우 기존과 동일하게 동작한다.
-- [ ] UTC와 KST의 날짜가 갈리는 시각(예: UTC 16:00 = KST 익일 01:00) 경계 테스트와 전체 백엔드 테스트가 통과한다.
+- [x] 운동 루틴 활성화의 기본 날짜 산출이 호스트 `date.today()`에 의존하지 않고 `resolve_tz` 기준을 따른다.
+- [x] 명시적 날짜가 제공된 경우 기존과 동일하게 동작한다.
+- [x] UTC와 KST의 날짜가 갈리는 시각(예: UTC 16:00 = KST 익일 01:00) 경계 테스트와 전체 백엔드 테스트가 통과한다.
