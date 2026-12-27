@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-activity-management-muscle-group-filter
 
-**Status:** claimed
+**Status:** resolved
 
 - [ ] 운동 `Category`의 `Tracker` 설정 `입력 프리셋` 탭 상단에 공용 `Muscle Group` 필터 칩 바가 노출되며, 이름 검색창은 표시되지 않고 활성 `Activity Type` 기준으로 각 칩의 개수를 표시한다(`Muscle Group`이 0개이면 숨김).
 - [ ] 특정 `Muscle Group`(또는 `미지정`) 칩을 선택하면 해당 `Activity Type`의 프리셋 그룹만 렌더링되며, 필터가 적용된 상태에서도 프리셋 추가·삭제·순서변경이 정상 동작한다.
