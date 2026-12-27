@@ -107,11 +107,11 @@ describe('Global stylesheet mobile layout & touch target contract', () => {
     expect(bodyBlock).toContain('overflow-wrap: break-word;')
   })
 
-  it('declares 24px and pointer:coarse 44px touch targets with :where(), excluding raw checkbox/radio and delegating to wrapping label', () => {
+  it('declares 24px base and narrowed pointer:coarse 44px touch targets excluding .ft-touch-target with :where(), delegating checkbox/radio to wrapping label', () => {
     const touchTarget24Pattern =
       /:where\([^)]*input:not\(\[type="hidden"\],\s*\[type="checkbox"\],\s*\[type="radio"\]\)[^)]*label:has\(input\[type="checkbox"\],\s*input\[type="radio"\]\)[^)]*\)\s*\{\s*min-height:\s*24px;\s*min-width:\s*24px;\s*\}/
     const touchTarget44Pattern =
-      /@media\s*\(pointer:\s*coarse\)\s*\{\s*:where\([^)]*input:not\(\[type="hidden"\],\s*\[type="checkbox"\],\s*\[type="radio"\]\)[^)]*label:has\(input\[type="checkbox"\],\s*input\[type="radio"\]\)[^)]*\)\s*\{\s*min-height:\s*44px;\s*min-width:\s*44px;\s*\}/
+      /@media\s*\(pointer:\s*coarse\)\s*\{\s*:where\([^)]*button:not\(\.ft-touch-target\)[^)]*a\[href\]:not\(\.ft-touch-target\)[^)]*\[role="tab"\]:not\(\.ft-touch-target\)[^)]*\[role="button"\]:not\(\.ft-touch-target\)[^)]*input:not\(\[type="hidden"\],\s*\[type="checkbox"\],\s*\[type="radio"\]\)[^)]*label:has\(input\[type="checkbox"\],\s*input\[type="radio"\]\):not\(\.ft-touch-target\)[^)]*\)\s*\{\s*min-height:\s*44px;\s*min-width:\s*44px;\s*\}/
 
     expect(indexCss).toMatch(touchTarget24Pattern)
     expect(indexCss).toMatch(touchTarget44Pattern)
@@ -121,6 +121,23 @@ describe('Global stylesheet mobile layout & touch target contract', () => {
     expect(insideBase).toMatch(touchTarget44Pattern)
     expect(outsideBase).not.toMatch(touchTarget24Pattern)
     expect(outsideBase).not.toMatch(touchTarget44Pattern)
+  })
+
+  it('defines .ft-touch-target with a transparent 44x44 ::before hit area under pointer:coarse without colliding with ::after underlines', () => {
+    expect(indexCss).toMatch(/\.ft-touch-target\s*\{\s*position:\s*relative;\s*\}/)
+    const coarseTouchTargetMatch = indexCss.match(
+      /@media\s*\(pointer:\s*coarse\)\s*\{\s*\.ft-touch-target::before\s*\{([^}]*)\}\s*\}/,
+    )
+    expect(coarseTouchTargetMatch).not.toBeNull()
+    const pseudoBlock = coarseTouchTargetMatch![1]
+    expect(pseudoBlock).toContain('content: "";')
+    expect(pseudoBlock).toContain('position: absolute;')
+    expect(pseudoBlock).toContain('inline-size: max(100%, 44px);')
+    expect(pseudoBlock).toContain('block-size: max(100%, 44px);')
+    expect(pseudoBlock).toContain('transform: translate(-50%, -50%);')
+    expect(pseudoBlock).toContain('background: transparent;')
+    expect(pseudoBlock).not.toContain('pointer-events: none')
+    expect(indexCss).not.toMatch(/\.ft-touch-target::after/)
   })
 
   it('shares horizontal scroll fade mask rules across .ft-quick-scroller and .ft-subtab-scroller and hides subtab scrollbars', () => {
@@ -154,6 +171,11 @@ describe('WCAG 1.4.3 / 1.4.11 contrast token contract', () => {
     expect(contrastRatio(getToken('--ft-danger-fg-dark'), getToken('--ft-danger-text-dark'))).toBeGreaterThanOrEqual(4.5)
   })
 
+  it('meets >= 4.5:1 for timer/completed badge (--ft-timer-btn-fg on --ft-timer-btn) in light and dark mode', () => {
+    expect(contrastRatio(getToken('--ft-timer-btn-fg-light'), getToken('--ft-timer-btn-light'))).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(getToken('--ft-timer-btn-fg-dark'), getToken('--ft-timer-btn-dark'))).toBeGreaterThanOrEqual(4.5)
+  })
+
   it('meets >= 4.5:1 for light muted text against canvas, subtle, and muted backgrounds', () => {
     const mutedLight = getToken('--ft-text-muted-light')
     expect(contrastRatio(mutedLight, getToken('--ft-bg-canvas-light'))).toBeGreaterThanOrEqual(4.5)
@@ -171,13 +193,16 @@ describe('WCAG 1.4.3 / 1.4.11 contrast token contract', () => {
     expect(contrastRatio(thumbDark, getToken('--ft-bg-surface-dark'))).toBeGreaterThanOrEqual(3)
   })
 
-  it('wires --ft-accent-fg, --ft-danger-fg, and scrollbar-color across light-dark() and @supports not fallbacks', () => {
+  it('wires --ft-accent-fg, --ft-danger-fg, --ft-timer-btn-fg, and scrollbar-color across light-dark() and @supports not fallbacks', () => {
     expect(indexCss).toContain('--ft-accent-fg: var(--ft-accent-fg-light);')
     expect(indexCss).toContain('--ft-danger-fg: var(--ft-danger-fg-light);')
+    expect(indexCss).toContain('--ft-timer-btn-fg: var(--ft-timer-btn-fg-light);')
     expect(indexCss).toContain('--ft-accent-fg: light-dark(var(--ft-accent-fg-light), var(--ft-accent-fg-dark));')
     expect(indexCss).toContain('--ft-danger-fg: light-dark(var(--ft-danger-fg-light), var(--ft-danger-fg-dark));')
+    expect(indexCss).toContain('--ft-timer-btn-fg: light-dark(var(--ft-timer-btn-fg-light), var(--ft-timer-btn-fg-dark));')
     expect(indexCss).toContain('--ft-accent-fg: var(--ft-accent-fg-dark);')
     expect(indexCss).toContain('--ft-danger-fg: var(--ft-danger-fg-dark);')
+    expect(indexCss).toContain('--ft-timer-btn-fg: var(--ft-timer-btn-fg-dark);')
     expect(indexCss).toContain(
       'scrollbar-color: light-dark(var(--ft-scrollbar-thumb-light), var(--ft-scrollbar-thumb-dark)) light-dark(var(--ft-bg-subtle-light), var(--ft-bg-canvas-dark));',
     )

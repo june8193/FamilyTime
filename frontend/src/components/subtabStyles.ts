@@ -1,8 +1,8 @@
 export const SUBTAB_LIST_CLASS =
-  'ft-subtab-scroller mt-4 flex flex-nowrap gap-1.5 overflow-x-auto py-0.5'
+  'ft-subtab-scroller mt-4 flex flex-nowrap gap-4 overflow-x-auto'
 
 export const SUBTAB_LIST_WRAPPER_CLASS =
-  'border-b border-[var(--ft-border)] px-4 py-2.5 lg:border-b-0 lg:px-0 lg:py-0'
+  'border-b border-[var(--ft-border)] px-4 lg:px-0'
 
 export const SETTINGS_VIEW_SHELL_CLASS =
   'bg-[var(--ft-bg-surface)] text-[var(--ft-text-primary)] lg:rounded-2xl lg:border lg:border-[var(--ft-border)] lg:p-6 lg:shadow-sm'
@@ -17,13 +17,22 @@ export const SETTINGS_SECTION_CARD_CLASS =
   'px-4 py-4 lg:rounded-xl lg:border lg:border-[var(--ft-border)] lg:bg-[var(--ft-bg-subtle)] lg:p-4'
 
 /**
- * Returns Pill chip classes for settings sub-tab buttons, pairing border and
- * underline cues on the selected state so selection never relies on color alone.
+ * Returns borderless Underline styles for settings sub-tab buttons, pairing
+ * color and Forced-Colors-safe bottom border cues on the selected state while
+ * keeping a 44x44px coarse-pointer hit area via `.ft-touch-target` (`::before`).
+ */
+export function getSubtabUnderlineClass(isSelected: boolean): string {
+  return `ft-touch-target relative flex-none shrink-0 whitespace-nowrap bg-transparent px-1 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ft-accent)] ${
+    isSelected
+      ? "text-[var(--ft-accent-text)] after:absolute after:inset-x-0 after:bottom-0 after:border-b-2 after:border-[var(--ft-accent)] after:content-['']"
+      : 'text-[var(--ft-text-secondary)] hover:text-[var(--ft-text-primary)]'
+  }`
+}
+
+/**
+ * @deprecated Use `getSubtabUnderlineClass`. Kept as an alias so existing
+ * callers render the borderless Underline sub-tab style consistently.
  */
 export function getSubtabPillClass(isSelected: boolean): string {
-  return `relative flex-none shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-    isSelected
-      ? "border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] text-[var(--ft-accent-text)] shadow-xs after:absolute after:inset-x-3.5 after:bottom-0 after:border-b-2 after:border-[var(--ft-accent)] after:content-['']"
-      : 'border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]'
-  }`
+  return getSubtabUnderlineClass(isSelected)
 }

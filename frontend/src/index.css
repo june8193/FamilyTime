@@ -40,6 +40,8 @@
   --ft-timer-text-dark: #B8DFD1;
   --ft-timer-btn-light: #2E6F5E;
   --ft-timer-btn-dark: #4A9680;
+  --ft-timer-btn-fg-light: #FFFFFF;
+  --ft-timer-btn-fg-dark: #171615;
   --ft-warn-bg-light: #FDF6E7;
   --ft-warn-bg-dark: #332917;
   --ft-warn-border-light: #E8CF96;
@@ -73,6 +75,7 @@
   --ft-timer-border: var(--ft-timer-border-light);
   --ft-timer-text: var(--ft-timer-text-light);
   --ft-timer-btn: var(--ft-timer-btn-light);
+  --ft-timer-btn-fg: var(--ft-timer-btn-fg-light);
   --ft-warn-bg: var(--ft-warn-bg-light);
   --ft-warn-border: var(--ft-warn-border-light);
   --ft-warn-text: var(--ft-warn-text-light);
@@ -110,6 +113,7 @@
     --ft-timer-border: light-dark(var(--ft-timer-border-light), var(--ft-timer-border-dark));
     --ft-timer-text: light-dark(var(--ft-timer-text-light), var(--ft-timer-text-dark));
     --ft-timer-btn: light-dark(var(--ft-timer-btn-light), var(--ft-timer-btn-dark));
+    --ft-timer-btn-fg: light-dark(var(--ft-timer-btn-fg-light), var(--ft-timer-btn-fg-dark));
     --ft-warn-bg: light-dark(var(--ft-warn-bg-light), var(--ft-warn-bg-dark));
     --ft-warn-border: light-dark(var(--ft-warn-border-light), var(--ft-warn-border-dark));
     --ft-warn-text: light-dark(var(--ft-warn-text-light), var(--ft-warn-text-dark));
@@ -139,6 +143,7 @@
       --ft-timer-border: var(--ft-timer-border-dark);
       --ft-timer-text: var(--ft-timer-text-dark);
       --ft-timer-btn: var(--ft-timer-btn-dark);
+      --ft-timer-btn-fg: var(--ft-timer-btn-fg-dark);
       --ft-warn-bg: var(--ft-warn-bg-dark);
       --ft-warn-border: var(--ft-warn-border-dark);
       --ft-warn-text: var(--ft-warn-text-dark);
@@ -168,6 +173,7 @@
         --ft-timer-border: var(--ft-timer-border-dark);
         --ft-timer-text: var(--ft-timer-text-dark);
         --ft-timer-btn: var(--ft-timer-btn-dark);
+        --ft-timer-btn-fg: var(--ft-timer-btn-fg-dark);
         --ft-warn-bg: var(--ft-warn-bg-dark);
         --ft-warn-border: var(--ft-warn-border-dark);
         --ft-warn-text: var(--ft-warn-text-dark);
@@ -268,16 +274,35 @@ textarea {
 @layer base {
   @media (pointer: coarse) {
     :where(
-      button,
-      a[href],
-      [role="tab"],
-      [role="button"],
+      button:not(.ft-touch-target),
+      a[href]:not(.ft-touch-target),
+      [role="tab"]:not(.ft-touch-target),
+      [role="button"]:not(.ft-touch-target),
       input:not([type="hidden"], [type="checkbox"], [type="radio"]),
       select,
-      label:has(input[type="checkbox"], input[type="radio"])
+      label:has(input[type="checkbox"], input[type="radio"]):not(.ft-touch-target)
     ) {
       min-height: 44px;
       min-width: 44px;
+    }
+  }
+}
+
+@layer components {
+  .ft-touch-target {
+    position: relative;
+  }
+
+  @media (pointer: coarse) {
+    .ft-touch-target::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      inline-size: max(100%, 44px);
+      block-size: max(100%, 44px);
+      transform: translate(-50%, -50%);
+      background: transparent;
     }
   }
 }

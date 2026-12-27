@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest'
+import {
+  getChoiceChipClass,
+  getSegmentedThumbClass,
+  GHOST_BTN_CLASS,
+  PRIMARY_CTA_BTN_CLASS,
+  ROUTINE_INLINE_ACTION_BTN_CLASS,
+  SEGMENTED_TRACK_CLASS,
+  STATUS_BADGE_BASE_CLASS,
+  STATUS_BADGE_TONE_CLASSES,
+  TONAL_BTN_CLASS,
+} from './layoutStyles'
+import {
+  getSubtabPillClass,
+  getSubtabUnderlineClass,
+  SUBTAB_LIST_CLASS,
+  SUBTAB_LIST_WRAPPER_CLASS,
+} from './subtabStyles'
+
+function tokens(className: string): string[] {
+  return className.trim().split(/\s+/)
+}
+
+describe('5-tier control hierarchy shared styles', () => {
+  it('defines borderless solid Primary CTA (44px, rounded-xl)', () => {
+    const classes = tokens(PRIMARY_CTA_BTN_CLASS)
+    expect(classes).toContain('h-11')
+    expect(classes).toContain('rounded-xl')
+    expect(classes).toContain('bg-[var(--ft-accent)]')
+    expect(classes).toContain('text-[var(--ft-accent-fg)]')
+    expect(classes).not.toContain('border')
+    expect(classes).not.toContain('shadow-xs')
+  })
+
+  it('defines borderless soft-fill Tonal button (36px, rounded-xl)', () => {
+    const classes = tokens(TONAL_BTN_CLASS)
+    expect(classes).toContain('h-9')
+    expect(classes).toContain('rounded-xl')
+    expect(classes).toContain('bg-[var(--ft-bg-subtle)]')
+    expect(classes).not.toContain('border')
+    expect(classes).not.toContain('shadow-xs')
+  })
+
+  it('defines Ghost/Text button and routine inline action with .ft-touch-target and no resting border/fill', () => {
+    for (const value of [GHOST_BTN_CLASS, ROUTINE_INLINE_ACTION_BTN_CLASS]) {
+      const classes = tokens(value)
+      expect(classes).toContain('ft-touch-target')
+      expect(classes).toContain('rounded-lg')
+      expect(classes).not.toContain('border')
+      expect(classes).not.toContain('bg-[var(--ft-bg-surface)]')
+    }
+    expect(tokens(GHOST_BTN_CLASS)).toContain('h-8')
+  })
+
+  it('defines compact borderless Choice Chip (30px, rounded-lg, .ft-touch-target)', () => {
+    const selected = tokens(getChoiceChipClass(true))
+    const idle = tokens(getChoiceChipClass(false))
+
+    for (const classes of [selected, idle]) {
+      expect(classes).toContain('ft-touch-target')
+      expect(classes).toContain('h-[30px]')
+      expect(classes).toContain('rounded-lg')
+      expect(classes).not.toContain('border')
+      expect(classes).not.toContain('rounded-full')
+    }
+    expect(selected).toContain('bg-[var(--ft-accent-soft)]')
+    expect(selected).toContain('text-[var(--ft-accent-text)]')
+    expect(idle).toContain('bg-[var(--ft-bg-subtle)]')
+    expect(idle).toContain('text-[var(--ft-text-secondary)]')
+  })
+
+  it('defines Segmented Control track and active-only shadow thumb', () => {
+    const track = tokens(SEGMENTED_TRACK_CLASS)
+    expect(track).toContain('rounded-xl')
+    expect(track).toContain('bg-[var(--ft-bg-subtle)]')
+    expect(track).toContain('p-1')
+
+    const activeThumb = tokens(getSegmentedThumbClass(true))
+    const idleThumb = tokens(getSegmentedThumbClass(false))
+    expect(activeThumb).toContain('bg-[var(--ft-bg-surface)]')
+    expect(activeThumb).toContain('rounded-lg')
+    expect(activeThumb).toContain('shadow-xs')
+    expect(idleThumb).not.toContain('shadow-xs')
+    expect(idleThumb).not.toContain('bg-[var(--ft-bg-surface)]')
+  })
+
+  it('defines non-interactive borderless soft-fill Status Badges (20px, rounded-md)', () => {
+    const base = tokens(STATUS_BADGE_BASE_CLASS)
+    expect(base).toContain('h-5')
+    expect(base).toContain('rounded-md')
+    expect(base).toContain('ft-text-xs')
+    expect(base).not.toContain('border')
+    expect(base).not.toContain('rounded-full')
+    expect(base).not.toContain('shadow-xs')
+
+    for (const tone of ['neutral', 'accent', 'timer', 'warn', 'danger'] as const) {
+      const toneClasses = tokens(STATUS_BADGE_TONE_CLASSES[tone])
+      expect(toneClasses).not.toContain('border')
+    }
+    expect(tokens(STATUS_BADGE_TONE_CLASSES.timer)).toContain('bg-[var(--ft-timer-bg)]')
+    expect(tokens(STATUS_BADGE_TONE_CLASSES.timer)).toContain('text-[var(--ft-timer-text)]')
+  })
+})
+
+describe('Underline subtab styles', () => {
+  it('replaces 5-cue pill styling with borderless underline tabs and .ft-touch-target', () => {
+    const selected = tokens(getSubtabUnderlineClass(true))
+    const idle = tokens(getSubtabUnderlineClass(false))
+
+    for (const classes of [selected, idle]) {
+      expect(classes).toContain('ft-touch-target')
+      expect(classes).toContain('flex-none')
+      expect(classes).toContain('shrink-0')
+      expect(classes).toContain('whitespace-nowrap')
+      expect(classes).not.toContain('rounded-full')
+      expect(classes).not.toContain('border')
+      expect(classes).not.toContain('shadow-xs')
+      expect(classes).not.toContain('bg-[var(--ft-bg-surface)]')
+      expect(classes).not.toContain('bg-[var(--ft-bg-subtle)]')
+    }
+
+    expect(selected).toContain('text-[var(--ft-accent-text)]')
+    expect(selected).toContain('after:border-b-2')
+    expect(selected).toContain('after:border-[var(--ft-accent)]')
+    expect(idle).not.toContain('after:border-b-2')
+
+    expect(getSubtabPillClass(true)).toBe(getSubtabUnderlineClass(true))
+    expect(getSubtabPillClass(false)).toBe(getSubtabUnderlineClass(false))
+
+    expect(tokens(SUBTAB_LIST_WRAPPER_CLASS)).toContain('border-b')
+    expect(tokens(SUBTAB_LIST_WRAPPER_CLASS)).not.toContain('py-2.5')
+    expect(tokens(SUBTAB_LIST_CLASS)).not.toContain('py-0.5')
+  })
+})

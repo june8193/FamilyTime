@@ -7,8 +7,49 @@ export const EDGE_STRIP_SECTION_CLASS =
 export const EDGE_CARD_SECTION_CLASS =
   'bg-[var(--ft-bg-surface)] px-4 lg:rounded-2xl lg:border lg:border-[var(--ft-border)] lg:shadow-sm'
 
+export const PRIMARY_CTA_BTN_CLASS =
+  'inline-flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--ft-accent)] px-4 text-sm font-semibold text-[var(--ft-accent-fg)] transition hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ft-accent)] disabled:cursor-not-allowed disabled:opacity-50'
+
+export const TONAL_BTN_CLASS =
+  'inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--ft-bg-subtle)] px-3.5 text-xs font-semibold text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ft-accent)] disabled:cursor-not-allowed disabled:opacity-50'
+
+export const GHOST_BTN_CLASS =
+  'ft-touch-target inline-flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 text-xs font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-subtle)] hover:text-[var(--ft-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ft-accent)] disabled:cursor-not-allowed disabled:opacity-50'
+
+export function getChoiceChipClass(isSelected: boolean): string {
+  return `ft-touch-target inline-flex h-[30px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ft-accent)] disabled:cursor-not-allowed disabled:opacity-50 ${
+    isSelected
+      ? 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
+      : 'bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]'
+  }`
+}
+
+export const SEGMENTED_TRACK_CLASS =
+  'inline-flex items-center gap-0.5 rounded-xl bg-[var(--ft-bg-subtle)] p-1'
+
+export function getSegmentedThumbClass(isSelected: boolean): string {
+  return `ft-touch-target inline-flex h-8 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ft-accent)] ${
+    isSelected
+      ? 'bg-[var(--ft-bg-surface)] text-[var(--ft-text-primary)] shadow-xs'
+      : 'text-[var(--ft-text-secondary)] hover:text-[var(--ft-text-primary)]'
+  }`
+}
+
+export const STATUS_BADGE_BASE_CLASS =
+  'inline-flex h-5 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md px-1.5 ft-text-xs font-semibold'
+
+export type StatusBadgeTone = 'neutral' | 'accent' | 'timer' | 'warn' | 'danger'
+
+export const STATUS_BADGE_TONE_CLASSES: Record<StatusBadgeTone, string> = {
+  neutral: 'bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)]',
+  accent: 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]',
+  timer: 'bg-[var(--ft-timer-bg)] text-[var(--ft-timer-text)]',
+  warn: 'bg-[var(--ft-warn-bg)] text-[var(--ft-warn-text)]',
+  danger: 'bg-[var(--ft-danger-bg)] text-[var(--ft-danger-text)]',
+}
+
 export const ROUTINE_INLINE_ACTION_BTN_CLASS =
-  'shrink-0 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2 py-0.5 font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] disabled:cursor-not-allowed disabled:opacity-60'
+  'ft-touch-target shrink-0 rounded-lg px-1.5 py-0.5 font-semibold text-[var(--ft-text-secondary)] transition hover:bg-[var(--ft-bg-subtle)] hover:text-[var(--ft-text-primary)] disabled:cursor-not-allowed disabled:opacity-60'
 
 export const ENTRY_DATETIME_INPUT_CLASS =
   'mt-1 w-full min-w-0 max-w-full rounded-xl border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-2 text-xs text-[var(--ft-text-primary)] tabular-nums disabled:bg-[var(--ft-bg-subtle)]'
