@@ -6,7 +6,7 @@
 
 **Blocked by:** 02-main-logging-screen-refresh, 03-workout-summary-and-chip-inputs-refresh
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 테마 전환 컨트롤이 연속 `bg-subtle rounded-xl p-1` 트랙 + 활성 썸(`bg-surface rounded-lg shadow-xs`) Segmented Control로 동작하며 라이트/다크/시스템 전환이 정상 유지된다.
 - [ ] 설정 서브탭이 01의 Underline 스타일을 사용하고, `Routine Rule`·`Workout Routine`·`Activity Type` 관리 화면의 중첩 테두리와 보조 사각 버튼들이 5단계 위계(Tone OR Border)에 맞게 정돈된다.
