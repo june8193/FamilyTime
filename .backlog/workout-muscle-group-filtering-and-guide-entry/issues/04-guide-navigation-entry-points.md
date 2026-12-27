@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** claimed
+**Status:** resolved
 
 - [ ] 데스크톱 좌측 사이드바 `앱` 섹션의 `앱 설정` 버튼 바로 아래에 도움말 아이콘이 포함된 `사용법 안내`(`href="/guide"`) 링크가 노출되며, 기존 `앱 설정` 항목과 일관된 스타일 및 포커스 링을 가진다.
 - [ ] 모바일 상단 헤더에서 `앱 설정` 뷰일 때만 우측에 도움말 아이콘이 포함된 `사용법`(`href="/guide"`) 링크 버튼이 노출된다.
