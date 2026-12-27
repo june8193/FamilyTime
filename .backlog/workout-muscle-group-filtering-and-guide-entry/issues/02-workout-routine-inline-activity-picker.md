@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-activity-management-muscle-group-filter
 
-**Status:** claimed
+**Status:** resolved
 
 - [ ] `Workout Routine` 모달(일반 운동·기록 측정 루틴 모두)에서 `+ 활동 추가` 클릭 시 빈 행을 추가하지 않고 공용 `Muscle Group` 필터 칩 + 이름 검색창이 포함된 인라인 추가 피커를 토글(`aria-expanded`)한다.
 - [ ] 추가 피커에서 `Activity Type`을 탭하면 해당 항목이 루틴에 즉시 추가되고 피커는 열린 상태로 유지되어 연속 추가가 가능하며, 이미 루틴에 포함된 `Activity Type`에는 `✓` 표시가 나타난다.
