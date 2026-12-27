@@ -1,8 +1,12 @@
+from datetime import UTC, datetime, tzinfo
+
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.auth.sessions import create_db_session
 from app.models import Member
+from app.workout_routines import router as workout_routines_router
 
 
 def _make_member(db_session: Session, email: str, display_name: str) -> Member:
@@ -928,3 +932,64 @@ def test_workout_routine_goal_per_side_crud_and_validation(
     assert after_list.status_code == 200
     after_item = next(r for r in after_list.json() if r["id"] == created["id"])["items"][0]
     assert after_item["goal_per_side"] is True
+
+
+def _patch_router_clock(monkeypatch: pytest.MonkeyPatch, utc_now: datetime) -> None:
+    class _FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> datetime:
+            return utc_now if tz is None else utc_now.astimezone(tz)
+
+    monkeypatch.setattr(workout_routines_router, "datetime", _FixedDateTime, raising=False)
+
+
+def test_activate_workout_routine_defaults_to_resolve_tz_date_across_utc_kst_boundary(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tracker_id, activity_ids, owner, _, _, _ = _setup_workout_tracker(client, db_session)
+    _login_as(client, db_session, owner)
+
+    created = client.post(
+        f"/api/trackers/{tracker_id}/workout-routines",
+        json={
+            "name": "새벽 루틴",
+            "routine_type": "regular",
+            "items": [{"activity_type_id": activity_ids["푸시업"], "goal_type": "reps", "goal_value": 20}],
+        },
+    ).json()
+
+    # UTC 2026-01-15 16:00 == KST 2026-01-16 01:00 (no request body)
+    _patch_router_clock(monkeypatch, datetime(2026, 1, 15, 16, 0, tzinfo=UTC))
+    act_res = client.post(
+        f"/api/trackers/{tracker_id}/workout-routines/{created['id']}/activate",
+    )
+    assert act_res.status_code == 200
+    assert act_res.json()["activated_date"] == "2026-01-16"
+
+    # Empty JSON body and explicit null fall back to the resolved timezone date
+    _patch_router_clock(monkeypatch, datetime(2026, 1, 15, 14, 59, 59, tzinfo=UTC))
+    before_midnight_res = client.post(
+        f"/api/trackers/{tracker_id}/workout-routines/{created['id']}/activate",
+        json={},
+    )
+    assert before_midnight_res.status_code == 200
+    assert before_midnight_res.json()["activated_date"] == "2026-01-15"
+
+    _patch_router_clock(monkeypatch, datetime(2026, 1, 15, 15, 0, 0, tzinfo=UTC))
+    at_midnight_res = client.post(
+        f"/api/trackers/{tracker_id}/workout-routines/{created['id']}/activate",
+        json={"activated_date": None},
+    )
+    assert at_midnight_res.status_code == 200
+    assert at_midnight_res.json()["activated_date"] == "2026-01-16"
+
+    # Explicit activated_date is preserved regardless of the resolved clock
+    _patch_router_clock(monkeypatch, datetime(2026, 1, 15, 16, 0, tzinfo=UTC))
+    explicit_res = client.post(
+        f"/api/trackers/{tracker_id}/workout-routines/{created['id']}/activate",
+        json={"activated_date": "2026-12-20"},
+    )
+    assert explicit_res.status_code == 200
+    assert explicit_res.json()["activated_date"] == "2026-12-20"
