@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** claimed
+**Status:** resolved
 
 - [x] 운동 루틴 활성화의 기본 날짜 산출이 호스트 `date.today()`에 의존하지 않고 `resolve_tz` 기준을 따른다.
 - [x] 명시적 날짜가 제공된 경우 기존과 동일하게 동작한다.
