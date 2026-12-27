@@ -141,6 +141,8 @@ describe('RoutineGuideSection', () => {
     )
 
     const activateChip = screen.getByRole('button', { name: '+ 푸시업 GTG' })
+    expect(activateChip).toHaveClass('ft-touch-target', 'h-[30px]', 'rounded-lg')
+    expect(activateChip).not.toHaveClass('rounded-full', 'border')
     await user.click(activateChip)
     expect(onActivateDailyGoal).toHaveBeenCalledWith(30)
 

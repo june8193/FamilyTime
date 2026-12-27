@@ -13,6 +13,7 @@ import {
   GHOST_ACCENT_BTN_CLASS,
   GHOST_BTN_CLASS,
   ROUTINE_INLINE_ACTION_BTN_CLASS,
+  getChoiceChipClass,
 } from './layoutStyles'
 
 const FOOTER_CHIP_BASE_CLASS =
@@ -238,7 +239,7 @@ export function RoutineGuideSection({
                 disabled={isPending}
                 aria-busy={isPending || undefined}
                 onClick={() => void runRuleAction(rule.id, onActivateDailyGoal)}
-                className="rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1 ft-text-xs font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)] disabled:cursor-not-allowed disabled:opacity-60"
+                className={getChoiceChipClass(false)}
               >
                 + {rule.name}
               </button>
