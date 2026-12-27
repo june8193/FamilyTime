@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** claimed
+**Status:** resolved
 
 - [x] 로컬 달력 날짜 키(`YYYY-MM-DD`) 계산 구현이 단일 모듈에만 존재하며, 기존 중복 구현이 제거되거나 단일 모듈에 위임된다.
 - [x] `Temporal` 미지원 환경과 지원 환경 모두에서 자정 전후(`23:59` / `00:00`) 날짜 키가 일관되게 산출됨을 테스트로 검증한다.
