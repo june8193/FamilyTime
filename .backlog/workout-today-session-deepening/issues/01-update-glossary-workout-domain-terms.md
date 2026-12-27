@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** claimed
 
-- [ ] `GLOSSARY.md` 기존 형식과 동일하게 누락된 도메인 용어와 `_Avoid_` 유의어 목록이 추가된다.
-- [ ] 구현 세부(파일명, 컴포넌트명, DB 테이블명, API 경로 등)가 전혀 포함되지 않는다.
+- [x] `GLOSSARY.md` 기존 형식과 동일하게 누락된 도메인 용어와 `_Avoid_` 유의어 목록이 추가된다.
+- [x] 구현 세부(파일명, 컴포넌트명, DB 테이블명, API 경로 등)가 전혀 포함되지 않는다.

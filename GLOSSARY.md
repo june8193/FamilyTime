@@ -39,3 +39,15 @@ _Avoid_: Running Log, Ongoing Event, Live Session
 **Notice (트래커 공지)**:
 특정 트래커(`Tracker`)에 속한 가족 구성원(`Member`)들이 함께 기억해야 할 돌봄 수칙이나 주의사항을 상시 공유하는 항목별 공지(`안내` / `주의`).
 _Avoid_: Announcement, Memo, Sticky Note
+
+**Routine Rule (일과 규칙)**:
+특정 트래커(`Tracker`)에 속한 가족 구성원(`Member`)들이 공유하는 권장·제한 지침(경과 시간 · 하루 고정 시간대 · 횟수 누적 · 연속 사용일 · 일일 목표 · 임시 안내).
+_Avoid_: Alert, Reminder, Notification, 알림, 리마인더
+
+**Muscle Group (운동 부위)**:
+운동 카테고리(`Category`)의 트래커(`Tracker`)에서 각 활동 유형(`Activity Type`)을 단일 소속으로 묶는 분류(예: 가슴, 등, 하체, 어깨, 팔, 코어, 유산소)로, 부위별 목표 합산과 종목 대체 기록의 기준.
+_Avoid_: Body Part, Split, Target Area, 근육군
+
+**Workout Routine (운동 루틴)**:
+운동 카테고리(`Category`)의 트래커(`Tracker`)에서 당일 활성화해 실행하는 활동 묶음으로, 일일 목표를 누적 달성하는 일반 운동 루틴(개별 활동 및 운동 부위(`Muscle Group`) 목표 포함)과 최고 기록(PR)을 측정하는 기록 측정 루틴으로 나뉨.
+_Avoid_: Workout Plan, Program, Template, 운동 계획, 프로그램
