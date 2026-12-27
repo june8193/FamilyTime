@@ -61,22 +61,39 @@ def extract_positive_seconds(raw: Any) -> int | None:
     return round(val) if val is not None else None
 
 
+@dataclass(frozen=True)
+class WorkoutDurationReading:
+    """Resolved workout duration in seconds and whether manual duration_seconds was used."""
+
+    seconds: float
+    is_manual_seconds: bool
+
+
+def resolve_workout_duration(
+    details: dict[str, Any],
+    start_local: datetime,
+    end_local: datetime,
+) -> WorkoutDurationReading:
+    """Resolve workout duration: duration_seconds > timer elapsed > duration_minutes * 60."""
+    manual_seconds = extract_positive_seconds(details.get("duration_seconds"))
+    if manual_seconds is not None:
+        return WorkoutDurationReading(seconds=float(manual_seconds), is_manual_seconds=True)
+    timer_seconds = max(0.0, (end_local.astimezone(UTC) - start_local.astimezone(UTC)).total_seconds())
+    if timer_seconds > 0:
+        return WorkoutDurationReading(seconds=timer_seconds, is_manual_seconds=False)
+    manual_minutes = _extract_positive_float(details.get("duration_minutes"))
+    if manual_minutes is not None:
+        return WorkoutDurationReading(seconds=manual_minutes * 60.0, is_manual_seconds=False)
+    return WorkoutDurationReading(seconds=0.0, is_manual_seconds=False)
+
+
 def extract_workout_duration_seconds(
     details: dict[str, Any],
     start_local: datetime,
     end_local: datetime,
 ) -> float:
     """Return workout duration seconds: duration_seconds > timer elapsed > duration_minutes * 60."""
-    manual_seconds = extract_positive_seconds(details.get("duration_seconds"))
-    if manual_seconds is not None:
-        return float(manual_seconds)
-    timer_seconds = max(0.0, (end_local.astimezone(UTC) - start_local.astimezone(UTC)).total_seconds())
-    if timer_seconds > 0:
-        return timer_seconds
-    manual_minutes = _extract_positive_float(details.get("duration_minutes"))
-    if manual_minutes is not None:
-        return manual_minutes * 60.0
-    return 0.0
+    return resolve_workout_duration(details, start_local, end_local).seconds
 
 
 @dataclass(frozen=True)
@@ -174,6 +191,28 @@ class _WorkoutActivityAcc:
     total_reps: int = 0
     total_volume_kg: float = 0.0
     total_duration_seconds: float = 0.0
+    has_manual_duration_seconds: bool = False
+    muscle_group_name: str | None = None
+
+
+@dataclass(frozen=True)
+class WorkoutActivityWindowMetrics:
+    """Per-activity AI-copy metadata collected alongside WorkoutStatsPayload."""
+
+    activity_type_id: int
+    total_duration_seconds: float
+    has_manual_duration_seconds: bool
+    muscle_group_name: str | None = None
+
+
+@dataclass(frozen=True)
+class WorkoutWindowMetrics:
+    """Single-pass workout aggregation pairing public API payload with AI-copy metadata."""
+
+    payload: WorkoutStatsPayload
+    activity_metrics: dict[int, WorkoutActivityWindowMetrics]
+    muscle_group_names: dict[int, str]
+    benchmark_count: int
 
 
 @dataclass
@@ -196,18 +235,6 @@ class _WeekAcc:
     total_volume_kg: float = 0.0
 
 
-def _accumulate_workout_entry(
-    acc: _WorkoutDayAcc,
-    code: str,
-    details: dict[str, Any],
-) -> None:
-    acc.workout_count += 1
-    if not is_benchmark_entry(code, details):
-        set_count, _total_reps, volume_kg = extract_sets_and_reps(details)
-        acc.total_sets += set_count
-        acc.total_volume_kg = round(acc.total_volume_kg + volume_kg, 2)
-
-
 def _entry_activity_key(entry: WindowEntry) -> _ActivityKey:
     return _ActivityKey(
         activity_type_id=entry.activity_type_id,
@@ -227,58 +254,6 @@ def _build_day_entry_item(entry: WindowEntry) -> WorkoutDayEntryItem:
         details=dict(entry.details),
         memo=entry.memo or None,
     )
-
-
-def _summarize_day_activities(entries: Sequence[WindowEntry]) -> list[WorkoutDayActivityItem]:
-    by_act: dict[_ActivityKey, WorkoutDayActivityItem] = {}
-    for entry in entries:
-        key = _entry_activity_key(entry)
-        existing = by_act.get(key)
-        if existing is None:
-            by_act[key] = WorkoutDayActivityItem(**key.as_ref(), count=1)
-        else:
-            existing.count += 1
-    return list(by_act.values())
-
-
-def _accumulate_activity_summary(
-    activity_map: dict[_ActivityKey, _WorkoutActivityAcc],
-    entry: WindowEntry,
-) -> None:
-    key = _entry_activity_key(entry)
-    acc = activity_map.setdefault(key, _WorkoutActivityAcc(key=key))
-    acc.count += 1
-    if not is_benchmark_entry(entry.code, entry.details):
-        set_count, total_reps, volume_kg = extract_sets_and_reps(entry.details)
-        acc.total_sets += set_count
-        acc.total_reps += total_reps
-        acc.total_volume_kg = round(acc.total_volume_kg + volume_kg, 2)
-    acc.total_duration_seconds += extract_workout_duration_seconds(
-        entry.details, entry.start_local, entry.end_local
-    )
-
-
-def _accumulate_muscle_group_summary(
-    mg_map: dict[int | None, _MuscleGroupAcc],
-    entry: WindowEntry,
-    group_by_id: dict[int, WorkoutMuscleGroup],
-) -> None:
-    group = group_by_id.get(entry.muscle_group_id) if entry.muscle_group_id is not None else None
-    bucket_id = group.id if group is not None else None
-    acc = mg_map.get(bucket_id)
-    if acc is None:
-        acc = _MuscleGroupAcc(
-            muscle_group_id=bucket_id,
-            name=group.name if group is not None else "미지정",
-            color=group.color if group is not None else None,
-            display_order=group.display_order if group is not None else 10**9,
-        )
-        mg_map[bucket_id] = acc
-    acc.workout_count += 1
-    if not is_benchmark_entry(entry.code, entry.details):
-        set_count, _total_reps, volume_kg = extract_sets_and_reps(entry.details)
-        acc.total_sets += set_count
-        acc.total_volume_kg = round(acc.total_volume_kg + volume_kg, 2)
 
 
 def _compute_max_streak(day_accs: Sequence[_WorkoutDayAcc]) -> int:
@@ -481,32 +456,125 @@ def summarize_workout_benchmarks(
     )
 
 
+def _accumulate_window_entry(
+    entry: WindowEntry,
+    day_acc: _WorkoutDayAcc,
+    day_activities: dict[_ActivityKey, WorkoutDayActivityItem],
+    day_entries: list[WorkoutDayEntryItem],
+    activity_map: dict[_ActivityKey, _WorkoutActivityAcc],
+    mg_map: dict[int | None, _MuscleGroupAcc],
+    group_by_id: dict[int, WorkoutMuscleGroup],
+) -> bool:
+    """Accumulate a single entry across day, activity, and muscle-group buckets; return is_benchmark."""
+    key = _entry_activity_key(entry)
+    is_benchmark = is_benchmark_entry(entry.code, entry.details)
+    if is_benchmark:
+        set_count = 0
+        total_reps = 0
+        volume_kg = 0.0
+    else:
+        set_count, total_reps, volume_kg = extract_sets_and_reps(entry.details)
+    duration = resolve_workout_duration(entry.details, entry.start_local, entry.end_local)
+    group = group_by_id.get(entry.muscle_group_id) if entry.muscle_group_id is not None else None
+
+    day_acc.workout_count += 1
+    day_acc.total_sets += set_count
+    day_acc.total_volume_kg = round(day_acc.total_volume_kg + volume_kg, 2)
+
+    day_act = day_activities.get(key)
+    if day_act is None:
+        day_activities[key] = WorkoutDayActivityItem(**key.as_ref(), count=1)
+    else:
+        day_act.count += 1
+    day_entries.append(_build_day_entry_item(entry))
+
+    act_acc = activity_map.setdefault(key, _WorkoutActivityAcc(key=key))
+    act_acc.count += 1
+    act_acc.total_sets += set_count
+    act_acc.total_reps += total_reps
+    act_acc.total_volume_kg = round(act_acc.total_volume_kg + volume_kg, 2)
+    act_acc.total_duration_seconds += duration.seconds
+    if duration.is_manual_seconds:
+        act_acc.has_manual_duration_seconds = True
+    if group is not None:
+        act_acc.muscle_group_name = group.name
+
+    bucket_id = group.id if group is not None else None
+    mg_acc = mg_map.get(bucket_id)
+    if mg_acc is None:
+        mg_acc = _MuscleGroupAcc(
+            muscle_group_id=bucket_id,
+            name=group.name if group is not None else "미지정",
+            color=group.color if group is not None else None,
+            display_order=group.display_order if group is not None else 10**9,
+        )
+        mg_map[bucket_id] = mg_acc
+    mg_acc.workout_count += 1
+    mg_acc.total_sets += set_count
+    mg_acc.total_volume_kg = round(mg_acc.total_volume_kg + volume_kg, 2)
+
+    return is_benchmark
+
+
+def summarize_workout_window_metrics(
+    agg: WindowAggregationResult,
+    benchmarks: list[WorkoutBenchmarkItem] | None = None,
+    muscle_groups: Sequence[WorkoutMuscleGroup] = (),
+) -> WorkoutWindowMetrics:
+    """Build WorkoutStatsPayload and AI-copy metadata in a single pass over window entries."""
+    day_map: dict[date, _WorkoutDayAcc] = {}
+    activity_map: dict[_ActivityKey, _WorkoutActivityAcc] = {}
+    mg_map: dict[int | None, _MuscleGroupAcc] = {}
+    group_by_id = {g.id: g for g in muscle_groups}
+    muscle_group_names = {g.id: g.name for g in muscle_groups}
+    benchmark_count = 0
+
+    for d in agg.daily:
+        acc = _WorkoutDayAcc(day=d.day)
+        day_activities: dict[_ActivityKey, WorkoutDayActivityItem] = {}
+        day_entries: list[WorkoutDayEntryItem] = []
+        ordered_entries = sorted(d.entries, key=lambda e: (e.start_local, e.entry_id))
+        for entry in ordered_entries:
+            if _accumulate_window_entry(
+                entry, acc, day_activities, day_entries, activity_map, mg_map, group_by_id
+            ):
+                benchmark_count += 1
+        acc.activities = list(day_activities.values())
+        acc.entries = day_entries
+        day_map[d.day] = acc
+
+    payload = _finalize_workout_payload(
+        agg.start_date, agg.end_date, day_map, activity_map, mg_map
+    )
+    if benchmarks is not None:
+        payload.benchmarks = benchmarks
+
+    activity_metrics = {
+        acc.key.activity_type_id: WorkoutActivityWindowMetrics(
+            activity_type_id=acc.key.activity_type_id,
+            total_duration_seconds=acc.total_duration_seconds,
+            has_manual_duration_seconds=acc.has_manual_duration_seconds,
+            muscle_group_name=acc.muscle_group_name,
+        )
+        for acc in activity_map.values()
+    }
+    return WorkoutWindowMetrics(
+        payload=payload,
+        activity_metrics=activity_metrics,
+        muscle_group_names=muscle_group_names,
+        benchmark_count=benchmark_count,
+    )
+
+
 def summarize_workout_window(
     agg: WindowAggregationResult,
     benchmarks: list[WorkoutBenchmarkItem] | None = None,
     muscle_groups: Sequence[WorkoutMuscleGroup] = (),
 ) -> WorkoutStatsPayload:
     """Build WorkoutStatsPayload from an existing WindowAggregationResult."""
-    day_map: dict[date, _WorkoutDayAcc] = {}
-    activity_map: dict[_ActivityKey, _WorkoutActivityAcc] = {}
-    mg_map: dict[int | None, _MuscleGroupAcc] = {}
-    group_by_id = {g.id: g for g in muscle_groups}
-    for d in agg.daily:
-        acc = _WorkoutDayAcc(day=d.day)
-        ordered_entries = sorted(d.entries, key=lambda e: (e.start_local, e.entry_id))
-        for entry in ordered_entries:
-            _accumulate_workout_entry(acc, entry.code, entry.details)
-            _accumulate_activity_summary(activity_map, entry)
-            _accumulate_muscle_group_summary(mg_map, entry, group_by_id)
-        acc.activities = _summarize_day_activities(ordered_entries)
-        acc.entries = [_build_day_entry_item(entry) for entry in ordered_entries]
-        day_map[d.day] = acc
-    payload = _finalize_workout_payload(
-        agg.start_date, agg.end_date, day_map, activity_map, mg_map
-    )
-    if benchmarks is not None:
-        payload.benchmarks = benchmarks
-    return payload
+    return summarize_workout_window_metrics(
+        agg, benchmarks=benchmarks, muscle_groups=muscle_groups
+    ).payload
 
 
 def compute_workout_stats(

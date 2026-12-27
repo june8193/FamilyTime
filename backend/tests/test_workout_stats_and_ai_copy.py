@@ -1,7 +1,16 @@
+from datetime import UTC, date, datetime, timedelta, timezone
+
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import ActivityType
+from app.models import ActivityType, Entry, WorkoutMuscleGroup
+from app.stats.aggregator import aggregate_date_range_metrics
+from app.stats.workout import (
+    extract_workout_duration_seconds,
+    resolve_workout_duration,
+    summarize_workout_window,
+    summarize_workout_window_metrics,
+)
 from tests.test_stats_api import _login_as, _make_member
 
 
@@ -1479,3 +1488,162 @@ def test_workout_ai_copy_formats_side_and_duration_seconds(
     assert "20:30 ~ 진행 중 발목 스트레칭 (30분 경과, 30초, 우측)" in md
     assert "duration_seconds" not in md
     assert "(5분" not in md
+
+
+def test_resolve_workout_duration_enforces_priority_and_manual_flag() -> None:
+    kst = timezone(timedelta(hours=9))
+    t0 = datetime(2026, 12, 18, 8, 0, 0, tzinfo=kst)
+    t5 = datetime(2026, 12, 18, 8, 5, 0, tzinfo=kst)
+
+    # 1. manual duration_seconds wins over timer elapsed and duration_minutes
+    reading = resolve_workout_duration(
+        {"duration_seconds": 45, "duration_minutes": 10}, t0, t5
+    )
+    assert reading.seconds == 45.0
+    assert reading.is_manual_seconds is True
+    assert extract_workout_duration_seconds(
+        {"duration_seconds": 45, "duration_minutes": 10}, t0, t5
+    ) == 45.0
+
+    # 2. non-positive / bool / non-finite duration_seconds falls through to timer elapsed
+    for bad_seconds in (0, -10, True, "30", float("nan"), float("inf")):
+        fallback_timer = resolve_workout_duration(
+            {"duration_seconds": bad_seconds, "duration_minutes": 10}, t0, t5
+        )
+        assert fallback_timer.seconds == 300.0
+        assert fallback_timer.is_manual_seconds is False
+
+    # 3. duration_minutes wins when timer elapsed is 0 and no valid duration_seconds
+    minutes_reading = resolve_workout_duration(
+        {"duration_minutes": 2.5}, t0, t0
+    )
+    assert minutes_reading.seconds == 150.0
+    assert minutes_reading.is_manual_seconds is False
+
+    # 4. zero when none are usable
+    empty_reading = resolve_workout_duration({}, t0, t0)
+    assert empty_reading.seconds == 0.0
+    assert empty_reading.is_manual_seconds is False
+    # fractional positive duration_seconds is rounded consistently
+    rounded_reading = resolve_workout_duration({"duration_seconds": 30.4}, t0, t0)
+    assert rounded_reading.seconds == 30.0
+    assert rounded_reading.is_manual_seconds is True
+
+
+def test_summarize_workout_window_metrics_single_pass_metadata_and_parity() -> None:
+    kst = timezone(timedelta(hours=9))
+    chest = WorkoutMuscleGroup(id=10, tracker_id=1, name="가슴", color="rose", display_order=0)
+    back = WorkoutMuscleGroup(id=20, tracker_id=1, name="등", color="sky", display_order=1)
+    muscle_groups = [chest, back]
+
+    bench = ActivityType(
+        id=1, tracker_id=1, category="workout", code="custom_bench", name="벤치프레스",
+        source_type="custom", color="rose", muscle_group_id=10,
+    )
+    stretch = ActivityType(
+        id=2, tracker_id=1, category="workout", code="custom_stretch", name="스트레칭",
+        source_type="custom", color="emerald", muscle_group_id=20,
+    )
+    walk = ActivityType(
+        id=3, tracker_id=1, category="workout", code="custom_walk", name="걷기",
+        source_type="custom", color="slate", muscle_group_id=None,
+    )
+    builtin_bm = ActivityType(
+        id=4, tracker_id=1, category="workout", code="benchmark", name="기록 측정",
+        source_type="builtin", muscle_group_id=None,
+    )
+    deleted_group_act = ActivityType(
+        id=5, tracker_id=1, category="workout", code="custom_row", name="로우",
+        source_type="custom", muscle_group_id=999,
+    )
+
+    def _entry(
+        entry_id: int,
+        at: ActivityType,
+        start_iso: str,
+        end_iso: str | None,
+        details: dict,
+        *,
+        deleted: bool = False,
+    ) -> tuple[Entry, ActivityType]:
+        return (
+            Entry(
+                id=entry_id,
+                tracker_id=1,
+                activity_type_id=at.id,
+                started_at=datetime.fromisoformat(start_iso),
+                ended_at=datetime.fromisoformat(end_iso) if end_iso is not None else None,
+                details=details,
+                deleted_at=datetime(2026, 12, 20, 0, 0, tzinfo=UTC) if deleted else None,
+            ),
+            at,
+        )
+
+    rows = [
+        # bench: 2 sets / 1000kg, timer 30m (1800s), non-manual, assigned chest
+        _entry(1, bench, "2026-12-18T07:00:00+09:00", "2026-12-18T07:30:00+09:00",
+               {"sets": [{"weight_kg": 50, "reps": 10}, {"weight_kg": 50, "reps": 10}]}),
+        # bench: custom benchmark entry (is_benchmark: True), 0s, counted in benchmark_count only
+        _entry(2, bench, "2026-12-18T08:00:00+09:00", "2026-12-18T08:00:00+09:00",
+               {"is_benchmark": True, "metric_value": 100, "unit": "kg"}),
+        # bench: strict bool check — is_benchmark=False and is_benchmark=1 are NOT benchmarks
+        _entry(3, bench, "2026-12-18T08:10:00+09:00", "2026-12-18T08:10:00+09:00",
+               {"is_benchmark": False, "reps": 5}),
+        _entry(4, bench, "2026-12-18T08:20:00+09:00", "2026-12-18T08:20:00+09:00",
+               {"is_benchmark": 1, "reps": 5}),
+        # stretch: manual 45s (overrides 5m timer) + timer 90s => 135s, has_manual_duration_seconds=True
+        _entry(5, stretch, "2026-12-19T09:00:00+09:00", "2026-12-19T09:05:00+09:00",
+               {"duration_seconds": 45, "duration_minutes": 10}),
+        _entry(6, stretch, "2026-12-19T09:10:00+09:00", "2026-12-19T09:11:30+09:00", {}),
+        # walk: duration_minutes fallback (2.5m = 150s), invalid duration_seconds => has_manual=False
+        _entry(7, walk, "2026-12-19T10:00:00+09:00", "2026-12-19T10:00:00+09:00",
+               {"duration_seconds": 0, "duration_minutes": 2.5}),
+        # built-in benchmark (in window)
+        _entry(8, builtin_bm, "2026-12-19T11:00:00+09:00", "2026-12-19T11:00:00+09:00",
+               {"exercise_name": "플랭크", "metric_value": 120, "unit": "초"}),
+        # unknown/deleted muscle_group_id => muscle_group_name None
+        _entry(9, deleted_group_act, "2026-12-19T12:00:00+09:00", "2026-12-19T12:01:00+09:00", {}),
+        # excluded: soft-deleted benchmark, active timer benchmark, out-of-window benchmark
+        _entry(10, builtin_bm, "2026-12-19T13:00:00+09:00", "2026-12-19T13:00:00+09:00",
+               {"exercise_name": "삭제", "metric_value": 1, "unit": "회"}, deleted=True),
+        _entry(11, builtin_bm, "2026-12-19T14:00:00+09:00", None,
+               {"exercise_name": "진행중", "metric_value": 1, "unit": "회"}),
+        _entry(12, builtin_bm, "2026-12-01T14:00:00+09:00", "2026-12-01T14:00:00+09:00",
+               {"exercise_name": "기간외", "metric_value": 1, "unit": "회"}),
+    ]
+
+    agg = aggregate_date_range_metrics(rows, date(2026, 12, 14), date(2026, 12, 20), kst)
+    metrics = summarize_workout_window_metrics(agg, muscle_groups=muscle_groups)
+    legacy_payload = summarize_workout_window(agg, muscle_groups=muscle_groups)
+
+    assert metrics.payload == legacy_payload
+    assert metrics.muscle_group_names == {10: "가슴", 20: "등"}
+    assert metrics.benchmark_count == 2
+
+    bench_m = metrics.activity_metrics[bench.id]
+    assert bench_m.activity_type_id == bench.id
+    assert bench_m.total_duration_seconds == 1800.0
+    assert bench_m.has_manual_duration_seconds is False
+    assert bench_m.muscle_group_name == "가슴"
+
+    stretch_m = metrics.activity_metrics[stretch.id]
+    assert stretch_m.total_duration_seconds == 135.0
+    assert stretch_m.has_manual_duration_seconds is True
+    assert stretch_m.muscle_group_name == "등"
+
+    walk_m = metrics.activity_metrics[walk.id]
+    assert walk_m.total_duration_seconds == 150.0
+    assert walk_m.has_manual_duration_seconds is False
+    assert walk_m.muscle_group_name is None
+
+    row_m = metrics.activity_metrics[deleted_group_act.id]
+    assert row_m.total_duration_seconds == 60.0
+    assert row_m.has_manual_duration_seconds is False
+    assert row_m.muscle_group_name is None
+
+    # Verify stats payload round-half-up parity (135s -> 2m, 150s -> 3m)
+    by_act = {item.name: item for item in metrics.payload.by_activity_type}
+    assert by_act["스트레칭"].total_duration_minutes == 2
+    assert by_act["걷기"].total_duration_minutes == 3
+    assert by_act["벤치프레스"].total_sets == 4  # 2 from sets + 1 + 1 from non-benchmark reps
+    assert by_act["벤치프레스"].total_volume_kg == 1000.0
