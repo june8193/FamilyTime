@@ -732,4 +732,117 @@ describe('Timer end time now button and duration stepper', () => {
       expect(within(group).getByRole('button', { name: label })).toBeDisabled()
     }
   })
+
+  it('links aria-describedby to active status feedback, falls back from combined reversal+clamp message when endedAt changes independently, and unlinks feedback when supportsTimer turns off or readOnly turns on', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-18T15:30:45'))
+
+    const onChange = vi.fn()
+    const onStartedAtChange = vi.fn()
+    const { rerender } = render(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T15:25', endedAt: '2026-12-18T15:27' }}
+        onChange={onChange}
+        onStartedAtChange={onStartedAtChange}
+      />,
+    )
+
+    const startInput = screen.getByLabelText('시작 시각')
+    const endInput = screen.getByLabelText('종료 시각 (선택)')
+    expect(startInput).not.toHaveAttribute('aria-describedby')
+    expect(endInput).not.toHaveAttribute('aria-describedby')
+
+    // +10분 from 15:25 at 15:30 clamps startedAt -> 15:30 and pushes endedAt 15:27 -> 15:30
+    fireEvent.click(within(screen.getByRole('group', { name: '시작 시각 상대 증감' })).getByRole('button', { name: '+10분' }))
+    expect(onStartedAtChange).toHaveBeenLastCalledWith('2026-12-18T15:30')
+    expect(onChange).toHaveBeenLastCalledWith({ endedAt: '2026-12-18T15:30' })
+
+    const startStatus = screen.getByRole('status')
+    expect(startStatus).toHaveTextContent('현재 시각')
+    expect(startStatus).toHaveTextContent('종료 시각')
+    expect(startInput).toHaveAttribute('aria-describedby', startStatus.id)
+
+    // Rerender with the linked adjusted pair -> keeps combined status
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T15:30', endedAt: '2026-12-18T15:30' }}
+        onChange={onChange}
+        onStartedAtChange={onStartedAtChange}
+      />,
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('현재 시각')
+    expect(screen.getByRole('status')).toHaveTextContent('종료 시각')
+
+    // Changing readOnly to true hides status and removes aria-describedby
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        readOnly
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T15:30', endedAt: '2026-12-18T15:30' }}
+        onChange={onChange}
+        onStartedAtChange={onStartedAtChange}
+      />,
+    )
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(startInput).not.toHaveAttribute('aria-describedby')
+
+    // Disabling supportsTimer while readOnly=false unlinks the reversal part and keeps only clamp message
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer={false}
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T15:30', endedAt: '2026-12-18T15:30' }}
+        onChange={onChange}
+        onStartedAtChange={onStartedAtChange}
+      />,
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('현재 시각')
+    expect(screen.getByRole('status')).not.toHaveTextContent('종료 시각')
+
+    // Re-enable timer, trigger combined message again, then change endedAt independently -> falls back to clamp message
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T15:25', endedAt: '2026-12-18T15:27' }}
+        onChange={onChange}
+        onStartedAtChange={onStartedAtChange}
+      />,
+    )
+    fireEvent.click(within(screen.getByRole('group', { name: '시작 시각 상대 증감' })).getByRole('button', { name: '+10분' }))
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T15:30', endedAt: '2026-12-18T15:35' }}
+        onChange={onChange}
+        onStartedAtChange={onStartedAtChange}
+      />,
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('현재 시각')
+    expect(screen.getByRole('status')).not.toHaveTextContent('종료 시각')
+
+    // End time status links aria-describedby on end input
+    fireEvent.click(screen.getByRole('button', { name: '종료 시각 지금' }))
+    const updatedEndInput = screen.getByLabelText('종료 시각 (선택)')
+    // Note: startedAt is 15:30 and now is 15:30 so no clamp; push startedAt to future to trigger end status
+    rerender(
+      <EntryFieldsSection
+        activityType={{ code: 'sleep', field_schema: null }}
+        supportsTimer
+        draft={{ ...makeDraft(), startedAt: '2026-12-18T17:00', endedAt: '' }}
+        onChange={onChange}
+        onStartedAtChange={onStartedAtChange}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '종료 시각 지금' }))
+    const endStatus = screen.getAllByRole('status').find((el) => el.textContent?.includes('시작 시각'))
+    expect(endStatus).toBeDefined()
+    expect(updatedEndInput).toHaveAttribute('aria-describedby', endStatus!.id)
+  })
 })

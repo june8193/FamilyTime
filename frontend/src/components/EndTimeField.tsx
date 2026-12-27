@@ -1,12 +1,6 @@
-import { useId, useState } from 'react'
-import { useActionClock } from '../hooks/useActionClock'
-import {
-  DURATION_NUDGE_OPTIONS,
-  getEndTimeStepperState,
-  nudgeEndTimeDuration,
-  setEndTimeToNow,
-  type EndTimeAdjustmentResult,
-} from '../utils/timeAdjustment'
+import { useId } from 'react'
+import type { EntryEndTimeControlState } from '../hooks/useEntryTimeRange'
+import { DURATION_NUDGE_OPTIONS } from '../utils/timeAdjustment'
 import {
   ENTRY_DATETIME_INPUT_CLASS,
   ENTRY_TIME_NOW_BTN_CLASS,
@@ -16,56 +10,19 @@ import {
 } from './layoutStyles'
 
 interface EndTimeFieldProps {
-  startedAt: string
-  value: string
+  control: EntryEndTimeControlState
   allowClearEndedAt?: boolean
   readOnly?: boolean
-  onChange: (nextEndedAt: string) => void
 }
 
 export function EndTimeField({
-  startedAt,
-  value,
+  control,
   allowClearEndedAt = true,
   readOnly = false,
-  onChange,
 }: EndTimeFieldProps) {
   const inputId = useId()
   const statusId = useId()
-  const [statusMessage, setStatusMessage] = useState<string | null>(null)
-  const [trackedStartedAt, setTrackedStartedAt] = useState(startedAt)
-  const { currentNowMs, recordActionNow } = useActionClock(!readOnly)
-
-  if (trackedStartedAt !== startedAt) {
-    setTrackedStartedAt(startedAt)
-    if (statusMessage !== null) {
-      setStatusMessage(null)
-    }
-  }
-
-  const { plusDisabled, minusDisabled } = getEndTimeStepperState(startedAt, value, currentNowMs)
-
-  const applyAdjustment = (result: EndTimeAdjustmentResult | null, nowMs: number) => {
-    recordActionNow(nowMs)
-    if (!result) return
-    setStatusMessage(result.statusMessage)
-    onChange(result.endedAt)
-  }
-
-  const handleNowClick = () => {
-    const nowMs = Date.now()
-    applyAdjustment(setEndTimeToNow({ startedAt, nowMs }), nowMs)
-  }
-
-  const handleNudgeClick = (deltaMinutes: number) => {
-    const nowMs = Date.now()
-    applyAdjustment(nudgeEndTimeDuration(value, deltaMinutes, { startedAt, nowMs }), nowMs)
-  }
-
-  const handleClearClick = () => {
-    setStatusMessage(null)
-    onChange('')
-  }
+  const { statusMessage } = control
 
   return (
     <div className="min-w-0">
@@ -81,16 +38,16 @@ export function EndTimeField({
             <button
               type="button"
               aria-label="종료 시각 지금"
-              onClick={handleNowClick}
+              onClick={control.onSetNow}
               className={ENTRY_TIME_NOW_BTN_CLASS}
             >
               지금
             </button>
-            {allowClearEndedAt && value !== '' && (
+            {allowClearEndedAt && control.value !== '' && (
               <button
                 type="button"
                 aria-label="종료 시각 삭제"
-                onClick={handleClearClick}
+                onClick={control.onClear}
                 className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--ft-danger-text)] hover:opacity-80"
               >
                 삭제
@@ -103,12 +60,9 @@ export function EndTimeField({
         id={inputId}
         type="datetime-local"
         disabled={readOnly}
-        value={value}
+        value={control.value}
         aria-describedby={!readOnly && statusMessage ? statusId : undefined}
-        onChange={(e) => {
-          setStatusMessage(null)
-          onChange(e.target.value)
-        }}
+        onChange={(e) => control.onInputChange(e.target.value)}
         className={ENTRY_DATETIME_INPUT_CLASS}
       />
       {!readOnly && (
@@ -125,8 +79,8 @@ export function EndTimeField({
               <button
                 key={opt.label}
                 type="button"
-                disabled={opt.deltaMinutes > 0 ? plusDisabled : minusDisabled}
-                onClick={() => handleNudgeClick(opt.deltaMinutes)}
+                disabled={opt.deltaMinutes > 0 ? control.plusDisabled : control.minusDisabled}
+                onClick={() => control.onNudge(opt.deltaMinutes)}
                 className={ENTRY_TIME_STEPPER_BTN_CLASS}
               >
                 {opt.label}

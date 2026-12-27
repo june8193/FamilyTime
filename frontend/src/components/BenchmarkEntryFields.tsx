@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { useEntryTimeRange } from '../hooks/useEntryTimeRange'
 import type { WorkoutBenchmarkModalContext } from '../utils/workoutToday'
 import { StartTimeField } from './StartTimeField'
 
@@ -24,6 +25,7 @@ export function BenchmarkEntryFields({
 }: BenchmarkEntryFieldsProps) {
   const metricInputId = useId()
   const memoInputId = useId()
+  const timeRange = useEntryTimeRange({ startedAt, onStartedAtChange })
 
   return (
     <div className="space-y-3">
@@ -53,8 +55,7 @@ export function BenchmarkEntryFields({
       </div>
       <StartTimeField
         label="측정 시각"
-        value={startedAt}
-        onChange={onStartedAtChange}
+        control={timeRange.start}
       />
       <div>
         <label

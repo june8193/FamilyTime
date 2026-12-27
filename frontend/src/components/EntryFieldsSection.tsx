@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react'
+import { useEntryTimeRange } from '../hooks/useEntryTimeRange'
 import type { EntryPrefillHints } from '../types/tracker'
 import {
   createEmptyWorkoutSet,
@@ -150,6 +151,14 @@ export function EntryFieldsSection({
 }: EntryFieldsSectionProps) {
   const idPrefix = useId()
   const catalog = resolveActivityCatalog(activityType)
+  const timeRange = useEntryTimeRange({
+    startedAt: draft.startedAt,
+    endedAt: draft.endedAt,
+    supportsTimer,
+    readOnly,
+    onStartedAtChange,
+    onEndedAtChange: (nextEndedAt) => onChange({ endedAt: nextEndedAt }),
+  })
 
   const updateDetail = (key: string, value: EntryDraftDetailValue) => {
     onChange({
@@ -366,20 +375,14 @@ export function EntryFieldsSection({
       <div className="grid grid-cols-1 gap-3">
         <StartTimeField
           label="시작 시각"
-          value={draft.startedAt}
-          endedAt={draft.endedAt}
-          supportsTimer={supportsTimer}
+          control={timeRange.start}
           readOnly={readOnly}
-          onChange={onStartedAtChange}
-          onAdjustEndedAt={(nextEndedAt) => onChange({ endedAt: nextEndedAt })}
         />
         {supportsTimer && (
           <EndTimeField
-            startedAt={draft.startedAt}
-            value={draft.endedAt}
+            control={timeRange.end}
             allowClearEndedAt={allowClearEndedAt}
             readOnly={readOnly}
-            onChange={(nextEndedAt) => onChange({ endedAt: nextEndedAt })}
           />
         )}
       </div>
