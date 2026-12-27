@@ -1,27 +1,26 @@
-import { useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { useVisibilityNow } from '../hooks/useVisibilityNow'
 import {
   getBenchmarkItemCompletionSnapshot,
   getRegularItemCompletionSnapshot,
-  useWorkoutDisclosureState,
+  useWorkoutTodaySession,
   type ItemCompletionSnapshot,
   type WorkoutRoutineDisclosure,
-} from '../hooks/useWorkoutDisclosureState'
+  type WorkoutTodaySessionActions,
+} from '../hooks/useWorkoutTodaySession'
 import type {
   ActivityTypeItem,
   EntryItem,
-  EntrySide,
-  LatestEntryTemplate,
+  EntryPrefillHints,
   TrackerRole,
   WorkoutRoutine,
 } from '../types/tracker'
-import { isTimerOverdue } from '../utils/activityCatalog'
+import { isTimerOverdue, type NightSleepWindow } from '../utils/activityCatalog'
 import { isActivityColorKey, resolveActivityTypeColor, type ActivityColorKey } from '../utils/activityColor'
 import {
-  computeRecommendedSide,
   computeWorkoutSideBadge,
+  formatGoalProgressLabel,
   formatInlineTimerLabel,
-  getWorkoutQuickLogLabel,
   hasWorkoutItemActiveTimer,
   isBenchmarkItemCompleted,
   WORKOUT_GOAL_UNIT_LABEL,
@@ -43,58 +42,17 @@ interface WorkoutTodaySectionProps {
   trackerId?: number
   projection: WorkoutTodayProjection
   myRole: TrackerRole
+  activeTimers: readonly EntryItem[]
   pendingTimerActivityTypeIds?: ReadonlySet<number>
   pendingEntryIds?: ReadonlySet<number>
-  latestByActivity?: Record<string, LatestEntryTemplate>
-  onActivateRoutine: (routineId: number) => Promise<unknown> | void
-  onDeactivateRoutine: (routineId: number) => Promise<unknown> | void
+  prefill?: EntryPrefillHints
+  nightSleepWindow?: NightSleepWindow
+  actions: WorkoutTodaySessionActions
   onSelectActivityType: (activityType: ActivityTypeItem) => void
-  onQuickLogActivityType?: (activityType: ActivityTypeItem) => Promise<unknown> | void
-  onStartDirectTimer?: (
-    activityType: ActivityTypeItem,
-    side?: EntrySide,
-  ) => Promise<unknown> | void
   onStopTimer?: (timer: EntryItem) => Promise<void> | void
   onSelectTimer?: (timer: EntryItem) => void
   onSelectBenchmarkItem: (selection: WorkoutBenchmarkSelection) => void
   onOpenSettings: () => void
-}
-
-function getMuscleGroupPendingStorageKey(trackerId: number, todayKey: string): string {
-  return `familytime:workout-mg-pending:${trackerId}:${todayKey}`
-}
-
-function readMuscleGroupPendingMap(storageKey: string): Record<string, number[]> {
-  try {
-    const raw = localStorage.getItem(storageKey)
-    if (!raw) return {}
-    const parsed = JSON.parse(raw)
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {}
-    const result: Record<string, number[]> = {}
-    for (const [key, value] of Object.entries(parsed)) {
-      if (Array.isArray(value)) {
-        const ids = value.filter((id): id is number => typeof id === 'number' && Number.isInteger(id))
-        if (ids.length > 0) {
-          result[key] = ids
-        }
-      }
-    }
-    return result
-  } catch {
-    return {}
-  }
-}
-
-function writeMuscleGroupPendingMap(storageKey: string, map: Record<string, number[]>): void {
-  try {
-    if (Object.keys(map).length === 0) {
-      localStorage.removeItem(storageKey)
-    } else {
-      localStorage.setItem(storageKey, JSON.stringify(map))
-    }
-  } catch {
-    // ignore storage errors
-  }
 }
 
 function WorkoutElapsedBadge({ badge }: { badge: WorkoutElapsedBadgeState | null }) {
@@ -282,26 +240,6 @@ function WorkoutRoutineCardShell({
   )
 }
 
-function WorkoutItemCollapseButton({
-  name,
-  onCollapse,
-}: {
-  name: string
-  onCollapse: () => void
-}) {
-  return (
-    <button
-      type="button"
-      aria-expanded="true"
-      aria-label={`${name} 접기`}
-      onClick={onCollapse}
-      className="shrink-0 rounded-md px-1.5 py-0.5 ft-text-xs text-[var(--ft-text-muted)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]"
-    >
-      ▴
-    </button>
-  )
-}
-
 function WorkoutActivityRowLayout({
   leftContent,
   statusContent,
@@ -339,48 +277,6 @@ function WorkoutActivityRowLayout({
       )}
     </>
   )
-}
-
-const ROUTINE_ITEM_LI_CLASS =
-  'min-w-0 max-w-full rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)]'
-
-function WorkoutCollapsedItemButton({
-  name,
-  achievedText,
-  dotColor,
-  onExpand,
-}: {
-  name: string
-  achievedText: string
-  dotColor?: ActivityColorKey
-  onExpand: () => void
-}) {
-  return (
-    <button
-      type="button"
-      aria-expanded="false"
-      onClick={onExpand}
-      className="flex w-full min-w-0 max-w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left transition hover:bg-[var(--ft-bg-subtle)]"
-    >
-      <WorkoutCollapsedSummaryContent
-        label={name}
-        summaryText={achievedText}
-        dotColor={dotColor}
-        labelClassName="text-xs font-semibold text-[var(--ft-text-primary)]"
-        summaryClassName="ft-text-xs font-bold tabular-nums text-[var(--ft-accent-text)]"
-      />
-    </button>
-  )
-}
-
-function formatGoalProgressLabel(
-  goalType: keyof typeof WORKOUT_GOAL_UNIT_LABEL,
-  goalValue: number | null,
-  currentValue: number,
-  goalPerSide = false,
-): string {
-  const unit = WORKOUT_GOAL_UNIT_LABEL[goalType]
-  return goalPerSide ? `각 ${goalValue}${unit}` : `${currentValue} / ${goalValue}${unit}`
 }
 
 function WorkoutRoutineItemRow({
@@ -421,55 +317,8 @@ function WorkoutRoutineItemRow({
   )
 }
 
-interface RegularActivityActionState {
-  quickLogLabel: string | null
-  showTimerControls: boolean
-  hasSideField: boolean
-  recommendedSide: EntrySide | null
-  hasMultipleActions: boolean
-}
-
-function resolveRegularActivityActionState({
-  activityType,
-  canEdit,
-  latestByActivity,
-  sideBadge,
-  runningTimer,
-  hasExtraActions = false,
-}: {
-  activityType: ActivityTypeItem | null
-  canEdit: boolean
-  latestByActivity?: Record<string, LatestEntryTemplate>
-  sideBadge: WorkoutSideBadgeState | null
-  runningTimer: EntryItem | null
-  hasExtraActions?: boolean
-}): RegularActivityActionState {
-  const latestEntry = activityType ? latestByActivity?.[String(activityType.id)] : undefined
-  const latestTemplate =
-    canEdit && activityType && !activityType.supports_timer ? latestEntry : undefined
-  const quickLogLabel =
-    latestTemplate && activityType
-      ? getWorkoutQuickLogLabel(latestTemplate.details, Boolean(activityType.template_fields?.side))
-      : null
-  const showTimerControls = canEdit && Boolean(activityType?.supports_timer)
-  const hasSideField = Boolean(activityType?.template_fields?.side)
-  const recommendedSide = hasSideField
-    ? computeRecommendedSide(sideBadge, latestEntry?.details.side)
-    : null
-  const hasMultipleActions =
-    Boolean(runningTimer) ||
-    Boolean(quickLogLabel && activityType) ||
-    (showTimerControls && Boolean(activityType)) ||
-    hasExtraActions
-
-  return {
-    quickLogLabel,
-    showTimerControls,
-    hasSideField,
-    recommendedSide,
-    hasMultipleActions,
-  }
-}
+const ROUTINE_ITEM_LI_CLASS =
+  'min-w-0 max-w-full rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)]'
 
 const ROUTINE_ITEM_BOLD_BUTTON_BASE_CLASS =
   'shrink-0 whitespace-nowrap rounded-lg px-2 py-1 ft-text-xs font-bold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60'
@@ -495,180 +344,6 @@ interface RenderActivityActionsOptions {
 interface RenderedActivityActions {
   node: ReactNode
   twoTier: boolean
-}
-
-function WorkoutInlineTimerControls({
-  runningTimer,
-  nowMs,
-  canEdit,
-  isPending,
-  onStopTimer,
-  onSelectTimer,
-}: {
-  runningTimer: EntryItem
-  nowMs: number
-  canEdit: boolean
-  isPending: boolean
-  onStopTimer?: (timer: EntryItem) => Promise<void> | void
-  onSelectTimer?: (timer: EntryItem) => void
-}) {
-  const overdue = isTimerOverdue(runningTimer, nowMs)
-  return (
-    <>
-      <button
-        type="button"
-        disabled={isPending}
-        aria-busy={isPending || undefined}
-        data-overdue={overdue ? 'true' : undefined}
-        onClick={() => onSelectTimer?.(runningTimer)}
-        className={`${
-          overdue
-            ? ROUTINE_ITEM_TIMER_OVERDUE_BUTTON_CLASS
-            : ROUTINE_ITEM_TIMER_ACTIVE_BUTTON_CLASS
-        } font-mono tabular-nums`}
-      >
-        {formatInlineTimerLabel(runningTimer, nowMs)}
-      </button>
-      {canEdit && (
-        <button
-          type="button"
-          disabled={isPending}
-          aria-busy={isPending || undefined}
-          onClick={() => {
-            if (overdue) {
-              onSelectTimer?.(runningTimer)
-            } else {
-              void onStopTimer?.(runningTimer)
-            }
-          }}
-          className={
-            overdue
-              ? ROUTINE_ITEM_OVERDUE_STOP_BUTTON_CLASS
-              : ROUTINE_ITEM_STOP_BUTTON_CLASS
-          }
-        >
-          종료
-        </button>
-      )}
-    </>
-  )
-}
-
-function WorkoutRegularActivityActions({
-  activityType,
-  canEdit,
-  pendingTimerActivityTypeIds,
-  pendingEntryIds,
-  pendingQuickLogActivityTypeIds,
-  actionState,
-  runningTimer,
-  nowMs,
-  onQuickLog,
-  onStartDirectTimer,
-  onStopTimer,
-  onSelectTimer,
-  onSelectActivityType,
-  extraActions,
-}: {
-  activityType: ActivityTypeItem | null
-  canEdit: boolean
-  pendingTimerActivityTypeIds?: ReadonlySet<number>
-  pendingEntryIds?: ReadonlySet<number>
-  pendingQuickLogActivityTypeIds: ReadonlySet<number>
-  actionState: RegularActivityActionState
-  runningTimer: EntryItem | null
-  nowMs: number
-  onQuickLog: (activityType: ActivityTypeItem) => Promise<unknown> | void
-  onStartDirectTimer?: (
-    activityType: ActivityTypeItem,
-    side?: EntrySide,
-  ) => Promise<unknown> | void
-  onStopTimer?: (timer: EntryItem) => Promise<void> | void
-  onSelectTimer?: (timer: EntryItem) => void
-  onSelectActivityType: (activityType: ActivityTypeItem) => void
-  extraActions?: ReactNode
-}) {
-  const isPendingTimer = activityType
-    ? (pendingTimerActivityTypeIds?.has(activityType.id) ?? false)
-    : false
-  const isPendingTimerEntry = runningTimer
-    ? (pendingEntryIds?.has(runningTimer.id) ?? false)
-    : false
-  const isPendingQuickLog = activityType
-    ? pendingQuickLogActivityTypeIds.has(activityType.id)
-    : false
-  const isActionPending = isPendingTimer || isPendingTimerEntry || isPendingQuickLog
-  const { quickLogLabel, showTimerControls, hasSideField, recommendedSide } = actionState
-
-  return (
-    <>
-      {quickLogLabel && activityType && (
-        <button
-          type="button"
-          disabled={isActionPending}
-          aria-busy={isPendingQuickLog || undefined}
-          onClick={() => void onQuickLog(activityType)}
-          className={ROUTINE_ITEM_ACCENT_BUTTON_CLASS}
-        >
-          {quickLogLabel}
-        </button>
-      )}
-      {runningTimer ? (
-        <WorkoutInlineTimerControls
-          runningTimer={runningTimer}
-          nowMs={nowMs}
-          canEdit={canEdit}
-          isPending={isPendingTimerEntry}
-          onStopTimer={onStopTimer}
-          onSelectTimer={onSelectTimer}
-        />
-      ) : (
-        showTimerControls &&
-        activityType &&
-        (hasSideField ? (
-          (['좌', '우'] as const).map((side) => {
-            const isRecommended = recommendedSide === side
-            return (
-              <button
-                key={side}
-                type="button"
-                disabled={isActionPending}
-                aria-busy={isPendingTimer || undefined}
-                data-recommended={isRecommended ? 'true' : undefined}
-                onClick={() => void onStartDirectTimer?.(activityType, side)}
-                className={
-                  isRecommended ? ROUTINE_ITEM_ACCENT_BUTTON_CLASS : ROUTINE_ITEM_ACTION_BUTTON_CLASS
-                }
-              >
-                ▶ {side}
-              </button>
-            )
-          })
-        ) : (
-          <button
-            type="button"
-            disabled={isActionPending}
-            aria-busy={isPendingTimer || undefined}
-            onClick={() => void onStartDirectTimer?.(activityType)}
-            className={ROUTINE_ITEM_ACCENT_BUTTON_CLASS}
-          >
-            ▶ 시작
-          </button>
-        ))
-      )}
-      <button
-        type="button"
-        disabled={!canEdit || !activityType || isActionPending}
-        onClick={() => {
-          if (activityType) onSelectActivityType(activityType)
-        }}
-        className={ROUTINE_ITEM_ACTION_BUTTON_CLASS}
-      >
-        + 기록
-      </button>
-      {extraActions}
-    </>
-  )
 }
 
 function WorkoutGoalProgressBar({
@@ -803,8 +478,7 @@ function WorkoutMuscleGroupItemRow({
                   achieved ? 'text-[var(--ft-accent-text)]' : 'text-[var(--ft-text-secondary)]'
                 }`}
               >
-                {currentValue} / {goalValue}
-                {WORKOUT_GOAL_UNIT_LABEL[goalType]}
+                {formatGoalProgressLabel(goalType, goalValue, currentValue)}
               </span>
             ) : (
               <span className="ft-text-xs font-semibold text-[var(--ft-text-secondary)]">
@@ -922,38 +596,17 @@ function WorkoutMuscleGroupItemRow({
   )
 }
 
-function usePendingIds() {
-  const [pendingIds, setPendingIds] = useState<ReadonlySet<number>>(() => new Set())
-
-  const runWithPending = async (id: number, action: () => Promise<unknown> | void) => {
-    if (pendingIds.has(id)) return
-    setPendingIds((prev) => new Set(prev).add(id))
-    try {
-      await action()
-    } finally {
-      setPendingIds((prev) => {
-        const next = new Set(prev)
-        next.delete(id)
-        return next
-      })
-    }
-  }
-
-  return { pendingIds, runWithPending }
-}
-
 export function WorkoutTodaySection({
   trackerId,
   projection,
   myRole,
+  activeTimers,
   pendingTimerActivityTypeIds,
   pendingEntryIds,
-  latestByActivity,
-  onActivateRoutine,
-  onDeactivateRoutine,
+  prefill,
+  nightSleepWindow,
+  actions,
   onSelectActivityType,
-  onQuickLogActivityType,
-  onStartDirectTimer,
   onStopTimer,
   onSelectTimer,
   onSelectBenchmarkItem,
@@ -963,30 +616,150 @@ export function WorkoutTodaySection({
     (card) => card.hasActiveTimer,
   )
   const nowMs = useVisibilityNow(1000, hasAnyInlineActiveTimer)
-  const { pendingIds: pendingRoutineIds, runWithPending: runRoutineWithPending } = usePendingIds()
-  const { pendingIds: pendingQuickLogActivityTypeIds, runWithPending: runQuickLogWithPending } =
-    usePendingIds()
   const resolvedTrackerId =
     trackerId ??
     projection.activeRegularRoutines[0]?.routine.tracker_id ??
     projection.activeBenchmarkRoutines[0]?.routine.tracker_id ??
     0
-  const pendingStorageKey = getMuscleGroupPendingStorageKey(resolvedTrackerId, projection.todayKey)
-  const [pendingState, setPendingState] = useState<{
-    key: string
-    map: Record<string, number[]>
-  }>(() => ({
-    key: pendingStorageKey,
-    map: readMuscleGroupPendingMap(pendingStorageKey),
-  }))
-  const pendingMap =
-    pendingState.key === pendingStorageKey
-      ? pendingState.map
-      : readMuscleGroupPendingMap(pendingStorageKey)
-  const [openPickerItemId, setOpenPickerItemId] = useState<number | null>(null)
-  const { buildRoutineDisclosure, isItemExpanded, expandItem, collapseItem } =
-    useWorkoutDisclosureState(projection)
   const canEdit = myRole !== 'Viewer'
+  const session = useWorkoutTodaySession({
+    trackerId: resolvedTrackerId,
+    projection,
+    canEdit,
+    prefill,
+    nightSleepWindow,
+    activeTimers,
+    pendingTimerActivityTypeIds,
+    pendingEntryIds,
+    actions,
+  })
+
+  const renderActivityActions = (
+    activityType: ActivityTypeItem | null,
+    options: RenderActivityActionsOptions,
+  ): RenderedActivityActions => {
+    const { sideBadge, runningTimer, extraActions } = options
+    const actionState = session.getActivityActionState(activityType, {
+      sideBadge,
+      runningTimer,
+      hasExtraActions: Boolean(extraActions),
+    })
+    const {
+      quickLogLabel,
+      showTimerControls,
+      hasSideField,
+      recommendedSide,
+      isPendingTimer,
+      isPendingTimerEntry,
+      isPendingQuickLog,
+      isActionPending,
+    } = actionState
+    const overdue = runningTimer ? isTimerOverdue(runningTimer, nowMs) : false
+
+    return {
+      twoTier: actionState.hasMultipleActions,
+      node: (
+        <>
+          {quickLogLabel && activityType && (
+            <button
+              type="button"
+              disabled={isActionPending}
+              aria-busy={isPendingQuickLog || undefined}
+              onClick={() => void session.quickLogActivity(activityType)}
+              className={ROUTINE_ITEM_ACCENT_BUTTON_CLASS}
+            >
+              {quickLogLabel}
+            </button>
+          )}
+          {runningTimer ? (
+            <>
+              <button
+                type="button"
+                disabled={isPendingTimerEntry}
+                aria-busy={isPendingTimerEntry || undefined}
+                data-overdue={overdue ? 'true' : undefined}
+                onClick={() => onSelectTimer?.(runningTimer)}
+                className={`${
+                  overdue
+                    ? ROUTINE_ITEM_TIMER_OVERDUE_BUTTON_CLASS
+                    : ROUTINE_ITEM_TIMER_ACTIVE_BUTTON_CLASS
+                } font-mono tabular-nums`}
+              >
+                {formatInlineTimerLabel(runningTimer, nowMs)}
+              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  disabled={isPendingTimerEntry}
+                  aria-busy={isPendingTimerEntry || undefined}
+                  onClick={() => {
+                    if (overdue) {
+                      onSelectTimer?.(runningTimer)
+                    } else {
+                      void onStopTimer?.(runningTimer)
+                    }
+                  }}
+                  className={
+                    overdue
+                      ? ROUTINE_ITEM_OVERDUE_STOP_BUTTON_CLASS
+                      : ROUTINE_ITEM_STOP_BUTTON_CLASS
+                  }
+                >
+                  종료
+                </button>
+              )}
+            </>
+          ) : (
+            showTimerControls &&
+            activityType &&
+            (hasSideField ? (
+              (['좌', '우'] as const).map((side) => {
+                const isRecommended = recommendedSide === side
+                return (
+                  <button
+                    key={side}
+                    type="button"
+                    disabled={isActionPending}
+                    aria-busy={isPendingTimer || undefined}
+                    data-recommended={isRecommended ? 'true' : undefined}
+                    onClick={() => void session.startDirectTimer(activityType, side)}
+                    className={
+                      isRecommended
+                        ? ROUTINE_ITEM_ACCENT_BUTTON_CLASS
+                        : ROUTINE_ITEM_ACTION_BUTTON_CLASS
+                    }
+                  >
+                    ▶ {side}
+                  </button>
+                )
+              })
+            ) : (
+              <button
+                type="button"
+                disabled={isActionPending}
+                aria-busy={isPendingTimer || undefined}
+                onClick={() => void session.startDirectTimer(activityType)}
+                className={ROUTINE_ITEM_ACCENT_BUTTON_CLASS}
+              >
+                ▶ 시작
+              </button>
+            ))
+          )}
+          <button
+            type="button"
+            disabled={!canEdit || !activityType || isActionPending}
+            onClick={() => {
+              if (activityType) onSelectActivityType(activityType)
+            }}
+            className={ROUTINE_ITEM_ACTION_BUTTON_CLASS}
+          >
+            + 기록
+          </button>
+          {extraActions}
+        </>
+      ),
+    }
+  }
 
   const renderCollapsibleRoutineItem = ({
     itemId,
@@ -1007,57 +780,41 @@ export function WorkoutTodaySection({
     hasActiveTimer: boolean
     renderExpanded: (collapseButton: ReactNode) => ReactNode
   }) => {
-    const isExpanded = isItemExpanded(itemId, completionSnapshot, hasActiveTimer)
+    const isExpanded = session.disclosure.isItemExpanded(itemId, completionSnapshot, hasActiveTimer)
     const collapseButton =
       isCompleted && !hasActiveTimer ? (
-        <WorkoutItemCollapseButton name={name} onCollapse={() => collapseItem(itemId)} />
+        <button
+          type="button"
+          aria-expanded="true"
+          aria-label={`${name} 접기`}
+          onClick={() => session.disclosure.collapseItem(itemId)}
+          className="shrink-0 rounded-md px-1.5 py-0.5 ft-text-xs text-[var(--ft-text-muted)] transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]"
+        >
+          ▴
+        </button>
       ) : undefined
     return (
       <li key={itemId} className={ROUTINE_ITEM_LI_CLASS}>
         {isCompleted && !isExpanded ? (
-          <WorkoutCollapsedItemButton
-            name={name}
-            achievedText={achievedText}
-            dotColor={dotColor}
-            onExpand={() => expandItem(itemId, completionSnapshot)}
-          />
+          <button
+            type="button"
+            aria-expanded="false"
+            onClick={() => session.disclosure.expandItem(itemId, completionSnapshot)}
+            className="flex w-full min-w-0 max-w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left transition hover:bg-[var(--ft-bg-subtle)]"
+          >
+            <WorkoutCollapsedSummaryContent
+              label={name}
+              summaryText={achievedText}
+              dotColor={dotColor}
+              labelClassName="text-xs font-semibold text-[var(--ft-text-primary)]"
+              summaryClassName="ft-text-xs font-bold tabular-nums text-[var(--ft-accent-text)]"
+            />
+          </button>
         ) : (
           renderExpanded(collapseButton)
         )}
       </li>
     )
-  }
-
-  const updatePendingForItem = (itemId: number, updater: (prevIds: number[]) => number[]) => {
-    const key = String(itemId)
-    const nextIds = updater(pendingMap[key] ?? [])
-    const nextMap = { ...pendingMap }
-    if (nextIds.length === 0) {
-      delete nextMap[key]
-    } else {
-      nextMap[key] = nextIds
-    }
-    writeMuscleGroupPendingMap(pendingStorageKey, nextMap)
-    setPendingState({ key: pendingStorageKey, map: nextMap })
-  }
-
-  const handleAddPendingActivity = (itemId: number, activityTypeId: number) => {
-    updatePendingForItem(itemId, (prev) =>
-      prev.includes(activityTypeId) ? prev : [...prev, activityTypeId],
-    )
-    setOpenPickerItemId(null)
-  }
-
-  const handleRemovePendingActivity = (itemId: number, activityTypeId: number) => {
-    updatePendingForItem(itemId, (prev) => prev.filter((id) => id !== activityTypeId))
-  }
-
-  const runRoutineAction = (routineId: number, action: (id: number) => Promise<unknown> | void) =>
-    runRoutineWithPending(routineId, () => action(routineId))
-
-  const runQuickLogAction = (activityType: ActivityTypeItem) => {
-    if (!onQuickLogActivityType) return Promise.resolve()
-    return runQuickLogWithPending(activityType.id, () => onQuickLogActivityType(activityType))
   }
 
   const visibleStandbyRoutines = canEdit ? projection.standbyRoutines : []
@@ -1092,14 +849,14 @@ export function WorkoutTodaySection({
           className="flex flex-wrap items-center gap-2"
         >
           {visibleStandbyRoutines.map((routine) => {
-            const isPending = pendingRoutineIds.has(routine.id)
+            const isPending = session.isRoutinePending(routine.id)
             return (
               <button
                 key={`standby-${routine.id}`}
                 type="button"
                 disabled={isPending}
                 aria-busy={isPending || undefined}
-                onClick={() => void runRoutineAction(routine.id, onActivateRoutine)}
+                onClick={() => void session.activateRoutine(routine.id)}
                 className="rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-3 py-1.5 ft-text-xs font-semibold text-[var(--ft-text-primary)] transition hover:border-[var(--ft-accent)] hover:bg-[var(--ft-accent-soft)] hover:text-[var(--ft-accent-text)] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 + {routine.name}
@@ -1139,9 +896,9 @@ export function WorkoutTodaySection({
                 key={routine.id}
                 routine={routine}
                 canEdit={canEdit}
-                isPending={pendingRoutineIds.has(routine.id)}
-                disclosure={buildRoutineDisclosure(card, '목표 달성')}
-                onDeactivate={() => void runRoutineAction(routine.id, onDeactivateRoutine)}
+                isPending={session.isRoutinePending(routine.id)}
+                disclosure={session.disclosure.buildRoutineDisclosure(card, '목표 달성')}
+                onDeactivate={() => void session.deactivateRoutine(routine.id)}
                 badge={
                   allGoalsAchieved ? (
                     <span className="rounded-full bg-[var(--ft-accent-soft)] px-2 py-0.5 ft-text-2xs font-bold text-[var(--ft-accent-text)]">
@@ -1153,41 +910,6 @@ export function WorkoutTodaySection({
               >
                 <ul className="mt-2.5 space-y-1.5">
                   {items.map((itemProgress) => {
-                    const renderActivityActions = (
-                      activityType: ActivityTypeItem | null,
-                      options: RenderActivityActionsOptions,
-                    ): RenderedActivityActions => {
-                      const actionState = resolveRegularActivityActionState({
-                        activityType,
-                        canEdit,
-                        latestByActivity,
-                        sideBadge: options.sideBadge,
-                        runningTimer: options.runningTimer,
-                        hasExtraActions: Boolean(options.extraActions),
-                      })
-                      return {
-                        twoTier: actionState.hasMultipleActions,
-                        node: (
-                          <WorkoutRegularActivityActions
-                            activityType={activityType}
-                            canEdit={canEdit}
-                            pendingTimerActivityTypeIds={pendingTimerActivityTypeIds}
-                            pendingEntryIds={pendingEntryIds}
-                            pendingQuickLogActivityTypeIds={pendingQuickLogActivityTypeIds}
-                            actionState={actionState}
-                            runningTimer={options.runningTimer}
-                            nowMs={nowMs}
-                            onQuickLog={runQuickLogAction}
-                            onStartDirectTimer={onStartDirectTimer}
-                            onStopTimer={onStopTimer}
-                            onSelectTimer={onSelectTimer}
-                            onSelectActivityType={onSelectActivityType}
-                            extraActions={options.extraActions}
-                          />
-                        ),
-                      }
-                    }
-
                     if (itemProgress.targetKind === 'muscle_group') {
                       return renderCollapsibleRoutineItem({
                         itemId: itemProgress.item.id,
@@ -1205,19 +927,27 @@ export function WorkoutTodaySection({
                           <WorkoutMuscleGroupItemRow
                             itemProgress={itemProgress}
                             canEdit={canEdit}
-                            pendingActivityIds={pendingMap[String(itemProgress.item.id)] ?? []}
-                            isPickerOpen={openPickerItemId === itemProgress.item.id}
+                            pendingActivityIds={session.muscleGroupPending.getPendingActivityIds(
+                              itemProgress.item.id,
+                            )}
+                            isPickerOpen={session.muscleGroupPending.isPickerOpen(
+                              itemProgress.item.id,
+                            )}
                             collapseButton={collapseButton}
                             onTogglePicker={() =>
-                              setOpenPickerItemId((prev) =>
-                                prev === itemProgress.item.id ? null : itemProgress.item.id,
-                              )
+                              session.muscleGroupPending.togglePicker(itemProgress.item.id)
                             }
                             onAddPendingActivity={(activityTypeId) =>
-                              handleAddPendingActivity(itemProgress.item.id, activityTypeId)
+                              session.muscleGroupPending.addActivity(
+                                itemProgress.item.id,
+                                activityTypeId,
+                              )
                             }
                             onRemovePendingActivity={(activityTypeId) =>
-                              handleRemovePendingActivity(itemProgress.item.id, activityTypeId)
+                              session.muscleGroupPending.removeActivity(
+                                itemProgress.item.id,
+                                activityTypeId,
+                              )
                             }
                             renderActivityActions={renderActivityActions}
                           />
@@ -1318,9 +1048,9 @@ export function WorkoutTodaySection({
                 key={routine.id}
                 routine={routine}
                 canEdit={canEdit}
-                isPending={pendingRoutineIds.has(routine.id)}
-                disclosure={buildRoutineDisclosure(card, '측정 완료')}
-                onDeactivate={() => void runRoutineAction(routine.id, onDeactivateRoutine)}
+                isPending={session.isRoutinePending(routine.id)}
+                disclosure={session.disclosure.buildRoutineDisclosure(card, '측정 완료')}
+                onDeactivate={() => void session.deactivateRoutine(routine.id)}
                 badge={
                   <span className="rounded-full border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2 py-0.5 ft-text-2xs font-semibold text-[var(--ft-text-secondary)]">
                     기록 측정

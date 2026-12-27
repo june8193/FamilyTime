@@ -2,12 +2,15 @@ import type {
   ActivityTypeItem,
   EntryItem,
   EntrySide,
+  LatestEntryTemplate,
   WorkoutBenchmarkUnit,
   WorkoutMuscleGroup,
   WorkoutRoutine,
   WorkoutRoutineGoalType,
   WorkoutRoutineItem,
+  WorkoutRoutineType,
 } from '../types/tracker'
+import type { EntryCreatePayload } from '../transport/trackerTransport'
 import { isActivityColorKey, type ActivityColorKey } from './activityColor'
 import { formatDurationSeconds, getOppositeSide, getPositiveNumber } from './activityCatalog'
 import { formatElapsedSince, formatTimerClock } from './babycare'
@@ -133,6 +136,136 @@ export const WORKOUT_GOAL_UNIT_LABEL: Record<WorkoutRoutineGoalType, string> = {
   seconds: '초',
   minutes: '분',
   count: '건',
+}
+
+/** Shared eligibility rule for `goal_per_side`: regular routine, direct activity target,
+ *  non-`'none'` goal type, and an Activity Type with side tracking enabled. */
+export function canUseGoalPerSide({
+  routineType,
+  targetKind,
+  goalType,
+  supportsSide,
+}: {
+  routineType: WorkoutRoutineType
+  targetKind: 'activity' | 'muscle_group'
+  goalType: WorkoutRoutineGoalType
+  supportsSide: boolean
+}): boolean {
+  return (
+    routineType === 'regular' &&
+    targetKind === 'activity' &&
+    goalType !== 'none' &&
+    supportsSide
+  )
+}
+
+/** Returns true when a regular Workout Routine item has a non-`'none'` goal type and a positive value. */
+export function hasPositiveWorkoutGoal(
+  goalType: WorkoutRoutineGoalType | null | undefined,
+  goalValue: number | null | undefined,
+): goalValue is number {
+  return Boolean(
+    goalType &&
+      goalType !== 'none' &&
+      goalValue !== null &&
+      goalValue !== undefined &&
+      goalValue > 0,
+  )
+}
+
+/** Formats a regular Workout Routine item's target label (`각 {goal}{unit}` or `{goal}{unit}`). */
+export function formatGoalTargetLabel(
+  goalType: WorkoutRoutineGoalType,
+  goalValue: number | null,
+  goalPerSide = false,
+): string {
+  const unit = WORKOUT_GOAL_UNIT_LABEL[goalType]
+  return goalPerSide ? `각 ${goalValue}${unit}` : `${goalValue}${unit}`
+}
+
+/** Formats a regular Workout Routine item's goal progress label (`각 {goal}{unit}` or `{current} / {goal}{unit}`). */
+export function formatGoalProgressLabel(
+  goalType: WorkoutRoutineGoalType,
+  goalValue: number | null,
+  currentValue: number,
+  goalPerSide = false,
+): string {
+  if (goalPerSide) {
+    return formatGoalTargetLabel(goalType, goalValue, true)
+  }
+  return `${currentValue} / ${formatGoalTargetLabel(goalType, goalValue, false)}`
+}
+
+export interface RegularActivityActionState {
+  quickLogLabel: string | null
+  showTimerControls: boolean
+  hasSideField: boolean
+  recommendedSide: EntrySide | null
+  hasMultipleActions: boolean
+}
+
+/** Derives quick-log label, timer control visibility, recommended side, and layout density
+ *  for a regular Workout Routine activity row or Muscle Group child activity row. */
+export function resolveRegularActivityActionState({
+  activityType,
+  canEdit,
+  latestByActivity,
+  sideBadge,
+  runningTimer,
+  hasExtraActions = false,
+}: {
+  activityType: ActivityTypeItem | null
+  canEdit: boolean
+  latestByActivity?: Record<string, LatestEntryTemplate>
+  sideBadge: WorkoutSideBadgeState | null
+  runningTimer: EntryItem | null
+  hasExtraActions?: boolean
+}): RegularActivityActionState {
+  const latestEntry = activityType ? latestByActivity?.[String(activityType.id)] : undefined
+  const latestTemplate =
+    canEdit && activityType && !activityType.supports_timer ? latestEntry : undefined
+  const quickLogLabel =
+    latestTemplate && activityType
+      ? getWorkoutQuickLogLabel(latestTemplate.details, Boolean(activityType.template_fields?.side))
+      : null
+  const showTimerControls = canEdit && Boolean(activityType?.supports_timer)
+  const hasSideField = Boolean(activityType?.template_fields?.side)
+  const recommendedSide = hasSideField
+    ? computeRecommendedSide(sideBadge, latestEntry?.details.side)
+    : null
+  const hasMultipleActions =
+    Boolean(runningTimer) ||
+    Boolean(quickLogLabel && activityType) ||
+    (showTimerControls && Boolean(activityType)) ||
+    hasExtraActions
+
+  return {
+    quickLogLabel,
+    showTimerControls,
+    hasSideField,
+    recommendedSide,
+    hasMultipleActions,
+  }
+}
+
+/** Builds a one-tap quick-log Entry payload from the previous Entry template,
+ *  flipping `side` to the opposite side when side tracking is enabled. */
+export function buildQuickLogWorkoutEntryPayload(
+  activityType: ActivityTypeItem,
+  latestEntry: LatestEntryTemplate,
+  startedAtIso = new Date().toISOString(),
+): EntryCreatePayload {
+  const details = structuredClone(latestEntry.details)
+  if (activityType.template_fields?.side) {
+    details.side = getOppositeSide(latestEntry.details.side)
+  }
+  return {
+    activity_type_id: activityType.id,
+    started_at: startedAtIso,
+    ended_at: null,
+    memo: null,
+    details,
+  }
 }
 
 function getEntryRepsCount(entry: EntryItem): number {
@@ -566,14 +699,22 @@ export function projectWorkoutToday({
       for (const item of orderedItems) {
         const goalType: WorkoutRoutineGoalType = item.goal_type ?? 'none'
         const goalValue = item.goal_value ?? null
-        const hasGoal = goalType !== 'none' && goalValue !== null && goalValue > 0
+        const hasGoal = hasPositiveWorkoutGoal(goalType, goalValue)
 
         if (item.activity_type_id !== null) {
           const activityType = activityById.get(item.activity_type_id) ?? null
           const todayEntries = todayEntriesByActivityId.get(item.activity_type_id) ?? []
           const currentValue = computeRegularItemCurrentValue(goalType, todayEntries)
           const sideEnabled = Boolean(activityType?.template_fields?.side)
-          const effectiveGoalPerSide = Boolean(item.goal_per_side) && sideEnabled && hasGoal
+          const effectiveGoalPerSide =
+            Boolean(item.goal_per_side) &&
+            canUseGoalPerSide({
+              routineType: routine.routine_type,
+              targetKind: 'activity',
+              goalType,
+              supportsSide: sideEnabled,
+            }) &&
+            hasGoal
           const sideBadge = computeWorkoutSideBadge(
             goalType,
             activityType,

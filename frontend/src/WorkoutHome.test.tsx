@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TrackerShell } from './components/TrackerShell'
@@ -5609,5 +5609,234 @@ describe('Workout home unified today section', () => {
     await waitFor(() => {
       expect(within(expandedPlankRow).getByRole('button', { expanded: false })).toBeInTheDocument()
     })
+  })
+
+  it('isolates muscle-group pending localStorage by day, tolerates malformed JSON, cleans up empty keys, and hides mutations for Viewer', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    const muscleGroups: WorkoutMuscleGroup[] = [
+      {
+        id: 1,
+        tracker_id: 20,
+        name: '하체',
+        color: 'emerald',
+        display_order: 1,
+        created_at: '2026-12-19T00:00:00Z',
+        updated_at: '2026-12-19T00:00:00Z',
+      },
+    ]
+    const squat = makeWorkoutActivityType({
+      id: 801,
+      code: 'squat',
+      name: '스쿼트',
+      muscle_group_id: 1,
+      template_fields: { sets: true, reps: false, memo: true },
+    })
+    const routines: WorkoutRoutine[] = [
+      makeWorkoutRoutine({
+        id: 801,
+        name: '하체 루틴',
+        items: [
+          {
+            id: 8011,
+            routine_id: 801,
+            activity_type_id: null,
+            muscle_group_id: 1,
+            goal_type: 'sets',
+            goal_value: 6,
+            metric_unit: null,
+            note: null,
+            display_order: 1,
+          },
+        ],
+      }),
+    ]
+
+    // Yesterday's pending entry should not leak into today; malformed today entry should not crash
+    localStorage.setItem('familytime:workout-mg-pending:20:2026-12-19', JSON.stringify({ '8011': [801] }))
+    localStorage.setItem('familytime:workout-mg-pending:20:2026-12-20', '{invalid-json')
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...WORKOUT_TRACKER, activity_types: [squat] }],
+      muscleGroups,
+      workoutRoutines: routines,
+    })
+
+    const { unmount } = render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const card = await screen.findByTestId('workout-routine-card-801')
+    expect(within(card).queryByText('스쿼트')).not.toBeInTheDocument()
+
+    // Add and remove last pending activity -> localStorage key is cleaned up
+    await user.click(within(card).getByRole('button', { name: '+ 활동 추가' }))
+    await user.click(
+      within(within(card).getByRole('region', { name: '하체 활동 선택' })).getByRole('button', {
+        name: '스쿼트',
+      }),
+    )
+    expect(localStorage.getItem('familytime:workout-mg-pending:20:2026-12-20')).toBe(
+      JSON.stringify({ '8011': [801] }),
+    )
+    await user.click(within(card).getByRole('button', { name: '스쿼트 제거' }))
+    expect(localStorage.getItem('familytime:workout-mg-pending:20:2026-12-20')).toBeNull()
+
+    // Persisted pending activity in Viewer mode hides + 활동 추가 and × removal
+    localStorage.setItem(
+      'familytime:workout-mg-pending:20:2026-12-20',
+      JSON.stringify({ '8011': [801] }),
+    )
+    unmount()
+
+    const viewerTransport = createInMemoryTrackerTransport({
+      trackers: [{ ...WORKOUT_TRACKER, my_role: 'Viewer', activity_types: [squat] }],
+      muscleGroups,
+      workoutRoutines: routines,
+    })
+    render(
+      <TrackerShell
+        key="mg-viewer"
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={viewerTransport}
+      />,
+    )
+
+    const viewerCard = await screen.findByTestId('workout-routine-card-801')
+    expect(within(viewerCard).getByText('스쿼트')).toBeInTheDocument()
+    expect(within(viewerCard).queryByRole('button', { name: '+ 활동 추가' })).not.toBeInTheDocument()
+    expect(within(viewerCard).queryByRole('button', { name: '스쿼트 제거' })).not.toBeInTheDocument()
+    expect(within(viewerCard).getByRole('button', { name: '+ 기록' })).toBeDisabled()
+  })
+
+  it('prevents synchronous same-tick duplicate quick-log and timer-start calls', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 20, 10, 0, 0))
+
+    const quickAct = makeWorkoutActivityType({
+      id: 811,
+      code: 'pushup_dup',
+      name: '푸시업 중복방지',
+      supports_timer: false,
+      template_fields: { sets: false, reps: true, memo: true },
+    })
+    const timerAct = makeWorkoutActivityType({
+      id: 812,
+      code: 'plank_dup',
+      name: '플랭크 중복방지',
+      supports_timer: true,
+      template_fields: { sets: false, reps: false, duration_seconds: true, side: false, memo: true },
+    })
+    const routines: WorkoutRoutine[] = [
+      makeWorkoutRoutine({
+        id: 811,
+        name: '중복 방지 루틴',
+        items: [
+          {
+            id: 8111,
+            routine_id: 811,
+            activity_type_id: 811,
+            goal_type: 'reps',
+            goal_value: 100,
+            metric_unit: null,
+            note: null,
+            display_order: 1,
+          },
+          {
+            id: 8112,
+            routine_id: 811,
+            activity_type_id: 812,
+            goal_type: 'seconds',
+            goal_value: 120,
+            metric_unit: null,
+            note: null,
+            display_order: 2,
+          },
+        ],
+      }),
+    ]
+
+    const transport = createInMemoryTrackerTransport({
+      trackers: [{ ...WORKOUT_TRACKER, activity_types: [quickAct, timerAct] }],
+      workoutRoutines: routines,
+      entries: [
+        makeWorkoutTestEntry(
+          8101,
+          quickAct,
+          { reps: 20 },
+          new Date(2026, 11, 19, 9, 0, 0).toISOString(),
+        ),
+      ],
+    })
+
+    const origCreateEntry = transport.createEntry.bind(transport)
+    let resolveCreate!: () => void
+    let createCalls = 0
+    vi.spyOn(transport, 'createEntry').mockImplementation(async (trackerId, payload) => {
+      createCalls += 1
+      await new Promise<void>((resolve) => {
+        resolveCreate = resolve
+      })
+      return origCreateEntry(trackerId, payload)
+    })
+
+    const origStartTimer = transport.startTimer.bind(transport)
+    let resolveStart!: () => void
+    let startCalls = 0
+    vi.spyOn(transport, 'startTimer').mockImplementation(async (trackerId, payload) => {
+      startCalls += 1
+      await new Promise<void>((resolve) => {
+        resolveStart = resolve
+      })
+      return origStartTimer(trackerId, payload)
+    })
+
+    render(
+      <TrackerShell
+        member={MEMBER}
+        isAdminRoute={false}
+        onLogout={async () => {}}
+        transport={transport}
+      />,
+    )
+
+    const card = await screen.findByTestId('workout-routine-card-811')
+    const quickBtn = within(getRoutineItemRow(card, '푸시업 중복방지')).getByRole('button', {
+      name: '⚡ 20회',
+    })
+    const timerBtn = within(getRoutineItemRow(card, '플랭크 중복방지')).getByRole('button', {
+      name: '▶ 시작',
+    })
+
+    // Fire two synchronous clicks in the same React batch for each button
+    act(() => {
+      fireEvent.click(quickBtn)
+      fireEvent.click(quickBtn)
+      fireEvent.click(timerBtn)
+      fireEvent.click(timerBtn)
+    })
+
+    await waitFor(() => {
+      expect(createCalls).toBe(1)
+      expect(startCalls).toBe(1)
+    })
+
+    resolveCreate()
+    resolveStart()
+
+    await waitFor(() => {
+      expect(within(card).getByText('20 / 100회')).toBeInTheDocument()
+    })
+    expect(createCalls).toBe(1)
+    expect(startCalls).toBe(1)
   })
 })
