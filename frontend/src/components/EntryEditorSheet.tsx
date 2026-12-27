@@ -135,27 +135,31 @@ function buildEffectivePayload({
   return buildDetails ? { ...payload, details: buildDetails(draft) } : payload
 }
 
-function EntryEditorHeader({
-  titleId,
-  formId,
-  iconCode,
-  title,
-  dismissLabel,
-  submitLabel,
-  showSubmit,
-  submitting,
-  onClose,
-}: {
+export interface BottomSheetActionHeaderProps {
   titleId: string
-  formId: string
-  iconCode: string
   title: string
+  iconCode?: string
   dismissLabel: string
-  submitLabel?: string
-  showSubmit: boolean
-  submitting: boolean
   onClose: () => void
-}) {
+  formId?: string
+  submitLabel?: string
+  submitting?: boolean
+}
+
+/**
+ * Shared pinned bottom-sheet header with `[dismiss | title | submit]` layout.
+ * Links the submit button to an external `<form id={formId}>` via the HTML5 `form` attribute.
+ */
+export function BottomSheetActionHeader({
+  titleId,
+  title,
+  iconCode,
+  dismissLabel,
+  onClose,
+  formId,
+  submitLabel,
+  submitting = false,
+}: BottomSheetActionHeaderProps) {
   return (
     <div className="flex items-center justify-between gap-2">
       <button
@@ -166,12 +170,12 @@ function EntryEditorHeader({
         {dismissLabel}
       </button>
       <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 text-[var(--ft-text-primary)]">
-        <ActivityIcon code={iconCode} className="h-4 w-4 shrink-0" />
+        {iconCode ? <ActivityIcon code={iconCode} className="h-4 w-4 shrink-0" /> : null}
         <h2 id={titleId} className="truncate text-base font-bold text-[var(--ft-text-primary)]">
           {title}
         </h2>
       </div>
-      {showSubmit && submitLabel ? (
+      {formId && submitLabel ? (
         <button
           type="submit"
           form={formId}
@@ -347,16 +351,15 @@ export function EntryEditorSheet({
       labelledBy={titleId}
       scrollBodyRef={scrollBodyRef}
       header={
-        <EntryEditorHeader
+        <BottomSheetActionHeader
           titleId={titleId}
-          formId={formId}
-          iconCode={iconCode}
           title={title}
+          iconCode={iconCode}
           dismissLabel={resolvedDismissLabel}
-          submitLabel={submitLabel}
-          showSubmit={!readOnly && Boolean(submitLabel)}
-          submitting={submitting}
           onClose={onClose}
+          formId={!readOnly && submitLabel ? formId : undefined}
+          submitLabel={!readOnly ? submitLabel : undefined}
+          submitting={submitting}
         />
       }
     >

@@ -13,6 +13,7 @@ import {
 import { isActivityColorKey, type ActivityColorKey } from '../utils/activityColor'
 import { canUseGoalPerSide } from '../utils/workoutToday'
 import { ColorSwatchPicker } from './ColorSwatchPicker'
+import { BottomSheetActionHeader } from './EntryEditorSheet'
 import { BottomSheetDialog } from './NativeDialog'
 
 const GOAL_TYPE_OPTIONS: readonly { value: WorkoutRoutineGoalType; label: string }[] = [
@@ -56,10 +57,12 @@ export function WorkoutRoutineModal({
   onSave,
 }: WorkoutRoutineModalProps) {
   const titleId = useId()
+  const formId = useId()
   const nameInputId = useId()
   const typeSelectId = useId()
   const memoInputId = useId()
   const formRef = useRef<HTMLFormElement>(null)
+  const scrollBodyRef = useRef<HTMLDivElement | null>(null)
   useAccessibleFormValidation(formRef)
 
   const activeActivityTypes = activityTypes.filter((a) => a.is_active)
@@ -165,12 +168,19 @@ export function WorkoutRoutineModal({
     setItems((prev) => prev.filter((item) => item.key !== key))
   }
 
+  const showError = (message: string) => {
+    setError(message)
+    if (scrollBodyRef.current) {
+      scrollBodyRef.current.scrollTop = 0
+    }
+  }
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
     const trimmedName = name.trim()
     if (!trimmedName) {
-      setError('루틴 이름을 입력해 주세요.')
+      showError('루틴 이름을 입력해 주세요.')
       return
     }
 
@@ -182,13 +192,13 @@ export function WorkoutRoutineModal({
     for (let i = 0; i < items.length; i++) {
       const item = items[i]
       if (routineType === 'benchmark' && item.target_type === 'muscle_group') {
-        setError('기록 측정 루틴은 개별 활동만 포함할 수 있습니다.')
+        showError('기록 측정 루틴은 개별 활동만 포함할 수 있습니다.')
         return
       }
       const isMuscleGroup = routineType === 'regular' && item.target_type === 'muscle_group'
       const targetId = parsePositiveId(isMuscleGroup ? item.muscle_group_id : item.activity_type_id)
       if (targetId === null) {
-        setError(
+        showError(
           `${i + 1}번째 항목의 ${isMuscleGroup ? '운동 부위를' : '활동을'} 선택해 주세요.`,
         )
         return
@@ -207,7 +217,7 @@ export function WorkoutRoutineModal({
       if (item.goal_type !== 'none') {
         const parsed = parsePositiveId(item.goal_value)
         if (parsed === null) {
-          setError(`${i + 1}번째 항목의 목표 값을 1 이상의 정수로 입력해 주세요.`)
+          showError(`${i + 1}번째 항목의 목표 값을 1 이상의 정수로 입력해 주세요.`)
           return
         }
         goalValue = parsed
@@ -234,7 +244,7 @@ export function WorkoutRoutineModal({
     try {
       const err = await onSave(payload, initialRoutine?.id ?? null)
       if (err) {
-        setError(err)
+        showError(err)
         return
       }
       onClose()
@@ -244,30 +254,34 @@ export function WorkoutRoutineModal({
   }
 
   return (
-    <BottomSheetDialog open={open} onClose={onClose} labelledBy={titleId} lightDismiss>
-      <div className="w-full">
-        <div className="flex items-center justify-between gap-2 border-b border-[var(--ft-border)] pb-3">
-          <h3 id={titleId} className="min-w-0 text-base font-bold text-[var(--ft-text-primary)]">
-            {initialRoutine ? '운동 루틴 수정' : '운동 루틴 추가'}
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)]"
-          >
-            닫기
-          </button>
-        </div>
+    <BottomSheetDialog
+      open={open}
+      onClose={onClose}
+      labelledBy={titleId}
+      lightDismiss
+      scrollBodyRef={scrollBodyRef}
+      header={
+        <BottomSheetActionHeader
+          titleId={titleId}
+          title={initialRoutine ? '운동 루틴 수정' : '운동 루틴 추가'}
+          dismissLabel="취소"
+          onClose={onClose}
+          formId={formId}
+          submitLabel={saving ? '저장 중...' : '저장'}
+          submitting={saving}
+        />
+      }
+    >
+      {error && (
+        <p
+          role="alert"
+          className="mb-3 rounded-xl border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
+        >
+          {error}
+        </p>
+      )}
 
-        <form ref={formRef} noValidate onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3.5">
-          {error && (
-            <p
-              role="alert"
-              className="rounded-xl border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
-            >
-              {error}
-            </p>
-          )}
+      <form id={formId} ref={formRef} noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
@@ -566,24 +580,7 @@ export function WorkoutRoutineModal({
             )}
           </div>
 
-          <div className="flex items-center justify-end gap-2 border-t border-[var(--ft-border)] pt-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border border-[var(--ft-border-strong)] px-3.5 py-2 text-xs font-semibold text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
-            >
-              취소
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-xl bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-60"
-            >
-              {saving ? '저장 중...' : '저장'}
-            </button>
-          </div>
-        </form>
-      </div>
+      </form>
     </BottomSheetDialog>
   )
 }

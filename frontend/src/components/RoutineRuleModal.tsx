@@ -30,6 +30,7 @@ import {
   toOptionalLocalDateTimeInputValue,
   type ExpirationPreset,
 } from '../utils/routineRules'
+import { BottomSheetActionHeader } from './EntryEditorSheet'
 import { BottomSheetDialog } from './NativeDialog'
 import { RoutineGuideCard } from './RoutineGuideCard'
 
@@ -419,7 +420,9 @@ export function RoutineRuleModal({
   onSave,
 }: RoutineRuleModalProps) {
   const titleId = useId()
+  const formId = useId()
   const formRef = useRef<HTMLFormElement>(null)
+  const scrollBodyRef = useRef<HTMLDivElement | null>(null)
   useAccessibleFormValidation(formRef)
 
   const [referenceNowMs, setReferenceNowMs] = useState(() => Date.now())
@@ -511,6 +514,13 @@ export function RoutineRuleModal({
     [draft, activityTypes, referenceNowMs],
   )
 
+  const showError = (message: string) => {
+    setError(message)
+    if (scrollBodyRef.current) {
+      scrollBodyRef.current.scrollTop = 0
+    }
+  }
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     const expirationChanged = draft.expiresAt !== (initialRule?.expires_at ?? null)
@@ -521,7 +531,7 @@ export function RoutineRuleModal({
       rejectPastExpirationNowMs: shouldRejectPast ? Date.now() : undefined,
     })
     if (!compiled.ok) {
-      setError(compiled.error)
+      showError(compiled.error)
       return
     }
 
@@ -530,7 +540,7 @@ export function RoutineRuleModal({
     try {
       const err = await onSave(compiled.payload, draft.editingRuleId)
       if (err) {
-        setError(err)
+        showError(err)
         return
       }
       onClose()
@@ -574,37 +584,44 @@ export function RoutineRuleModal({
   const expirationPreview = formatExpirationLabel(draft.expiresAt, referenceNowMs)
 
   return (
-    <BottomSheetDialog open={open} onClose={onClose} labelledBy={titleId} lightDismiss>
-      <div className="w-full">
-        <div className="flex items-center justify-between gap-2 border-b border-[var(--ft-border)] pb-3">
-          <h3 id={titleId} className="min-w-0 text-base font-bold text-[var(--ft-text-primary)]">
-            {resolvedTitle}
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium text-[var(--ft-text-muted)] hover:bg-[var(--ft-bg-muted)]"
-          >
-            닫기
-          </button>
-        </div>
+    <BottomSheetDialog
+      open={open}
+      onClose={onClose}
+      labelledBy={titleId}
+      lightDismiss
+      scrollBodyRef={scrollBodyRef}
+      header={
+        <BottomSheetActionHeader
+          titleId={titleId}
+          title={resolvedTitle}
+          dismissLabel="취소"
+          onClose={onClose}
+          formId={formId}
+          submitLabel={submitLabel}
+          submitting={saving}
+        />
+      }
+    >
+      {error && (
+        <p
+          role="alert"
+          className="mb-3 rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
+        >
+          {error}
+        </p>
+      )}
 
-        <form ref={formRef} noValidate onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3.5">
-          {draft.hadInactiveReferences && (
-            <p className="rounded-lg border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-3 py-2 text-xs text-[var(--ft-warn-text)]">
-              비활성화된 활동 유형은 선택에서 제외되었습니다.
-            </p>
-          )}
-          {draft.hadInvalidFilters && (
-            <p className="rounded-lg border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-3 py-2 text-xs text-[var(--ft-warn-text)]">
-              변경되거나 삭제된 세부 옵션 필터는 선택에서 제외되었습니다.
-            </p>
-          )}
-          {error && (
-            <p role="alert" className="rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]">
-              {error}
-            </p>
-          )}
+      <form id={formId} ref={formRef} noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
+        {draft.hadInactiveReferences && (
+          <p className="rounded-lg border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-3 py-2 text-xs text-[var(--ft-warn-text)]">
+            비활성화된 활동 유형은 선택에서 제외되었습니다.
+          </p>
+        )}
+        {draft.hadInvalidFilters && (
+          <p className="rounded-lg border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-3 py-2 text-xs text-[var(--ft-warn-text)]">
+            변경되거나 삭제된 세부 옵션 필터는 선택에서 제외되었습니다.
+          </p>
+        )}
 
           <div>
             <label htmlFor={`${titleId}-name`} className="block text-xs font-semibold text-[var(--ft-text-secondary)]">
@@ -1136,24 +1153,7 @@ export function RoutineRuleModal({
             <RoutineGuideCard card={previewCard} testId="routine-rule-preview" />
           </div>
 
-          <div className="flex flex-wrap justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] px-3 py-2 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
-            >
-              취소
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-4 py-2 text-xs font-semibold text-[var(--ft-accent-fg)] hover:opacity-90 disabled:opacity-50"
-            >
-              {submitLabel}
-            </button>
-          </div>
-        </form>
-      </div>
+      </form>
     </BottomSheetDialog>
   )
 }

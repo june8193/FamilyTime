@@ -817,4 +817,74 @@ describe('RoutineRuleModal', () => {
       )
     })
   })
+
+  it('uses pinned [취소 | 제목 | 저장] header with form association, removes duplicate buttons and ft-safe-bottom, and scrolls alert banner to top on error', async () => {
+    const onSave = vi.fn(async () => '일과 규칙 서버 오류')
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+
+    render(
+      <RoutineRuleModal
+        open
+        initialRule={makeRule({
+          source_activity_type_ids: [1, 99],
+          target_activity_type_ids: [],
+        })}
+        activityTypes={ACTIVITY_TYPES}
+        onClose={onClose}
+        onSave={onSave}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: '일과 규칙 편집' })
+    expect(dialog.querySelector('.ft-safe-bottom')).toBeNull()
+
+    const form = dialog.querySelector('form')!
+    expect(form).not.toBeNull()
+    expect(form.id).toBeTruthy()
+
+    const scrollContainer = form.parentElement!
+    expect(scrollContainer).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto')
+
+    const cancelButtons = within(dialog).getAllByRole('button', { name: '취소' })
+    const saveButtons = within(dialog).getAllByRole('button', { name: '규칙 저장' })
+    expect(cancelButtons).toHaveLength(1)
+    expect(saveButtons).toHaveLength(1)
+    expect(within(dialog).queryByRole('button', { name: '닫기' })).not.toBeInTheDocument()
+
+    const cancelBtn = cancelButtons[0]
+    const saveBtn = saveButtons[0]
+    expect(cancelBtn).toHaveClass('shrink-0', 'whitespace-nowrap')
+    expect(saveBtn).toHaveClass('shrink-0', 'whitespace-nowrap')
+    expect(saveBtn).toHaveAttribute('type', 'submit')
+    expect(saveBtn).toHaveAttribute('form', form.id)
+    expect(scrollContainer).not.toContainElement(cancelBtn)
+    expect(scrollContainer).not.toContainElement(saveBtn)
+    expect(scrollContainer).not.toContainElement(within(dialog).getByRole('heading', { name: '일과 규칙 편집' }))
+
+    // Client validation error places alert first (above warning banners & form) and resets scrollTop to 0
+    await user.clear(within(dialog).getByLabelText('규칙 이름'))
+    scrollContainer.scrollTop = 260
+    await user.click(saveBtn)
+
+    const validationAlert = await within(dialog).findByRole('alert')
+    expect(validationAlert).toHaveTextContent('규칙 이름을 입력해 주세요.')
+    expect(scrollContainer.firstElementChild).toBe(validationAlert)
+    expect(scrollContainer.scrollTop).toBe(0)
+    expect(onSave).not.toHaveBeenCalled()
+
+    // Server error also places alert first and resets scrollTop to 0
+    await user.type(within(dialog).getByLabelText('규칙 이름'), '유효한 규칙')
+    scrollContainer.scrollTop = 340
+    await user.click(saveBtn)
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledTimes(1)
+    })
+    const serverAlert = await within(dialog).findByRole('alert')
+    expect(serverAlert).toHaveTextContent('일과 규칙 서버 오류')
+    expect(scrollContainer.firstElementChild).toBe(serverAlert)
+    expect(scrollContainer.scrollTop).toBe(0)
+    expect(onClose).not.toHaveBeenCalled()
+  })
 })
