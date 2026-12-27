@@ -4,6 +4,7 @@ import { readErrorDetail } from '../utils/api'
 import { AdminLogStorageSettings } from './AdminLogStorageSettings'
 import {
   getChoiceChipClass,
+  getFilterChipControlClass,
   GHOST_BTN_CLASS,
   MUTED_BADGE_TONE_CLASS,
   PRIMARY_COMPACT_BTN_CLASS,
@@ -127,13 +128,6 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
     }
   }
 
-  const getFilterControlClass = (active: boolean) =>
-    `h-[30px] shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors ${
-      active
-        ? 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-        : 'bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]'
-    }`
-
   return (
     <div className="space-y-3">
       <div
@@ -148,7 +142,7 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
             id={`${idPrefix}-level`}
             value={levelFilter}
             onChange={(e) => setLevelFilter(e.target.value as '' | LogLevel)}
-            className={getFilterControlClass(Boolean(levelFilter))}
+            className={getFilterChipControlClass(Boolean(levelFilter))}
           >
             <option value="">전체 레벨</option>
             <option value="ERROR">ERROR</option>
@@ -165,7 +159,7 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
             id={`${idPrefix}-source`}
             value={sourceFilter}
             onChange={(e) => setSourceFilter(e.target.value as '' | LogSource)}
-            className={getFilterControlClass(Boolean(sourceFilter))}
+            className={getFilterChipControlClass(Boolean(sourceFilter))}
           >
             <option value="">전체 소스</option>
             <option value="backend">backend</option>
@@ -183,7 +177,7 @@ export function AdminSystemLogsPanel({ onLogsAcknowledged }: AdminSystemLogsPane
             type="date"
             value={dateFilter}
             onChange={(e) => setDateFilter(e.target.value)}
-            className={getFilterControlClass(Boolean(dateFilter))}
+            className={getFilterChipControlClass(Boolean(dateFilter))}
           />
         </div>
 

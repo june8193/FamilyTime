@@ -5,7 +5,9 @@ import { readErrorDetail } from '../utils/api'
 import { copyTextToClipboard, formatApiKeyTimestamp } from '../utils/apiKeys'
 import {
   DANGER_COMPACT_BTN_CLASS,
+  GHOST_BTN_CLASS,
   GHOST_DANGER_BTN_CLASS,
+  PRIMARY_COMPACT_BTN_CLASS,
   TONAL_BTN_CLASS,
 } from './layoutStyles'
 import { NativeDialog } from './NativeDialog'
@@ -215,7 +217,7 @@ export function AdminOAuthClientsSection() {
         <button
           type="submit"
           disabled={submitting}
-          className="rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-medium text-[var(--ft-accent-fg)] transition hover:opacity-90 disabled:opacity-50"
+          className={PRIMARY_COMPACT_BTN_CLASS}
         >
           클라이언트 발급
         </button>
@@ -224,7 +226,7 @@ export function AdminOAuthClientsSection() {
       {revealedClient && (
         <div
           data-testid="one-time-oauth-secret-panel"
-          className="mt-3 rounded-xl border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] p-3.5 text-[var(--ft-text-primary)]"
+          className="mt-3 rounded-xl bg-[var(--ft-warn-bg)] p-3.5 text-[var(--ft-text-primary)]"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -241,7 +243,7 @@ export function AdminOAuthClientsSection() {
                 setRevealedClient(null)
                 setCopyFeedback('')
               }}
-              className="shrink-0 rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+              className={GHOST_BTN_CLASS}
             >
               닫기
             </button>
@@ -262,7 +264,7 @@ export function AdminOAuthClientsSection() {
             ].map((cred) => (
               <div
                 key={cred.label}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--ft-border)] bg-[var(--ft-bg-surface)] px-2.5 py-1.5"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--ft-bg-surface)] px-2.5 py-1.5"
               >
                 <div className="min-w-0 flex-1">
                   <span className="block ft-text-xs text-[var(--ft-text-muted)]">{cred.label}</span>
@@ -273,7 +275,7 @@ export function AdminOAuthClientsSection() {
                 <button
                   type="button"
                   onClick={() => void handleCopy(cred.value)}
-                  className="shrink-0 rounded-md border border-[var(--ft-border-strong)] bg-[var(--ft-bg-subtle)] px-2 py-1 ft-text-xs font-medium text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)]"
+                  className={GHOST_BTN_CLASS}
                 >
                   {cred.copyLabel}
                 </button>

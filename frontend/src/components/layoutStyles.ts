@@ -44,8 +44,10 @@ export const MUTED_BADGE_TONE_CLASS =
 
 export const SUMMARY_KPI_TILE_CLASS = 'min-w-0 rounded-xl bg-[var(--ft-bg-subtle)] p-2.5'
 
-const CHOICE_CHIP_BASE_CLASS =
-  'ft-touch-target inline-flex h-[30px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors'
+const CHIP_GEOMETRY_CLASS =
+  'inline-flex h-[30px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors'
+
+const CHOICE_CHIP_BASE_CLASS = `ft-touch-target ${CHIP_GEOMETRY_CLASS}`
 
 const CHOICE_CHIP_LABEL_STATE_CLASS =
   'cursor-pointer select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--ft-accent)] has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50'
@@ -68,12 +70,20 @@ function getChoiceChipToneClass(
     : 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
 }
 
+export function getFilterChipControlClass(
+  isSelected: boolean,
+  tone: ChoiceChipTone = 'accent',
+  idleSurface: ChoiceChipIdleSurface = 'subtle',
+): string {
+  return `${CHIP_GEOMETRY_CLASS} ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS} ${getChoiceChipToneClass(isSelected, tone, idleSurface)}`
+}
+
 export function getChoiceChipClass(
   isSelected: boolean,
   tone: ChoiceChipTone = 'accent',
   idleSurface: ChoiceChipIdleSurface = 'subtle',
 ): string {
-  return `${CHOICE_CHIP_BASE_CLASS} ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS} ${getChoiceChipToneClass(isSelected, tone, idleSurface)}`
+  return `ft-touch-target ${getFilterChipControlClass(isSelected, tone, idleSurface)}`
 }
 
 export function getChoiceChipLabelClass(

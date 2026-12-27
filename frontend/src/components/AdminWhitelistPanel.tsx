@@ -7,6 +7,7 @@ import {
   PRIMARY_COMPACT_BTN_CLASS,
   STATUS_BADGE_BASE_CLASS,
   STATUS_BADGE_TONE_CLASSES,
+  TONAL_BTN_CLASS,
 } from './layoutStyles'
 
 export interface AdminMember {
@@ -231,20 +232,20 @@ export function AdminWhitelistPanel() {
           aria-expanded={addFormOpen}
           aria-controls={addFormId}
           onClick={() => setAddFormOpen((prev) => !prev)}
-          className="shrink-0 whitespace-nowrap rounded-lg border border-[var(--ft-border-strong)] bg-[var(--ft-bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ft-text-primary)] transition hover:bg-[var(--ft-bg-subtle)]"
+          className={TONAL_BTN_CLASS}
         >
           + 구성원 추가
         </button>
       </div>
 
       {error && (
-        <p role="alert" className="mt-3 rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]">
+        <p role="alert" className="mt-3 rounded-xl bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]">
           {error}
         </p>
       )}
 
       {addFormOpen && (
-      <form id={addFormId} ref={addFormRef} onSubmit={(e) => void handleAddMember(e)} className="mt-4 space-y-2.5 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3.5">
+      <form id={addFormId} ref={addFormRef} onSubmit={(e) => void handleAddMember(e)} className="mt-4 space-y-2.5 rounded-xl bg-[var(--ft-bg-subtle)] p-3.5">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <div>
             <label htmlFor={emailInputId} className="block text-xs font-medium text-[var(--ft-text-secondary)]">
@@ -300,7 +301,7 @@ export function AdminWhitelistPanel() {
           <button
             type="submit"
             disabled={submitting}
-            className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-medium text-[var(--ft-accent-fg)] transition hover:opacity-90 disabled:opacity-50"
+            className={PRIMARY_COMPACT_BTN_CLASS}
           >
             구성원 추가
           </button>
@@ -419,7 +420,7 @@ export function AdminWhitelistPanel() {
                       aria-haspopup="menu"
                       aria-controls={isMenuOpen ? menuId : undefined}
                       onClick={() => setOpenMenuId((prev) => (prev === member.id ? null : member.id))}
-                      className={`${GHOST_ICON_BTN_CLASS} text-sm font-bold`}
+                      className={GHOST_ICON_BTN_CLASS}
                     >
                       ⋯
                     </button>

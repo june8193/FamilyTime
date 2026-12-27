@@ -8,6 +8,7 @@ import {
   ENTRY_TIME_STEPPER_GROUP_CLASS,
   getChoiceChipClass,
   getChoiceChipLabelClass,
+  getFilterChipControlClass,
   getSegmentedThumbClass,
   GHOST_ACCENT_BTN_CLASS,
   GHOST_BTN_CLASS,
@@ -118,6 +119,14 @@ describe('5-tier control hierarchy shared styles', () => {
     expect(tokens(getChoiceChipLabelClass(false, 'accent', 'surface'))).toContain(
       'bg-[var(--ft-bg-surface)]',
     )
+
+    const filterCtrl = tokens(getFilterChipControlClass(true))
+    expect(filterCtrl).toContain('h-[30px]')
+    expect(filterCtrl).toContain('rounded-lg')
+    expect(filterCtrl).toContain('focus-visible:outline-2')
+    expect(filterCtrl).toContain('disabled:cursor-not-allowed')
+    expect(filterCtrl).not.toContain('ft-touch-target')
+    expect(filterCtrl).not.toContain('border')
 
     const tealSelected = tokens(getChoiceChipLabelClass(true, 'teal'))
     expect(tealSelected).toContain('ft-touch-target')

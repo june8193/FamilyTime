@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import type { LogSettingsResponse, UpdateLogSettingsRequest } from '../types/logs'
 import { readErrorDetail } from '../utils/api'
+import { PRIMARY_COMPACT_BTN_CLASS } from './layoutStyles'
 
 export interface AdminLogStorageSettingsProps {
   id?: string
@@ -121,7 +122,7 @@ export function AdminLogStorageSettings({
     <section
       id={id}
       aria-labelledby={`${idPrefix}-heading`}
-      className="space-y-3 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-3.5"
+      className="space-y-3 rounded-xl bg-[var(--ft-bg-subtle)] p-3.5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -140,7 +141,7 @@ export function AdminLogStorageSettings({
         <div
           role="alert"
           data-testid="log-fallback-warning"
-          className="rounded-lg border border-[var(--ft-warn-border)] bg-[var(--ft-warn-bg)] px-3 py-2 text-xs text-[var(--ft-warn-text)]"
+          className="rounded-xl bg-[var(--ft-warn-bg)] px-3 py-2 text-xs text-[var(--ft-warn-text)]"
         >
           <p className="font-semibold">
             대상 로그 경로에 쓸 수 없어 기본 경로(<code className="break-all font-mono">{settings.active_log_dir}</code>)로 폴백 중입니다.
@@ -154,7 +155,7 @@ export function AdminLogStorageSettings({
       {loadError && (
         <div
           role="alert"
-          className="rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
+          className="rounded-xl bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
         >
           {loadError}
         </div>
@@ -211,7 +212,7 @@ export function AdminLogStorageSettings({
         <button
           type="submit"
           disabled={loading || saving}
-          className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--ft-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--ft-accent-fg)] transition hover:opacity-90 disabled:opacity-50"
+          className={PRIMARY_COMPACT_BTN_CLASS}
         >
           {saving ? '저장 중...' : '설정 저장'}
         </button>
@@ -220,7 +221,7 @@ export function AdminLogStorageSettings({
       {saveError && (
         <p
           role="alert"
-          className="rounded-lg border border-[var(--ft-danger-border)] bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
+          className="rounded-xl bg-[var(--ft-danger-bg)] px-3 py-2 text-xs text-[var(--ft-danger-text)]"
         >
           {saveError}
         </p>
