@@ -2,7 +2,13 @@ import { useMemo, useState, useSyncExternalStore, type FormEvent } from 'react'
 import type { TrackerLiveStore } from '../stores/trackerLiveStore'
 import type { ActivityTypeItem, EntryFieldPresetItem } from '../types/tracker'
 import { getSupportedPresetFields } from '../utils/activityCatalog'
+import {
+  matchesMuscleGroupFilter,
+  normalizeMuscleGroupFilter,
+  type MuscleGroupFilterValue,
+} from '../utils/muscleGroupFilter'
 import { GHOST_DANGER_BTN_CLASS } from './layoutStyles'
+import { MuscleGroupFilterBar } from './MuscleGroupFilterBar'
 import { SortableList } from './SortableList'
 
 interface TrackerPresetsSectionProps {
@@ -20,13 +26,39 @@ export function TrackerPresetsSection({
   activityTypes,
   onError,
 }: TrackerPresetsSectionProps) {
-  const { presets } = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  const { presets, activeTracker, muscleGroups } = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+  )
+  const isWorkout = activeTracker?.category === 'workout'
+  const [muscleGroupFilter, setMuscleGroupFilter] = useState<MuscleGroupFilterValue>('all')
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [busyKey, setBusyKey] = useState<string | null>(null)
 
   const activeTypes = useMemo(
     () => activityTypes.filter((at) => at.is_active !== false),
     [activityTypes],
+  )
+
+  const validGroupIds = useMemo(
+    () => new Set(muscleGroups.map((g) => g.id)),
+    [muscleGroups],
+  )
+  const effectiveMuscleGroupFilter = isWorkout
+    ? normalizeMuscleGroupFilter(muscleGroupFilter, muscleGroups, activeTypes)
+    : 'all'
+  if (isWorkout && effectiveMuscleGroupFilter !== muscleGroupFilter) {
+    setMuscleGroupFilter(effectiveMuscleGroupFilter)
+  }
+
+  const visibleTypes = useMemo(
+    () =>
+      isWorkout
+        ? activeTypes.filter((at) =>
+            matchesMuscleGroupFilter(at, effectiveMuscleGroupFilter, validGroupIds),
+          )
+        : activeTypes,
+    [isWorkout, activeTypes, effectiveMuscleGroupFilter, validGroupIds],
   )
 
   const presetsByField = useMemo(() => {
@@ -108,8 +140,19 @@ export function TrackerPresetsSection({
         활동 유형과 입력 필드별로 자주 쓰는 프리셋을 추가·삭제하고 노출 순서를 조정할 수 있습니다.
       </p>
 
+      {isWorkout && muscleGroups.length > 0 && (
+        <div className="mt-3">
+          <MuscleGroupFilterBar
+            muscleGroups={muscleGroups}
+            items={activeTypes}
+            value={effectiveMuscleGroupFilter}
+            onChange={setMuscleGroupFilter}
+          />
+        </div>
+      )}
+
       <div className="mt-3 space-y-3">
-        {activeTypes.map((at) => {
+        {visibleTypes.map((at) => {
           const supportedFields = getSupportedPresetFields(at)
           return (
             <div
