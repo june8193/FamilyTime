@@ -627,6 +627,58 @@ describe('Statistics tab 5-chart dashboard and desktop right summary', () => {
     expect(kpiGrid.className).toContain('min-[360px]:grid-cols-3')
   })
 
+  it('renders borderless bg-subtle KPI tiles for general category in TodaySummaryCard', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      jsonResponse({
+        tracker_id: 200,
+        category: 'general',
+        start_date: '2026-12-17',
+        end_date: '2026-12-17',
+        days: 1,
+        kpi: {
+          avg_daily_sleep_minutes: 0,
+          avg_night_sleep_minutes: 0,
+          avg_nap_sleep_minutes: 0,
+          avg_night_bedtime: null,
+          avg_night_waketime: null,
+          avg_meal_interval_minutes: null,
+          avg_daily_formula_ml: 0,
+          total_formula_ml: 0,
+          total_meal_count: 0,
+          total_diaper_count: 0,
+        },
+        daily: [],
+        routine_days: [],
+        general: {
+          kpi: {
+            total_entry_count: 3,
+            active_days: 1,
+            avg_daily_entry_count: 3,
+            total_duration_minutes: 45,
+          },
+          daily: [
+            {
+              date: '2026-12-17',
+              label: '12/17',
+              entry_count: 3,
+              duration_minutes: 45,
+            },
+          ],
+          by_activity_type: [],
+        },
+      }),
+    )
+
+    render(<TodaySummaryCard trackerId={200} refreshTrigger="0" />)
+
+    const summaryCard = await screen.findByTestId('today-summary-card')
+    for (const label of ['오늘 기록', '총 소요 시간', '활동 유형']) {
+      const tile = (await within(summaryCard).findByText(label)).closest('div.rounded-xl') as HTMLElement
+      expect(tile).toHaveClass('bg-[var(--ft-bg-subtle)]')
+      expect(tile).not.toHaveClass('border')
+    }
+  })
+
   it('flattens 요약·통계 sections to Edge-to-Edge dividers below lg while keeping 4-col KPI inner tiles and desktop cards', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date('2026-12-17T12:00:00'))

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  EDITABLE_CHIP_DELETE_BTN_CLASS,
+  EDITABLE_CHIP_WRAPPER_CLASS,
   ENTRY_TIME_NOW_BTN_CLASS,
   ENTRY_TIME_STEPPER_BTN_CLASS,
   ENTRY_TIME_STEPPER_GROUP_CLASS,
   getChoiceChipClass,
+  getChoiceChipLabelClass,
   getSegmentedThumbClass,
   GHOST_ACCENT_BTN_CLASS,
   GHOST_BTN_CLASS,
@@ -14,6 +17,7 @@ import {
   SEGMENTED_TRACK_CLASS,
   STATUS_BADGE_BASE_CLASS,
   STATUS_BADGE_TONE_CLASSES,
+  SUMMARY_KPI_TILE_CLASS,
   TONAL_BTN_CLASS,
 } from './layoutStyles'
 import {
@@ -82,6 +86,24 @@ describe('5-tier control hierarchy shared styles', () => {
     expect(selected).toContain('text-[var(--ft-accent-text)]')
     expect(idle).toContain('bg-[var(--ft-bg-subtle)]')
     expect(idle).toContain('text-[var(--ft-text-secondary)]')
+
+    const tealSelected = tokens(getChoiceChipLabelClass(true, 'teal'))
+    expect(tealSelected).toContain('ft-touch-target')
+    expect(tealSelected).toContain('h-[30px]')
+    expect(tealSelected).toContain('rounded-lg')
+    expect(tealSelected).toContain('bg-[var(--ft-timer-bg)]')
+    expect(tealSelected).toContain('text-[var(--ft-timer-text)]')
+    expect(tealSelected).not.toContain('focus-visible:outline-2')
+    expect(tealSelected).not.toContain('disabled:opacity-50')
+    expect(tealSelected).toContain('has-[:focus-visible]:outline-2')
+    expect(tealSelected).toContain('has-[:disabled]:opacity-50')
+
+    expect(tokens(EDITABLE_CHIP_WRAPPER_CLASS)).toContain('h-[30px]')
+    expect(tokens(EDITABLE_CHIP_WRAPPER_CLASS)).toContain('rounded-lg')
+    expect(tokens(EDITABLE_CHIP_WRAPPER_CLASS)).not.toContain('border')
+    expect(tokens(EDITABLE_CHIP_DELETE_BTN_CLASS)).toContain('ft-touch-target')
+    expect(tokens(SUMMARY_KPI_TILE_CLASS)).toContain('bg-[var(--ft-bg-subtle)]')
+    expect(tokens(SUMMARY_KPI_TILE_CLASS)).not.toContain('border')
   })
 
   it('defines Segmented Control track and active-only shadow thumb', () => {
@@ -129,7 +151,10 @@ describe('5-tier control hierarchy shared styles', () => {
     expect(groupClasses).toContain('grid')
     expect(groupClasses).toContain('grid-cols-3')
     expect(groupClasses).toContain('sm:grid-cols-6')
-    expect(groupClasses).toContain('divide-x')
+    expect(groupClasses).toContain('sm:divide-x')
+    expect(groupClasses).not.toContain('divide-x')
+    expect(groupClasses).toContain('max-sm:[&>*:not(:nth-child(3n))]:border-r')
+    expect(groupClasses).toContain('max-sm:[&>*:nth-child(n+4)]:border-t')
     expect(groupClasses).toContain('bg-[var(--ft-bg-subtle)]')
     expect(groupClasses).not.toContain('border')
     expect(groupClasses).not.toContain('overflow-hidden')

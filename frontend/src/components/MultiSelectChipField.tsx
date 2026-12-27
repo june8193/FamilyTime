@@ -2,20 +2,11 @@ import { useState, type KeyboardEvent } from 'react'
 import {
   CONTROL_DISABLED_CLASS,
   CONTROL_FOCUS_RING_CLASS,
+  EDITABLE_CHIP_DELETE_BTN_CLASS,
+  EDITABLE_CHIP_WRAPPER_CLASS,
   GHOST_BTN_CLASS,
-  getChoiceChipClass,
+  getChoiceChipLabelClass,
 } from './layoutStyles'
-
-const MULTI_SELECT_LABEL_STATE_CLASS =
-  'cursor-pointer select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--ft-accent)] has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50'
-
-function getMultiSelectChipClass(isSelected: boolean, tone: 'blue' | 'pink' | 'teal'): string {
-  const baseClass =
-    isSelected && tone === 'teal'
-      ? `ft-touch-target inline-flex h-[30px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-[var(--ft-timer-bg)] px-2.5 text-xs font-semibold text-[var(--ft-timer-text)] transition-colors ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
-      : getChoiceChipClass(isSelected)
-  return `${baseClass} ${MULTI_SELECT_LABEL_STATE_CLASS}`
-}
 
 interface MultiSelectChipFieldProps {
   legend: string
@@ -175,7 +166,7 @@ export function MultiSelectChipField({
           ? options.map((opt) => (
               <span
                 key={opt}
-                className="inline-flex h-[30px] items-center gap-1 rounded-lg bg-[var(--ft-bg-muted)] px-2.5 text-xs font-semibold text-[var(--ft-text-secondary)]"
+                className={EDITABLE_CHIP_WRAPPER_CLASS}
               >
                 <span>{opt}</span>
                 <button
@@ -183,7 +174,7 @@ export function MultiSelectChipField({
                   disabled={busy}
                   aria-label={`${opt} 삭제`}
                   onClick={() => void handleDeleteOption(opt)}
-                  className={`ft-touch-target ml-0.5 inline-flex h-5 w-5 items-center justify-center rounded-md text-xs font-bold text-[var(--ft-danger-text)] transition hover:bg-[var(--ft-danger-bg)] ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`}
+                  className={EDITABLE_CHIP_DELETE_BTN_CLASS}
                 >
                   ×
                 </button>
@@ -195,7 +186,7 @@ export function MultiSelectChipField({
                 <label
                   key={opt}
                   data-tone={tone}
-                  className={getMultiSelectChipClass(isSelected, tone)}
+                  className={getChoiceChipLabelClass(isSelected, tone === 'teal' ? 'teal' : 'accent')}
                 >
                   <input
                     type="checkbox"

@@ -216,8 +216,17 @@ describe('Bottom sheets & EntryFieldsSection mobile responsive layout', () => {
     )
 
     const startGroup = screen.getByRole('group', { name: '시작 시각 상대 증감' })
-    expect(startGroup).toHaveClass('grid', 'grid-cols-3', 'sm:grid-cols-6', 'divide-x', 'rounded-xl', 'bg-[var(--ft-bg-subtle)]')
-    expect(startGroup).not.toHaveClass('border', 'gap-1.5', 'overflow-hidden')
+    expect(startGroup).toHaveClass(
+      'grid',
+      'grid-cols-3',
+      'sm:grid-cols-6',
+      'sm:divide-x',
+      'max-sm:[&>*:not(:nth-child(3n))]:border-r',
+      'max-sm:[&>*:nth-child(n+4)]:border-t',
+      'rounded-xl',
+      'bg-[var(--ft-bg-subtle)]',
+    )
+    expect(startGroup).not.toHaveClass('border', 'gap-1.5', 'overflow-hidden', 'divide-x')
     for (const label of ['-1H', '-10분', '-1분', '+1분', '+10분', '+1H']) {
       const btn = within(startGroup).getByRole('button', { name: label })
       expect(btn).toHaveClass('min-w-0', 'whitespace-nowrap', 'tabular-nums', 'ft-touch-target')
@@ -237,14 +246,23 @@ describe('Bottom sheets & EntryFieldsSection mobile responsive layout', () => {
     const endClearBtn = screen.getByRole('button', { name: '종료 시각 삭제' })
     expect(endNowBtn).toHaveClass('shrink-0', 'whitespace-nowrap', 'ft-touch-target', 'text-[var(--ft-accent-text)]')
     expect(endNowBtn).not.toHaveClass('border', 'bg-[var(--ft-bg-subtle)]')
-    expect(endClearBtn).toHaveClass('shrink-0', 'whitespace-nowrap', 'ft-touch-target')
+    expect(endClearBtn).toHaveClass('shrink-0', 'whitespace-nowrap')
     const endHeader = endLabel.closest('.flex-wrap')
     expect(endHeader).toContainElement(endNowBtn)
     expect(endHeader).toContainElement(endClearBtn)
 
     const durationGroup = screen.getByRole('group', { name: '소요 시간 조절' })
-    expect(durationGroup).toHaveClass('grid', 'grid-cols-3', 'sm:grid-cols-6', 'divide-x', 'rounded-xl', 'bg-[var(--ft-bg-subtle)]')
-    expect(durationGroup).not.toHaveClass('border', 'gap-1.5', 'overflow-hidden')
+    expect(durationGroup).toHaveClass(
+      'grid',
+      'grid-cols-3',
+      'sm:grid-cols-6',
+      'sm:divide-x',
+      'max-sm:[&>*:not(:nth-child(3n))]:border-r',
+      'max-sm:[&>*:nth-child(n+4)]:border-t',
+      'rounded-xl',
+      'bg-[var(--ft-bg-subtle)]',
+    )
+    expect(durationGroup).not.toHaveClass('border', 'gap-1.5', 'overflow-hidden', 'divide-x')
     for (const label of ['-30', '-5', '-1', '+1', '+5', '+30']) {
       const btn = within(durationGroup).getByRole('button', { name: label })
       expect(btn).toHaveClass('min-w-0', 'whitespace-nowrap', 'tabular-nums', 'ft-touch-target')

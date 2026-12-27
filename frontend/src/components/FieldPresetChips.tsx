@@ -4,6 +4,8 @@ import { applyPresetValue, isPresetTokenActive, type PresetApplyMode } from '../
 import {
   CONTROL_DISABLED_CLASS,
   CONTROL_FOCUS_RING_CLASS,
+  EDITABLE_CHIP_DELETE_BTN_CLASS,
+  EDITABLE_CHIP_WRAPPER_CLASS,
   GHOST_BTN_CLASS,
   getChoiceChipClass,
 } from './layoutStyles'
@@ -90,7 +92,7 @@ export function FieldPresetChips({
             return (
               <span
                 key={preset.id}
-                className="inline-flex h-[30px] items-center gap-1 rounded-lg bg-[var(--ft-bg-muted)] px-2.5 text-xs font-medium text-[var(--ft-text-secondary)]"
+                className={EDITABLE_CHIP_WRAPPER_CLASS}
               >
                 <span>{preset.value}</span>
                 {onDeletePreset && (
@@ -99,7 +101,7 @@ export function FieldPresetChips({
                     disabled={busy}
                     aria-label={`${preset.value} 프리셋 삭제`}
                     onClick={() => void onDeletePreset(preset.id)}
-                    className={`ft-touch-target ml-0.5 inline-flex h-5 w-5 items-center justify-center rounded-md ft-text-xs font-bold text-[var(--ft-danger-text)] transition hover:bg-[var(--ft-danger-bg)] ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`}
+                    className={EDITABLE_CHIP_DELETE_BTN_CLASS}
                   >
                     ×
                   </button>

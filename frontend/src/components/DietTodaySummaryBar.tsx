@@ -4,9 +4,7 @@ import {
   type DietTodaySummary,
   type DietTodaySummaryCounts,
 } from '../utils/dietTodaySummary'
-import { EDGE_CARD_SECTION_CLASS } from './layoutStyles'
-
-export const SUMMARY_KPI_TILE_CLASS = 'min-w-0 rounded-xl bg-[var(--ft-bg-subtle)] p-2.5'
+import { EDGE_CARD_SECTION_CLASS, SUMMARY_KPI_TILE_CLASS } from './layoutStyles'
 
 interface DietTodaySummaryTilesProps {
   counts: DietTodaySummaryCounts

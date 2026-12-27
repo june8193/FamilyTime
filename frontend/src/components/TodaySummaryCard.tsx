@@ -4,9 +4,13 @@ import type { ActivityTypeItem } from '../types/tracker'
 import { DIET_TODAY_SUMMARY_TITLE } from '../utils/dietTodaySummary'
 import { getLocalDateKey } from '../utils/localDateKey'
 import { fetchTrackerStats, formatMinutesAsDuration } from '../utils/stats'
-import { DietTodaySummaryTiles, SUMMARY_KPI_TILE_CLASS } from './DietTodaySummaryBar'
+import { DietTodaySummaryTiles } from './DietTodaySummaryBar'
 import { RoutineBlockStrip } from './RoutineBlockStrip'
-import { EDGE_CARD_SECTION_CLASS, GHOST_ACCENT_BTN_CLASS } from './layoutStyles'
+import {
+  EDGE_CARD_SECTION_CLASS,
+  GHOST_ACCENT_BTN_CLASS,
+  SUMMARY_KPI_TILE_CLASS,
+} from './layoutStyles'
 
 const AI_COPY_BUTTON_LABEL: Record<string, string> = {
   workout: 'AI 운동 복사',
@@ -141,10 +145,7 @@ export function TodaySummaryCard({
             { label: '총 소요 시간', value: formatMinutesAsDuration(generalDay.duration_minutes) },
             { label: '활동 유형', value: `${activeStats.general.by_activity_type.length}종` },
           ].map((tile) => (
-            <div
-              key={tile.label}
-              className="min-w-0 rounded-xl border border-[var(--ft-border)] bg-[var(--ft-bg-subtle)] p-2.5"
-            >
+            <div key={tile.label} className={SUMMARY_KPI_TILE_CLASS}>
               <p className="ft-text-xs font-semibold text-[var(--ft-text-muted)]">{tile.label}</p>
               <p className="mt-1 text-xs font-bold text-[var(--ft-text-primary)] tabular-nums">
                 {tile.value}

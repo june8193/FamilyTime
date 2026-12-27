@@ -33,13 +33,38 @@ export const GHOST_ICON_BTN_CLASS =
 export const MUTED_BADGE_TONE_CLASS =
   'bg-[var(--ft-bg-muted)] text-[var(--ft-text-secondary)]'
 
-export function getChoiceChipClass(isSelected: boolean): string {
-  return `ft-touch-target inline-flex h-[30px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS} ${
-    isSelected
-      ? 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
-      : 'bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]'
-  }`
+export const SUMMARY_KPI_TILE_CLASS = 'min-w-0 rounded-xl bg-[var(--ft-bg-subtle)] p-2.5'
+
+const CHOICE_CHIP_BASE_CLASS =
+  'ft-touch-target inline-flex h-[30px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors'
+
+const CHOICE_CHIP_LABEL_STATE_CLASS =
+  'cursor-pointer select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--ft-accent)] has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50'
+
+export type ChoiceChipTone = 'accent' | 'teal'
+
+function getChoiceChipToneClass(isSelected: boolean, tone: ChoiceChipTone): string {
+  if (!isSelected) {
+    return 'bg-[var(--ft-bg-subtle)] text-[var(--ft-text-secondary)] hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)]'
+  }
+  return tone === 'teal'
+    ? 'bg-[var(--ft-timer-bg)] text-[var(--ft-timer-text)]'
+    : 'bg-[var(--ft-accent-soft)] text-[var(--ft-accent-text)]'
 }
+
+export function getChoiceChipClass(isSelected: boolean, tone: ChoiceChipTone = 'accent'): string {
+  return `${CHOICE_CHIP_BASE_CLASS} ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS} ${getChoiceChipToneClass(isSelected, tone)}`
+}
+
+export function getChoiceChipLabelClass(isSelected: boolean, tone: ChoiceChipTone = 'accent'): string {
+  return `${CHOICE_CHIP_BASE_CLASS} ${CHOICE_CHIP_LABEL_STATE_CLASS} ${getChoiceChipToneClass(isSelected, tone)}`
+}
+
+export const EDITABLE_CHIP_WRAPPER_CLASS =
+  'inline-flex h-[30px] items-center gap-1 rounded-lg bg-[var(--ft-bg-muted)] px-2.5 text-xs font-semibold text-[var(--ft-text-secondary)]'
+
+export const EDITABLE_CHIP_DELETE_BTN_CLASS =
+  `ft-touch-target ml-0.5 inline-flex h-5 w-5 items-center justify-center rounded-md text-xs font-bold text-[var(--ft-danger-text)] transition hover:bg-[var(--ft-danger-bg)] ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
 
 export const SEGMENTED_TRACK_CLASS =
   'inline-flex items-center gap-0.5 rounded-xl bg-[var(--ft-bg-subtle)] p-1'
@@ -77,7 +102,7 @@ export const ENTRY_WARN_STATUS_CLASS =
 export const ENTRY_TIME_NOW_BTN_CLASS = GHOST_ACCENT_BTN_CLASS
 
 export const ENTRY_TIME_STEPPER_GROUP_CLASS =
-  'grid grid-cols-3 divide-x divide-[var(--ft-border)] rounded-xl bg-[var(--ft-bg-subtle)] p-0.5 sm:grid-cols-6'
+  'grid grid-cols-3 rounded-xl bg-[var(--ft-bg-subtle)] p-0.5 sm:grid-cols-6 sm:divide-x sm:divide-[var(--ft-border)] max-sm:[&>*:not(:nth-child(3n))]:border-r max-sm:[&>*:not(:nth-child(3n))]:border-[var(--ft-border)] max-sm:[&>*:nth-child(n+4)]:border-t max-sm:[&>*:nth-child(n+4)]:border-[var(--ft-border)]'
 
 export const ENTRY_TIME_STEPPER_BTN_CLASS =
-  `ft-touch-target min-w-0 whitespace-nowrap rounded-lg bg-transparent px-1.5 py-2 text-center text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
+  `ft-touch-target min-w-0 whitespace-nowrap bg-transparent px-1.5 py-2 text-center text-xs font-semibold text-[var(--ft-text-secondary)] tabular-nums transition hover:bg-[var(--ft-bg-muted)] hover:text-[var(--ft-text-primary)] focus-visible:relative focus-visible:z-10 ${CONTROL_FOCUS_RING_CLASS} ${CONTROL_DISABLED_CLASS}`
