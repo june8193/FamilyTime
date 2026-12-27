@@ -54,16 +54,16 @@ export interface WorkoutTodaySessionActions {
     activityType: ActivityTypeItem,
     detailsOverride?: Record<string, unknown>,
   ) => Promise<unknown> | void
-  confirmRestrictedAction?: (
+  confirmRestrictedAction: (
     activityType: ActivityTypeItem,
     details: Record<string, unknown>,
   ) => Promise<boolean>
-  buildTimerCandidateDetails?: (
+  buildTimerCandidateDetails: (
     activityType: ActivityTypeItem,
     detailsOverride?: Record<string, unknown>,
   ) => Record<string, unknown>
-  onFocusActiveTimer?: (activityTypeId: number) => void
-  onNotify?: (message: string, tone: 'status' | 'alert') => void
+  onFocusActiveTimer: (activityTypeId: number) => void
+  onNotify: (message: string, tone: 'status' | 'alert') => void
 }
 
 export interface UseWorkoutTodaySessionOptions {
@@ -120,8 +120,8 @@ export interface WorkoutTodaySession {
   startDirectTimer: (activityType: ActivityTypeItem, side?: EntrySide) => Promise<void>
 }
 
-function getMuscleGroupPendingStorageKey(trackerId: number, todayKey: string): string {
-  return `familytime:workout-mg-pending:${trackerId}:${todayKey}`
+function getMuscleGroupPendingStorageKey(sessionScopeKey: string): string {
+  return `familytime:workout-mg-pending:${sessionScopeKey}`
 }
 
 function readMuscleGroupPendingMap(storageKey: string): Record<string, number[]> {
@@ -329,7 +329,8 @@ export function useWorkoutTodaySession({
   const { pendingIds: pendingLocalTimerIds, runExclusive: runTimerStartExclusive } =
     useInFlightIds()
 
-  const pendingStorageKey = getMuscleGroupPendingStorageKey(trackerId, projection.todayKey)
+  const sessionScopeKey = `${trackerId}:${projection.todayKey}`
+  const pendingStorageKey = getMuscleGroupPendingStorageKey(sessionScopeKey)
   const [pendingState, setPendingState] = useState<{
     key: string
     map: Record<string, number[]>
@@ -342,11 +343,11 @@ export function useWorkoutTodaySession({
       ? pendingState.map
       : readMuscleGroupPendingMap(pendingStorageKey)
 
-  const [pickerState, setPickerState] = useState<{ key: string; itemId: number | null }>({
-    key: pendingStorageKey,
+  const [pickerState, setPickerState] = useState<{ scopeKey: string; itemId: number | null }>({
+    scopeKey: sessionScopeKey,
     itemId: null,
   })
-  const openPickerItemId = pickerState.key === pendingStorageKey ? pickerState.itemId : null
+  const openPickerItemId = pickerState.scopeKey === sessionScopeKey ? pickerState.itemId : null
 
   const [expandedItems, setExpandedItems] = useState<Record<number, ItemCompletionSnapshot>>({})
   const [expandedRoutines, setExpandedRoutines] = useState<Record<number, boolean>>({})
@@ -426,17 +427,6 @@ export function useWorkoutTodaySession({
     }
   }
 
-  const confirmIfRestricted = async (
-    activityType: ActivityTypeItem,
-    details: Record<string, unknown>,
-  ): Promise<boolean> => {
-    if (!actions.confirmRestrictedAction) return true
-    return actions.confirmRestrictedAction(activityType, details)
-  }
-
-  const hasRunningTimerForActivity = (activityTypeId: number): boolean =>
-    activeTimers.some((timer) => timer.activity_type_id === activityTypeId)
-
   return {
     isRoutinePending: (routineId) => pendingRoutineIds.has(routineId),
     getActivityActionState,
@@ -446,8 +436,8 @@ export function useWorkoutTodaySession({
       togglePicker: (itemId) => {
         if (!canEdit) return
         setPickerState((prev) => ({
-          key: pendingStorageKey,
-          itemId: prev.key === pendingStorageKey && prev.itemId === itemId ? null : itemId,
+          scopeKey: sessionScopeKey,
+          itemId: prev.scopeKey === sessionScopeKey && prev.itemId === itemId ? null : itemId,
         }))
       },
       addActivity: (itemId, activityTypeId) => {
@@ -455,7 +445,7 @@ export function useWorkoutTodaySession({
         updatePendingForItem(itemId, (prev) =>
           prev.includes(activityTypeId) ? prev : [...prev, activityTypeId],
         )
-        setPickerState({ key: pendingStorageKey, itemId: null })
+        setPickerState({ scopeKey: sessionScopeKey, itemId: null })
       },
       removeActivity: (itemId, activityTypeId) => {
         if (!canEdit) return
@@ -497,28 +487,26 @@ export function useWorkoutTodaySession({
       if (!latestEntry) return Promise.resolve()
       return runQuickLogExclusive(activityType.id, async () => {
         const payload = buildQuickLogWorkoutEntryPayload(activityType, latestEntry)
-        const confirmed = await confirmIfRestricted(activityType, payload.details)
+        const confirmed = await actions.confirmRestrictedAction(activityType, payload.details)
         if (!confirmed) return
         const errorMessage = await actions.createQuickEntry(payload)
         if (errorMessage === null) {
-          actions.onNotify?.(`${activityType.name} 기록이 저장되었습니다.`, 'status')
+          actions.onNotify(`${activityType.name} 기록이 저장되었습니다.`, 'status')
         } else {
-          actions.onNotify?.(errorMessage, 'alert')
+          actions.onNotify(errorMessage, 'alert')
         }
       })
     },
     startDirectTimer: (activityType, side) => {
       if (!canEdit || !activityType.supports_timer) return Promise.resolve()
-      if (hasRunningTimerForActivity(activityType.id)) {
-        actions.onFocusActiveTimer?.(activityType.id)
+      if (activeTimers.some((timer) => timer.activity_type_id === activityType.id)) {
+        actions.onFocusActiveTimer(activityType.id)
         return Promise.resolve()
       }
       return runTimerStartExclusive(activityType.id, async () => {
         const detailsOverride = side ? { side } : undefined
-        const candidateDetails = actions.buildTimerCandidateDetails
-          ? actions.buildTimerCandidateDetails(activityType, detailsOverride)
-          : (detailsOverride ?? {})
-        const confirmed = await confirmIfRestricted(activityType, candidateDetails)
+        const candidateDetails = actions.buildTimerCandidateDetails(activityType, detailsOverride)
+        const confirmed = await actions.confirmRestrictedAction(activityType, candidateDetails)
         if (!confirmed) return
         await actions.startDirectTimer(activityType, detailsOverride)
       })
